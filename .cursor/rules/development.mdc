@@ -1,0 +1,16 @@
+---
+description: Standing development rules for RetainWrite — scope, specs, and approval gates
+globs: "**/*"
+alwaysApply: true
+---
+
+# Development rules
+
+Follow [PLAN.md](PLAN.md) (Documentation Hierarchy) and [AGENTS.md](AGENTS.md). Do not duplicate those documents here.
+
+- Stay inside the approved scope of the assignment. Do not start adjacent work unless it is in scope.
+- Before implementing, read PLAN.md and the relevant stage spec.
+- Inspect existing code before writing new code.
+- Every assignment must include acceptance criteria (see AGENTS.md for the full required format: Objective, Scope, Relevant files, Acceptance criteria, Verification).
+- Do not introduce new dependencies or change the database schema without explicit approval.
+- Escalate after two failed attempts on the same issue. Do not keep guessing.
