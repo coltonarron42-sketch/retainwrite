@@ -2,6 +2,8 @@
 
 Student paper-writing **coach** (not a writer). Six gated stages. You write every sentence.
 
+See [STATE.md](STATE.md) for current project status.
+
 ## Stack
 
 - Next.js App Router + TypeScript + Tailwind
