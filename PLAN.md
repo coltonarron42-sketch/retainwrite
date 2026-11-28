@@ -3,6 +3,29 @@
 
 This file is the highest authority for all bots and for Cursor. If any other document or prompt conflicts with this file, this file wins.
 
+## Documentation Hierarchy
+- **PLAN.md** is the highest authority for product requirements and decisions.
+- The **relevant stage spec** is next for functional detail (`retainwrite-stage1-intake-spec.md` for Stage 1; `retainwrite-stage-specs.md` for Stages 2–6; `retainwrite-stage3-draft-spec.md` for drafting detail).
+- **retainwrite-project-rules.md** governs agent behavior and operating procedure.
+- **AGENTS.md** contains standing development instructions.
+- All other docs are reference. If a genuine conflict exists, stop and escalate. Do not choose silently.
+
+## Stage Mapping
+Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/stage/[n]` and `STAGE_LABELS` in `lib/config.ts`:
+
+| Product stage | Code stage `n` | Label |
+|---|---|---|
+| Stage 1 – Intake | 1 | Intake |
+| Stage 2 – Stance / Research Loop | 2 | Stance |
+| Stage 3 – Outline | 3 | Outline |
+| Stage 4 – Sources | 4 | Sources |
+| Stage 5 – Drafting | 5 | Drafting |
+| Stage 6 – Revise | 6 | Revise |
+
+**Known mismatch:** `retainwrite-stage3-draft-spec.md` titles drafting as “Colton’s Stage 3” (`stage3-draft`); that is product/code **Stage 5 – Drafting**, not Stage 3 Outline.
+
+**Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background; Stage 1 is assignment capture, summary, and initial direction only.
+
 ## North Star: the coaching loop (Colton, Nov 24 12:04 AM)
 Pau is smart, not a kind reader: if we know something, share it; if we don't, figure it out, and sometimes the investigation takes asking. Every paper runs the same six-step loop:
 1. **Clarify**: a plain read-back (what's asked, what a strong answer must include, how it's graded). The student confirms with the strict yes.
