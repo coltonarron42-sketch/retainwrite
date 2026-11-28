@@ -1,3 +1,28 @@
+## Documentation Hierarchy
+
+- `PLAN.md` is the highest authority for product requirements and decisions.
+- The relevant stage spec is next for functional detail (`retainwrite-stage1-intake-spec.md` for Stage 1; `retainwrite-stage-specs.md` for Stages 2–6 and cross-stage rules; `retainwrite-stage3-draft-spec.md` for Drafting).
+- `retainwrite-project-rules.md` governs agent behavior and operating procedure.
+- `AGENTS.md` contains standing development instructions.
+- All other docs are reference. If a genuine conflict exists, stop and escalate. Do not choose silently.
+
+## Stage Mapping
+
+Product stages in PLAN.md §3 match the code's six-stage numbers. The student-facing route is `/app/papers/[paperId]/stage/[n]` with `n` 1–6 (`app/app/papers/[paperId]/stage/[n]/page.tsx`). Labels come from `STAGE_LABELS` in `lib/config.ts`. Advancement is `lib/stages/advance.ts` (stages 1–6; stage 3 resume screen `outline`, 4 `sources`, 5+ `draft`).
+
+| Product stage (PLAN.md §3) | Code stage | Student-facing label | Stage spec |
+|---|---|---|---|
+| Stage 1 – Intake | 1 | Intake | `retainwrite-stage1-intake-spec.md` |
+| Stage 2 – Stance / Research Loop | 2 | Stance | `retainwrite-stage-specs.md` (§3 Stage 2) |
+| Stage 3 – Outline | 3 | Outline | `retainwrite-stage-specs.md` (§4 Stage 3) |
+| Stage 4 – Sources | 4 | Sources | `retainwrite-stage-specs.md` |
+| Stage 5 – Drafting | 5 | Drafting | `retainwrite-stage3-draft-spec.md` |
+| Stage 6 – Revise | 6 | Revise | `retainwrite-stage-specs.md` (§6 Stage 6) |
+
+Known mismatch: Colton's older product numbering (t58, recorded in `retainwrite-stage-specs.md` §2C and `retainwrite-stage3-draft-spec.md`) calls Drafting "Stage 3." That is code stage 5, not PLAN.md §3's Stage 3 (Outline, code stage 3). In that older count, code stages 2–4 are grouped as the research stage, and the stage after Drafting (code stage 6, Revise) is referred to as Stage 4 or "Stage 5 (revision)."
+
+Older voice-sample rules (a Stage 1 voice sample as a step, question, word minimum, gate, checklist item, or note) are superseded by PLAN.md §9, "Voice capture runs in the background" (Colton t219u, Nov 25, 2026; PC-32).
+
 # RetainWrite PLAN.md
 ## Source of Truth — Product Requirements & Operating Rules
 
