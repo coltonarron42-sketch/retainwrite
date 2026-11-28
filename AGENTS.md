@@ -7,3 +7,29 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# Standing development instructions
+
+Follow the Documentation Hierarchy at the top of [PLAN.md](PLAN.md). Do not duplicate stage specifications here.
+
+## Before you implement
+
+- Read PLAN.md and the relevant stage spec first.
+- Inspect existing code before writing new code.
+- Stay inside the approved scope of the assignment.
+
+## Assignment format
+
+Every assignment must include:
+
+- **Objective**
+- **Scope**
+- **Relevant files**
+- **Acceptance criteria**
+- **Verification**
+
+## While you work
+
+- Run existing tests before finishing.
+- Escalate after two failed attempts on the same issue. Do not keep guessing.
+- Do not introduce new dependencies or change the database schema without explicit approval.
