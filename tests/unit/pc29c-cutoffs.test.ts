@@ -74,6 +74,11 @@ const fakeDb = (() => {
 })();
 type Ev = Record<string, unknown>;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Poll until `done()` holds (or the timeout passes, so the assertions below report the real gap). The relay streams a reply over real time, so a fixed sleep is a race on a busy machine. */
+async function until(done: () => boolean, timeoutMs = 10_000) {
+  const end = Date.now() + timeoutMs;
+  while (!done() && Date.now() < end) await wait(10);
+}
 
 describe("relay: a stray question is lifted out, she keeps talking", () => {
   let upstream: Ev[] = [];
@@ -96,12 +101,14 @@ describe("relay: a stray question is lifted out, she keeps talking", () => {
   });
 
   async function session(spoken: string) {
+    upSock = null;
     process.env.RW_REALTIME_TEST_URL = `ws://127.0.0.1:${(xai.address() as { port: number }).port}/?model=x`;
     const got: Ev[] = [];
     const c = new WebSocket(`ws://127.0.0.1:${(front.address() as { port: number }).port}`);
     c.on("message", (d) => got.push(JSON.parse(d.toString()) as Ev));
     await new Promise((r) => c.on("open", r));
     await wait(200);
+    await until(() => upSock !== null);
     const up = (e: Ev) => upSock!.send(JSON.stringify(e));
     c.send(JSON.stringify({ type: "rw.screen", text: "Question on screen", choices: [], spoken }));
     await wait(30);
@@ -119,6 +126,9 @@ describe("relay: a stray question is lifted out, she keeps talking", () => {
     up({ type: "response.output_audio_transcript.done", response_id: rid, transcript: full });
     up({ type: "response.done", response: { id: rid, status: "completed" } });
   }
+  /** The relay has finished this reply: everything it will play has been sent to the client. */
+  const responseDone = (got: Ev[], rid: string) =>
+    got.some((e) => e.type === "response.done" && (e.response as { id?: string } | undefined)?.id === rid);
   const heard = (got: Ev[], rid: string) =>
     Buffer.concat(got.filter((e) => e.type === "response.output_audio.delta" && e.response_id === rid).map((e) => Buffer.from(String(e.delta), "base64")));
 
@@ -130,7 +140,7 @@ describe("relay: a stray question is lifted out, she keeps talking", () => {
   it("a question in the middle: lifted out at the pauses, the explanation after it still plays, no truncate", async () => {
     const { c, got, up } = await session("Where are you with it?");
     stream(up, "rMid", [s1, q, s3]);
-    await wait(250);
+    await until(() => responseDone(got, "rMid"));
     const out = heard(got, "rMid");
     // Every word of the two statements, none of the question.
     expect(loud(out)).toBe(loud(s1[1]) + loud(s3[1]));
@@ -146,7 +156,7 @@ describe("relay: a stray question is lifted out, she keeps talking", () => {
   it("a question at the end: she stops at the pause before it, and xAI's copy ends there", async () => {
     const { c, got, up } = await session("Where are you with it?");
     stream(up, "rEnd", [s1, ["Which one do you want to start with?", speech(2200)]]);
-    await wait(250);
+    await until(() => responseDone(got, "rEnd") && upstream.some((e) => e.type === "conversation.item.truncate"));
     const out = heard(got, "rEnd");
     expect(loud(out)).toBe(loud(s1[1]));
     const tr = upstream.find((e) => e.type === "conversation.item.truncate") as { audio_end_ms: number } | undefined;
@@ -158,7 +168,7 @@ describe("relay: a stray question is lifted out, she keeps talking", () => {
   it("no stray question: every bit of her reply plays", async () => {
     const { c, got, up } = await session("Where are you with it?");
     stream(up, "rAll", [s1, s3]);
-    await wait(250);
+    await until(() => responseDone(got, "rAll"));
     expect(heard(got, "rAll").length).toBe(s1[1].length + s3[1].length);
     c.close();
   });
