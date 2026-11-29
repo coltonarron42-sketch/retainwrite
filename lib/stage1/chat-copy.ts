@@ -13,6 +13,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   personal_1: "A moment you remember, in a few sentences",
   fallback_voice: "Write it the way you'd say it out loud",
   stance_early: "What do you think right now, and why?",
+  // t265u: the research-conversation opener (lib/stage1/starting-point.ts IDEAS_CHECK_ASK).
+  ideas_check: "Your idea, or \"ask me questions\", or \"research leads\"",
 };
 
 /**
@@ -98,3 +100,10 @@ export const ASSIGNMENT_GREETING = "Hi, I'm Pau.";
 
 /** Pau's first question, in the same reply as the greeting. */
 export const ASSIGNMENT_ASK = "What's the assignment we're working on?";
+
+/**
+ * t265u: under the box on the upload screen. Uploading beats typing: photos, screenshots, PDFs and
+ * Word files all work, several at once, and a paste is fine too. Never a long typed answer.
+ */
+export const ASSIGNMENT_UPLOAD_HINT =
+  "Photos, screenshots, PDFs and Word files all work, and you can add more than one with +. Pasting the text is fine too. No need to type it all out.";

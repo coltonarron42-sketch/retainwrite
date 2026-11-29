@@ -405,10 +405,18 @@ function readBackParasRaw(
     // QA #84: a reading reads with the checklist's pinned label, here too.
     const list = (xs: string[]) => joinList(xs.map(tidy).map((x) => (isReadingItem(x) ? inlineLabel(x) : lower(x))).filter(Boolean));
     const facts = body[0] ?? "";
+    // t265u: the read-back always names the sections, length and citation style the sheet gives,
+    // plus what success looks like. The parts list used to drop out whenever "must include" was set.
+    const { view } = trustedView(full);
+    const sections = readbackSections(view, p.mustInclude);
     const plainParas = [
-      facts,
+      [facts, citationGapLine(view, opts.pendingAsk ?? null)].filter(Boolean).join(" "),
       `In plain words, here's what it's asking: ${p.ask.replace(/\s+/g, " ").trim()}`,
-      [p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "", p.graded.length ? gradedSentence(p.graded) : ""]
+      [
+        sections.length ? `You'll need ${joinList(sections)}.` : "",
+        p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : sections.length ? "" : body[1] ?? "",
+        p.graded.length ? gradedSentence(p.graded) : "",
+      ]
         .filter(Boolean)
         .join(" "),
     ].filter(Boolean);
@@ -420,6 +428,37 @@ function readBackParasRaw(
   const ask = opts.pendingAsk ? PAU_PAU_ASK_TEXT[opts.pendingAsk] : CONFIRM_INVITE;
   paras.push(`${close} ${ask}`.trim());
   return paras;
+}
+
+/**
+ * The required parts the sheet lists (structurePhrases), minus any the plain "must include" list
+ * already names, so the read-back never says the same part twice.
+ */
+export function readbackSections(req: AssignmentRequirements, mustInclude: string[] = []): string[] {
+  const said = mustInclude.join(" ").toLowerCase();
+  const key = (phrase: string) =>
+    phrase
+      .toLowerCase()
+      .replace(/^(?:a|an|the)\s+/, "")
+      .replace(/\b(?:clear|page|you answer|in your introduction)\b/g, "")
+      .trim();
+  return structurePhrases(req).filter((phrase) => {
+    const k = key(phrase);
+    return !k || !said.includes(k);
+  });
+}
+
+/**
+ * When the sheet asks for sources but names no citation style, say so once and let them tell us
+ * (never guess one). Null when a style is set, nothing calls for sources, or Pau is already asking
+ * for something else.
+ */
+export function citationGapLine(req: AssignmentRequirements, pendingAsk: PauPauAsk | null): string | null {
+  if (pendingAsk || req.citationStyle.value) return null;
+  const s = req.requiredSources.value;
+  const wantsSources = Boolean(s && (s.countMin || s.types?.trim() || s.notes?.trim() || s.scholarlyRequired));
+  if (!wantsSources) return null;
+  return "I didn't see a citation style on the sheet, so if your professor wants APA, MLA or another one, just tell me.";
 }
 
 /** After a correction: the updated facts, then "does that look right now?" (or the next missing thing). */

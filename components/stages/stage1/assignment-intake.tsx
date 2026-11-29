@@ -84,7 +84,7 @@ import {
   type SentMessage,
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
-import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -130,7 +130,8 @@ import { displayWork, namedWorksFrom } from "@/lib/stage1/readings";
 import { usePasteMeta } from "@/lib/hooks/use-paste-meta";
 import { persistField } from "@/lib/papers/persist";
 import { useTurnRecorder } from "@/lib/chat/turn-recorder";
-import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
+import { clearLocalDraft, newerDraftText, readLocalDraft, writeLocalDraft } from "@/lib/papers/local-draft";
+import { ASSIGNMENT_DRAFT_FIELD, reattachNote, restoreAssignmentDraft, serializeAssignmentDraft } from "@/lib/stage1/assignment-draft";
 import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
@@ -508,6 +509,9 @@ export function AssignmentIntake({
   const [links] = useState("");
   const [rightsOk, setRightsOk] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<StagedAssignmentFile[]>([]);
+  /** t265u: the assignment box autosaves before Send; files attached before a reload need re-adding. */
+  const [reattach, setReattach] = useState<string | null>(null);
+  const assignmentDraftReady = useRef(false);
   /** What the student sent in the chat box, shown as their bubble above Pau's reply. */
   const [sentMessage, setSentMessage] = useState<SentMessage | null>(null);
   // The conversation about the read-back (PLAN.md 9), saved per paper.
@@ -762,6 +766,50 @@ export function AssignmentIntake({
     label: string;
     excerpt: string;
   } | null>(null);
+
+  // t265u: restore what they'd typed, pasted or attached in the assignment box before a reload.
+  useEffect(() => {
+    assignmentDraftReady.current = false;
+    if (initialRequirements) {
+      assignmentDraftReady.current = true;
+      return;
+    }
+    let cancelled = false;
+    const apply = (server: { text: string; updatedAt?: string | null } | null) => {
+      if (cancelled) return;
+      const draft = restoreAssignmentDraft(readLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD), server);
+      if (draft) {
+        if (draft.text.trim()) setPaste((current) => (current.trim() ? current : draft.text));
+        setReattach(reattachNote(draft.files, Boolean(draft.text.trim())));
+      }
+      assignmentDraftReady.current = true;
+    };
+    if (demoMode) {
+      apply(null);
+      return;
+    }
+    void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[] } | null) =>
+        apply(data?.drafts?.find((row) => row.fieldKey === ASSIGNMENT_DRAFT_FIELD) ?? null),
+      )
+      .catch(() => apply(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, demoMode, initialRequirements]);
+
+  // t265u: autosave the assignment box (text + attached file names) while it's open, on a short debounce.
+  const stagedNames = stagedFiles.map((f) => f.filename).join("\u0000");
+  useEffect(() => {
+    if (screen !== "upload" || !assignmentDraftReady.current) return;
+    const timer = window.setTimeout(() => {
+      const text = serializeAssignmentDraft({ text: paste, files: stagedNames ? stagedNames.split("\u0000") : [] });
+      writeLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD, text);
+      if (!demoMode) void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [paste, stagedNames, screen, paperId, demoMode]);
 
   useEffect(() => {
     setConfirmReady(false);
@@ -1738,6 +1786,10 @@ export function AssignmentIntake({
     setSentMessage(message);
     saveSentMessage(paperId, message);
     if (!demoMode) void persistField(paperId, { fieldKey: SENT_FIELD_KEY, text: JSON.stringify(trimSent(message)) });
+    // Sent: the unsent-box autosave is done with (the sent message and parse now hold it).
+    clearLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD);
+    if (!demoMode) void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text: "" });
+    setReattach(null);
     // Sent: the text is in the student's bubble, so the box clears (as in any chat).
     setPaste("");
     setParseStartedAt(Date.now());
@@ -3339,6 +3391,16 @@ export function AssignmentIntake({
               sendLabel="Send"
               sendBlocked={hasFiles && !rightsOk}
             />
+            {reattach && !hasFiles ? (
+              <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" role="note" data-reattach-note>
+                {reattach}
+              </p>
+            ) : null}
+            {!hasFiles && !paste.trim() && !reattach ? (
+              <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-upload-hint>
+                {ASSIGNMENT_UPLOAD_HINT}
+              </p>
+            ) : null}
             {hasFiles ? (
               <>
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
