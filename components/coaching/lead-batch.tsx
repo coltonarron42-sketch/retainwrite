@@ -90,7 +90,7 @@ export function LeadBatchView({
           {personalExample.text}
         </div>
       ) : null}
-      <ul className="space-y-3" aria-label="Directions to check">
+      <ul className="space-y-3" aria-label="Directions to check" data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
         {ranked.map((lead) => (
           <li key={lead.name} className="rounded-[12px] border border-ds-border bg-ds-surface p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -114,7 +114,7 @@ export function LeadBatchView({
         ))}
       </ul>
       {wildcard ? (
-        <div className="rounded-[12px] border border-dashed border-ds-border bg-ds-page p-4" data-wildcard-lead>
+        <div className="rounded-[12px] border border-dashed border-ds-border bg-ds-page p-4" data-wildcard-lead data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
           <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{OUTSIDE_THE_BOX}</p>
           <div className="mt-1 flex flex-wrap items-start justify-between gap-2">
             <p className="font-medium text-ds-ink">{wildcard.name}</p>

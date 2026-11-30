@@ -313,7 +313,13 @@ export function ScrollToNewest({ signal }: { signal: string }) {
     const behavior: ScrollBehavior = first.current || reduce ? "auto" : "smooth";
     first.current = false;
     // After layout, so the new bubble has its height.
-    const id = window.requestAnimationFrame(() => el.scrollIntoView({ block: "end", behavior }));
+    const id = window.requestAnimationFrame(() => {
+      const root = el.closest("[data-stage-chat]") ?? el.parentElement;
+      const rows = root?.querySelectorAll<HTMLElement>("[data-choice-row]");
+      const row = rows && rows.length ? rows[rows.length - 1]! : null;
+      const target = row ?? el;
+      target.scrollIntoView({ block: "end", behavior });
+    });
     return () => window.cancelAnimationFrame(id);
   }, [signal]);
   return <div ref={ref} aria-hidden data-scroll-newest className="h-px" style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }} />;
@@ -342,8 +348,7 @@ export function ComposerDock({ children }: { children: ReactNode }) {
   // replies land above the composer, never under it).
   useEffect(() => {
     const root = document.documentElement;
-    const phone = window.matchMedia?.("(max-width: 639px)").matches ?? false;
-    root.style.setProperty("--rw-dock-h", `${phone ? dockH : 0}px`);
+    root.style.setProperty("--rw-dock-h", `${dockH}px`);
     return () => {
       root.style.removeProperty("--rw-dock-h");
     };
@@ -365,14 +370,14 @@ export function ComposerDock({ children }: { children: ReactNode }) {
   }, []);
   return (
     <>
-      <div aria-hidden data-composer-spacer className="sm:hidden" style={{ height: dockH }} />
+      <div aria-hidden data-composer-spacer style={{ height: dockH }} />
       <div
         ref={dockRef}
         data-composer-dock
-        className="fixed inset-x-0 z-20 bg-ds-page/95 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm sm:sticky sm:inset-x-auto sm:z-10 sm:mx-0 sm:px-0 sm:pb-3"
+        className="fixed inset-x-0 z-20 pointer-events-none bg-ds-page/95 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm sm:sticky sm:inset-x-auto sm:z-10 sm:mx-0 sm:px-0 sm:pb-3"
         style={{ bottom: lift }}
       >
-        {children}
+        <div className="pointer-events-auto">{children}</div>
       </div>
     </>
   );

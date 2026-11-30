@@ -338,7 +338,13 @@ export function moderateConcern(r: { reason?: string; alternativeAngles?: { ques
 
 function Choices({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label={label}>
+    <div
+      className="flex flex-wrap items-center gap-2 pt-1"
+      role="group"
+      aria-label={label}
+      data-choice-row
+      style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}
+    >
       {children}
     </div>
   );
