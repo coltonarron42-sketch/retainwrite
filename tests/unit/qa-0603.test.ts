@@ -206,8 +206,8 @@ describe("4. gate and checklist", () => {
   });
   it("prepared students skip the hobby and APA-comfort detour; server gates stay", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(intake).toMatch(/!skippedInterest && !prepared/);
-    expect(intake).toMatch(/\(!prepared && !getToKnowOff\) \|\| has\("bg_comfort"\)/);
+    expect(intake).toContain("buildStage1CoachingPlan(answers)");
+    expect(intake).not.toMatch(/!skippedInterest && !prepared/);
     expect(readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8")).toMatch(/25/);
   });
 });

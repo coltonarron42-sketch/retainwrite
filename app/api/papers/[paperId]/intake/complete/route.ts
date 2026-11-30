@@ -77,7 +77,9 @@ export async function POST(request: Request, ctx: Ctx) {
   // Older papers (and demo) still run the old Stage 1: early take + story angle are required there.
   // New ("north star") papers run the short Stage 1 (Colton t221u): no early take, story or pick.
   const legacyGate = () => {
-    if (!stance || wordCount(stance.answerText) < 25) {
+    // A new paper, demo, or a paper that never wrote an early take is not asked for one.
+    if (!stance?.answerText.trim()) return null;
+    if (wordCount(stance.answerText) < 25) {
       return NextResponse.json({ error: "Early stance needs at least 25 words" }, { status: 400 });
     }
     if (!body.storyAngle?.text?.trim()) {

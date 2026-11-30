@@ -132,8 +132,7 @@ describe("prior voice profile", () => {
     ]);
     expect(priorVoiceLine("I already explained how I write in short sentences.")).toMatch(/short sentences/);
     const intake = read("components/stages/stage1/assignment-intake.tsx");
-    expect(intake).toContain('if (!northstar && has("fallback_voice"))');
-    expect(intake).toContain('if (!northstar && has("personal_1"))');
+    expect(intake).toContain("buildStage1CoachingPlan(answers)");
     expect(read("lib/papers/account.ts")).not.toContain("voice_profiles");
     expect(read("lib/server/voice/capture.ts")).toContain("withPriorVoice");
   });

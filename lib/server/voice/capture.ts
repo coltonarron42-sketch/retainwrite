@@ -25,10 +25,9 @@ export async function loadVoicePieces(supabase: SupabaseClient, paperId: string,
       .order("created_at", { ascending: true }),
     supabase
       .from("paper_autosaves")
-      .select("draft_text")
+      .select("field_key, draft_text")
       .eq("paper_id", paperId)
-      .eq("field_key", "loop_session")
-      .maybeSingle(),
+      .in("field_key", ["loop_session", "prior_writing"]),
   ]);
   const rows: IntakeVoiceRow[] = (intake.data ?? []).map((r) => ({
     questionId: String(r.question_id ?? ""),
@@ -37,14 +36,17 @@ export async function loadVoicePieces(supabase: SupabaseClient, paperId: string,
     skipped: r.decision === "skipped",
     pasteRatio: r.paste_ratio == null ? null : Number(r.paste_ratio),
   }));
+  const saved = session.data ?? [];
+  const loopText = saved.find((row) => row.field_key === "loop_session")?.draft_text;
+  const priorWriting = saved.find((row) => row.field_key === "prior_writing")?.draft_text ?? null;
   let loop: LoopVoiceSession = null;
   try {
-    loop = session.data?.draft_text ? (JSON.parse(session.data.draft_text) as LoopVoiceSession) : null;
+    loop = loopText ? (JSON.parse(loopText) as LoopVoiceSession) : null;
   } catch {
     loop = null;
   }
   // Answers the client just sent (Stage 1 complete) land after the saved ones, so the latest wins.
-  return collectVoicePieces({ intake: [...rows, ...extra], session: loop });
+  return collectVoicePieces({ intake: [...rows, ...extra], session: loop, priorWriting });
 }
 
 export type VoiceRefresh = { ok: boolean; skipped?: "throttled" | "empty"; words?: number; stages?: number[] };

@@ -11,7 +11,6 @@ const SHORT_GATE_LINE = "That's everything for Stage 1. Tap Start Stage 2 whenev
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
-import { asQuestion, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
@@ -85,6 +84,8 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
+import { PriorWriting } from "@/components/stages/stage1/prior-writing";
 import { clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, markPendingStage2, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import {
@@ -152,7 +153,6 @@ import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
 import { cn, wordCount } from "@/lib/utils";
 import { Check, Info } from "lucide-react";
-import { citationComfortQuestion } from "@/lib/stage1/comfort";
 import { ChatHeader, ReplayButton, SpeakNew, useStopSpeechOnUnmount } from "@/components/stages/stage1/voice";
 import {
   SPARK_DECLINED,
@@ -454,17 +454,6 @@ function MaterialBubbles({
     </div>
   );
 }
-
-const INTEREST_Qs = [
-  {
-    id: "interest_1",
-    text: "What topics, hobbies, or people do you actually enjoy following right now?",
-  },
-  {
-    id: "interest_2",
-    text: "Is there a story, show, sport, job, or place that gets you talking?",
-  },
-];
 
 /** Types and named sources ("Must include: AAP 2014…") both show in the box. */
 function requiredSourcesText(value: RequiredSourcesValue | null | undefined): string {
@@ -1079,72 +1068,12 @@ export function AssignmentIntake({
   );
   const coachingPlan = useMemo(() => {
     if (!requirements || !briefLoaded) return [] as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
-    // QA 11:08 (root cause of the hobbies line): a new paper's first brief comes before the read-back
-    // sets "north star", so the plan briefly read as an old paper and its first question was the
-    // optional hobbies one: drawn for a moment, recorded in Past chat and spoken. Wait for the answer.
-    if (brief && brief.northstarSet === false && !answers.length && !northstarWaitOver)
-      return [] as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
-    const topic =
-      requirements.topic.value ||
-      requirements.promptQuestion.value ||
-      "this assignment";
-    const plan: { id: string; kind: IntakeAnswer["kind"]; text: string }[] = [];
-    const northstar = Boolean(brief?.northstar);
-    const has = (id: string) => answers.some((a) => a.questionId === id && a.answerText.trim());
-    if (northstar) {
-      // t268u: Stage 1 ends at the confirmed summary plus a single Begin coaching button.
-      // The research conversation starts in Stage 2. No ideas / starting-point question here.
-      return plan;
-    }
-    const prepared = false;
-    const getToKnowOff = false;
-    // Colton 11:41: no get-to-know-you questions on north-star papers, for any student
-    // (hobbies, story/show/sport, APA comfort, the generic "seen it in real life"). Every early
-    // question serves the assignment: read-back, catch-up, decision with its reason, early take.
-    if (!northstar && !skippedInterest && !prepared) {
-      INTEREST_Qs.forEach((q) =>
-        plan.push({ id: q.id, kind: "interest", text: q.text }),
-      );
-    }
-    if (!northstar && ((!prepared && !getToKnowOff) || has("bg_comfort")))
-      plan.push({
-        id: "bg_comfort",
-        kind: "background",
-        text: citationComfortQuestion(requirements),
-      });
-    // The plain read-back and their decision already cover this one on north-star papers.
-    if (!northstar)
-      plan.push({
-        id: "coaching_take",
-        kind: "coaching",
-        text: "In your own words, what do you think this assignment wants you to figure out?",
-      });
-    // PC-32 (Colton t219u, Nov 25): no "write a few sentences" voice question in Stage 1 any more.
-    // Voice is captured in the background from every answer; an older paper that already
-    // answered it keeps it (its history and resume stay intact).
-    if (!northstar && has("personal_1")) plan.push({
-      id: "personal_1",
-      kind: "personal",
-      // QA 11/23: never paste the whole assignment clause into the template.
-      text: brief?.options?.options.length
-        ? `When have you seen ${brief.options.options.map((o) => o.label.replace(/[.!?]+$/, "")).slice(0, 3).join(", ")} (or something like them) in real life — a coach, a boss, a teacher, a team, or something you follow? Write at least a few sentences.`
-        : isQuestionTopic(topic) || /^(which|what|how|why|whether|who)\b/i.test(topic.trim())
-          ? `When has the big question in this assignment come up in your own life — school, work, family, or something you follow? Write at least a few sentences.`
-          : topic.split(/\s+/).length > 8
-            ? `When have you seen the idea behind this assignment show up in real life — school, work, family, or something you follow? Write at least a few sentences.`
-            : `When have you seen an idea like ${topicMidSentence(topic)} show up in real life — school, work, family, or something you follow? Write at least a few sentences.`,
-    });
-    // Early stance is asked after Pick your story (3.4a → stance on the angle).
-    // PC-32: the extra "write a little more" voice question is gone; kept only where it was answered.
-    if (!northstar && has("fallback_voice")) {
-      plan.push({
-        id: "fallback_voice",
-        kind: "fallback_voice",
-        text: "Before we start the stance interview, write a little more in your own words — no editing. Why does this assignment matter to you, or what's a moment when you saw this idea in real life?",
-      });
-    }
-    return plan;
-  }, [requirements, skippedInterest, briefLoaded, brief, northstarWaitOver, answers]);
+    // t268u: a new paper, demo, or an unset north-star flag never grows an interview,
+    // even after the brief wait. The research conversation starts in Stage 2.
+    // Only questions this paper already answered stay, so an older personal_1 or
+    // fallback_voice answer can resume.
+    return buildStage1CoachingPlan(answers) as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
+  }, [requirements, briefLoaded, answers]);
   // Prepared or get-to-know-skipped north-star students never get the extra voice question
   // (the plan leaves it out), so nothing may wait on it (QA 7:02 AM walk: a blank screen after the reason).
   // QA 10:21 walk C (root cause of the hang): the plan can shrink under the current index
@@ -1340,10 +1269,14 @@ export function AssignmentIntake({
     brief?.northstar && !answers.some((a) => a.questionId === "decision_pick")
       ? informedSaying(answers.find((a) => a.questionId === "material_check")?.answerText ?? "", brief.options?.options ?? [])?.stance ?? null
       : null;
-  // Short Stage 1 (PC-32): the only gate is the confirmed assignment; their idea is optional.
-  const shortStage1 = Boolean(brief?.northstar);
-  // New papers: the summary CTA is "Begin coaching". Demo and older papers keep the legacy label.
-  const beginCoachingCta = !demoMode && brief?.northstar !== false;
+  // Short Stage 1: assignment, summary, Begin coaching. Demo and an unset flag stay here.
+  // A legacy paper that already wrote an early take keeps that gate.
+  const shortStage1 = stage1SkipsEarlyTake({
+    demoMode,
+    northstar: brief?.northstarSet ? brief.northstar : null,
+    hasEarlyTake: Boolean(earlyStance?.answerText.trim()),
+  });
+  const beginCoachingCta = shortStage1;
   // A refresh after the card was confirmed used to reopen the ideas question; send them back to the summary.
   useEffect(() => {
     if (checklistConfirmed) cardOkRef.current = true;
@@ -2046,7 +1979,7 @@ export function AssignmentIntake({
     const view = await briefCall({ action: "confirm_readback" });
     if (view && !view.options) void briefCall({ action: "options" });
     // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
-    if (view?.northstar || briefRef.current?.northstar) {
+    if (view?.northstar || briefRef.current?.northstar || shortStage1) {
       markPendingStage2(paperId);
       const left = await completeStage1();
       // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
@@ -3494,6 +3427,7 @@ export function AssignmentIntake({
                 {ASSIGNMENT_UPLOAD_HINT}
               </p>
             ) : null}
+            <PriorWriting paperId={paperId} demoMode={demoMode} />
             {hasFiles ? (
               <>
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">

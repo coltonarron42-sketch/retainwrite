@@ -63,8 +63,8 @@ describe("collectVoicePieces: every student-authored answer, every stage", () =>
 
 describe("Stage 1 has no voice step, gate, progress item or copy", () => {
   it("no new personal_1 / fallback_voice questions (only kept when already answered)", () => {
-    expect(intake).toContain('if (!northstar && has("personal_1")) plan.push({');
-    expect(intake).toContain('if (!northstar && has("fallback_voice")) {');
+    expect(intake).toContain("buildStage1CoachingPlan(answers)");
+    expect(intake).not.toContain("Write at least a few sentences");
     expect(intake).not.toMatch(/needFallback|fallbackOff|evaluateStage1VoiceMinimum|voiceEval|voiceWordsMet/);
   });
   it("the gate and composer never mention voice amount", () => {
