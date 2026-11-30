@@ -45,6 +45,18 @@ export function probeSubmitTransition(
  * Continue anyway does not lock and does not replace Yes, lock it in / Not yet.
  * The student goes on to confirm and can still lock or step back.
  */
-export function afterContinueAnyway(): { loopStep: "confirm"; continued: true; status: "open"; logicRevealed: true } {
-  return { loopStep: "confirm", continued: true, status: "open", logicRevealed: true };
+export function afterContinueAnyway(): { loopStep: "confirm"; continued: true; status: "open"; logicRevealed: true; showWarning: true } {
+  return { loopStep: "confirm", continued: true, status: "open", logicRevealed: true, showWarning: true };
+}
+
+/** The Pattern 9 card stays up after Continue anyway, while Yes / Not yet are shown (QA #103). */
+export function keepLogicWarningCard(section: {
+  loopStep?: string;
+  continued?: boolean;
+  logic?: { result?: { tier?: string } } | null;
+}): boolean {
+  const tier = section.logic?.result?.tier;
+  if (tier !== "moderate" && tier !== "strong") return false;
+  if (section.loopStep === "logic_check") return true;
+  return section.loopStep === "confirm" && Boolean(section.continued);
 }

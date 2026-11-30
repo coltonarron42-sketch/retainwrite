@@ -18,10 +18,10 @@ export type PaperSectionPlan = {
 /** Format-only parts: not Stage 2 loop tabs. */
 const FORMAT_ONLY = /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|bibliography|abstract)$/i;
 
+/** Trim a sheet or student title. Never title-case: keep the wording they typed. */
 export function displaySectionLabel(raw: string): string {
   const t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
-  if (!t) return "";
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  return t;
 }
 
 export function kindOfSection(title: string): SectionKind | "format" {
@@ -118,7 +118,7 @@ export function assignmentSections(input: {
     if (other.length > plan.length) plan = other;
   }
   // Student-named sections (Stage 2 empty-sections path) when the sheet named none.
-  if (!plan.length) plan = coachingSectionsFromTitles(input.namedByStudent ?? []);
+  if (!plan.length) plan = coachingSectionsFromTitles(input.namedByStudent ?? [], { exact: true });
   return plan;
 }
 
