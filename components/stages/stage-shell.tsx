@@ -11,6 +11,7 @@ import type { StageProgressRow } from "@/lib/stages/assert";
 import { stageView } from "@/lib/stages/gate-guard";
 import { SoftGateView } from "@/components/stages/soft-gate-view";
 import { STAGE_LABELS } from "@/lib/config";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { getDemoPaper, upsertDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -39,6 +40,9 @@ export function StageShell({
 }: Props) {
   const router = useRouter();
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(undefined);
+  // Demo and older non-north-star papers keep the 1-of-6 lock bar. t268u hides it (QA residual).
+  const [northstar, setNorthstar] = useState<boolean | null>(demoMode ? false : null);
+  const legacyBar = showLegacyStageBar({ demoMode, northstar });
 
   useEffect(() => {
     if (initialPaper) {
@@ -91,12 +95,15 @@ export function StageShell({
   );
   const backHref = `/app/papers/${paperId}/stage/${here}`;
   const backLabel = `Back to Stage ${here}: ${STAGE_LABELS[here - 1] ?? ""}`;
-  if (view === "ahead") {
-    return (
-      <div className="flex min-h-[70vh] flex-1 flex-col">
+  const progress = legacyBar ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6 pt-2" : "px-6 pt-2 md:px-16"}>
           <StageProgress paperId={paperId} current={stage} statuses={statuses} />
         </div>
+      ) : null;
+  if (view === "ahead") {
+    return (
+      <div className="flex min-h-[70vh] flex-1 flex-col">
+        {progress}
         <SoftGateView paperId={paperId} stage={stage} paperStage={here} />
         {dock}
       </div>
@@ -106,10 +113,8 @@ export function StageShell({
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col">
-      {/* PLAN.md 9: a slim progress row, not a stage sidebar. */}
-      <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6 pt-2" : "px-6 pt-2 md:px-16"}>
-        <StageProgress paperId={paperId} current={stage} statuses={statuses} />
-      </div>
+      {/* PLAN.md 9: slim 1-of-6 row for demo / legacy papers only (t268u hides it). */}
+      {progress}
       {review ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6" : "px-6 md:px-16"} data-stage-view="review">
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
@@ -139,6 +144,7 @@ export function StageShell({
               accountPaper={demoMode ? null : paper}
               initialRequirements={initialRequirements}
               initialRawText={initialRawText}
+              onNorthstar={setNorthstar}
             />
           </div>
         ) : (
@@ -152,6 +158,7 @@ export function StageShell({
             storyAnswer={storyAnswer}
             savedBeat={paper.stage_progress.find((row) => row.stage === 5)?.data ?? null}
             persist={!demoMode}
+            onNorthstar={setNorthstar}
             stageProgress={paper.stage_progress.map((row) => ({
               stage: row.stage,
               status: row.status,

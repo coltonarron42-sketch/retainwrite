@@ -136,13 +136,13 @@ export function MicMuteButton({ className, compact = false }: { className?: stri
 }
 
 /** Eyebrow row with the voice switch on the right (Mute is on the composer, by the mic). */
-export function ChatHeader({ eyebrow, eyebrowClassName, hideVoice = false }: { eyebrow: string; eyebrowClassName: string; hideVoice?: boolean }) {
+export function ChatHeader({ eyebrow, eyebrowClassName, hideVoice = false }: { eyebrow?: string; eyebrowClassName: string; hideVoice?: boolean }) {
   return (
     <div className="flex min-h-[48px] items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2" data-pau-presence>
         {/* Her small face at the top of the chat: an occasional glance and blink. */}
         <PauFace alive className="hidden h-7 w-7 sm:block" />
-        <p className={eyebrowClassName}>{eyebrow}</p>
+        {eyebrow ? <p className={eyebrowClassName}>{eyebrow}</p> : null}
       </div>
       <div className="flex items-center gap-1">
         {hideVoice ? null : <VoiceToggle />}

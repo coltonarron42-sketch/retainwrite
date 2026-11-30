@@ -85,7 +85,8 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
-import { clearPendingStage2, isPendingStage2, markPendingStage2 } from "@/lib/stage1/pendingStage2";
+import { clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, markPendingStage2, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -207,6 +208,7 @@ type Props = {
   accountPaper?: DemoPaper | null;
   initialRequirements?: AssignmentRequirements | null;
   initialRawText?: string;
+  onNorthstar?: (northstar: boolean) => void;
 };
 
 const CITATION_OPTIONS: Array<CitationStyle | ""> = [
@@ -496,6 +498,7 @@ export function AssignmentIntake({
   accountPaper = null,
   initialRequirements = null,
   initialRawText = "",
+  onNorthstar,
 }: Props) {
   const router = useRouter();
   const resumedIntake = useRef(false);
@@ -745,6 +748,7 @@ export function AssignmentIntake({
   /** The field-by-field editor behind Pau's "Fix something". */
   const [editingDetails, setEditingDetails] = useState(false);
   const [confirming, setConfirming] = useState(() => isPendingStage2(paperId));
+  const confirmingRef = useRef(confirming);
   const [startingStance, setStartingStance] = useState(false);
   const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
   const [storyAngles, setStoryAngles] = useState<StoryAngle[]>([]);
@@ -1715,22 +1719,42 @@ export function AssignmentIntake({
   // This effect must live above any early return — placing it after the
   // "Picking up where you left off…" gate threw on every new paper (QA #111).
   useEffect(() => {
-    if (!paperId || !isPendingStage2(paperId)) return;
-    // An empty untitled paper (no confirmed assignment) must not resume Stage 2.
-    if (!paper || !requirements || resumePending || !confirmReady) return;
+    if (!shouldResumePendingStage2({
+      paperId,
+      pending: isPendingStage2(paperId),
+      paper,
+      requirements,
+      confirmReady,
+      resumePending,
+    })) return;
+    // Keep Starting… even if a start is already in flight (no second confirm).
     setConfirming(true);
+    confirmingRef.current = true;
+    if (inFlightStage2Start(paperId)) return;
     let cancelled = false;
     void (async () => {
       const start = completeStage1Ref.current;
       if (!start) return;
       const left = await start();
       if (cancelled) return;
-      if (!left) setConfirming(isPendingStage2(paperId));
+      if (!left) {
+        confirmingRef.current = isPendingStage2(paperId);
+        setConfirming(isPendingStage2(paperId));
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, [paperId, paper, requirements, confirmReady, resumePending]);
+
+  useEffect(() => {
+    if (demoMode) {
+      onNorthstar?.(false);
+      return;
+    }
+    if (brief?.northstar) onNorthstar?.(true);
+    else if (brief?.northstarSet) onNorthstar?.(false);
+  }, [demoMode, brief?.northstar, brief?.northstarSet, onNorthstar]);
 
   // Nothing (no intro, no prefill, no speech) until the restore completes,
   // including the saved read-back turns (QA 5:44 PM).
@@ -1941,7 +1965,7 @@ export function AssignmentIntake({
   }
 
   async function confirmCard(opts?: { aiPolicyAck?: boolean }) {
-    if (!requirements || confirming) return;
+    if (!requirements || !claimBeginCoaching(confirmingRef)) return;
     const gate = assertAssignmentConfirmGate(requirements);
     if (!gate.ok) {
       setError(gate.reasons[0] ?? "Fix the citation style description first.");
@@ -1982,6 +2006,7 @@ export function AssignmentIntake({
         if (!demoMode) {
           setError(data.error ?? "We couldn't save this assignment. Please try again.");
           clearPendingStage2(paperId);
+          releaseBeginCoaching(confirmingRef);
           setConfirming(false);
           return;
         }
@@ -1990,6 +2015,7 @@ export function AssignmentIntake({
       if (!demoMode) {
         setError("We couldn't save this assignment. Please try again.");
         clearPendingStage2(paperId);
+        releaseBeginCoaching(confirmingRef);
         setConfirming(false);
         return;
       }
@@ -2026,6 +2052,7 @@ export function AssignmentIntake({
       // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
       if (!left) {
         clearPendingStage2(paperId);
+        releaseBeginCoaching(confirmingRef);
         setConfirming(false);
       }
       dropSent();
@@ -2033,6 +2060,7 @@ export function AssignmentIntake({
       return;
     }
     clearPendingStage2(paperId);
+    releaseBeginCoaching(confirmingRef);
     setConfirming(false);
     setScreen("coaching");
     setQIndex(0);
@@ -3304,7 +3332,7 @@ export function AssignmentIntake({
   }
 
   async function completeStage1(): Promise<boolean> {
-    if (!requirements || !paper || startingStance) return false;
+    if (!requirements || !paper) return false;
     if (!cardGate.ok && !cardOkRef.current) {
       setError("Confirm the assignment card first.");
       return false;
@@ -3313,6 +3341,11 @@ export function AssignmentIntake({
       setError("Add a couple more sentences to your early take.");
       return false;
     }
+    return shareStage2Start(paperId, completeStage1Work);
+  }
+
+  async function completeStage1Work(): Promise<boolean> {
+    if (!requirements || !paper) return false;
     setStartingStance(true);
     markPendingStage2(paperId);
 
@@ -3405,6 +3438,8 @@ export function AssignmentIntake({
   }
   completeStage1Ref.current = completeStage1;
 
+  const intakeEyebrow = showLegacyStageBar({ demoMode, northstar: brief?.northstar }) ? "Stage 1 · Intake" : "";
+
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;
     const uploadSpeak: SpeakItem[] = [
@@ -3414,7 +3449,7 @@ export function AssignmentIntake({
     return (
       <div className="mx-auto max-w-[680px]">
         <SpeakNew scope={paperId} items={rtMode ? [] : uploadSpeak} />
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         <div className="mt-4 space-y-6">
           <PauPauGroup
             showName
@@ -3500,7 +3535,7 @@ export function AssignmentIntake({
   if (screen === "parsing") {
     return (
       <div className="mx-auto max-w-[680px]">
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         <div className="mt-4 space-y-6">
           <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />
           {sentMessage ? <StudentBubble message={sentMessage} /> : null}
@@ -3560,7 +3595,7 @@ export function AssignmentIntake({
   if (screen === "card" && requirements && !editingDetails) {
     return (
       <div className="mx-auto max-w-[680px]">
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         {focusTools}
         <div className="mt-4 space-y-6">
           {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
@@ -4730,7 +4765,7 @@ export function AssignmentIntake({
     return (
       <div className="mx-auto max-w-[680px]">
         <SpeakNew scope={paperId} items={rtMode ? [] : threadSpeak} />
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         {focusTools}
         <div className="mt-4 space-y-4" aria-label="Conversation with Pau" role="log">
           {/* PC-28: on a return, the one opener first; earlier turns stay in "Past chat". */}

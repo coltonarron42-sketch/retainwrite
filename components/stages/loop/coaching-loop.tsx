@@ -24,6 +24,7 @@ import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
 import { placeholderCardFromLead, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { UnnamedSectionsChat } from "@/components/stages/loop/unnamed-sections-chat";
@@ -224,6 +225,7 @@ type Props = {
     progress: StageProgressRow[],
     currentStage: number,
   ) => void | boolean | Promise<void | boolean>;
+  onNorthstar?: (northstar: boolean) => void;
 };
 
 
@@ -312,6 +314,7 @@ export function CoachingLoop({
   persist = true,
   stageProgress = [],
   onStageProgress,
+  onNorthstar,
 }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
@@ -363,7 +366,16 @@ export function CoachingLoop({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperId, persist, stage]);
+  useEffect(() => {
+    if (!persist) {
+      onNorthstar?.(false);
+      return;
+    }
+    if (pctx?.northstar) onNorthstar?.(true);
+    else if (pctx && pctx.northstar === false) onNorthstar?.(false);
+  }, [persist, pctx?.northstar, pctx, onNorthstar]);
   const introReady = !persist || pctxSettled;
+  const legacyStageBar = showLegacyStageBar({ demoMode: !persist, northstar: pctx?.northstar ?? (persist ? true : false) });
   // PC-28: the skeleton (ghost paper #1 shape, ghost #2 body titles) plus the student's own words.
   const skelSections = session?.sections ?? [];
   const skelWords: SkeletonWords = skeletonWordsFromSession(skelSections, session?.outlineDone ?? [], keptIdeas);
@@ -1657,7 +1669,7 @@ export function CoachingLoop({
           Opening the next stage…
         </p>
       ) : null}
-      {stage >= 4 ? (
+      {stage >= 4 && legacyStageBar ? (
         <div className="mb-4 flex items-center gap-3">
           {/* Sources already has a shell in PLAN.md; presence only, no Stage 4 logic. */}
           {stage === 4 ? <PauFace alive className="h-10 w-10 shrink-0" /> : null}
@@ -1682,6 +1694,7 @@ export function CoachingLoop({
       ) : null}
       {stage === 2 && section && introReady ? (
         <StanceChat
+          legacyStageBar={legacyStageBar}
           sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
           skeleton={skeleton}
           earlier={stage1Past}
@@ -1829,6 +1842,7 @@ export function CoachingLoop({
       {stage === 3 &&
       productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (
         <OutlineChat
+          legacyStageBar={legacyStageBar}
           sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
           skeleton={skeleton}
           earlier={stage2Past}
