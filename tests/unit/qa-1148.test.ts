@@ -163,8 +163,7 @@ describe("#5 lead search terms, variety, punctuation", () => {
   });
   it("the Quick lesson is Body-only by design (the concept is taught where it's applied)", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
-    expect(loop).toMatch(/key: "intro"[^\n]*concept: null/);
-    expect(loop).toMatch(/key: "conclusion"[^\n]*concept: null/);
+    expect(loop).toMatch(/s\.kind === "intro" \|\| s\.kind === "conclusion" \? null : concept/);
     expect(read("PLAN.md")).toMatch(/Quick lesson[^\n]*Body/);
   });
 });
