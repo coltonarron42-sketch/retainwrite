@@ -39,7 +39,7 @@ function needsFor(kind: SectionKind, title: string): string {
   if (kind === "counterargument") return "Address a counterargument and rebuttal";
   if (kind === "conclusion") return "Close the paper";
   if (kind === "body") return "Develop the main examples";
-  return title;
+  return "";
 }
 
 function uniqueKey(kind: SectionKind, title: string, used: Set<string>): string {

@@ -2,7 +2,6 @@
 // t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
 
 import { assignmentSections, coachingSectionsFromTitles, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
-import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
 
 export type RoadmapRow = {
@@ -25,6 +24,7 @@ export type RoadmapInput = {
 };
 
 const GENERIC_BODY = /^(?:(?:the |a )?body(?: paragraphs?)?(?: with evidence)?|supporting paragraphs?|evidence paragraphs?)$/i;
+const RENAME_JUNK = /^(i\s+don'?t\s+know|idk|not\s+sure|whatever|you\s+pick|n\/?a|none|no\s+idea|help\s+me|just\s+write\s+it)$/i;
 
 function wordsOf(input: RoadmapInput): { low: number; high: number } | null {
   if (input.wordsMin || input.wordsMax) {
@@ -42,6 +42,14 @@ function estimateFor(count: number, range: { low: number; high: number } | null)
   return `about ${share} words (an estimate)`;
 }
 
+/** A job line is a real summary. The section title is not repeated as its own job. */
+export function sectionJobLine(title: string, summary: string | null | undefined): string {
+  const job = (summary ?? "").replace(/\s+/g, " ").trim();
+  const name = title.replace(/\s+/g, " ").trim();
+  if (!job || job.toLowerCase() === name.toLowerCase()) return "";
+  return job;
+}
+
 function jobFor(plan: PaperSectionPlan, graded: string[]): string {
   const title = plan.title.toLowerCase();
   const hit = graded.find((line) => {
@@ -52,10 +60,7 @@ function jobFor(plan: PaperSectionPlan, graded: string[]): string {
     if (/body|evidence|support/.test(title) && /evidence|body|support|source/.test(g)) return true;
     return false;
   });
-  if (hit) return hit.replace(/\s+/g, " ").trim();
-  const own = plan.title.replace(/\s+/g, " ").trim();
-  if (own.length > 12 && !GENERIC_BODY.test(own)) return own;
-  return plan.needs;
+  return sectionJobLine(plan.title, hit ?? plan.needs);
 }
 
 function row(plan: PaperSectionPlan, graded: string[], estimate: string | null): RoadmapRow {
@@ -113,18 +118,34 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
     : "Here's the paper, section by section. Each line is that section's job.";
   const lines = [
     opener,
-    ...rows.map((r, i) => `${i + 1}. ${r.title}. ${r.job}${r.estimate ? `. ${r.estimate}` : ""}.`),
+    ...rows.map((r, i) => {
+      const job = r.job.trim();
+      const estimate = r.estimate ? ` ${r.estimate}.` : "";
+      return job ? `${i + 1}. ${r.title}. ${job}${r.estimate ? `. ${r.estimate}` : ""}.` : `${i + 1}. ${r.title}.${estimate}`;
+    }),
     "Does this order work? You can rename or reorder anything the assignment allows.",
   ];
   return { proposed, rows, lines };
 }
 
-/** A typed adjustment replaces the list. Empty or junk stays on the current list. */
+/**
+ * The rename box is one title. Commas and "and" stay in that title.
+ * Casing stays as typed. Empty or junk does not replace the list.
+ */
 export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[] | null {
-  const plans = plansFromStudentSections(text);
-  if (!plans.length) return null;
-  const estimate = current.find((r) => r.estimate)?.estimate ?? null;
-  return plans.map((p) => ({ key: p.key, title: p.title, job: p.needs || p.title, estimate }));
+  const title = text.replace(/\s+/g, " ").trim();
+  if (!title || RENAME_JUNK.test(title)) return null;
+  const plan = coachingSectionsFromTitles([title], { exact: true })[0];
+  if (!plan) return null;
+  const estimate = current.find((row) => row.estimate)?.estimate ?? null;
+  return [
+    {
+      key: current.length === 1 ? current[0]!.key : plan.key,
+      title,
+      job: sectionJobLine(title, plan.needs),
+      estimate,
+    },
+  ];
 }
 
 /**

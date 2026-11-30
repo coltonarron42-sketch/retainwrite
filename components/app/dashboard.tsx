@@ -15,7 +15,7 @@ type Listed = DemoPaper & { has_draft?: boolean };
 type Props = {
   mode?: "live" | "demo";
   papers?: Listed[];
-  credits?: number;
+  credits?: number | null;
   freePaperAvailable?: boolean;
 };
 
@@ -34,7 +34,7 @@ export function Dashboard({
     setPapers(listDemoPapers());
   }, [mode]);
 
-  const creditCount = mode === "live" ? credits : (profile?.paper_credits ?? 0);
+  const creditCount = mode === "live" ? (credits === undefined ? 0 : credits) : (profile?.paper_credits ?? 0);
   const freeLeft =
     mode === "live" ? freePaperAvailable : Boolean(profile && !profile.free_paper_used);
 
@@ -47,8 +47,9 @@ export function Dashboard({
               Your papers
             </h1>
             <p className="mt-2 text-[16px] leading-[1.6] text-ds-muted">
-              Credits: {creditCount}
-              {freeLeft ? " · first paper still free" : ""}
+              {creditCount == null ? "" : `Credits: ${creditCount}`}
+              {creditCount != null && freeLeft ? " · " : ""}
+              {freeLeft ? "first paper still free" : ""}
             </p>
           </div>
           <Link href="/app/papers/new" className="ds-btn-primary w-full sm:w-auto">

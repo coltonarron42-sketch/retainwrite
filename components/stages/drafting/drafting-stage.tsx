@@ -27,6 +27,7 @@ import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
 import { draftBoxText, draftWipKey } from "@/lib/papers/draft-box";
+import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
@@ -458,9 +459,9 @@ export function DraftingStage({
         ))}
       </div>
       <nav aria-label="Paper progress" className="mb-4">
-        <p className="sr-only">
-          Paragraph {index + 1} of {plan.length} in progress
-        </p>
+        {draftProgressLabel(index, plan.length, keepReady) ? (
+          <p className="sr-only">{draftProgressLabel(index, plan.length, keepReady)}</p>
+        ) : null}
         <button
           type="button"
           className="flex h-2 w-full gap-1 opacity-40"
