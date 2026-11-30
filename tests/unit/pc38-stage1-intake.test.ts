@@ -64,7 +64,7 @@ describe("upload first, never a long typed answer", () => {
 describe("the read-back: sections, length, citation style, what success looks like", () => {
   it("keeps the required parts even when the plain 'must include' list is set", () => {
     const text = readBackParas(leadershipCard(), { plain, seed: "x" }).join(" ");
-    expect(text).toMatch(/1,200–1,500 word/);
+    expect(text).toMatch(/1,200–1,500-?word/);
     expect(text).toMatch(/You'll need .*a clear thesis in your introduction.*a conclusion.*a References page/);
     expect(text).toMatch(/A strong answer needs one real leader/);
     expect(text).toMatch(/If anything's off, just tell me in your own words/);
