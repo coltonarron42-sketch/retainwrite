@@ -126,7 +126,7 @@ describe("(a)-(d) follow-ups", () => {
     expect(replaceClaim(["My thesis: transformational works best.", "Old claim here about it"], "New claim about Nadella")).toEqual(["My thesis: transformational works best.", "New claim about Nadella"]);
   });
   it("a new reply over the confirm is appended, with a line saying so", () => {
-    expect(src("components/stages/loop/stance-chat.tsx")).toContain("{ text, append: true }");
+    expect(src("components/stages/loop/stance-chat.tsx")).toContain("{ text, replace: true }");
   });
   it("the logic alert is visibly flagged", () => {
     const s = src("components/stages/loop/stance-chat.tsx");

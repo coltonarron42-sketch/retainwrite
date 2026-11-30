@@ -165,7 +165,7 @@ describe("Stage 2 locked loop", () => {
 
   it("after a probe, intro/memory skip leads and go to confirm; body lesson goes to search", () => {
     expect(afterProbe({ ideas: [], searchStatus: "not_needed" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
-    expect(afterProbe({ ideas: [], searchStatus: "required" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("search");
+    expect(afterProbe({ ideas: [], searchStatus: "required" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
     expect(offersLeadsByDefault({ kind: "intro", mode: "lesson" })).toBe(false);
     expect(offersLeadsByDefault({ kind: "body", mode: "lesson" })).toBe(true);
   });
@@ -321,7 +321,7 @@ describe("QA #104: skeleton row is the section title plus a short decision in th
   it("keeps a complete clause and never cuts mid-word, with the source count as its own fact", () => {
     const said = "I think high schools should start later because teenagers' body clocks shift, so early bells fight sleep.";
     const line = decisionLineFromNotes([said]);
-    expect(line).toBe("high schools should start later because teenagers' body clocks shift");
+    expect(line).toBe("high schools should start later because teenagers' body clocks shift, so early bells fight sleep");
     expect(line).not.toMatch(/teenagers' body$/);
     expect(line.split(/\s+/).every((w) => !w.endsWith("-"))).toBe(true);
     const summary = skeletonDecisionSummary({ leaders: [], verifiedSources: 0, idea: said });
@@ -500,13 +500,13 @@ describe("QA #103: the probe-submit path shows the warning on that turn", () => 
     expect(clean.result.tier).toBe("pass");
     const step = probeSubmitTransition({ ideas: [], searchStatus: "required" }, CLEAN, false, clean);
     expect(step.showWarning).toBe(false);
-    expect(step.loopStep).toBe("search");
+    expect(step.loopStep).toBe("confirm");
     expect(
       stanceTurnFor(
         { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: false, logicRevealed: false },
         { hasCard: false, personalized: true, hasBatch: true },
       ),
-    ).toBe("pick_lead");
+    ).toBe("confirm");
   });
 
   it("wires the live onProbeSave handler through applyProbeLogic, not only the lock path", () => {

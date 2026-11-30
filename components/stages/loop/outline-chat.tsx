@@ -480,7 +480,7 @@ export function OutlineChat(props: Props) {
             <div className="space-y-1 border-t border-ds-border pt-3 text-[16px]">
               {props.skipped.map((item) => (
                 <p key={item.key}>
-                  You skipped {item.title}. It needs to be finished before you start your draft.{" "}
+                  You skipped {item.title}. You can come back to it anytime.{" "}
                   <button type="button" className={`ds-focus min-h-[48px] ${dsLink}`} onClick={() => props.onGoBack(item.key)}>
                     Go back to {item.title}
                   </button>

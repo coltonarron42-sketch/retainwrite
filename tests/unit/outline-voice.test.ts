@@ -21,7 +21,8 @@ describe("Stage 3 voice", () => {
   });
   it("persona: coaching only, their words only, one quip, no cartoon joke", () => {
     const s = buildStage3Instructions(stage3Block({ stage: 3, topic: "Start times", prompt: null, sections: [{ key: "intro", title: "Introduction", done: false }], current: { title: "Introduction", needs: "hook", notes: ["teens are tired"] } }), []);
-    expect(s).toContain("Stage 3, Outline");
+    expect(s).toContain("sentence-by-sentence drafting");
+    expect(s).not.toContain("Stage 3, Outline");
     expect(s).toContain("never write any part of their paper or their outline");
     expect(s).toContain("word for word");
     expect(s).toMatch(/never the cartoon joke/);

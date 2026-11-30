@@ -108,7 +108,7 @@ describe("logic-check continue from stage 2", () => {
         progress: startAtStance(),
         sections: [{ status: "open" }, { status: "open" }, { status: "confirmed" }],
       }),
-    ).toBe("stance");
+    ).toBe("stay");
   });
 
   it("repairs a paper stuck on the Conclusion save after Outline unlocked", () => {

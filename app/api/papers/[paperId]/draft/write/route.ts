@@ -11,6 +11,7 @@ const bodySchema = z.object({
         key: z.string(),
         sectionKey: z.string(),
         status: z.enum(["locked", "open", "saved", "needs_review"]),
+        confirmed: z.boolean().optional(),
       }),
     )
     .max(24),

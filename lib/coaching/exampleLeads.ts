@@ -32,6 +32,18 @@ export function coachingSubject(input: {
 }
 
 /** Course-title leads are not something a student can look up. */
+/** True when a "lead" is really the student's own claim. That is not a source. */
+export function isOwnIdeaLead(name: string, ideas: string[]): boolean {
+  const n = name.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!n) return false;
+  if (/^you wrote\b/i.test(name)) return true;
+  return ideas.some((idea) => {
+    const a = idea.replace(/\s+/g, " ").trim().toLowerCase();
+    if (a.length < 8) return false;
+    return n === a || n.includes(a) || a.includes(n);
+  });
+}
+
 export function visibleSourceLead(lead: string | null | undefined): string | null {
   const text = lead?.trim() ?? "";
   if (!text) return null;
@@ -238,17 +250,9 @@ function sectionLeadBatch(ctx: {
   const { section, subject, question, idea, ref } = ctx;
   const part = section.title.toLowerCase();
   const role = sectionRole(section);
-  const focus = idea ? noteFocus(idea) : "";
-  // A student quote keeps exactly their own punctuation (QA 3:35 D: nothing is
-  // added inside the marks) and is never last in a question, so a template '?'
-  // can't turn it into one (QA 2:31 #3a). One framing rule for every section:
-  // the first title opens with "You wrote “…”" and every later mention of the
-  // note says "your point".
-  // No mark is added after the closing quote either (QA 4:42 #4): a dash joins
-  // the quote to the question instead of a stray "”.".
-  const quoted = focus ? `“${focus}”` : "";
-  const about = focus ? "your point" : question ? "your question" : subject;
-  const youWrote = (ask: string) => (quoted ? `You wrote ${quoted} — ${ask.charAt(0).toLowerCase()}${ask.slice(1)}` : ask);
+  // Their sentence is never the lead name (QA #118). Leads are things to look up.
+  const about = question ? "your question" : subject;
+  const youWrote = (ask: string) => ask;
   // Keywords only: never the student's raw sentence in a search box.
   const topicTerm = searchPhrase(ctx.search);
   const extra = idea ? noteKeywords(idea, topicTerm) : [];
@@ -314,7 +318,7 @@ function sectionLeadBatch(ctx: {
       },
     ],
     wildcard: {
-      name: `Outside this class: where else ${focus ? `the idea in your ${part}` : question ? "a question like yours" : subject} comes up`,
+      name: `Outside this class: where else ${idea ? `the idea in your ${part}` : question ? "a question like yours" : subject} comes up`,
       rubricMatch: 0.22,
       rubricRef: ref,
       lessonLink: `Same pattern as your ${part}`,

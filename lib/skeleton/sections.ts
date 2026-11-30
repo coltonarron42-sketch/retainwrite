@@ -2,6 +2,7 @@
 // PC-30 The Skeleton (full screen): the paper's sections in order, which ones are done, and
 // where each one is worked on now. Pure functions over the existing data (the ghost shape view
 // and the student's saved section notes); nothing here stores or invents content.
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 
 export type SkeletonGroup = "intro" | "body" | "conclusion";
@@ -15,6 +16,8 @@ export type SessionSectionLike = {
   kind: string;
   status: string;
   ideas: string[];
+  /** The idea locked at confirm. Replaced notes stay in the chat, not here. */
+  lockedNotes?: string[] | null;
   title?: string;
   skeletonTitle?: string;
   skeletonSummary?: string;
@@ -190,6 +193,11 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
     const group: PaperSection["group"] = s.kind === "intro" ? "intro" : s.kind === "conclusion" ? "conclusion" : s.kind === "title" ? "title" : "body";
     const title = (s.skeletonTitle || s.title || s.key).replace(/\s+/g, " ").trim();
     const summary = (s.skeletonSummary ?? "").replace(/\s+/g, " ").trim();
+    const notes = s.status === "confirmed"
+      ? ((s.lockedNotes ?? []).map((n) => n.trim()).filter(Boolean).length
+          ? (s.lockedNotes ?? []).map((n) => n.trim()).filter(Boolean)
+          : confirmedNotes(s.ideas))
+      : [];
     return {
       id: s.key,
       kicker: null,
@@ -197,10 +205,10 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
       group,
       sectionKey: s.key,
       completed,
-      preview: completed ? (summary ? [summary] : kept(s.ideas ?? [])) : [],
+      preview: completed ? (summary ? [summary] : notes) : [],
       needsAttention: !completed,
       decisionSummary: completed && summary ? summary : null,
-      notes: kept(s.ideas ?? []),
+      notes,
     };
   });
 }

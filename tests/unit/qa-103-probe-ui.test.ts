@@ -130,13 +130,13 @@ describe("QA #103: the probe-submit handler renders the two-tier warning for the
     const step = probeSubmitTransition({ ideas: [], searchStatus: "required" }, CLEAN, false, logic);
     expect(logic.result.tier).toBe("pass");
     expect(step.showWarning).toBe(false);
-    expect(step.loopStep).toBe("search");
+    expect(step.loopStep).toBe("confirm");
     expect(
       stanceTurnFor(
         { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: false, logicRevealed: false },
         { hasCard: false, personalized: true, hasBatch: true },
       ),
-    ).toBe("pick_lead");
+    ).toBe("confirm");
     expect(host.textContent ?? "").not.toContain(LOGIC_CONTINUE);
   });
 });

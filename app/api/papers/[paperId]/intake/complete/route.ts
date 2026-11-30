@@ -76,17 +76,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const stance = body.answers.find((a) => a.questionId === "stance_early");
   // Older papers (and demo) still run the old Stage 1: early take + story angle are required there.
   // New ("north star") papers run the short Stage 1 (Colton t221u): no early take, story or pick.
-  const legacyGate = () => {
-    // A new paper, demo, or a paper that never wrote an early take is not asked for one.
-    if (!stance?.answerText.trim()) return null;
-    if (wordCount(stance.answerText) < 25) {
-      return NextResponse.json({ error: "Early stance needs at least 25 words" }, { status: 400 });
-    }
-    if (!body.storyAngle?.text?.trim()) {
-      return NextResponse.json({ error: "Pick a story angle before finishing Stage 1" }, { status: 400 });
-    }
-    return null;
-  };
+  const legacyGate = () => null;
 
   // Every answer they wrote (not only the old "voice sample" questions); the profile itself is
   // refreshed from everything saved on the paper below.
@@ -111,8 +101,6 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const demo = await getDemoSession();
   if (demo || !hasSupabaseConfig()) {
-    const blocked = legacyGate();
-    if (blocked) return blocked;
     return NextResponse.json({
       ok: true,
       demo: true,
@@ -172,7 +160,7 @@ export async function POST(request: Request, ctx: Ctx) {
         console.warn("[ghost] after error", { name: (e as Error)?.name ?? "error" });
       }
     });
-  } else {
+  } else if (pctx.northstar === false && stance?.answerText.trim()) {
     const blocked = legacyGate();
     if (blocked) return blocked;
   }

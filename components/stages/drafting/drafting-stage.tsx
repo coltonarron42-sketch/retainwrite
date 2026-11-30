@@ -15,6 +15,8 @@ import {
   type IntroVariant,
 } from "@/lib/coaching/introFormats";
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
+import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
+import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
@@ -125,6 +127,11 @@ export function DraftingStage({
   const [error, setError] = useState<string | null>(null);
   const [jumpBack, setJumpBack] = useState<number | null>(null);
   const [decline, setDecline] = useState(false);
+  const [example, setExample] = useState<LabeledExample | null>(null);
+  const [ideaCursor, setIdeaCursor] = useState(0);
+  const [lightNote, setLightNote] = useState<string | null>(null);
+  const [logicTier, setLogicTier] = useState<"pass" | "moderate" | "strong" | null>(null);
+  const [logicContinued, setLogicContinued] = useState(false);
   const [serverFlags, setServerFlags] = useState<ReadbackFlag[]>([]);
   const [serverIdeas, setServerIdeas] = useState<{ id: string; text: string; sectionKey: string }[] | null>(null);
   const milestoneHeading = useRef<HTMLHeadingElement>(null);
@@ -248,8 +255,6 @@ export function DraftingStage({
     sectionKey: current?.sectionKey,
     title: current?.title ?? "",
   });
-  const shownIdeas = serverIdeas ?? readback.ideas;
-
   useEffect(() => {
     if (!current || localIdeas.length === 0) {
       setServerFlags([]);
@@ -300,10 +305,17 @@ export function DraftingStage({
 
   async function saveSentence() {
     if (!current || !draft.trim()) return;
-    if (/write it for me|give me an example sentence/i.test(draft)) {
+    if (wantsPaperWritten(draft)) {
       setDecline(true);
+      setExample(null);
       return;
     }
+    if (wantsLabeledExample(draft)) {
+      setExample(labeledExample(current.kind));
+      setDecline(false);
+      return;
+    }
+    const editingLocked = Boolean(paragraphs?.length);
     const statuses = plan.map((row) => ({
       key: row.key,
       sectionKey: row.sectionKey,
@@ -311,6 +323,7 @@ export function DraftingStage({
         | "locked"
         | "open"
         | "saved",
+      confirmed: editingLocked ? true : undefined,
     }));
     const res = await fetch(`/api/papers/${paperId}/draft/write`, {
       method: "POST",
@@ -342,12 +355,18 @@ export function DraftingStage({
   }
 
   async function finishParagraph() {
-    const words = wordCount((saved[current.key] ?? []).join(" "));
-    if (words < current.minWords) {
-      setError(`Write at least ${current.minWords} words in your own words before this part is done.`);
-      return;
-    }
+    const text = (saved[current.key] ?? []).join(" ");
+    const words = wordCount(text);
+    setLightNote(words < current.minWords ? "This section is still short. You can still mark it done." : null);
     if (!checked) {
+      const logic = logicCheckFromNotes({
+        notes: text || current.notes.join(" "),
+        thesis,
+        assignmentText: "",
+        rubricRef: "lesson_concept",
+        mode: "lesson",
+      });
+      setLogicTier(logic.tier);
       setChecked(true);
       setStep("tighten");
       return;
@@ -497,15 +516,28 @@ export function DraftingStage({
             </div>
           ) : null}
           {step !== "opener" ? (
-            <div className="text-sm text-rw-ink/80">
-              <p>Here are the ideas we captured, in your words.</p>
+            <div className="text-sm text-rw-ink/80" data-draft-idea>
+              {(() => {
+                const ideas = current.notes.filter(Boolean);
+                const at = Math.min(ideaCursor, Math.max(0, ideas.length - 1));
+                const idea = ideas[at] ?? "";
+                const meta = sections.find((item) => item.key === current.sectionKey);
+                const choice = [meta?.chosenLead, meta?.teachAspect].filter(Boolean).join(" · ");
+                return (
+                  <>
+                    {choice ? <p data-draft-choice>You chose {choice}.</p> : null}
+                    {idea ? <p>Idea {ORDINALS[at] ?? String(at + 1)}: {idea}</p> : null}
+                    <p data-draft-job>{shapeLine}</p>
+                    {ideas.length > 1 && at < ideas.length - 1 ? (
+                      <button type="button" className="mt-2 text-rw-teal" onClick={() => setIdeaCursor(at + 1)}>
+                        Next idea
+                      </button>
+                    ) : null}
+                  </>
+                );
+              })()}
               {storyAngle ? <p className="mt-2">Your story: {storyAngle}</p> : null}
               {thesis ? <p>Your main point: {thesis}</p> : null}
-              <ol className="mt-2 list-decimal pl-5">
-                {shownIdeas.map((idea) => (
-                  <li key={idea.id}>{idea.text}</li>
-                ))}
-              </ol>
               {flags.map((flag) => (
                 <p key={flag.ideaId} className="mt-2">{flag.text}</p>
               ))}
@@ -540,9 +572,30 @@ export function DraftingStage({
                   </div>
                 </div>
               ) : null}
+              {example ? (
+                <aside className="rounded-md border border-rw-ink/15 bg-white px-3 py-2" data-labeled-example>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-rw-teal">{example.label}</p>
+                  <p className="mt-1">{example.example}</p>
+                </aside>
+              ) : null}
+              {lightNote ? <p className="text-sm text-rw-ink/70" data-draft-light>{lightNote}</p> : null}
+              {logicTier && logicTier !== "pass" && !logicContinued ? (
+                <div data-draft-logic>
+                  <p className="text-sm font-semibold">{logicTier === "strong" ? LOGIC_STRONG_HEADLINE : LOGIC_MODERATE_TITLE}</p>
+                  <Button type="button" variant="outline" data-continue-anyway onClick={() => { setLogicContinued(true); setChecked(true); setStep("tighten"); }}>
+                    {LOGIC_CONTINUE}
+                  </Button>
+                </div>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={() => void saveSentence()} disabled={!draft.trim()}>
                   Add sentence
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setExample(labeledExample(current.kind))}>
+                  Show an example
+                </Button>
+                <Button type="button" variant="outline" data-see-skeleton onClick={() => setScreen("review_all")}>
+                  See the whole paper
                 </Button>
                 <Button type="button" variant="outline" onClick={() => void finishParagraph()}>
                   {current.kind === "intro" ? "Check my intro" : "This paragraph is done"}

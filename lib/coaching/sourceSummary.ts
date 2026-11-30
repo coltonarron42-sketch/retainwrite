@@ -246,6 +246,42 @@ export function guardSourceSummary(
   return { ok: true };
 }
 
+/**
+ * A short digest of research already on hand for this lead.
+ * Not citable. Never invents a quote, a page, or a URL.
+ * No research text: the honest lead-to-check line.
+ */
+export function cardFromLeadResearch(input: {
+  name: string;
+  idea?: string;
+  concept?: string | null;
+  rubricRef?: string;
+  research?: string | null;
+}): SourceSummaryCard {
+  const raw = (input.research ?? "").replace(/\s+/g, " ").trim();
+  const searchHint = /^(try |what would you search|look for a |which part of your thinking)/i.test(raw);
+  const cleaned = raw
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/[“"][^”"]{0,240}[”"]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned || cleaned.length < 40 || searchHint) return placeholderCardFromLead(input);
+  const digest = cleaned.split(/\s+/).slice(0, 55).join(" ");
+  const name = input.name.replace(/\s+/g, " ").trim() || "this lead";
+  const card = placeholderCardFromLead(input);
+  return {
+    ...card,
+    claim: `${name} is a lead to check.`,
+    excerpt: "",
+    location: "",
+    summaryWritten: `${name}. ${digest} This is a short summary to check, not a source you can cite yet. Paste a quote or a link when you want to verify it.`,
+    spokenScript: `${name} is a lead to check. ${digest} Paste a quote or a link when you want to verify it.`,
+    isCitable: false,
+    heldText: false,
+    origin: "none",
+  };
+}
+
 /** A to-verify placeholder after a lead is picked, until the student pastes a quote or link. */
 export function placeholderCardFromLead(input: { name: string; idea?: string; concept?: string | null; rubricRef?: string }): SourceSummaryCard {
   const name = input.name.replace(/\s+/g, " ").trim() || "this lead";

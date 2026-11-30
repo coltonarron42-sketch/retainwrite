@@ -1,0 +1,135 @@
+// SOP: coaching only, never generate submission text.
+// t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
+
+import { assignmentSections, coachingSectionsFromTitles, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+import { plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
+
+export type RoadmapRow = {
+  key: string;
+  title: string;
+  job: string;
+  estimate: string | null;
+};
+
+export type RoadmapInput = {
+  assignmentText?: string | null;
+  structural?: string[] | null;
+  graded?: string[] | null;
+  wordsMin?: number | null;
+  wordsMax?: number | null;
+  /** Hidden ghost shape: body count and job labels only. Never the hidden draft. */
+  ghostBodies?: { title?: string | null; job?: string | null }[] | null;
+  /** Names the student already typed, when the assignment named none. */
+  alreadyNamed?: string[] | null;
+};
+
+const GENERIC_BODY = /^(?:(?:the |a )?body(?: paragraphs?)?(?: with evidence)?|supporting paragraphs?|evidence paragraphs?)$/i;
+
+function wordsOf(input: RoadmapInput): { low: number; high: number } | null {
+  if (input.wordsMin || input.wordsMax) {
+    const low = input.wordsMin || input.wordsMax || 0;
+    const high = input.wordsMax || input.wordsMin || low;
+    if (low >= 100) return { low, high };
+  }
+  return lengthRange(input.assignmentText ?? "");
+}
+
+function estimateFor(count: number, range: { low: number; high: number } | null): string | null {
+  if (!range || count < 1) return null;
+  const mid = Math.round((range.low + range.high) / 2);
+  const share = Math.max(40, Math.round(mid / count));
+  return `about ${share} words (an estimate)`;
+}
+
+function jobFor(plan: PaperSectionPlan, graded: string[]): string {
+  const title = plan.title.toLowerCase();
+  const hit = graded.find((line) => {
+    const g = line.toLowerCase();
+    if (/intro|thesis/.test(title) && /intro|thesis/.test(g)) return true;
+    if (/counter|rebut/.test(title) && /counter|rebut/.test(g)) return true;
+    if (/conclu/.test(title) && /conclu/.test(g)) return true;
+    if (/body|evidence|support/.test(title) && /evidence|body|support|source/.test(g)) return true;
+    return false;
+  });
+  if (hit) return hit.replace(/\s+/g, " ").trim();
+  const own = plan.title.replace(/\s+/g, " ").trim();
+  if (own.length > 12 && !GENERIC_BODY.test(own)) return own;
+  return plan.needs;
+}
+
+function row(plan: PaperSectionPlan, graded: string[], estimate: string | null): RoadmapRow {
+  return { key: plan.key, title: plan.title, job: jobFor(plan, graded), estimate };
+}
+
+function expandBodies(plans: PaperSectionPlan[], count: number, ghost: { title?: string | null; job?: string | null }[]): PaperSectionPlan[] {
+  const generic = plans.findIndex((p) => p.kind === "body" && GENERIC_BODY.test(p.title));
+  const bodyCount = plans.filter((p) => p.kind === "body" || p.kind === "counterargument").length;
+  if (generic < 0 || count <= bodyCount) return plans;
+  const extra = count - bodyCount;
+  const inserts: PaperSectionPlan[] = [];
+  for (let i = 0; i < extra + 1; i += 1) {
+    const g = ghost[i];
+    const title = g?.title?.trim() && !/^paragraph \d+$/i.test(g.title) ? g.title.trim() : `Body ${i + 1}`;
+    inserts.push({
+      key: i === 0 ? "body" : `body-${i + 1}`,
+      title,
+      kind: "body",
+      needs: g?.job?.trim() || "Develop one part of the argument",
+    });
+  }
+  return [...plans.slice(0, generic), ...inserts, ...plans.slice(generic + 1)];
+}
+
+/** The first Stage 2 frame: sections in order, each with its job. Not a teach or a probe. */
+export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; rows: RoadmapRow[]; lines: string[] } {
+  const graded = (input.graded ?? []).map((g) => g.trim()).filter(Boolean);
+  const named = assignmentSections({
+    structuralRequirements: input.structural ?? null,
+    sheetText: input.assignmentText ?? "",
+  });
+  const ghost = (input.ghostBodies ?? []).filter((b) => (b.title || b.job || "").trim());
+  const range = wordsOf(input);
+  const plan = bodyPlan({ text: input.assignmentText ?? "", words: range?.low ?? input.wordsMin ?? null });
+  const wantsCounter = /\bcounter-?argument\b|\brebuttal\b/i.test(input.assignmentText ?? "") || graded.some((g) => /counter|rebut/i.test(g));
+  const bodyTarget = Math.max(ghost.length, wantsCounter ? plan.withCounter : plan.bodies, 1);
+
+  let proposed = false;
+  let plans: PaperSectionPlan[];
+  if (named.length) {
+    plans = expandBodies(named, bodyTarget, ghost);
+  } else if ((input.alreadyNamed ?? []).some((t) => t.trim())) {
+    plans = coachingSectionsFromTitles(input.alreadyNamed ?? [], { exact: true });
+  } else {
+    proposed = true;
+    const titles = ghost.length
+      ? ["Introduction", ...ghost.map((b, i) => b.title?.trim() || b.job?.trim() || `Body ${i + 1}`), "Conclusion"]
+      : ["Introduction", ...Array.from({ length: bodyTarget }, (_, i) => `Body ${i + 1}`), "Conclusion"];
+    if (wantsCounter && !titles.some((t) => /counter|rebut/i.test(t))) titles.splice(titles.length - 1, 0, "Counterargument");
+    plans = coachingSectionsFromTitles(titles, { exact: true });
+    ghost.forEach((b, i) => {
+      const body = plans.filter((p) => p.kind === "body")[i];
+      if (body && b.job?.trim()) body.needs = b.job.trim();
+    });
+  }
+
+  const estimate = estimateFor(plans.length, range);
+  const rows = plans.map((p) => row(p, graded, estimate));
+  const opener = proposed
+    ? "The assignment didn't name the sections, so this is a proposal from the prompt, the required parts, and the rubric. Confirm it, or tell me what to change."
+    : "Here's the paper, section by section. Each line is that section's job.";
+  const lines = [
+    opener,
+    ...rows.map((r, i) => `${i + 1}. ${r.title}. ${r.job}${r.estimate ? `. ${r.estimate}` : ""}.`),
+    "Does this order work? You can rename or reorder anything the assignment allows.",
+  ];
+  return { proposed, rows, lines };
+}
+
+/** A typed adjustment replaces the list. Empty or junk stays on the current list. */
+export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[] | null {
+  const plans = plansFromStudentSections(text);
+  if (!plans.length) return null;
+  const estimate = current.find((r) => r.estimate)?.estimate ?? null;
+  return plans.map((p) => ({ key: p.key, title: p.title, job: p.needs || p.title, estimate }));
+}

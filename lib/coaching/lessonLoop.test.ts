@@ -514,7 +514,7 @@ describe("section locking, counterargument, and outline export", () => {
     ];
     expect(assertSectionStepUnlocked(sections, "b", "teach").ok).toBe(false);
     expect(nextSectionUnlocks(sections, "a")).toBe(true);
-    expect(stage5Locked([{ status: "skipped" }, { status: "confirmed" }])).toBe(true);
+    expect(stage5Locked([{ status: "skipped" }, { status: "confirmed" }])).toBe(false);
     expect(stage5Locked([{ status: "confirmed" }])).toBe(false);
     const state = { saved: true };
     expect(previewWritesNothing(state)).toBe(state);

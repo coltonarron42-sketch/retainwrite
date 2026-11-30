@@ -12,7 +12,7 @@ import Link from "next/link";
  */
 
 const PROOF_POINTS = [
-  "You own every sentence.",
+  "You learn the material while the paper gets done.",
   "One question at a time.",
   "We teach a concept, then ask about it.",
   "Progress saves as you go. Leave and resume anytime.",
@@ -27,7 +27,7 @@ const WE_GOT_YOU = [
 const RESULTS = [
   {
     name: "A paper you own",
-    copy: "Every sentence is yours, in your voice. You can stand behind it, explain it, and defend it.",
+    copy: "You can stand behind it, explain it, and defend it, because you understand what you wrote.",
   },
   {
     name: "The learning, too",
@@ -101,7 +101,7 @@ export function HomeEditorial({ startHref }: { startHref: string }) {
           Most writing help either leaves you alone with a blank page or does the work for you, and
           neither one teaches you anything. RetainWrite is the coach in between: it figures out what
           you already know, fills the gaps, and keeps you writing. You finish with a paper that&apos;s
-          really yours, and you actually understand what you wrote. We never write the paper for you.
+          really yours, and you actually understand and can defend what you wrote.
         </p>
       </section>
 

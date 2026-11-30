@@ -111,9 +111,10 @@ export function decisionLineFromNotes(notes: string[]): string {
     .map((n) => n.replace(/[.!?]+$/g, "").trim())
     .filter((n) => n.split(/\s+/).length >= 4)
     .filter((n) => !/^(i think|my idea is that)$/i.test(n));
-  // The lock is the latest idea, not the longest earlier note (QA #115).
+  // The lock is the latest idea, kept whole. A comma clause is part of the sentence (QA #118).
   const best = cleaned[cleaned.length - 1] ?? "";
-  return best ? completeClause(best, SKELETON_SUMMARY_MAX_WORDS) : "";
+  if (!best) return "";
+  return withoutDanglingTail(best.split(/\s+/).filter(Boolean)).join(" ");
 }
 
 /** YOUR CLAIM follows the idea being confirmed. A quote from a replaced note does not. */
@@ -142,7 +143,9 @@ export function skeletonSummaryWordCountOk(summary: string): boolean {
   const decision = skeletonDecisionPart(summary);
   if (!decision || /[.!?]$/.test(decision)) return false;
   if (/\S[-/]$/.test(decision)) return false; // mid-word / mid-hyphen clip
-  return skeletonSummaryWordCount(summary) <= SKELETON_SUMMARY_MAX_WORDS;
+  const last = decision.split(/\s+/).at(-1) ?? "";
+  if (/^(and|or|but|that|the|a|an)$/i.test(last)) return false;
+  return true;
 }
 
 export function ideaLabelsFromNotes(notes: string[], max = 2): string[] {

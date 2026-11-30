@@ -44,7 +44,7 @@ function usable(text: string | null | undefined): string | null {
  * Every student-authored answer, oldest first, deduped (one copy of each
  * Stage 1 question: the latest save wins; repeated chat lines count once).
  */
-export function collectVoicePieces(input: { intake?: IntakeVoiceRow[]; session?: LoopVoiceSession; priorWriting?: string | null }): VoicePiece[] {
+export function collectVoicePieces(input: { intake?: IntakeVoiceRow[]; session?: LoopVoiceSession }): VoicePiece[] {
   const pieces: VoicePiece[] = [];
   const seen = new Set<string>();
   const push = (stage: 1 | 2 | 3, raw: string | null | undefined, pasteRatio: number | null = null) => {
@@ -68,7 +68,6 @@ export function collectVoicePieces(input: { intake?: IntakeVoiceRow[]; session?:
   }
   for (const l of s?.transcript ?? []) if (l?.who === "you") push(2, l.text);
   for (const l of s?.outlineTranscript ?? []) if (l?.who === "you") push(3, l.text);
-  push(1, input.priorWriting, null);
   return pieces;
 }
 

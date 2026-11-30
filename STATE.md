@@ -1,5 +1,7 @@
 # STATE
 
+The locked student path on `pc39-stage2-research-loop` (t268u + t294u + t295u + t297u) is an open coaching chat: Stage 1 assignment and summary, Stage 2 roadmap then section research and lock, My Papers, and Edit this section. No word-count gates, no write-ahead block, no previous-paper upload. Off-task or inappropriate requests are still refused. The six-stage list below is the older snapshot, not that portal.
+
 Snapshot of what is visible on `main` at
 `871c55c6c2719588cf726926243c18093a305101` (squash-merge of #84, 25 Nov 2026,
 7:40 PM America/Denver). This file records implementation status only. It is

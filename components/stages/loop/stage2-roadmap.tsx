@@ -1,0 +1,81 @@
+"use client";
+
+// SOP: coaching only. The first Stage 2 frame: the roadmap, then one confirm.
+
+import { useState } from "react";
+import { adjustRoadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+
+type Props = {
+  proposed: boolean;
+  lines: string[];
+  rows: RoadmapRow[];
+  busy?: boolean;
+  doneTitles?: string[];
+  onConfirm: (rows: RoadmapRow[]) => void | Promise<void>;
+};
+
+export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], onConfirm }: Props) {
+  const [list, setList] = useState(rows);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+
+  function adjust() {
+    const next = adjustRoadmap(draft, list);
+    if (!next) {
+      setNote("Name the sections in the order you want, and I'll update the roadmap.");
+      return;
+    }
+    setList(next);
+    setDraft("");
+    setNote(null);
+  }
+
+  return (
+    <div className="mx-auto max-w-[680px]" data-stage2-roadmap data-roadmap-proposed={proposed ? "yes" : "no"}>
+      {lines.slice(0, 1).map((line) => (
+        <p key={line} className="text-[16px] leading-[1.6] text-ds-ink">
+          {line}
+        </p>
+      ))}
+      <ol className="mt-4 space-y-3">
+        {list.map((row, index) => (
+          <li key={`${row.key}-${index}`} data-roadmap-section={row.key} className="text-[16px] leading-[1.6] text-ds-ink">
+            <span className="font-semibold">{index + 1}. {row.title}.</span> {row.job}
+            {doneTitles.some((title) => title.toLowerCase() === row.title.toLowerCase()) ? <span data-roadmap-done> Done.</span> : null}
+            {row.estimate ? <span className="text-ds-muted"> {row.estimate}.</span> : null}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-4 text-[16px] leading-[1.6] text-ds-ink">
+        Does this order work? You can rename or reorder anything the assignment allows.
+      </p>
+      {note ? <p className="mt-2 text-[14px] text-ds-muted">{note}</p> : null}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          type="button"
+          className="ds-btn-primary"
+          data-roadmap-confirm
+          disabled={busy}
+          onClick={() => void onConfirm(list)}
+        >
+          This looks right
+        </button>
+        <button type="button" className="text-[16px] font-semibold text-ds-ink" data-roadmap-skip disabled={busy} onClick={() => void onConfirm(list)}>
+          Skip
+        </button>
+      </div>
+      <label className="mt-4 block text-[14px] text-ds-muted">
+        Rename or reorder
+        <textarea
+          className="mt-1 w-full rounded-[8px] border border-ds-border bg-ds-page px-3 py-2 text-[16px] text-ds-ink"
+          rows={2}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+      </label>
+      <button type="button" className="mt-2 text-[15px] font-semibold text-ds-ink" onClick={adjust}>
+        Update the roadmap
+      </button>
+    </div>
+  );
+}

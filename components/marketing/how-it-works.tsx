@@ -5,7 +5,7 @@ const STAGES = [
   { n: "", title: "Get on the same page", copy: "Pau reads the assignment with you and checks what it's really asking." },
   { n: "", title: "Catch up on the material", copy: "Haven't read it? Get the gist in plain words. Already read it? Skip ahead." },
   { n: "", title: "Pick your direction", copy: "Choose your angle and say why, in your own words." },
-  { n: "", title: "Build it sentence by sentence", copy: "You write every sentence; the coach asks the questions." },
+  { n: "", title: "Build it section by section", copy: "The coach shows the job of each part. You put the paper in your own words and understand it." },
 ];
 
 export function HowItWorks() {
@@ -16,7 +16,7 @@ export function HowItWorks() {
           How it works
         </h2>
         <p className="mt-3 max-w-2xl text-rw-ink/65">
-          Sentence by sentence, student-driven. The coach asks; you write.
+          One section at a time. The coach teaches; you build a paper you understand.
         </p>
         <ol className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           {STAGES.map((stage) => (

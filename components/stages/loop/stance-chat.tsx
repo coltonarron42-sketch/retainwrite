@@ -189,6 +189,11 @@ type Props = {
   /** Voice note slot (PLAN.md 9: folded into her reply, never its own bubble). */
   voiceNote: string | null;
   handlers: StanceHandlers;
+  /** After the roadmap, Section 1's teach and probe are their own frame. */
+  afterRoadmap?: boolean;
+  /** A later section's job only. The working section stays put. */
+  lookAhead?: { title: string; job: string; estimate?: string | null } | null;
+  onGoBack?: () => void;
   /** PC-28: the paper's skeleton (labels/titles) and the student's own words for it. */
   skeleton?: { view: SkeletonView | null; words: SkeletonWords; direction?: string | null };
   /** QA 1:11 AM #6: earlier stages for Past chat (Stage 1 here). */
@@ -626,9 +631,9 @@ export function StanceChat(props: Props) {
     }
     // QA 7:11 AM: a new, substantive answer over the confirm is added to their note, never
     // turned away ("Your note is still the one above…"). Replacing still asks first.
-    if ((kind === "confirm" || kind === "logic_opener") && substantiveNote(text) && !isVagueNote(text)) {
+    if ((kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text) && !isVagueNote(text)) {
       clearSent();
-      await h.probeSave([pau(kind === "confirm" ? paras[0] ?? "" : logicAsk), you(text), pau(ADDED_NOTE)], { text, append: true });
+      await h.probeSave([pau(kind === "confirm" ? paras[0] ?? "" : logicAsk), you(text)], { text, replace: true });
       return "saved";
     }
     // Other words over a choice are discussion: the saved note never changes.
@@ -729,7 +734,8 @@ export function StanceChat(props: Props) {
   });
   // Pau lines at the very end belong to the current reply.
   const trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
-  const introInCurrent = allGroups.length === 0 && !focus.focused;
+  const attachIntro = !props.afterRoadmap;
+  const introInCurrent = attachIntro && allGroups.length === 0 && !focus.focused;
   // PC-28 one idea at a time: only this section's turns, and on a return only what's said since.
   // Locked sections and earlier turns live in the skeleton and "Past chat", never above the prompt.
   const focusFrom = focus.focused ? mountAt : 0;
@@ -742,7 +748,7 @@ export function StanceChat(props: Props) {
     { key: "s2:intro", text: `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
     { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideParas, ...paras].join(" "), turn: true },
   ];
-  const showIntro = allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
+  const showIntro = attachIntro && allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
   // QA 6:44 PM: the focused view (#63) is one exchange: their latest message, then her reply.
   // From the stored turns, so it survives the reply and a reload (the 80-line cap made the
   // since-mount history empty on long papers).
@@ -770,6 +776,31 @@ export function StanceChat(props: Props) {
   });
   const history = focus.focused ? latestEcho : historyAll;
 
+  if (props.lookAhead) {
+    return (
+      <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2" data-look-ahead>
+        <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 2 · Stance"} eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
+        <button type="button" className="mt-4 text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => props.onGoBack?.()}>
+          Go back
+        </button>
+        <p className="mt-4 text-[16px] font-semibold leading-[1.6]" data-look-ahead-title>{props.lookAhead.title}</p>
+        <p className="mt-2 text-[16px] leading-[1.6]">{props.lookAhead.job}</p>
+        {props.lookAhead.estimate ? <p className="mt-2 text-[14px] text-ds-muted">{props.lookAhead.estimate}</p> : null}
+        <nav aria-label="Sections" className="mt-6">
+          <ol className="flex flex-wrap gap-2">
+            {sections.map((item, index) => (
+              <li key={item.key}>
+                <button type="button" className="ds-focus min-h-[48px] rounded-full border border-ds-border px-3 text-[13px] font-semibold" onClick={() => h.jumpTo(index)}>
+                  {item.title}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </div>
+    );
+  }
+
   return (
     <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2">
       <SpeakNew scope={`${paperId}:stage2`} items={speak} />
@@ -779,6 +810,9 @@ export function StanceChat(props: Props) {
         hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
         menu={introInCurrent || showIntro ? undefined : introControls}
       />
+      <button type="button" className="mt-3 text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
+        Go back
+      </button>
       {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 2 · Stance")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">
         {/* PC-28: the return's one opener comes first, then the exact turn they were on. */}
@@ -950,6 +984,19 @@ export function StanceChat(props: Props) {
                   })()}
                 </dl>
               ) : null}
+              {props.batch && !props.leadsPending ? (
+                <LeadBatchView
+                  ranked={props.batch.ranked.filter((lead) => !(section.ideas ?? []).some((idea) => idea.trim().length >= 12 && lead.name.toLowerCase().includes(idea.trim().toLowerCase())))}
+                  wildcard={props.batch.wildcard}
+                  capReached={props.batch.capReached}
+                  searchPrompt={props.batch.searchPrompt}
+                  searchTerms={props.searchTerms}
+                  onPick={(lead) => h.pickLead(lead, [pau(paras[0] ?? ""), pick(lead.name)])}
+                  onShowMore={h.showMoreLeads ? () => h.showMoreLeads!([pau(paras[0] ?? ""), pick(SHOW_MORE_LEADS)]) : undefined}
+                  onNameSomeone={() => {}}
+                  onOwnExample={() => {}}
+                />
+              ) : null}
               <Choices label="Lock it in">
                 <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
                   {CONFIRM_LOCK}
@@ -1016,7 +1063,7 @@ export function StanceChat(props: Props) {
             <div className="space-y-1 border-t border-ds-border pt-3 text-[16px]">
               {props.skipped.map((item) => (
                 <p key={item.key}>
-                  You skipped {item.title}. It needs to be finished before you start your draft.{" "}
+                  You skipped {item.title}. You can come back to it anytime.{" "}
                   <button
                     type="button"
                     className={`ds-focus min-h-[48px] ${dsLink}`}

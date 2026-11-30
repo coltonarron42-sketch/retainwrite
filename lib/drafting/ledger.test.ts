@@ -57,10 +57,10 @@ describe("locked ledger and framework", () => {
       { key: "body", sectionKey: "body", status: "locked" },
       { key: "conclusion", sectionKey: "conclusion", status: "locked" },
     ];
-    expect(assertWriteInOrder(rows, "body").ok).toBe(false);
+    expect(assertWriteInOrder(rows, "body").ok).toBe(true);
     rows[0]!.status = "saved";
     expect(assertWriteInOrder(rows, "body").ok).toBe(true);
-    expect(jumpTargetAllowed(rows, "conclusion", "body")).toBe(false);
+    expect(jumpTargetAllowed(rows, "conclusion", "body")).toBe(true);
     expect(jumpTargetAllowed([{ ...rows[0]!, status: "saved" }, rows[1]!, rows[2]!], "intro", "body")).toBe(true);
   });
 });

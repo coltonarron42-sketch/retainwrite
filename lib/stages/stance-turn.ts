@@ -72,8 +72,8 @@ export function afterProbe(
   replacing: boolean,
 ): { ideas: string[]; loopStep: "confirm" | "search" } {
   const ideas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-  // No default leads (intro/conclusion, memory): skip to confirm. Otherwise offer a lead batch.
-  return { ideas, loopStep: section.searchStatus === "not_needed" ? "confirm" : "search" };
+  // Their idea stays an idea. The next step is confirm and lock, not a source card of their sentence.
+  return { ideas, loopStep: "confirm" };
 }
 
 /** The step after the memory mirror (old "Save what it means to you"). */

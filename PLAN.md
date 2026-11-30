@@ -24,7 +24,7 @@ Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/sta
 
 **Known mismatch:** `retainwrite-stage3-draft-spec.md` titles drafting as “Colton’s Stage 3” (`stage3-draft`); that is product/code **Stage 5 – Drafting**, not Stage 3 Outline.
 
-**Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background. The Stage 1 ideas / starting-point question (t221u/t222u / PC-32) is superseded by t268u (Nov 29, 2026): Stage 1 is assignment capture, a clear summary, and a single Begin coaching button. The research conversation starts after that, in Stage 2.
+**Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background. The Stage 1 ideas / starting-point question (t221u/t222u / PC-32) is superseded by t268u (Nov 29, 2026): Stage 1 is assignment capture, a clear summary, and a single Begin coaching button. The research conversation starts after that, in Stage 2. A philosophy appendix that places DISSECT at the end of Stage 1, or that puts search only in later stages, is superseded by t268u + t294u + t295u: Stage 2 opens on the roadmap, then section-by-section research and lock, then drafting from the skeleton. The six-stage student path (Outline, Sources, Revise as required stops) is not the locked portal.
 
 ## North Star: the coaching loop (Colton, Nov 24 12:04 AM)
 Pau is smart, not a kind reader: if we know something, share it; if we don't, figure it out, and sometimes the investigation takes asking. Every paper runs the same six-step loop:
@@ -53,18 +53,18 @@ Help students write better papers by coaching them through a structured process 
 - **Pricing** — $0 first paper (no card), $9 single, $15 for 3, optional $1.99 audio. Emphasize no subscription.
 - **Auth (Sign up / Log in)** — Simple email + password. Clear "Continue in demo" path that warns progress may be lost.
 - **Papers Dashboard** — List of papers with resume point for each.
-- **Stage 1 – Intake** — Upload assignment (photos, screenshots, PDFs, Word, and/or pasted text). System extracts prompt, format, rubric, sections. Instant clear summary of the sections, length and citation style (Pau asks if the sheet doesn't name a style; the student can correct it) plus a single Begin coaching button (Colton t268u, Nov 29, 2026). Begin coaching starts Stage 2. No idea / starting-point question, no voice-sample step, no style/leader pick, no story angle, no early take, no spark offer, no word-count or free-write gate in Stage 1 for new papers (see §9). Assignment materials and summary corrections autosave across a refresh. Older non-north-star papers keep the legacy Stage 1 questions.
-- **Stage 2 – Stance / Research Loop** — Section-by-section: summarize what the section needs → probe what the student already knows or wants to explore → offer 3–5 research leads (one wildcard) → student confirms ideas. Logic checkpoint after each section.
-- **Stage 3 – Outline** — Student builds sentence-level outline from their own confirmed ideas. Coach supplies structure only.
-- **Stage 4 – Sources** — Review and select the research leads. Build references as they go.
-- **Stage 5 – Drafting** — Student writes every sentence from their outline. Coach offers example transition language and light cleanup flags only.
-- **Stage 6 – Revise** — Citation audit, flow, voice check, export to Word/PDF.
+- **Stage 1 – Intake** — Upload the assignment (prompt, rubric, template, required sections, page length, citation style, professor files). Clear summary of the paper's sections, then one Begin coaching button (Colton t268u, t297u). No interview, no previous-paper upload, no writing sample, no word-count gate. Paper-related work is never hard-gated.
+- **Stage 2 – Stance / Research Loop** — Roadmap first (each section and its job, from stored assignment facts; a proposal when the sheet names none). Then one section at a time: teach what it needs, ask if they have an idea or want probes, 3–5 leads with short summaries, confirm, lock the idea. Light logic checkpoint (warn, continue anyway, never a hard stop). Looking ahead shows that section's job only until the current idea is locked. Last lock returns to My Papers, Ready. (Colton t268u + t294u + t295u.)
+- **Stage 3 – Outline** — Not the student portal. Legacy papers may still open the old outline chat. The locked flow drafts from the skeleton: Edit this section.
+- **Stage 4 – Sources** — Not in the student flow. Leads are handled inside Stage 2.
+- **Stage 5 – Drafting** — From the skeleton, Edit this section. One locked idea at a time. Teach the job of the next sentence, offer labeled example phrasing that is never inserted into the draft or the export, student writes, light logic check, flags only. No word-count hard stop. Zoom out to the whole skeleton. Export Word/PDF of student text.
+- **Stage 6 – Revise** — Not in the student flow.
 - **AI Checker** (`/ai-checker`) — Standalone tool. Student pastes text, gets signal-strength scores (not "AI likelihood"). Free preview + email unlock for full report.
 - **Blog** — Later. Not in first build.
 - **Admin** — Passcode creation for free unlimited access (testing and Angie).
 
 ## 4. Main User Journey (Happy Path)
-Land → Start free paper → Sign up or demo → Upload assignment → Instant clear summary of sections, length and citation style (correct if needed) → Begin coaching → Enter Stage 2 section loop → Lock ideas → Outline → Sources → Draft sentence by sentence → Revise → Export.
+Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas → Export.
 
 ## 5. Out of Scope for Now
 - Full blog publishing system

@@ -153,8 +153,8 @@ describe("4. skip", () => {
     // PC-32 (Colton t221u): north-star papers need the confirmed read-back (and card); older papers
     // keep the early-take and story gates.
     expect(route).toContain('reasons: ["readback"]');
-    expect(route).toContain('"Early stance needs at least 25 words"');
-    expect(route).toContain('"Pick a story angle before finishing Stage 1"');
+    expect(route).not.toContain("Early stance needs at least 25 words");
+    expect(route).not.toContain("Pick a story angle before finishing Stage 1");
   });
 });
 
@@ -243,7 +243,7 @@ describe("7:11 (b) a new substantive reply is saved, not turned away", () => {
     expect(substantiveNote("The reader needs to know GM was losing ground to Tesla before Barra took over in 2014.")).toBe(true);
     expect(substantiveNote("yes")).toBe(false);
     expect(substantiveNote("what should the intro say?")).toBe(false);
-    expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener") && substantiveNote(text)');
+    expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text)');
   });
 });
 

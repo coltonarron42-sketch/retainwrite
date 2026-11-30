@@ -156,6 +156,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
                 tone="ink"
                 title={reading.title}
                 notes={reading.notes ?? []}
+                decision={reading.decisionSummary}
                 written={(drafts[reading.sectionKey] ?? "").trim()}
                 editHref={editSectionHref(paperId, reading.sectionKey)}
                 onBack={() => setReading(null)}

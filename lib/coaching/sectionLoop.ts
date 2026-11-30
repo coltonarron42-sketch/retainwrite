@@ -71,8 +71,8 @@ export function nextSectionUnlocks(sections: SectionLockState[], skippedKey: str
   return earlierSectionsSettled(updated, next.key).ok;
 }
 
-export function stage5Locked(sections: { status: string }[]): boolean {
-  return sections.some((section) => section.status === "skipped" || section.status === "open" || section.status === "reopened");
+export function stage5Locked(_sections: { status: string }[]): boolean {
+  return false;
 }
 
 export function previewWritesNothing<T>(state: T): T {

@@ -114,6 +114,7 @@ function SkeletonPage({
             <SectionRead
               title={open.title}
               notes={open.notes ?? []}
+              decision={open.decisionSummary}
               written={(drafts[open.sectionKey ?? open.id] ?? "").trim()}
               editHref={editSectionHref(paperId, open.sectionKey ?? open.id)}
               onBack={() => setOpenId(null)}

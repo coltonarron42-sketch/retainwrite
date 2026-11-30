@@ -7,6 +7,7 @@
 export function SectionRead({
   title,
   notes,
+  decision,
   written,
   editHref,
   onBack,
@@ -14,6 +15,7 @@ export function SectionRead({
 }: {
   title: string;
   notes: string[];
+  decision?: string | null;
   written: string;
   editHref: string;
   onBack: () => void;
@@ -47,6 +49,11 @@ export function SectionRead({
           You haven&apos;t written this section yet.
         </p>
       )}
+      {decision ? (
+        <p className={`mt-4 text-[16px] leading-[1.6] ${text}`} data-section-decision>
+          {decision}
+        </p>
+      ) : null}
       {notes.length ? (
         <div className="mt-6">
           <h3 className={`text-[13px] font-semibold uppercase tracking-[0.08em] ${muted}`}>Your notes</h3>

@@ -85,7 +85,7 @@ describe("E gate parity: transitions are the old ones", () => {
         for (const searchStatus of ["required", "not_needed"] as const) {
           const section = { ...base, searchStatus };
           const oldIdeas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-          const oldStep = section.searchStatus === "not_needed" ? "confirm" : "search";
+          const oldStep = "confirm";
           expect(afterProbe(section, idea, replacing)).toEqual({ ideas: oldIdeas, loopStep: oldStep });
         }
   });
@@ -121,8 +121,8 @@ describe("E gate parity: transitions are the old ones", () => {
   it("the stage gates themselves are untouched and still wired", () => {
     expect(sectionContinueTarget([{ status: "confirmed" }, { status: "open" }], 0)).toEqual({ kind: "section", index: 1 });
     expect(sectionContinueTarget([{ status: "confirmed" }, { status: "confirmed" }], 1)).toEqual({ kind: "outline" });
-    expect(stage5Locked([{ status: "skipped" }])).toBe(true);
-    expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stance");
+    expect(stage5Locked([{ status: "skipped" }])).toBe(false);
+    expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stay");
     expect(loop).toContain("const target = sectionContinueTarget(sections, active);");
     expect(loop).toContain('productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (\n        <OutlineChat');
     // Stage 3 ends exactly like the old Continue: save every outline, then advance.

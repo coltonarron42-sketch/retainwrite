@@ -85,7 +85,6 @@ import {
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
-import { PriorWriting } from "@/components/stages/stage1/prior-writing";
 import { clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, markPendingStage2, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import {
@@ -3270,10 +3269,6 @@ export function AssignmentIntake({
       setError("Confirm the assignment card first.");
       return false;
     }
-    if (!shortStage1 && !stanceOk) {
-      setError("Add a couple more sentences to your early take.");
-      return false;
-    }
     return shareStage2Start(paperId, completeStage1Work);
   }
 
@@ -3324,13 +3319,6 @@ export function AssignmentIntake({
       /* fall through to local demo complete */
     }
 
-    if (!storyAngle && !shortStage1) {
-      setError("Pick a story angle before continuing.");
-      setScreen("story");
-      setStartingStance(false);
-      clearPendingStage2(paperId);
-      return false;
-    }
     // PC-29 QA minor: Stage 1 is finished; the voice call ends cleanly (after her short "Let's go.").
     if (rt.on) window.setTimeout(() => rt.stop(), 1_500);
 
@@ -3427,7 +3415,6 @@ export function AssignmentIntake({
                 {ASSIGNMENT_UPLOAD_HINT}
               </p>
             ) : null}
-            <PriorWriting paperId={paperId} demoMode={demoMode} />
             {hasFiles ? (
               <>
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
