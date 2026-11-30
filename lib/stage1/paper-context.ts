@@ -39,6 +39,8 @@ export type ReadbackPlain = {
   mustInclude: string[];
   /** How it's graded (short phrases). */
   graded: string[];
+  /** Coaching sections in sheet order (QA #95). Stored in existing paper_context JSON. */
+  sections?: string[];
 };
 
 export type DecisionOption = { label: string; why: string };

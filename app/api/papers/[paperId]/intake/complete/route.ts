@@ -153,7 +153,11 @@ export async function POST(request: Request, ctx: Ctx) {
       materialAnswer: said("material_check"),
     });
     startingIdeas = point.ideas ?? "";
-    pctx = await writePaperContext(supabase, paperId, user.id, (p) => ({ ...p, startingPoint: point }));
+    // t268u / QA #97: new papers never asked about ideas. Don't invent a "no_clue"
+    // starting point or Stage 2 will claim "No ideas yet" unprompted.
+    if (point.kind !== "no_clue") {
+      pctx = await writePaperContext(supabase, paperId, user.id, (p) => ({ ...p, startingPoint: point }));
+    }
     // The ghost script: written in the background from Pau's own research, server-only, never
     // shown (lib/ghost/script.ts). It never blocks moving to Stage 2.
     const uid = user.id;

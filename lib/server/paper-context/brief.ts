@@ -8,6 +8,7 @@ import { dropInventedRestriction, groundedGraded } from "@/lib/stage1/readback-t
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
 import { wellKnownWork } from "@/lib/stage1/well-known";
 import { mustWithReadings } from "@/lib/stage1/readings";
+import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { assertCoachingOnly } from "@/lib/ai/guard";
 import { checkLinks } from "@/lib/voice/realtime/links";
 import { fetchPageText } from "@/lib/server/paper-context/fetch-page";
@@ -90,7 +91,16 @@ export async function generateReadback(a: AssignmentBasics): Promise<ReadbackPla
     const ask = dropInventedRestriction(clip(o.ask, 320), sheet);
     if (!ask || !safe(ask)) return null;
     const tidy = (xs: string[]) => xs.map((x) => dropInventedRestriction(x.replace(/\.$/, ""), sheet));
-    return { ask, mustInclude: tidy(cleanPoints(o.mustInclude, 4)), graded: groundedGraded(tidy(cleanPoints(o.graded, 4)), sheet, a.rubric.length > 0) };
+    const sections = assignmentSections({ structuralRequirements: a.structure, sheetText: a.text }).map((s) => s.title);
+    const graded = [...a.rubric, ...groundedGraded(tidy(cleanPoints(o.graded, 8)), sheet, a.rubric.length > 0)];
+    const seen = new Set<string>();
+    const gradedUnique = graded.filter((g) => {
+      const k = g.toLowerCase().replace(/\s*\(\d+\s*(?:pts?|points|%)\)/g, "").trim();
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    return { ask, mustInclude: tidy(cleanPoints(o.mustInclude, 8)), graded: gradedUnique, sections };
   } catch {
     return null;
   }
