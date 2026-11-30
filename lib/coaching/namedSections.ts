@@ -57,3 +57,15 @@ export function plansFromStudentSections(text: string): PaperSectionPlan[] {
   const parts = expandCountedParts(splitSectionParts(raw).filter((p) => p.length >= 3 && !JUNK.test(p)));
   return coachingSectionsFromTitles(parts);
 }
+
+function joinNames(xs: string[]): string {
+  if (xs.length <= 1) return xs[0] ?? "this section";
+  if (xs.length === 2) return `${xs[0]} and ${xs[1]}`;
+  return `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`;
+}
+
+/** Brief warm ack after the student names sections. Nothing is locked yet (QA #107). */
+export function namedSectionsAck(titles: string[]): string {
+  const list = joinNames(titles.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean));
+  return list ? `Got it. We'll work through ${list}.` : "Got it. We'll start with the first section you named.";
+}

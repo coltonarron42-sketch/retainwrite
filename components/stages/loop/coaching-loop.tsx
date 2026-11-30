@@ -17,11 +17,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { DsButton } from "@/components/ui/ds-button";
 import { clipWords } from "@/lib/copy/clip";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
+import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { plansFromStudentSections, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { namedSectionsAck, plansFromStudentSections, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { placeholderCardFromLead, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { UnnamedSectionsChat } from "@/components/stages/loop/unnamed-sections-chat";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
@@ -146,6 +147,7 @@ type PaperBrief = {
   northstar?: boolean;
   /** PC-32: where they start after the short Stage 1 (has ideas / read the material / no clue). */
   startingPoint?: PaperContext["startingPoint"] | null;
+  requirements?: AssignmentRequirements | null;
 };
 
 type RuntimeSection = {
@@ -235,7 +237,7 @@ function storageKey(paperId: string) {
 
 function buildSections(extraction: LessonExtraction, assignmentText = "", sectionTitles?: string[] | null): RuntimeSection[] {
   const concept = extraction.lesson.concepts[0]?.term ?? null;
-  const plan = assignmentSections({ sheetText: assignmentText, mustInclude: sectionTitles ?? [] });
+  const plan = assignmentSections({ sheetText: assignmentText, namedByStudent: sectionTitles ?? [] });
   const seeds = plan.map((s) => ({
     key: s.key,
     title: s.title,
@@ -256,7 +258,7 @@ function buildSections(extraction: LessonExtraction, assignmentText = "", sectio
       teachStatus,
       teachAspect: null,
       ideas: [],
-      loopStep: teachStatus === "not_applicable" ? "probe" : "teach",
+      loopStep: "probe",
       status: "open",
       searchStatus: offersLeadsByDefault({
         kind: section.kind,
@@ -996,6 +998,23 @@ export function CoachingLoop({
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
+    // QA #102: probing questions at the opener go to the lead batch, not a Socratic question.
+    if (intent === "request_probe" && !forced) {
+      const next: Session = {
+        ...session,
+        transcript: withLines(more),
+        aside: null,
+        sections: session.sections.map((item) =>
+          item.key === section.key ? { ...item, loopStep: "search" as const, searchStatus: "required" } : item,
+        ),
+        events: [...session.events, "stance_request_probe"],
+      };
+      commit(next);
+      syncSession(next, section.key);
+      paste.reset();
+      clearSent(idea);
+      return;
+    }
     const mode = forced ?? answerModeFor(intent, said);
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
@@ -1277,6 +1296,7 @@ export function CoachingLoop({
       transcript: withLines([
         { k: "plan", who: "pau", text: UNNAMED_SECTIONS_TEACH },
         { k: "plan", who: "you", text },
+        { k: "plan", who: "pau", text: namedSectionsAck(plans.map((p) => p.title)) },
       ]),
     });
     setActive(0);
@@ -1338,7 +1358,6 @@ export function CoachingLoop({
     const current = base.sections.find((item) => item.key === section.key) ?? section;
     const kept = keptIdeas(current.ideas);
     const notes = kept.join(" ");
-    // Relevance first, on every section: ask the model now, use it at "Yes, check it".
     relevance.current = { key: `${section.key}:${notes}`, verdict: fetchRelevance(notes, section.title) };
     const logic = checkNotes(current, notes, null);
     const snap = buildConfirmSnapshot({
@@ -1349,12 +1368,29 @@ export function CoachingLoop({
       style: [current.teachAspect, current.concept].find((item) => item && item !== SOMETHING_ELSE) ?? null,
       verifiedSources: current.sourceCard?.isCitable ? 1 : 0,
     });
+    // QA #103: Yes, lock it in locks a clean idea. A warning still never hard-stops.
+    if (logic.result.tier === "pass") {
+      updateSection(
+        section.key,
+        {
+          logic,
+          logicRevealed: true,
+          ideas: kept,
+          confirmSnapshot: snap,
+          skeletonTitle: snap.skeletonTitle,
+          skeletonSummary: snap.skeletonSummary,
+        },
+        { transcript: withLines(more) },
+      );
+      void continueAfterLogic("pass", []);
+      return;
+    }
     updateSection(
       section.key,
       {
         loopStep: "logic_check",
         logic,
-        logicRevealed: false,
+        logicRevealed: true,
         ideas: kept,
         confirmSnapshot: snap,
         skeletonTitle: snap.skeletonTitle,
@@ -1362,7 +1398,7 @@ export function CoachingLoop({
       },
       { transcript: withLines(more) },
     );
-    log("logic_opener_shown");
+    log("logic_check_run");
   }
 
   async function onLogicOpener(choice: "yes" | "tweak", more: LoopLine[]) {
@@ -1635,7 +1671,7 @@ export function CoachingLoop({
                     : isQuestionTopic(subject)
                       ? "This is the question your paper answers. We'll work through it one section at a time."
                       : assignmentPurposeLine(subject),
-            }),
+            }, { requirements: pctx?.requirements ?? null, sheetText: session.assignmentText }),
             purpose: STAGE_PURPOSE[2],
             earlier: stage2Earlier(pctx?.decision, pctx?.leader, pctx?.options?.options ?? [], pctx ? (fitPairFromContext(pctx, sessionRef.current?.assignmentText ?? "")?.leader ?? null) : null) ?? (pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint)),
             fit: entryFit,

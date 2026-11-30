@@ -1994,8 +1994,8 @@ export function AssignmentIntake({
     if (view && !view.options) void briefCall({ action: "options" });
     // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
     if (view?.northstar || briefRef.current?.northstar) {
-      setConfirming(false);
       await completeStage1();
+      setConfirming(false);
       dropSent();
       pasteMeta.reset();
       return;

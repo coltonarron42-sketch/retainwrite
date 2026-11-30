@@ -21,7 +21,7 @@ import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import { LeadBatchView } from "@/components/coaching/lead-batch";
 import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
-import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS } from "@/lib/coaching/researchCopy";
+import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
@@ -37,6 +37,7 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
+import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } from "@/lib/coaching/memoryTriggers";
 import { lessonLinkFor } from "@/lib/coaching/sourceCard";
@@ -282,8 +283,9 @@ function stanceTurnParasRaw(
     case "mirror":
       return [ctx.mirrorAsk];
     case "probe":
-      // Teach already ran. One locked probe, never stacked with "What's your idea?" (t268u).
+      // One-line teach for THIS section, then the locked probe (QA #106).
       return [
+        sectionTeachLine(section.title),
         section.mode === "memory" ? MEMORY_PROBE_OPENER : LESSON_PROBE_OPENER,
         ...(ctx.activeTrigger ? [SCRIPTED_MEMORY_FOLLOW_UP] : []),
       ];
@@ -376,7 +378,7 @@ export function StanceChat(props: Props) {
   const vaguePushed = useRef(new Set<string>());
   const section = sections[active];
   // PC-28: a return with history opens a clean chat: one welcome line, then the exact turn they were on.
-  const focus = useFocusReturn(paperId, true, transcript.some((l) => l.who !== "pau"), focusFill(sections, active));
+  const focus = useFocusReturn(paperId, true, transcript.some((l) => l.who !== "pau") && sections.some((s) => s.status === "confirmed"), focusFill(sections, active));
   const welcomeLine = focus.line;
   const [openerOpen, setOpenerOpen] = useState(false);
   const [panel, setPanel] = useState<"skeleton" | "past" | null>(null);
@@ -438,7 +440,7 @@ export function StanceChat(props: Props) {
   }, [rtTurnKey, rt.on]);
   if (!section) return null;
   const lastNote = [...transcript].reverse().find((l) => l.who === "you" && l.k === section.key)?.text;
-  const purpose = sectionPurpose(section.title);
+  const purpose = sectionTeachLine(section.title);
   const purposeOnce = sections.findIndex((s) => sectionPurpose(s.title) === purpose) === active ? purpose : undefined;
   const turnParas = stanceTurnParas(kind, { section, card, mirrorAsk: props.mirrorAsk, activeTrigger: props.activeTrigger, seed: paperId, index: active, lastNote, purpose: purposeOnce });
   const logicAsk = logicOpenerText(paperId, active);
@@ -896,10 +898,12 @@ export function StanceChat(props: Props) {
             <>
               {section.mode !== "memory" ? (
                 <dl className="space-y-1 text-[16px] leading-[1.6]">
+                  {visibleSourceLead(section.chosenLead) ? (
                   <div>
                     <dt className="inline font-semibold">Lead: </dt>
-                    <dd className="inline">{section.chosenLead ?? "your lead"}</dd>
+                    <dd className="inline">{visibleSourceLead(section.chosenLead)}</dd>
                   </div>
+                  ) : null}
                   {(() => {
                     // QA 1:11 AM minor: "Something else" is a button, never an angle.
                     const angle = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
