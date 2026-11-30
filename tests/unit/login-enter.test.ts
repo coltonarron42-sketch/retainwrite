@@ -69,4 +69,30 @@ describe("login submits on Enter", () => {
     expect(signInAction).toHaveBeenCalledTimes(1);
     expect(startDemoSessionAction).not.toHaveBeenCalled();
   });
+
+  it("keeps the email and clears only the password after a failed login", async () => {
+    const message = "Incorrect email or password. Use Forgot password to set a new one.";
+    signInAction.mockImplementation(async () => ({ error: message }));
+    await act(async () => {
+      root.render(createElement(LoginForm));
+    });
+    const email = host.querySelector<HTMLInputElement>('input[name="email"]')!;
+    const password = host.querySelector<HTMLInputElement>('input[name="password"]')!;
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      value.call(email, "student@example.com");
+      email.dispatchEvent(new Event("input", { bubbles: true }));
+      value.call(password, "wrong-password");
+      password.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      email.form?.requestSubmit();
+    });
+    const emailAfter = host.querySelector<HTMLInputElement>('input[name="email"]')!;
+    const passwordAfter = host.querySelector<HTMLInputElement>('input[name="password"]')!;
+    expect(emailAfter.value).toBe("student@example.com");
+    expect(passwordAfter.value).toBe("");
+    expect(host.textContent).toContain(message);
+    expect(startDemoSessionAction).not.toHaveBeenCalled();
+  });
 });
