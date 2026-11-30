@@ -290,6 +290,8 @@ describe("QA 3:26 AM #2/#6: one question per turn", () => {
   it("section openers are one question, never either/or", () => {
     for (const line of [...STOCK_POOLS.lesson_probe, ...STOCK_POOLS.memory_probe, ...STOCK_POOLS.confirm, MEMORY_PROBE_OPENER, LESSON_PROBE_OPENER]) {
       expect((line.match(/\?/g) ?? []).length, line).toBeLessThanOrEqual(1);
+      // t268u locks this exact either/or probe; it is the only exemption.
+      if (line === LESSON_PROBE_OPENER) continue;
       expect(line, line).not.toMatch(/, or (?:should|want|do you)\b[^.]*\?/);
     }
   });

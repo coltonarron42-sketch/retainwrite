@@ -20,6 +20,15 @@
   --ds-amber: #d4a017;
   --ds-error: #c0392b;
   --ds-border: #e8e2da;
+  /* Proposed Editorial-Warm tokens (coder-spec DESIGN-SYSTEM.md §1.2) */
+  --ds-sage-ink: #3f6b47;
+  --ds-amber-ink: #7a5800;
+  --ds-accent-wash: #f8ede7;
+  --ds-amber-wash: #fbf3dc;
+  --ds-sage-wash: #eef4ee;
+  --ds-on-ink-muted: #aeb8b9;
+  --ds-on-ink: #d9dede;
+  --ds-attention-on-ink: #e9c46a;
 }
 
 html,
@@ -209,14 +218,44 @@ body {
 /* PC-30 The Skeleton (full screen). Subtle lift: ~1.02 scale, a few px up, deeper shadow. */
 .skel-overlay {
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity 200ms ease-out;
+  background: var(--ds-ink);
+  color: var(--ds-on-ink);
+}
+.skel-card-done {
+  box-shadow: 0 1px 4px rgba(28, 43, 45, 0.06);
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+.skel-card-done:hover,
+.skel-card-done:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.skel-summary-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+}
+@media (max-width: 700px) {
+  .skel-summary-clamp { -webkit-line-clamp: 3; }
+}
+.ghost-outline {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.08;
+  color: var(--ds-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel-card-done:hover,
+  .skel-card-done:focus-visible { transform: none; }
 }
 .skel-overlay.skel-overlay-in {
   opacity: 1;
 }
 .skel-focus:focus-visible {
-  outline: 2px solid #e7e7e9;
-  outline-offset: 4px;
+  outline: 2px solid var(--ds-on-ink);
+  outline-offset: 2px;
 }
 .skel-item {
   -webkit-touch-callout: none;
@@ -240,21 +279,21 @@ body {
 }
 .skel-item[data-lifted] .skel-card,
 .skel-item:focus-visible .skel-card {
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 .skel-item-title[data-lifted] > span:first-child,
 .skel-item-title:focus-visible > span:first-child {
-  color: #e7e7e9;
+  color: var(--ds-on-ink);
 }
 @media (hover: hover) and (pointer: fine) {
   .skel-item:hover {
     transform: translateY(-4px) scale(1.02);
   }
   .skel-item:hover .skel-card {
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
   }
   .skel-item-title:hover > span:first-child {
-    color: #e7e7e9;
+    color: var(--ds-on-ink);
   }
 }
 .skel-clamp {
