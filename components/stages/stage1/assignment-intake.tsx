@@ -924,10 +924,10 @@ export function AssignmentIntake({
         });
         if (nextScreen === "gate") {
           setChecklistConfirmed(true);
-          setScreen("gate");
+          setScreen("card");
           resumedIntake.current = true;
         } else if (nextScreen === "story") {
-          setScreen("story");
+          setScreen("card");
           resumedIntake.current = true;
         } else if (nextScreen === "coaching") {
           setScreen("coaching");
@@ -940,7 +940,7 @@ export function AssignmentIntake({
           setScreen("coaching");
         } else if (nextScreen === "stance") {
           setChecklistConfirmed(true);
-          setScreen("gate");
+          setScreen("card");
           resumedIntake.current = true;
         }
         const questionId = data.resume?.questionId ?? null;
@@ -1120,7 +1120,7 @@ export function AssignmentIntake({
     if (resume.skipInterest) setSkippedInterest(true);
     if (resume.screen === "gate") {
       settleRestore();
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     if (resume.screen === "coaching" || pendingQuestion.current) {
@@ -1572,13 +1572,7 @@ export function AssignmentIntake({
       }
       if (screen === "gate") {
         // The same strict yes as typing; anything else is just talk.
-        const blocked = stanceStartBlockers({
-          northstar: northstarGate,
-          checklistConfirmed: cardGate.ok,
-          hasStory: Boolean(storyAngle),
-          stanceOk,
-        });
-        if (!isQuickConfirm(text) || blocked.length > 0) return "aside";
+        if (!isQuickConfirm(text) || !cardGate.ok) return "aside";
         await completeStage1();
         return "starting_stage2";
       }
@@ -2043,11 +2037,6 @@ export function AssignmentIntake({
     if (decided && !storyAngle && wordCount(decided) >= 15) {
       setStoryAngle({ text: decided, source: "student" });
       setStoryFromDecision(true);
-      void fetch(`/api/papers/${paperId}/intake/story-pick`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: decided, source: "student" }),
-      }).catch(() => undefined);
       afterStoryPicked();
       return;
     }
@@ -2080,7 +2069,7 @@ export function AssignmentIntake({
         if (data.angles?.length) setStoryAngles(data.angles);
       })
       .catch(() => undefined);
-    setScreen("story");
+    setScreen("card");
   }
 
   /** What Pau taught (summary + read-back): used to keep it out of their answers. */
@@ -2365,8 +2354,6 @@ export function AssignmentIntake({
       void persistField(paperId, { fieldKey: "stage1:stance_early", text: story, submitted: true, resume: { stage: 1, questionId: "stance_early", screen: "gate" } });
       // QA 2:12 PM #2: the angle route takes at most 500 characters; a long story is sent as its
       // opening (whole sentences, their words), never the 400 a 742-character story got.
-      const angle = storyAngleText(story);
-      if (wordCount(angle) >= 15) void fetch(`/api/papers/${paperId}/intake/story-pick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: angle, source: "student" }) }).catch(() => undefined);
     }
     const stanceQ = earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value });
     setAnswers((prev) => [
@@ -2384,7 +2371,7 @@ export function AssignmentIntake({
     await Promise.race([saved, new Promise((res) => setTimeout(res, 4_000))]);
     setDecisionSaving(false);
     setError(null);
-    setScreen("gate");
+    setScreen("card");
   }
 
   // QA 11:40 #2: the catch-up, offered after vague picks when they skipped it.
@@ -2919,7 +2906,7 @@ export function AssignmentIntake({
         setQIndex(open);
         return;
       }
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     if (qIndex + 1 < coachingPlan.length) {
@@ -2931,7 +2918,7 @@ export function AssignmentIntake({
 
     // Revisiting answers after the early take: go back to the checklist.
     if (storyAngle && nextAnswers.some((a) => a.questionId === "stance_early")) {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
 
@@ -2961,7 +2948,7 @@ export function AssignmentIntake({
 
   function goToStanceOnStory() {
     if (shortStage1) {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     // QA 5:46: this runs after her reply lands; words typed since Enter stay in the box.
@@ -2979,15 +2966,6 @@ export function AssignmentIntake({
     const picked = { text: angle.question, source: "ai" as const };
     setStoryAngle(picked);
     setStoryFromDecision(false);
-    await fetch(`/api/papers/${paperId}/intake/story-pick`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: angle.question,
-        source: "ai",
-        angleId: angle.id,
-      }),
-    }).catch(() => undefined);
     setPickingStory(null);
     afterStoryPicked();
   }
@@ -3040,11 +3018,6 @@ export function AssignmentIntake({
         pasteRatio: pasteMeta.meta.pasteRatio,
       },
     ]);
-    await fetch(`/api/papers/${paperId}/intake/story-pick`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, source: "student" }),
-    }).catch(() => undefined);
     pasteMeta.reset();
     dropSentStory(text);
     setPickingStory(null);
@@ -3190,7 +3163,7 @@ export function AssignmentIntake({
       setLeads(suggested);
     }
 
-    setScreen("gate");
+    setScreen("card");
   }
 
   function acceptLead(lead: ResearchLeadDraft) {
@@ -3213,7 +3186,7 @@ export function AssignmentIntake({
     }
     if (target === "story") {
       setError(null);
-      setScreen("story");
+      setScreen("card");
       return;
     }
     if (target === "stance") {
@@ -3233,11 +3206,11 @@ export function AssignmentIntake({
     if (!back) return;
     if (back.at === "story") {
       setOwnStory(back.draft);
-      setScreen("story");
+      setScreen("card");
       return;
     }
     if (back.at === "gate") {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     if (back.at === "stance") {
@@ -3256,7 +3229,7 @@ export function AssignmentIntake({
     const back = editReturn;
     setEditReturn(null);
     if (back?.at === "gate" && answers.some((a) => a.questionId === "stance_early")) {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     goToStanceOnStory();
@@ -4273,7 +4246,7 @@ export function AssignmentIntake({
     // The gate checklist (north star: confirmed, material, decision with reason, early take).
     const startingNow = shortStage1 ? classifyStartingPoint({ ...ideasSaid(answers), lostAtStart: Boolean(brief?.lostAtStart) }) : null;
     const gateChecks = startingNow ? (
-                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-gate-checklist>
+                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-summary-notes>
                     {shortStage1Checklist({ confirmed: cardGate.ok, kind: startingNow.kind }).map((item) => (
                       <li key={item.label}>
                         {item.done ? "✓" : "○"} {item.label}
@@ -4281,7 +4254,7 @@ export function AssignmentIntake({
                     ))}
                   </ul>
                 ) : northstarGate ? (
-                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-gate-checklist>
+                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-summary-notes>
                     {northstarChecklist({
                       confirmed: cardGate.ok,
                       catchUpDone: northstarGate.catchUpDone,
@@ -4314,7 +4287,6 @@ export function AssignmentIntake({
                 <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]">
                   <li>{cardGate.ok ? "✓" : "○"} Assignment checklist confirmed</li>
                   <li>{storyAngle ? "✓" : "○"} Story angle picked</li>
-                  <li>{stanceOk ? "✓ Early take: a few sentences in your own words" : "○ Early take: a few sentences in your own words"}</li>
                 </ul>
                 );
     // A friendly nudge while the note is short, never a bare word counter (QA 6:03 AM).
@@ -4972,7 +4944,7 @@ export function AssignmentIntake({
                   disabled={startingStance || blockers.length > 0}
                   onClick={() => void completeStage1()}
                 >
-                  {shortStage1 ? (startingStance ? "Starting Stage 2…" : "Start Stage 2") : startingStance ? "Starting the stance interview…" : "Start stance interview"}
+                  {startingStance ? "Starting Stage 2…" : "Start Stage 2"}
                 </DsButton>
                 {blockers.map((reason) => (
                   <p key={reason} className="mt-2 text-[13px] leading-[1.6] text-ds-muted" role="status">
@@ -4997,7 +4969,7 @@ export function AssignmentIntake({
                     {/* PC-29 QA minor: Stage 1 is done here; say what voice is waiting for (no text box). */}
                     <RealtimeControls
                       call={rt}
-                      listenHint={startingStance ? "Starting the stance interview…" : blockers.length ? "Voice is on. Tap an answer above to change it." : shortStage1 ? "Say “yes” or tap Start Stage 2." : "Say “yes” or tap Start stance interview."}
+                      listenHint={startingStance ? "Starting Stage 2…" : "Say “yes” or tap Start Stage 2."}
                     />
                   </div>
                 ) : null}

@@ -46,8 +46,8 @@ describe("t204u (b)/(c): his follow-ups", () => {
     // One ask per turn: the plan's question is off screen while her story reply is the open ask.
     expect(src).toContain('{q && !(decisionSaving && q.id === "decision_pick") && !storyAsk && !asideQ ? (');
     // Yes: the story is their answer, decision and early take; no "early take" ask, no "Which direction…?".
-    expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("gate"\)/);
-    // PC-31: the interview mode prompt (Colton's prompt + this mode).
-    expect(PAU_TEXT_MODES.interview).toMatch(/one short question/);
+    expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("card"\)/);
+    expect(src).not.toContain('setScreen("gate")');
+    expect(PAU_TEXT_MODES.interview).not.toMatch(/early take|story angle|one short question/i);
   });
 });

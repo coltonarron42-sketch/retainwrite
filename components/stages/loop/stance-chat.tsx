@@ -810,9 +810,19 @@ export function StanceChat(props: Props) {
         hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
         menu={introInCurrent || showIntro ? undefined : introControls}
       />
-      <button type="button" className="mt-3 text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
-        Go back
-      </button>
+      <div className="mt-3 flex flex-wrap gap-4">
+        <button type="button" className="text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
+          Go back
+        </button>
+        <button
+          type="button"
+          className="text-[16px] font-semibold text-ds-ink-soft"
+          data-skip-section
+          onClick={() => h.skipSection([pick("Skip for now")])}
+        >
+          Skip for now
+        </button>
+      </div>
       {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 2 · Stance")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">
         {/* PC-28: the return's one opener comes first, then the exact turn they were on. */}

@@ -124,7 +124,8 @@ describe("E gate parity: transitions are the old ones", () => {
     expect(stage5Locked([{ status: "skipped" }])).toBe(false);
     expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stay");
     expect(loop).toContain("const target = sectionContinueTarget(sections, active);");
-    expect(loop).toContain('productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (\n        <OutlineChat');
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
     // Stage 3 ends exactly like the old Continue: save every outline, then advance.
     const finish = loop.slice(loop.indexOf("async function finishOutline"), loop.indexOf("async function onOutlineSend"));
     expect(finish).toContain("outlineSectionsForContinue(base.sections, outlineDrafts.current)");
@@ -153,7 +154,8 @@ describe("E gate parity: transitions are the old ones", () => {
 describe("E: chat model, persistence and the student's words", () => {
   it("Stage 2 and 3 render as Pau chats with the shared composer, voice header and slim row", () => {
     expect(loop).toContain("<StanceChat");
-    expect(loop).toContain("<OutlineChat");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
     for (const src of [stance, outline]) {
       expect(src).toContain("<ChatHeader");
       expect(src).toContain("<ChatComposer");

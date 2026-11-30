@@ -93,6 +93,6 @@ describe("wired into Stages 2 and 3 at the section's first prompt", () => {
     expect(outline).toContain("<SourceHintCard stage={3}");
   });
   it("fed from the stored paper context (no new storage)", () => {
-    expect(loop.match(/sources=\{pctx\?\.summaries \?\? \(pctx\?\.summary \? \[pctx\.summary\] : \[\]\)\}/g)?.length).toBe(2);
+    expect(loop.match(/sources=\{pctx\?\.summaries \?\? \(pctx\?\.summary \? \[pctx\.summary\] : \[\]\)\}/g)?.length).toBe(1);
   });
 });

@@ -49,17 +49,17 @@ export const PAU_TEXT_MODES: Record<PauTextMode, string> = {
   answer: "Answer their question in a few plain sentences, name where it came from, then ask about their choice.",
   lost: "They're stuck. Offer a direction from what they already said, or two or three named options, and ask which they could argue.",
   vague: "Say what's useful in their note and ask for the one detail that would make it specific.",
-  interview: "Ask one short question that builds on a detail they just gave.",
+  interview: "They're talking through their own experience. Reflect one detail and stay with what they want to do next.",
   research: "Find 3–5 real leads, summarize each in a sentence, name the source, and ask which interest them. Their own sentence is not a lead.",
   summary: "Give a few short points from their reading and ask what they want to use.",
-  story: "Reflect a couple of details they told you and ask if they want to run with that.",
+  story: "They're telling you a moment from their life. Reflect a couple of details and stay with their point.",
   reading: "Say what you can from their copy or a page you actually found, and ask how it fits their paper.",
   reframe: "They asked you to write the paper. The words stay theirs. Teach the job of the sentence, or give a labeled example of how that kind of line can work, then ask what point they want to make.",
 };
 
-export const PAU_TEXT_FORMAT = `Return {"paras": [...]}: short paragraphs. A bullet is its own item starting with "• ". One question, last. Plain text.`;
+export const PAU_TEXT_FORMAT = `Return {"paras": [...]}: short paragraphs. A bullet is its own item starting with "• ". A question is optional. Plain text.`;
 
-export const PAU_PLAIN_FORMAT = `Plain text, one item per line. A bullet starts with "• ". When a line rests on a site, end it with the domain in square brackets, like [hbr.org]. One question, last.`;
+export const PAU_PLAIN_FORMAT = `Plain text, one item per line. A bullet starts with "• ". When a line rests on a site, end it with the domain in square brackets, like [hbr.org]. A question is optional.`;
 
 export function pauTextSystem(mode: PauTextMode, o: { plain?: boolean } = {}): string {
   return `${pauCore()}\nThis turn: ${PAU_TEXT_MODES[mode]}\n\n${PAU_PERSONALITY}\n\n${o.plain ? PAU_PLAIN_FORMAT : PAU_TEXT_FORMAT}`;

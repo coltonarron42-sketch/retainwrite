@@ -21,17 +21,17 @@ describe("intake resume", () => {
       screen: "coaching",
       index: 2,
     });
-    expect(resumeIntake(plan, ["interest_1", "stance_early"]).screen).toBe("gate");
+    expect(resumeIntake(plan, ["interest_1", "stance_early"]).screen).toBe("stay");
   });
 
-  it("says why Start stance interview is unavailable", () => {
+  it("does not block Begin coaching on a story angle", () => {
     expect(
       stanceStartBlockers({
         checklistConfirmed: true,
         hasStory: false,
         stanceOk: true,
       }),
-    ).toEqual(["Pick a story angle first."]);
+    ).toEqual([]);
     expect(
       stanceStartBlockers({
         checklistConfirmed: true,
@@ -48,11 +48,11 @@ describe("intake resume", () => {
         resumeQuestionId: "coaching_take",
         hasAnswers: false,
       }),
-    ).toBe("coaching");
+    ).toBe("card");
     expect(intakeScreenAfterLoad({ resumeScreen: null, hasAnswers: false })).toBe("card");
     expect(
       intakeScreenAfterLoad({ resumeScreen: "gate", resumeQuestionId: "stance_early", hasAnswers: true }),
-    ).toBe("gate");
+    ).toBe("card");
   });
 
   it("keeps interest answers when get-to-know-you is skipped", () => {
@@ -65,7 +65,7 @@ describe("intake resume", () => {
   it("reopens the early take that was being typed", () => {
     expect(
       intakeScreenAfterLoad({ resumeScreen: "coaching", resumeQuestionId: "stance_early", hasAnswers: true }),
-    ).toBe("stance");
-    expect(intakeScreenAfterLoad({ resumeQuestionId: "stance_early", hasAnswers: true })).toBe("gate");
+    ).toBe("card");
+    expect(intakeScreenAfterLoad({ resumeQuestionId: "stance_early", hasAnswers: true })).toBe("card");
   });
 });

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { assertStoryAngleQuestion } from "@/lib/stage1/story-angles";
 import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { logSessionEvent } from "@/lib/session-events";
@@ -27,10 +26,6 @@ export async function POST(request: Request, ctx: Ctx) {
     body = bodySchema.parse(await request.json());
   } catch {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
-  }
-
-  if (body.source !== "student" && !assertStoryAngleQuestion(body.text) && !body.text.trim()) {
-    return NextResponse.json({ error: "Invalid story angle" }, { status: 400 });
   }
 
   const storyAngle = { text: body.text.trim(), source: body.source };

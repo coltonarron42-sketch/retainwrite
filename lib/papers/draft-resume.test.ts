@@ -15,7 +15,7 @@ describe("mid-answer autosave", () => {
         resumeQuestionId: "coaching_take",
         hasAnswers: false,
       }),
-    ).toBe("coaching");
+    ).toBe("card");
     expect(
       restoreDraftText(
         [{ fieldKey: "stage1:coaching_take", text: "I mostly follow the team chat after practice" }],
@@ -32,6 +32,6 @@ describe("mid-answer autosave", () => {
         resumeQuestionId: "personal_1",
         hasAnswers: false,
       }),
-    ).toBe("coaching");
+    ).toBe("card");
   });
 });

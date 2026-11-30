@@ -116,7 +116,8 @@ describe("empty sections: student names the list, never a hard stop", () => {
   it("the sheet still names no sections, and Stage 2 copy asks the student to name them", () => {
     expect(assignmentSections({ sheetText: HISTORY })).toEqual([]);
     expect(UNNAMED_SECTIONS_TEACH).toMatch(/didn't name the sections/i);
-    expect(UNNAMED_SECTIONS_ASK).toMatch(/which sections/i);
+    expect(UNNAMED_SECTIONS_ASK).toMatch(/simple roadmap/i);
+    expect(UNNAMED_SECTIONS_ASK).not.toMatch(/which sections do you want/i);
     expect(UNNAMED_SECTIONS_ASK).not.toMatch(/\bIntroduction, Body, and Conclusion\b/);
     expect(read("components/stages/loop/unnamed-sections-chat.tsx")).toContain("UNNAMED_SECTIONS_TEACH");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain("session.sections.length === 0");

@@ -75,10 +75,8 @@ describe("MUST-FIX 2: story-pick never 400s on a long story", () => {
     expect(a.length).toBeLessThanOrEqual(500);
     expect(a.endsWith("word…")).toBe(true);
   });
-  it("the client posts the clipped angle, only when it clears the 15-word gate", () => {
-    expect(intake).toContain("const angle = storyAngleText(story);");
-    expect(intake).toContain("if (wordCount(angle) >= 15) void fetch(`/api/papers/${paperId}/intake/story-pick`");
-    expect(intake).not.toContain("JSON.stringify({ text: story, source: \"student\" })");
+  it("the client does not post a story angle", () => {
+    expect(intake).not.toContain("/intake/story-pick");
   });
 });
 

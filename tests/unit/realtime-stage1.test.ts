@@ -44,9 +44,10 @@ describe("Stage 1 voice helpers", () => {
   it("describes each screen as data with a stable key", () => {
     const base = { qIndex: 0, question: "Why this topic?", lastPau: ["I read it as…"], turns: 1, angles: ["A", "B"], editing: false, error: null, greeting: "Hi" };
     expect(stage1VoiceScreen({ ...base, screen: "coaching" }).key).toBe("q:0:");
-    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).toContain("Why this topic?");
+    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).toContain("The assignment summary is on screen.");
+    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).not.toContain("Why this topic?");
     expect(stage1VoiceScreen({ ...base, screen: "card" }).key).toBe("card:1:");
-    expect(stage1VoiceScreen({ ...base, screen: "story" }).choices).toEqual(["A", "B"]);
+    expect(stage1VoiceScreen({ ...base, screen: "story" }).choices).toEqual([]);
     expect(stage1VoiceScreen({ ...base, screen: "gate", error: "Add more" }).text).toContain("Add more");
   });
   it("the persona keeps coaching-only, verbatim saves, one quip, no cartoon joke", () => {

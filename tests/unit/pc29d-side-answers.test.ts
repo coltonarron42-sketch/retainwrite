@@ -109,8 +109,8 @@ describe("a nudge is said alone", () => {
   const base = { screen: "coaching", qIndex: -1, question: "What's your early take?", ask: "What's your early take?", lastPau: [], turns: 1, angles: [], editing: false, error: null, greeting: "Hi" };
   it("the screen knows the prompt without its note", () => {
     const v = stage1VoiceScreen({ ...base, error: "Almost. Now the why: what makes it the right call?" });
-    expect(v.spoken).toBe("Almost. Now the why: what makes it the right call? Last one before the stance interview. What's your early take?");
-    expect(v.base).toBe("Last one before the stance interview. What's your early take?");
+    expect(v.spoken).toBe("Almost. Now the why: what makes it the right call? The assignment summary is on screen.");
+    expect(v.base).toBe("The assignment summary is on screen.");
     expect(v.note).toBe("Almost. Now the why: what makes it the right call?");
     expect(withoutNote(v.spoken, v.note)).toBe(v.base);
     expect(withoutNote("Ready? Oops.", "Oops.")).toBe("Ready?");

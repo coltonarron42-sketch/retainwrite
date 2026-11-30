@@ -5,9 +5,10 @@ import { coachingSectionsFromTitles, type PaperSectionPlan } from "@/lib/stage1/
 /** Stage 2, when the confirmed assignment named no sections (QA #99 follow-up). */
 
 export const UNNAMED_SECTIONS_TEACH = "The assignment didn't name the sections of the paper.";
-export const UNNAMED_SECTIONS_ASK = "Which sections do you want to work through? Tell me in your own words.";
+export const UNNAMED_SECTIONS_ASK =
+  "I can use a simple roadmap from the assignment. Name the sections only if you want to.";
 export const UNNAMED_SECTIONS_RETRY =
-  "Name the parts you want to work through, like an introduction, the body sections, and a conclusion — whatever fits this paper.";
+  "We can keep going with that roadmap. Name sections only if you want a different shape.";
 
 const JUNK = /^(i\s+don'?t\s+know|idk|not\s+sure|whatever|you\s+pick|n\/?a|none|no\s+idea|help\s+me|just\s+write\s+it)$/i;
 

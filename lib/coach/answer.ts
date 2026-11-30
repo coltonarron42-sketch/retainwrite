@@ -16,7 +16,7 @@ export function coachAnswerSystem(mode: CoachAnswerMode, o: { plain?: boolean } 
 }
 
 /** The words they turn in are theirs. A labeled example of how a line can work is not their submission. */
-export const COACH_ANSWER_RULES = `The words they submit are theirs. A labeled example of how a sentence like that can work is fine. Writing their paragraph is not. End with one useful question about their paper.`;
+export const COACH_ANSWER_RULES = `The words they submit are theirs. A labeled example of how a sentence like that can work is fine. Writing their paragraph is not. A question is optional.`;
 
 /** The "answer" mode prompt (kept as a constant for callers and tests). */
 export const COACH_ANSWER_SYSTEM = coachAnswerSystem("answer");

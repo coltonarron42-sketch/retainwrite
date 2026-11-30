@@ -2,10 +2,10 @@ import Link from "next/link";
 
 // Colton, Nov 24 12:18 AM: no public stage count; the method is the light "how".
 const STAGES = [
-  { n: "", title: "Get on the same page", copy: "Pau reads the assignment with you and checks what it's really asking." },
-  { n: "", title: "Catch up on the material", copy: "Haven't read it? Get the gist in plain words. Already read it? Skip ahead." },
-  { n: "", title: "Pick your direction", copy: "Choose your angle and say why, in your own words." },
-  { n: "", title: "Build it section by section", copy: "The coach shows the job of each part. You put the paper in your own words and understand it." },
+  { n: "", title: "Start with the assignment", copy: "Pau reads the prompt with you and shows a clear summary before coaching begins." },
+  { n: "", title: "See the roadmap", copy: "The sections, in order, with the job of each one from the assignment." },
+  { n: "", title: "One section at a time", copy: "A short lesson, your idea or a few leads, a lock, and a light note. Skip or come back whenever." },
+  { n: "", title: "Draft from those ideas", copy: "You write the paper from the ideas you locked. The coach stays with the section you're on." },
 ];
 
 export function HowItWorks() {

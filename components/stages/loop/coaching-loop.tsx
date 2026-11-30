@@ -110,7 +110,6 @@ import { refreshStoredLogic, revisionPrefill } from "@/lib/coaching/logicRevisio
 import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
 import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-chat";
-import { OutlineChat } from "@/components/stages/loop/outline-chat";
 import type { SkeletonWords } from "@/components/stages/focus-panels";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
@@ -392,7 +391,7 @@ export function CoachingLoop({
         if (live && d?.ok) setPctx(d);
         // QA 4:57 PM: the style + leader they already gave (Stage 1 ideas, an older pick) gets its
         // fit check once, on Stage 2 entry, shown inline with the opener before the Intro.
-        if (live && d?.ok && stage === 2) await entryFitCheck(d, () => live);
+        // Fit-check is not a Stage 2 turn. Their idea is not rewritten or blocked.
       })
       .catch(() => undefined)
       .finally(() => {
@@ -1219,7 +1218,6 @@ export function CoachingLoop({
     );
     paste.reset();
     clearSent(note);
-    void fitCheck(note, section.key);
   }
 
   async function onProbeSave(more: LoopLine[], opts?: { fromTeach?: boolean; replace?: boolean; text?: string; append?: boolean }) {
@@ -1294,7 +1292,6 @@ export function CoachingLoop({
     );
     paste.reset();
     clearSent(note);
-    void fitCheck(note, section.key);
   }
 
   function rememberShownLeads(names: string[], extra?: Partial<Session>): string[] {
@@ -1992,49 +1989,12 @@ export function CoachingLoop({
         />
       ) : null}
 
-      {stage === 3 && legacyStageBar &&
-      productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (
-        <OutlineChat
-          legacyStageBar={legacyStageBar}
-          sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
-          skeleton={skeleton}
-          earlier={stage2Past}
-          pick={pctx?.decision ? pickPhrase(pctx.decision, pctx.options?.options ?? []) : null}
-          leader={pickedLeader(pctx ? { leader: pctx.leader ?? undefined, decision: pctx.decision ?? undefined, options: pctx.options ?? undefined } : null)}
-          paperId={paperId}
-          persist={persist}
-          voice={persist && paperStage === 3}
-          sections={session.sections}
-          done={session.outlineDone ?? []}
-          transcript={session.outlineTranscript ?? []}
-          aside={session.outlineAside ?? null}
-          classify={classifyIntent}
-          onAside={onOutlineAside}
-          flags={Object.fromEntries(
-            session.sections
-              .filter((item) => item.continued && item.logic && item.logic.result.tier !== "pass")
-              // QA 1:11 AM #2: an off-prompt flag from the old question extraction (sources line read as the
-              // question) doesn't carry into Stage 3 when the notes do answer the real question.
-              .filter(
-                (item) =>
-                  !(item.logic!.result.citedTerm?.rubricRef === "prompt" || /doesn't answer the question your prompt asks/i.test(item.logic!.result.reason ?? "")) ||
-                  !notesOnPrompt(keptIdeas(item.ideas).join(" "), realQuestion, session.assignmentText ?? ""),
-              )
-              .map((item) => [item.key, item.logic!.result.reason || LOGIC_STRONG_HEADLINE]),
-          )}
-          saving={outlineSaving || moving}
-          error={thinNote}
-          skipped={skipped.map((item) => ({ key: item.key, title: item.title }))}
-          voiceNote={voice.note}
-          onSend={(key, text, more) => void onOutlineSend(key, text, more)}
-          onReopen={onOutlineReopen}
-          onFinish={() => void finishOutline(session)}
-          onGoBack={(key) => {
-            setActive(session.sections.findIndex((sectionItem) => sectionItem.key === key));
-            log("section_skip_reminder_clicked");
-            router.push(`/app/papers/${paperId}/stage/2`);
-          }}
-        />
+      {stage === 3 ? (
+        <p className="mx-auto max-w-xl px-4 py-6 text-sm text-ds-ink-soft" data-stage3-skeleton>
+          This paper&apos;s sections are on the skeleton. Open one to draft from the ideas you locked.
+          {" "}
+          <a className="underline" href={`/app/papers/${paperId}`}>Open your paper</a>
+        </p>
       ) : null}
 
       {stage === 4 &&

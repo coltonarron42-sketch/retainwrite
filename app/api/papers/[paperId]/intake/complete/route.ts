@@ -74,9 +74,7 @@ export async function POST(request: Request, ctx: Ctx) {
   // stage. Its size is never a Stage 1 condition; the tally is only a passive log stat.
 
   const stance = body.answers.find((a) => a.questionId === "stance_early");
-  // Older papers (and demo) still run the old Stage 1: early take + story angle are required there.
-  // New ("north star") papers run the short Stage 1 (Colton t221u): no early take, story or pick.
-  const legacyGate = () => null;
+  // t299u: no paper, including an older one, is blocked on an early take or a story angle.
 
   // Every answer they wrote (not only the old "voice sample" questions); the profile itself is
   // refreshed from everything saved on the paper below.
@@ -160,9 +158,6 @@ export async function POST(request: Request, ctx: Ctx) {
         console.warn("[ghost] after error", { name: (e as Error)?.name ?? "error" });
       }
     });
-  } else if (pctx.northstar === false && stance?.answerText.trim()) {
-    const blocked = legacyGate();
-    if (blocked) return blocked;
   }
 
   const now = new Date().toISOString();

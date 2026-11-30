@@ -330,9 +330,8 @@ export function DraftingStage({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paragraphs: statuses, targetKey: current.key, text: draft }),
     });
-    if (res.status === 409) {
-      const data = (await res.json()) as { error?: string };
-      setError(data.error ?? "Finish the earlier section first.");
+    if (!res.ok) {
+      setError("Couldn't save this sentence. It is still in the box.");
       return;
     }
     const nextSentences = commitSentence(saved[current.key] ?? [], draft.trim());

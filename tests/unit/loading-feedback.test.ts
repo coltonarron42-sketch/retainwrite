@@ -7,7 +7,8 @@ describe("loading feedback", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(intake).toContain("Reading the assignment…");
     expect(readFileSync("components/stages/stage1/chat-bubbles.tsx", "utf8")).toContain("Still reading");
-    expect(intake).toContain("Starting the stance interview…");
+    expect(intake).toContain("Starting Stage 2…");
+    expect(intake).not.toContain("Starting the stance interview…");
     expect(loop).toContain("Opening the next stage…");
   });
 });

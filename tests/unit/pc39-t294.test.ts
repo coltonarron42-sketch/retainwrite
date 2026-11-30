@@ -122,7 +122,7 @@ describe("stage 1 gates and homepage", () => {
   it("a new paper still has an empty coaching plan", () => {
     expect(buildStage1CoachingPlan([])).toEqual([]);
     const complete = read("app/api/papers/[paperId]/intake/complete/route.ts");
-    expect(complete).toContain("pctx.northstar === false && stance?.answerText.trim()");
+    expect(complete).not.toContain("pctx.northstar === false && stance?.answerText.trim()");
     expect(read("app/api/papers/[paperId]/intake/story-pick/route.ts")).not.toContain("Write at least 15 words");
   });
 

@@ -217,7 +217,8 @@ describe("#5 Continue anyway is acknowledged and stays flagged in Stage 3", () =
     );
     expect(html).toContain("data-flag");
     expect(html).toContain("Flagged in Stance: This doesn&#x27;t answer");
-    expect(loop).toContain("item.continued && item.logic && item.logic.result.tier !== \"pass\"");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
   });
 });
 
@@ -271,7 +272,8 @@ describe("#9 the last outline section always shows the Continue step", () => {
   it("sending the last section never finishes the stage by itself", () => {
     const send = loop.slice(loop.indexOf("async function onOutlineSend"), loop.indexOf("function onOutlineAside"));
     expect(send).not.toContain("finishOutline(");
-    expect(loop).toContain("onFinish={() => void finishOutline(session)}");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("onFinish={() => void finishOutline(session)}");
   });
 });
 

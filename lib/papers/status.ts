@@ -21,10 +21,7 @@ export function paperListStatus(
   }
   if (paper.current_stage <= 1) return "Assignment";
   if (paper.current_stage === 2) return "Research";
-  if (paper.current_stage === 3) return "Outline";
-  if (paper.current_stage === 4) return "Sources";
-  if (paper.current_stage === 5) return "Drafting";
-  return "Revise";
+  return "Drafting";
 }
 
 export function fundingLabel(paper: { is_free_paper?: boolean; funded_by?: string | null }): string {
@@ -49,6 +46,7 @@ export function continueCoachingHref(
   rows: { completed: boolean; sectionKey: string | null }[],
 ): string {
   if (stage <= 1) return `/app/papers/${paperId}/stage/1`;
+  if (stage >= 3) return `/app/papers/${paperId}`;
   const next = rows.find((row) => !row.completed && row.sectionKey);
   const base = `/app/papers/${paperId}/stage/${stage}`;
   return next?.sectionKey ? `${base}?section=${encodeURIComponent(next.sectionKey)}` : base;
