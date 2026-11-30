@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 // t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
 
-import { assignmentSections, coachingSectionsFromTitles, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, coachingSectionsFromTitles, sectionJob, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
 
 export type RoadmapRow = {
@@ -132,7 +132,7 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
  * Rename or reorder.
  * A list splits on commas, semicolons, and new lines. The word "and" stays inside a title.
  * "Rename <existing> to <new>" changes that one section and leaves the rest in order.
- * Titles keep the typed casing. No job or guide line is added to them.
+ * Titles keep the typed casing. Each section gets its own job line, not the title repeated.
  * Empty or junk does not replace the list.
  */
 export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[] | null {
@@ -149,7 +149,11 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
       (row) => row.title.replace(/\s+/g, " ").trim().toLowerCase() === from.toLowerCase(),
     );
     if (index < 0) return null;
-    return current.map((row, i) => (i === index ? { ...row, title: to, job: "" } : row));
+    return current.map((row, i) =>
+      i === index
+        ? { ...row, title: to, job: sectionJob({ title: to, previousTitle: row.title, previousJob: row.job }) }
+        : row,
+    );
   }
 
   const parts = raw
@@ -162,7 +166,7 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
   return parts.map((title, i) => ({
     key: plans.length === parts.length ? plans[i]!.key : `section-${i + 1}`,
     title,
-    job: "",
+    job: sectionJob({ title }),
     estimate,
   }));
 }

@@ -34,12 +34,94 @@ export function kindOfSection(title: string): SectionKind | "format" {
   return "other";
 }
 
-function needsFor(kind: SectionKind, title: string): string {
+function defaultJob(kind: SectionKind, title: string): string {
   if (kind === "intro") return /thesis/i.test(title) ? "Introduce the work and state your thesis" : "Introduce the work";
   if (kind === "counterargument") return "Address a counterargument and rebuttal";
   if (kind === "conclusion") return "Close the paper";
   if (kind === "body") return "Develop the main examples";
   return "";
+}
+
+const JOB_STOP = new Set(["and", "the", "a", "an", "of", "for", "to", "in", "on", "with", "your", "this", "that", "from"]);
+
+function jobWords(title: string): string[] {
+  return title.split(/[^A-Za-z0-9]+/).filter((word) => {
+    if (!word || JOB_STOP.has(word.toLowerCase())) return false;
+    if (/^[A-Z]{2,}$/.test(word)) return true;
+    return word.length >= 4;
+  }).map((word) => word.toLowerCase());
+}
+
+function textHasEvery(hay: string | null | undefined, words: string[]): boolean {
+  if (!hay || !words.length) return false;
+  const text = hay.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** One line for a student-named section. Uses the title, and the assignment or their plan only when that text is already there. */
+function customJob(
+  title: string,
+  extra?: { assignmentText?: string | null; thesis?: string | null; plan?: string | null },
+): string {
+  const thesis = (extra?.thesis ?? "").replace(/\s+/g, " ").trim();
+  const plan = (extra?.plan ?? "").replace(/\s+/g, " ").trim();
+  if (thesis || plan) return `Show how ${title} supports the point you already have in mind.`;
+  if (textHasEvery(extra?.assignmentText, jobWords(title))) {
+    return `Cover ${title}. Your assignment brings it up, so this is where you deal with it.`;
+  }
+  return `Work out the one job of ${title} in this paper.`;
+}
+
+function normJobTitle(title: string): string {
+  return title.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function sameSectionMeaning(oldTitle: string, newTitle: string): boolean {
+  const a = normJobTitle(oldTitle);
+  const b = normJobTitle(newTitle);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const ka = kindOfSection(oldTitle);
+  const kb = kindOfSection(newTitle);
+  if (ka === "other" || kb === "other" || ka === "format" || kb === "format") return false;
+  return ka === kb && defaultJob(ka, oldTitle) === defaultJob(kb, newTitle);
+}
+
+/**
+ * The one-line job for a section. Default kinds use the same lines as the sheet.
+ * A rename keeps that job when the meaning did not change.
+ */
+export function sectionJob(input: {
+  title: string;
+  assignmentText?: string | null;
+  thesis?: string | null;
+  plan?: string | null;
+  previousTitle?: string | null;
+  previousJob?: string | null;
+}): string {
+  const title = input.title.replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  const previous = (input.previousJob ?? "").replace(/\s+/g, " ").trim();
+  if (
+    previous &&
+    input.previousTitle &&
+    previous.toLowerCase() !== title.toLowerCase() &&
+    sameSectionMeaning(input.previousTitle, title)
+  ) {
+    return previous;
+  }
+  const kind = kindOfSection(title);
+  if (kind === "intro" || kind === "body" || kind === "conclusion" || kind === "counterargument") {
+    return defaultJob(kind, title);
+  }
+  return customJob(title, input);
+}
+
+function needsFor(kind: SectionKind, title: string): string {
+  if (kind === "intro" || kind === "body" || kind === "conclusion" || kind === "counterargument") {
+    return defaultJob(kind, title);
+  }
+  return customJob(title);
 }
 
 function uniqueKey(kind: SectionKind, title: string, used: Set<string>): string {
