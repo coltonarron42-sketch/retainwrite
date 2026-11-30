@@ -3,7 +3,7 @@ import { z } from "zod";
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
 import { grokResearch, RESEARCH_SEARCH_CALLS, READING_SEARCH_CALLS, type ResearchSource } from "@/lib/ai/grok-research";
 import { sourceHost } from "@/lib/coach/sources-line";
-import { applySourceQuality, bestExcerpt, lineUrls, noGoodSourcesParas, offTopicPages, topicTerms, sourcePlace, sourcePlaceRank, sourceTier, type QualityResult } from "@/lib/coach/source-quality";
+import { applySourceQuality, bestExcerpt, citeUrl, lineUrls, mayRead, noGoodSourcesParas, offTopicPages, topicTerms, sourcePlace, sourcePlaceRank, type QualityResult } from "@/lib/coach/source-quality";
 import { fetchEvidence } from "@/lib/coach/page-evidence";
 import { addPaperSearches, paperSearchesUsed, turnSearchCap } from "@/lib/ai/search-budget";
 import { getCachedResearch, putCachedResearch, researchCacheKey, searchCacheOn } from "@/lib/ai/research-cache";
@@ -56,8 +56,8 @@ const RETRY_INSTRUCTION =
  * Stages 1-3 typed: Pau's free-form turns (PC-31, Colton t207u). Her new
  * system prompt (lib/coach/pau-prompt.ts), the full paper context, xAI's
  * server-side web_search on research turns, reasoning effort per turn
- * (lib/coach/effort.ts), then the code gates: pasteable prose is stripped and
- * reframed (lib/coach/prose-gate.ts) and a reply keeps one ask (lib/coach/one-ask.ts).
+ * (lib/coach/effort.ts). An unlabeled submission after a write request is set aside.
+ * Teaching and labeled examples stay. A question is optional.
  * // SOP: coaching only, never generate submission text
  */
 const bodySchema = z.object({
@@ -250,7 +250,7 @@ export async function POST(request: Request, ctx: Ctx) {
         const topicWords = (askTopic(body.message) ?? body.message).toLowerCase().split(/\W+/).filter((w) => w.length >= 5);
         // QA 4:08: fetch the cited pages so every bullet's attribution is checked against what the page says.
         const verify = async (rr: { raw: string; sources: ResearchSource[]; read: string[]; titles: Map<string, string> }) => {
-          const cands = [...new Set([...lineUrls(rr.raw), ...rr.sources.map((x) => x.url), ...rr.read])].filter((u) => sourceTier(u) >= 2);
+          const cands = [...new Set([...lineUrls(rr.raw), ...rr.sources.map((x) => x.url), ...rr.read])].filter((u) => mayRead(u));
           emit(CHECKING_LINE);
           const fetched = await fetchEvidence(cands, { timeoutMs: 3_500, max: 8 });
           const offTopic = qmode === "research" ? offTopicPages(fetched, topicTerms(askTopic(body.message) ?? body.message)) : undefined;
@@ -289,11 +289,12 @@ export async function POST(request: Request, ctx: Ctx) {
           titles: Map<string, string> | undefined,
           pre?: Map<string, { url: string; title: string; text: string }>,
         ): Promise<QualityResult | null> => {
-          const fetched = pre ?? (await fetchEvidence([...new Set(read)].filter((u) => sourceTier(u) >= 2).slice(0, 6), { timeoutMs: 3_500, max: 6 }));
+          const fetched = pre ?? (await fetchEvidence([...new Set(read)].filter((u) => mayRead(u)).slice(0, 6), { timeoutMs: 3_500, max: 6 }));
           const offTopic = offTopicOf(fetched);
           const pages = [...fetched.values()]
-            .filter((f) => f.text.length > 200 && sourceTier(f.url) >= 2 && !offTopic?.has(f.url))
-            .map((f) => ({ url: f.url, site: sourceHost(f.url), title: f.title, excerpt: bestExcerpt(f.text, EXAMPLE_WORDS, 1800) }))
+            .map((f) => ({ ...f, cite: citeUrl(f.url, f.text) }))
+            .filter((f) => f.text.length > 200 && f.cite && !offTopic?.has(f.url))
+            .map((f) => ({ url: f.cite!, site: sourceHost(f.cite!), title: f.title, excerpt: bestExcerpt(f.text, EXAMPLE_WORDS, 1800) }))
             .sort((x, y) => sourcePlaceRank(sourcePlace(y.url)) - sourcePlaceRank(sourcePlace(x.url)))
             .slice(0, 4);
           console.info("[coach-answer] grounded pages", JSON.stringify({ fetched: fetched.size, usable: pages.map((x) => `${x.site} (${x.excerpt.length})`) }));
@@ -321,7 +322,7 @@ export async function POST(request: Request, ctx: Ctx) {
           q = await grounded(r.read ?? [], r.titles);
         } else if (r.ok && search) {
           if (qmode === "research") {
-            const cands = [...new Set([...lineUrls(r.raw), ...r.sources.map((x) => x.url), ...r.read])].filter((u) => sourceTier(u) >= 2);
+            const cands = [...new Set([...lineUrls(r.raw), ...r.sources.map((x) => x.url), ...r.read])].filter((u) => mayRead(u));
             emit(CHECKING_LINE);
             const fetched = await fetchEvidence(cands, { timeoutMs: 3_000, max: 10 });
             // Her own tagged draft, checked (the fallback), and the grounded rewrite from the pages (preferred).

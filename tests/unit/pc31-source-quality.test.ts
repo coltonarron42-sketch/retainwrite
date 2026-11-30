@@ -23,7 +23,7 @@ describe("QA 3:46: source tiers", () => {
     expect(isBlockedSource("https://www.shortform.com/blog/x")).toBe(true);
   });
   it("prefers journals, publishers, HBR, news, universities and the company's own site", () => {
-    expect(sourceTier("https://hbr.org/2017/servant")).toBe(3);
+    expect(sourceTier("https://hbr.org/2017/servant")).toBe(2);
     expect(sourceTier("https://journals.sagepub.com/doi/10.1177/x")).toBe(3);
     expect(sourceTier("https://link.springer.com/article/x")).toBe(3);
     expect(sourceTier("https://sloanreview.mit.edu/article/x")).toBe(3);
@@ -37,7 +37,8 @@ describe("QA 3:46: source tiers", () => {
   });
   it("the list is maintainable data", () => {
     expect(SOURCE_QUALITY.blocked).toContain("helpfulprofessor.com");
-    expect(SOURCE_QUALITY.strong).toContain("hbr.org");
+    expect(SOURCE_QUALITY.fine).toContain("hbr.org");
+    expect(SOURCE_QUALITY.strong).not.toContain("hbr.org");
   });
 });
 

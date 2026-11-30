@@ -444,7 +444,8 @@ export function shapeStructuredAnswer(input: { raw: StructuredAnswer; readings: 
   if (explain.length) paras.push(explain.join(" "));
   paras.push(...readingParas);
   if (facts.length) paras.push(`${BACKGROUND_LABEL} ${facts.slice(0, 3).join(" ")}`);
-  paras.push(fittingQuestion(raw.question, { items, facts: facts.length, readings: readingParas.length, explain: explain.length > 0 }));
+  const asked = fittingQuestion(raw.question, { items, facts: facts.length, readings: readingParas.length, explain: explain.length > 0 });
+  if (asked) paras.push(asked);
   return { paras: paras.slice(-4), leaderFacts: leaderFactCount, readingPoints: readingParas.length, aboutLeader };
 }
 
@@ -459,18 +460,13 @@ function overlap(a: string, b: string): number {
   return n / Math.min(A.size, B.size);
 }
 
-/** ONE question that fits the content: "Which of those…" only after a list (QA 6:15 PM). */
+/** A question the model wrote, or nothing. Do not invent one. */
 export function fittingQuestion(q: unknown, n: { items: number; facts: number; readings: number; explain?: boolean }): string {
   const asks = sentencesOf(cleanItem(q)).filter(isQuestion);
   let out = asks.length ? splitStackedAsk(asks[asks.length - 1]!) : "";
   if (out && THESIS_FOR_THEM.test(out)) out = "";
   if (out && /^which (?:one )?of (?:those|these|them)\b/i.test(out) && n.items < 2) out = "";
-  if (out) return capFirst(out);
-  if (n.facts >= 2) return "Which of those do you want to build on in your paper?";
-  if (n.items >= 2) return "Which of those ideas fits what you want to say?";
-  if (n.items === 1) return "How could you use that in your paper?";
-  if (n.explain) return "Which part of that fits what you want to say?";
-  return "What do you already know about it?";
+  return out ? capFirst(out) : "";
 }
 
 /** No solid facts after one retry: say so plainly and say where to look; never invent. */
@@ -507,7 +503,6 @@ export function pruneGhostParas(paras: string[], ok: (t: string) => boolean): st
   }
   if (!kept.length) return [];
   const isQ = isQuestion(last);
-  if (!isQ) return ok(last) ? [...kept, last] : kept;
-  const factCount = sentencesOf(kept.find((p) => p.startsWith(BACKGROUND_LABEL))?.slice(BACKGROUND_LABEL.length) ?? "").length;
-  return [...kept, ok(last) ? last : factCount >= 2 ? "Which of those do you want to build on in your paper?" : "Which part of that fits what you want to say?"];
+  if (!isQ || !ok(last)) return kept;
+  return [...kept, last];
 }

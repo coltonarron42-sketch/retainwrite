@@ -1122,51 +1122,11 @@ export function AssignmentIntake({
       return;
     }
     if (resume.screen === "coaching" || pendingQuestion.current) {
-      const asked = pendingQuestion.current || new URLSearchParams(window.location.search).get("question");
-      const askedIndex = asked ? coachingPlan.findIndex((question) => question.id === asked) : -1;
-      const index = askedIndex >= 0 ? askedIndex : resume.index;
-      const askedQuestion = askedIndex >= 0 ? coachingPlan[askedIndex] : null;
-      const askedDone = askedQuestion
-        ? answers.some((answer) => answer.questionId === askedQuestion.id)
-        : false;
-      const allAnswered = coachingPlan
-        .filter((question) => !(resume.skipInterest && question.kind === "interest"))
-        .every((question) => answers.some((answer) => answer.questionId === question.id));
-      // Every intake question answered: reopen Pick your story (or the early
-      // stance if a story is already picked) instead of a blank "Loading…" step.
-      if (allAnswered && (askedIndex < 0 || askedDone)) {
-        settleRestore();
-        if (storyAngle) goToStanceOnStory();
-        else finishCoaching(answers);
-        return;
-      }
-      // The reopened question is already answered (a reload right after Send,
-      // before the server had the next position): move on, as the chat did,
-      // instead of asking it again. Skipped questions stay skipped.
-      if (askedDone && askedIndex >= 0) {
-        let next = askedIndex + 1;
-        while (next < coachingPlan.length && answers.some((answer) => answer.questionId === coachingPlan[next]?.id)) next++;
-        if (next >= coachingPlan.length) {
-          settleRestore();
-          // PC-32: no extra voice question after the plan; straight on.
-          if (storyAngle) goToStanceOnStory();
-          else finishCoaching(answers);
-          return;
-        }
-        settleRestore();
-        setQIndex(next);
-        setScreen("card");
-        setDraftAnswer("");
-        return;
-      }
-      setQIndex(index);
+      // Old interview resumes stay on the assignment summary. Those questions are not asked again.
+      pendingQuestion.current = null;
+      settleRestore();
       setScreen("card");
-      const restore = draftRestore.current;
-      if (restore && !restore.opened && coachingPlan[index]?.id === restore.questionId && restore.text) {
-        // Prefill once, and never over words already in the box (QA 5:44 PM).
-        const text = restore.text;
-        setDraftAnswer((current) => (current.trim() ? current : text));
-      }
+      return;
     }
     settleRestore();
   }, [demoMode, answers, coachingPlan, storyAngle, skippedInterest, resumeReady]);
@@ -2945,81 +2905,15 @@ export function AssignmentIntake({
   }
 
   function goToStanceOnStory() {
-    if (shortStage1) {
-      setScreen("card");
-      return;
-    }
-    // QA 5:46: this runs after her reply lands; words typed since Enter stay in the box.
-    setBoxUnlessTyped(savedAnswerText("stance_early"));
-    setError(null);
-    pasteMeta.reset();
     setScreen("card");
-    // Stance is appended temporarily via a high qIndex sentinel handled below
-    setQIndex(-1); // signals stance-only mode
   }
 
-  async function pickStory(angle: StoryAngle) {
-    if (pickingStory) return;
-    setPickingStory(angle.id);
-    const picked = { text: angle.question, source: "ai" as const };
-    setStoryAngle(picked);
-    setStoryFromDecision(false);
-    setPickingStory(null);
-    afterStoryPicked();
+  async function pickStory(_angle: StoryAngle) {
+    setScreen("card");
   }
 
-  async function submitOwnStory(spoken?: string) {
-    setShortEcho(null);
-    const rawStory = (spoken ?? ownStory).trim();
-    const text = withoutFiller(rawStory);
-    if (rawStory && !text) {
-      setError(fillerNudge("own_story"));
-      if (!spoken) setOwnStory("");
-      return;
-    }
-    if (wordCount(text) < 15) {
-      setShortEcho(text);
-      // QA prod smoke (51dddefe): on the informed path this step asks for their example ("When did … lead people through a big change"): example nudges.
-      const exampleStep = Boolean(brief?.northstar && (brief?.decision?.source === "stated" || informedLead));
-      setError(moreWordsNote(wordCount(text), 15, "Your own angle", text, shortTries.current++, exampleStep ? "example" : "claim"));
-      return;
-    }
-    if (pickingStory) return;
-    // A pasted reading paragraph is material, never the angle (QA 6:03 AM).
-    if (brief?.northstar && looksLikePastedReading(text, pasteMeta.meta.pasteRatio)) {
-      dropSentStory(text);
-      pasteMeta.reset();
-      setError("That looks like part of the reading, so I saved it as material instead of your angle. Tell me your angle in your own words.");
-      const works = requirements ? namedWorksFrom(requirements, rawText) : [];
-      const missing = brief?.missing ?? [];
-      void briefCall({ action: "reading", title: missing.length === 1 ? missing[0]! : works.length === 1 ? displayWork(works[0]!).replace(/[“”]/g, "") : "Pasted reading", text: text.slice(0, 200_000) });
-      return;
-    }
-    // t204u: a real story with its style, typed here, is their direction AND their early take: no second ask.
-    const storyR = brief?.northstar && isRichStory(text) ? reflectStory(text) : null;
-    if (storyR) {
-      dropSentStory(text);
-      await runWithStory({ story: text, reflect: storyR }, { id: "story_own", text: "I'll write my own story angle" });
-      return;
-    }
-    setPickingStory("own");
-    setStoryAngle({ text, source: "student" });
-    setStoryFromDecision(false);
-    setAnswers((prev) => [
-      ...prev.filter((a) => a.questionId !== "story_own"),
-      {
-        questionId: "story_own",
-        questionText: "I'll write my own story angle",
-        kind: "story_angle",
-        answerText: text,
-        isVoiceSample: true,
-        pasteRatio: pasteMeta.meta.pasteRatio,
-      },
-    ]);
-    pasteMeta.reset();
-    dropSentStory(text);
-    setPickingStory(null);
-    afterStoryPicked();
+  async function submitOwnStory(_spoken?: string) {
+    setScreen("card");
   }
 
   /**

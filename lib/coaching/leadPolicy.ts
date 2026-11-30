@@ -15,8 +15,7 @@ export function isBodySection(kind: SectionKindLike | null | undefined): boolean
 }
 
 /**
- * Default lead offering: body sections and rubric-required-source sections.
- * Intro and conclusion only when the student asks, unless the rubric requires sources.
+ * Leads are not offered on their own. Only an explicit ask (sources, context, or help) turns them on.
  */
 export function offersLeadsByDefault(input: {
   kind: SectionKindLike | null | undefined;
@@ -24,11 +23,10 @@ export function offersLeadsByDefault(input: {
   rubricRequiresSources?: boolean;
   requested?: boolean;
 }): boolean {
-  if (input.requested) return true;
-  if (input.rubricRequiresSources) return true;
-  if (isIntroOrConclusion(input.kind)) return false;
-  if (input.mode === "memory") return false;
-  return isBodySection(input.kind) || input.mode === "lesson";
+  void input.kind;
+  void input.mode;
+  void input.rubricRequiresSources;
+  return Boolean(input.requested);
 }
 
 /** Leads are due only after a probe idea (or an explicit request) and only when the section offers them. */

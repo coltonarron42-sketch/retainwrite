@@ -70,6 +70,31 @@ export function sourcePlaceRank(place: SourcePlace): number {
   return 0;
 }
 
+const DISCOVERY_HOST = /(?:^|\.)(?:semanticscholar\.org|openalex\.org|scholar\.google\.com)$/;
+
+export function isDiscoveryHost(urlOrHost: string): boolean {
+  return DISCOVERY_HOST.test(hostOf(urlOrHost));
+}
+
+function doiIn(text: string): string | null {
+  const match = text.match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)/);
+  return match ? match[1]!.replace(/[.)]+$/, "") : null;
+}
+
+/** A page we may read. Aggregator hosts are readable; they are not the link we show. */
+export function mayRead(url: string): boolean {
+  return sourceTier(url) >= 2 || isDiscoveryHost(url);
+}
+
+/** The link to show. An aggregator page becomes a DOI link when one is present. */
+export function citeUrl(url: string, pageText = ""): string | null {
+  if (isDiscoveryHost(url)) {
+    const doi = doiIn(`${url} ${pageText}`);
+    return doi ? `https://doi.org/${doi}` : null;
+  }
+  return sourceTier(url) >= 2 ? url : null;
+}
+
 export function sourceName(urlOrHost: string): string {
   const host = hostOf(urlOrHost);
   const key = Object.keys(Q.names).sort((a, b) => b.length - a.length).find((d) => under(host, d));

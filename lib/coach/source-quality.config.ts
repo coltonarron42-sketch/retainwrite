@@ -18,14 +18,15 @@ export const SOURCE_QUALITY = {
     "frontiersin.org", "plos.org", "mdpi.com", "informs.org", "aom.org", "jbs.cam.ac.uk", "doi.org", "scholar.archive.org",
     "pearson.com", "mheducation.com", "cengage.com", "norton.com",
     // business research outlets
-    "hbr.org", "hbs.edu", "sloanreview.mit.edu", "mitsloan.mit.edu", "knowledge.wharton.upenn.edu", "gsb.stanford.edu",
-    "kellogg.northwestern.edu", "insead.edu", "ccl.org", "mckinsey.com", "gallup.com", "bcg.com", "deloitte.com", "pewresearch.org",
+    "hbs.edu", "sloanreview.mit.edu", "mitsloan.mit.edu", "knowledge.wharton.upenn.edu", "gsb.stanford.edu",
+    "kellogg.northwestern.edu", "insead.edu",
     // open academic and preprint hosts (cite the paper page, not an aggregator home)
     "arxiv.org", "doaj.org", "core.ac.uk", "unpaywall.org", "ncbi.nlm.nih.gov", "eric.ed.gov", "ssrn.com",
   ],
   fine: [
     // recognized research and professional orgs
     "greenleaf.org", "shrm.org", "brookings.edu", "rand.org", "oecd.org", "worldbank.org", "who.int", "un.org", "britannica.com",
+    "hbr.org", "mckinsey.com", "gallup.com", "bcg.com", "deloitte.com", "pewresearch.org", "ccl.org",
     // open web after scholarly: news, then business and tech reporting
     "nytimes.com", "wsj.com", "ft.com", "economist.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "npr.org",
     "theguardian.com", "washingtonpost.com", "bloomberg.com", "cnbc.com", "fortune.com", "forbes.com", "theatlantic.com",

@@ -87,10 +87,8 @@ describe("wired into Stages 2 and 3 at the section's first prompt", () => {
   const outline = readFileSync("components/stages/loop/outline-chat.tsx", "utf8");
   const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
   it("shown only before their first reply in that section", () => {
-    expect(stance).toContain('!transcript.some((l) => l.who !== "pau" && l.k === section.key) ? (');
-    expect(stance).toContain("<SourceHintCard stage={2}");
-    expect(outline).toContain('!transcript.some((l) => l.who !== "pau" && l.k === current.key) ? (');
-    expect(outline).toContain("<SourceHintCard stage={3}");
+    expect(stance).not.toContain("<SourceHintCard");
+    expect(outline).not.toContain("<SourceHintCard");
   });
   it("fed from the stored paper context (no new storage)", () => {
     expect(loop.match(/sources=\{pctx\?\.summaries \?\? \(pctx\?\.summary \? \[pctx\.summary\] : \[\]\)\}/g)?.length).toBe(1);

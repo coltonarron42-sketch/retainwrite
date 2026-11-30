@@ -1,8 +1,6 @@
 "use client";
 
 import { lowerTitle } from "@/lib/copy/name-case";
-import { SourceHintCard } from "@/components/stages/source-hint";
-import { sourceHintsFor } from "@/lib/coaching/source-hints";
 import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
@@ -672,21 +670,6 @@ export function StanceChat(props: Props) {
   // The opener: heading, edit link, and section chips. It is the top of Pau's FIRST reply, never its own bubble.
   const introControls = (
     <div key="intro-controls" className="space-y-3">
-          {intro.material?.length ? (
-            <details className="text-[14px] leading-[1.6]" data-material-summary>
-              <summary className="ds-focus cursor-pointer font-semibold">Key points from the material</summary>
-              {intro.material.map((m) => (
-                <div key={m.label} className="mt-2">
-                  <p className="text-[13px] text-ds-muted">{m.label}</p>
-                  <ul className="list-disc space-y-1 pl-5">
-                    {m.points.map((pt) => (
-                      <li key={pt}>{pt}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </details>
-          ) : null}
           <p className="text-[13px] leading-[1.6] text-ds-muted">
             <a href={`/app/papers/${paperId}/stage/1`} className={dsLink}>
               Edit assignment
@@ -840,11 +823,6 @@ export function StanceChat(props: Props) {
           <p className={dsCaption} data-section-step data-section-key={section.key}>
             Section {active + 1} of {sections.length} · {section.title}: {section.needs}
           </p>
-          {/* P3: at the section's first prompt, the source that belongs here (when and where to reference it). */}
-          {!transcript.some((l) => l.who !== "pau" && l.k === section.key) ? (
-            <SourceHintCard stage={2} sectionTitle={section.title} hints={sourceHintsFor(section, sections, props.sources)} />
-          ) : null}
-
           {asideHere && props.asideChips?.length ? (
             <Choices label="Options from earlier">
               {props.asideChips.map((chip) => (
@@ -993,19 +971,6 @@ export function StanceChat(props: Props) {
                     ) : null;
                   })()}
                 </dl>
-              ) : null}
-              {props.batch && !props.leadsPending ? (
-                <LeadBatchView
-                  ranked={props.batch.ranked.filter((lead) => !(section.ideas ?? []).some((idea) => idea.trim().length >= 12 && lead.name.toLowerCase().includes(idea.trim().toLowerCase())))}
-                  wildcard={props.batch.wildcard}
-                  capReached={props.batch.capReached}
-                  searchPrompt={props.batch.searchPrompt}
-                  searchTerms={props.searchTerms}
-                  onPick={(lead) => h.pickLead(lead, [pau(paras[0] ?? ""), pick(lead.name)])}
-                  onShowMore={h.showMoreLeads ? () => h.showMoreLeads!([pau(paras[0] ?? ""), pick(SHOW_MORE_LEADS)]) : undefined}
-                  onNameSomeone={() => {}}
-                  onOwnExample={() => {}}
-                />
               ) : null}
               <Choices label="Lock it in">
                 <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>

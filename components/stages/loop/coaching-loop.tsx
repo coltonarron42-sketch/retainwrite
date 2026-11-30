@@ -64,7 +64,6 @@ import {
   notesOnPrompt,
   type FinalizedLogic,
 } from "@/lib/coaching/logicCheck";
-import { highlightReelFor, seedLeadFromHighlight } from "@/lib/coaching/highlightReel";
 import { mirrorQuestion } from "@/lib/coaching/memoryPath";
 import {
   safetyNoteFor,
@@ -1078,23 +1077,7 @@ export function CoachingLoop({
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
-    // QA #102: probing questions at the opener go to the lead batch, not a Socratic question.
-    if (intent === "request_probe" && !forced) {
-      const next: Session = {
-        ...session,
-        transcript: withLines(more),
-        aside: null,
-        sections: session.sections.map((item) =>
-          item.key === section.key ? { ...item, loopStep: "search" as const, searchStatus: "required" } : item,
-        ),
-        events: [...session.events, "stance_request_probe"],
-      };
-      commit(next);
-      syncSession(next, section.key);
-      paste.reset();
-      clearSent(idea);
-      return;
-    }
+    // "Ask me questions" stays in the chat. It does not open lead cards.
     const mode = forced ?? answerModeFor(intent, said);
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
@@ -1123,15 +1106,17 @@ export function CoachingLoop({
     // the next turn and a reload); the aside marker only shapes her next ask.
     const transcript = withLines([...more, ...paras.map((text): LoopLine => ({ k: section.key, who: "pau", text }))]);
     const moveToProbe = intent === "request_probe" && (turn === "teach_card" || turn === "mirror");
+    const askedForSources = RESEARCH_ASK.test(said) || SUMMARY_ASK.test(said);
     const next: Session = {
       ...session,
       transcript,
       aside: { k: section.key, at: transcript.length, paras: [], intent },
-      sections: moveToProbe
-        ? session.sections.map((item) =>
-            item.key === section.key ? { ...item, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" } : item,
-          )
-        : session.sections,
+      sections: session.sections.map((item) => {
+        if (item.key !== section.key) return item;
+        if (askedForSources) return { ...item, loopStep: "search" as const, searchStatus: "required" as const };
+        if (moveToProbe) return { ...item, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" };
+        return item;
+      }),
       events: [...session.events, `stance_${intent}`],
     };
     commit(next);
@@ -1258,18 +1243,13 @@ export function CoachingLoop({
       restore(note);
       return;
     }
-    const reel =
-      !step.showWarning && section.mode === "lesson" && section.concept
-        ? highlightReelFor({ answer: note, concept: section.concept })
-        : null;
-    const seeded = reel ? seedLeadFromHighlight(reel) : null;
     const ratio = paste.meta.pastedChars + paste.meta.typedChars > 0 ? paste.meta.pasteRatio : 0;
     updateSection(
       section.key,
       {
         ...teach,
         ideas: step.ideas,
-        chosenLead: seeded?.name && !isOwnIdeaLead(seeded.name, [note, ...live.ideas]) ? seeded.name : (live.chosenLead && !isOwnIdeaLead(live.chosenLead, [note, ...live.ideas]) ? live.chosenLead : null),
+        chosenLead: live.chosenLead && !isOwnIdeaLead(live.chosenLead, [note, ...live.ideas]) ? live.chosenLead : null,
         loopStep: step.loopStep,
         ...(step.showWarning
           ? { logic, logicRevealed: true, continued: false }
@@ -1373,7 +1353,7 @@ export function CoachingLoop({
 
   function onNotYet(more: LoopLine[]) {
     if (!section) return;
-    updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more) });
+    updateSection(section.key, { loopStep: "probe" }, { transcript: withLines(more) });
     log("section_not_yet");
   }
 
@@ -1692,8 +1672,9 @@ export function CoachingLoop({
         defaultTeachCard(subject === "your topic" ? clipWords(section.concept, 60) : subject, section.rubricRef)
       : null;
   const followUp = section?.mode === "lesson" && idea.trim() ? teachThenAsk(idea) : null;
+  const wantsSources = section?.loopStep === "search";
   const examples =
-    section && section.mode === "lesson"
+    section && wantsSources
       ? exampleLeadBatch({
           concept: subject === "your topic" ? section.concept : subject,
           assignmentText: subject === "your topic" ? session.assignmentText : subject,

@@ -168,7 +168,8 @@ describe("Stage 2 locked loop", () => {
     expect(afterProbe({ ideas: [], searchStatus: "not_needed" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
     expect(afterProbe({ ideas: [], searchStatus: "required" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
     expect(offersLeadsByDefault({ kind: "intro", mode: "lesson" })).toBe(false);
-    expect(offersLeadsByDefault({ kind: "body", mode: "lesson" })).toBe(true);
+    expect(offersLeadsByDefault({ kind: "body", mode: "lesson" })).toBe(false);
+    expect(offersLeadsByDefault({ kind: "body", mode: "lesson", requested: true })).toBe(true);
   });
 
   it("shown AI leads count toward the 20-lead cap", () => {
@@ -275,12 +276,11 @@ describe("QA #101: Stage 2 restatement uses confirmed stored facts", () => {
 });
 
 describe("QA #102: probing questions show the lead batch", () => {
-  it("the Stage 2 loop sends a probe request to search, not a single Socratic question", () => {
+  it("a probe request stays in the chat and does not open the lead batch", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     expect(loop).toContain('intent === "request_probe"');
-    expect(loop).toContain('loopStep: "search" as const');
-    expect(loop).toContain('searchStatus: "required"');
-    expect(loop).not.toContain("Sure. Let's start with one for your");
+    expect(loop).not.toContain('item.key === section.key ? { ...item, loopStep: "search" as const, searchStatus: "required" }');
+    expect(loop).toContain("askedForSources");
   });
 });
 

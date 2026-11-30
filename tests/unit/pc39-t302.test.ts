@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleLeadBatch } from "@/lib/coaching/exampleLeads";
-import { passes, sourcePlace, sourcePlaceRank, sourceTier } from "@/lib/coach/source-quality";
+import { citeUrl, passes, sourcePlace, sourcePlaceRank, sourceTier } from "@/lib/coach/source-quality";
 
 describe("t302u source order", () => {
   it("puts a student upload ahead of a journal, and a journal ahead of news", () => {
@@ -69,5 +69,9 @@ describe("t302u source order", () => {
     expect(passes("https://www.semanticscholar.org/paper/abc")).toBe(false);
     expect(passes("https://www.researchgate.net/publication/1")).toBe(false);
     expect(passes("https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1")).toBe(true);
+    expect(citeUrl("https://www.semanticscholar.org/paper/10.1000/xyz")).toBe("https://doi.org/10.1000/xyz");
+    expect(citeUrl("https://scholar.google.com/scholar?q=sleep")).toBeNull();
+    expect(sourceTier("https://hbr.org/2017/servant")).toBe(2);
+    expect(sourceTier("https://journals.sagepub.com/doi/10.1177/x")).toBeGreaterThan(sourceTier("https://hbr.org/2017/servant"));
   });
 });

@@ -218,6 +218,7 @@ describe("QA 5:46: Stage 2 clearSent never calls itself", () => {
 describe("QA 5:46: moving on to the early take never wipes words typed since Enter", () => {
   it("goToStanceOnStory keeps typed words", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toContain('setBoxUnlessTyped(savedAnswerText("stance_early"));');
+    expect(src).toContain("function goToStanceOnStory() {\n    setScreen(\"card\");");
+    expect(src).not.toContain('setBoxUnlessTyped(savedAnswerText("stance_early"));');
   });
 });
