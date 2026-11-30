@@ -1,0 +1,40 @@
+import type { ResumePointer } from "@/lib/papers/resume";
+
+/**
+ * A plain status for My Papers. Derived from the stage and the resume pointer.
+ * No new column. "Ready" is only set when the student finishes the last section.
+ */
+export function paperListStatus(
+  paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
+  opts?: { hasDraft?: boolean },
+): string {
+  const screen = paper.resume?.screen ?? "";
+  if (screen === "ready") return "Ready";
+  if (
+    opts?.hasDraft ||
+    screen === "drafting" ||
+    screen === "draft" ||
+    screen === "milestone" ||
+    screen === "payoff"
+  ) {
+    return "Drafting";
+  }
+  if (paper.current_stage <= 1) return "Assignment";
+  if (paper.current_stage === 2) return "Research";
+  if (paper.current_stage === 3) return "Outline";
+  if (paper.current_stage === 4) return "Sources";
+  if (paper.current_stage === 5) return "Drafting";
+  return "Revise";
+}
+
+export function fundingLabel(paper: { is_free_paper?: boolean; funded_by?: string | null }): string {
+  if (paper.is_free_paper) return "Free";
+  if (paper.funded_by === "pack3") return "Pack credit";
+  if (paper.funded_by === "single") return "Single";
+  return "Unfunded";
+}
+
+/** Where My Papers sends a click. The paper opens its skeleton, not the Stage 2 chat. */
+export function paperHomeHref(paperId: string): string {
+  return `/app/papers/${paperId}`;
+}

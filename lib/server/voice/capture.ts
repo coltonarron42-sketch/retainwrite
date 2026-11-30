@@ -3,6 +3,7 @@ import { computeStyleMetrics } from "@/lib/style/metrics";
 import {
   buildVoiceCorpus,
   collectVoicePieces,
+  withPriorVoice,
   type IntakeVoiceRow,
   type LoopVoiceSession,
   type VoicePiece,
@@ -65,7 +66,15 @@ export async function refreshVoiceProfile(
       const at = data?.updated_at ? Date.parse(String(data.updated_at)) : 0;
       if (at && Date.now() - at < opts.throttleMs) return { ok: true, skipped: "throttled" };
     }
-    const corpus = buildVoiceCorpus(await loadVoicePieces(supabase, paperId, opts.extra));
+    const fresh = await loadVoicePieces(supabase, paperId, opts.extra);
+    const freshCorpus = buildVoiceCorpus(fresh);
+    // A new paper keeps the voice they already have. An empty paper must not replace it.
+    let priorText: string | null = null;
+    if (freshCorpus.words) {
+      const { data: priorRow } = await supabase.from("voice_profiles").select("sample_text").eq("user_id", userId).maybeSingle();
+      priorText = typeof priorRow?.sample_text === "string" ? priorRow.sample_text : null;
+    }
+    const corpus = freshCorpus.words ? buildVoiceCorpus(withPriorVoice(fresh, priorText)) : freshCorpus;
     if (!corpus.words) return { ok: true, skipped: "empty" };
     const metrics = computeStyleMetrics(corpus.text);
     const now = new Date().toISOString();

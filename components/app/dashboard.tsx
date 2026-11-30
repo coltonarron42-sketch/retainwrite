@@ -8,11 +8,13 @@ import {
   type DemoPaper,
   type DemoProfile,
 } from "@/lib/demo/store";
-import { continueHref } from "@/lib/papers/resume";
+import { fundingLabel, paperHomeHref, paperListStatus } from "@/lib/papers/status";
+
+type Listed = DemoPaper & { has_draft?: boolean };
 
 type Props = {
   mode?: "live" | "demo";
-  papers?: DemoPaper[];
+  papers?: Listed[];
   credits?: number;
   freePaperAvailable?: boolean;
 };
@@ -24,7 +26,7 @@ export function Dashboard({
   freePaperAvailable = false,
 }: Props) {
   const [profile, setProfile] = useState<DemoProfile | null>(null);
-  const [papers, setPapers] = useState<DemoPaper[]>(accountPapers ?? []);
+  const [papers, setPapers] = useState<Listed[]>(accountPapers ?? []);
 
   useEffect(() => {
     if (mode === "live") return;
@@ -66,26 +68,33 @@ export function Dashboard({
               className="flex flex-col gap-4 px-6 py-6 sm:flex-row sm:items-center sm:justify-between md:px-8"
             >
               <div className="min-w-0">
-                <p className="font-display text-[20px] font-semibold leading-[1.2] text-ds-ink">
+                <Link
+                  href={paperHomeHref(paper.id)}
+                  className="ds-focus rounded-[8px] font-display text-[20px] font-semibold leading-[1.2] text-ds-ink"
+                  data-open-paper={paper.id}
+                >
                   {paper.title || "Untitled paper"}
-                </p>
-                <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted">
-                  Stage {paper.current_stage} ·{" "}
-                  {paper.is_free_paper
-                    ? "Free"
-                    : paper.funded_by === "pack3"
-                      ? "Pack credit"
-                      : paper.funded_by === "single"
-                        ? "Single"
-                        : "Unfunded"}
+                </Link>
+                <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
+                  {paperListStatus(paper, { hasDraft: paper.has_draft })} · {fundingLabel(paper)}
                 </p>
               </div>
-              <Link
-                href={continueHref(paper)}
-                className="ds-btn-secondary w-full shrink-0 sm:w-auto"
-              >
-                Continue
-              </Link>
+              {mode === "live" ? (
+                <div className="flex shrink-0 gap-4">
+                  <a
+                    className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4"
+                    href={`/api/papers/${paper.id}/export?format=docx`}
+                  >
+                    Word
+                  </a>
+                  <a
+                    className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4"
+                    href={`/api/papers/${paper.id}/export?format=pdf`}
+                  >
+                    PDF
+                  </a>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

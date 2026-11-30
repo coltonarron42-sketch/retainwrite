@@ -23,7 +23,6 @@ import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
-import { draftPointer } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
@@ -45,6 +44,16 @@ type Props = {
     teachAspect: string | null;
   }[];
   savedBeat?: unknown;
+  /** Locked Stage 2 sections, in order. When set, this replaces the generic intro/body/conclusion plan. */
+  paragraphs?: FrameworkParagraph[] | null;
+  /** Open this section's writing box. Exact key from the skeleton. */
+  focusSection?: string | null;
+  /** The paper's real stage. Autosave may only point the resume at this stage. */
+  paperStage?: number;
+  /** Where the last section sends the student. My Papers, never a revision stage. */
+  exitHref?: string;
+  /** Legacy stage 5 still records progress. The skeleton path must not move current_stage. */
+  persistProgress?: boolean;
 };
 
 type Saved = Record<string, string[]>;
@@ -70,6 +79,11 @@ export function DraftingStage({
   sections,
   savedBeat = null,
   persist = true,
+  paragraphs = null,
+  focusSection = null,
+  paperStage = 5,
+  exitHref = "/app",
+  persistProgress = true,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -84,10 +98,15 @@ export function DraftingStage({
       } satisfies LedgerInput),
     [paperId, promptType, storyAngle, thesis, lessonConcept, sections],
   );
-  const plan = useMemo(() => buildFramework(ledger), [ledger]);
+  const built = useMemo(() => buildFramework(ledger), [ledger]);
+  const plan = paragraphs?.length ? paragraphs : built;
   const variant = variantFromPromptType(promptType, sections[0]?.mode);
-  const [index, setIndex] = useState(0);
-  const [step, setStep] = useState<"opener" | "read" | "draft" | "tighten">("opener");
+  const [index, setIndex] = useState(() => {
+    if (!focusSection || !paragraphs?.length) return 0;
+    const found = paragraphs.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection);
+    return found >= 0 ? found : 0;
+  });
+  const [step, setStep] = useState<"opener" | "read" | "draft" | "tighten">(focusSection ? "read" : "opener");
   const [choice, setChoice] = useState<"shot" | "breakdown" | null>(null);
   const [showShape, setShowShape] = useState(false);
   const [draft, setDraft] = useState("");
@@ -96,7 +115,7 @@ export function DraftingStage({
     fieldKey: `draft:${plan[index]?.key ?? "section"}:wip`,
     text: draft,
     enabled: persist,
-    resume: draftPointer({ stage: 5, sectionKey: plan[index]?.key ?? null }),
+    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: "drafting" },
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -131,7 +150,16 @@ export function DraftingStage({
         .catch(() => undefined);
     }
     const raw = readScoped(storageName(paperId), storageKey(paperId));
+    const focusAt = focusSection
+      ? plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection)
+      : -1;
     if (!raw) {
+      if (focusAt >= 0) {
+        setIndex(focusAt);
+        setStep("read");
+        setScreen("zoomed_in");
+        return;
+      }
       const beat = draftBeatFromProgress(savedBeat);
       if (!beat) return;
       const found = plan.findIndex((row) => row.key === beat.sectionKey || row.sectionKey === beat.sectionKey);
@@ -148,20 +176,27 @@ export function DraftingStage({
         saved?: Saved;
         screen?: DraftScreen;
       };
-      if (parsed.index != null) setIndex(parsed.index);
-      if (parsed.step) setStep(parsed.step);
       if (parsed.choice) setChoice(parsed.choice);
       if (parsed.saved) setSaved(parsed.saved);
-      if (parsed.screen) setScreen(parsed.screen);
+      if (focusAt >= 0) {
+        setIndex(focusAt);
+        setStep("read");
+        setScreen("zoomed_in");
+      } else {
+        if (parsed.index != null) setIndex(parsed.index);
+        if (parsed.step) setStep(parsed.step);
+        if (parsed.screen) setScreen(parsed.screen);
+      }
     } catch {
       /* resume at the opener */
     }
-  }, [paperId, plan, savedBeat]);
+  }, [paperId, plan, savedBeat, focusSection]);
 
   useEffect(() => {
     writeScoped(storageName(paperId),
       JSON.stringify({ index, step, choice, saved, screen, draftingMode: "muscle" }),
     );
+    if (!persist || !persistProgress) return;
     void fetch(`/api/papers/${paperId}/progress`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -175,7 +210,16 @@ export function DraftingStage({
         },
       }),
     });
-  }, [paperId, index, step, choice, saved, screen, plan]);
+  }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress]);
+
+  useEffect(() => {
+    if (!persist || !focusSection) return;
+    void persistField(paperId, {
+      fieldKey: "draft_status",
+      text: "drafting",
+      resume: { stage: paperStage, sectionKey: focusSection, screen: "drafting" },
+    });
+  }, [persist, focusSection, paperId, paperStage]);
 
   useEffect(() => {
     if (screen !== "review_all") return;
@@ -280,7 +324,7 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: nextSentences.join("\n"),
         submitted: true,
-        resume: { stage: 5, sectionKey: current.key, screen: "draft" },
+        resume: { stage: paperStage, sectionKey: current.key, screen: "drafting" },
       });
       if (!savedOk) {
         setError("Couldn't save this sentence. It is still in the box.");
@@ -310,14 +354,18 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: (saved[current.key] ?? []).join("\n"),
         submitted: true,
-        resume: { stage: 5, sectionKey: current.key, screen: last ? "payoff" : "milestone" },
+        resume: { stage: paperStage, sectionKey: current.key, screen: last ? "ready" : "drafting" },
       });
       if (!savedOk) {
         setError("Couldn't save this section. It is still here.");
         return;
       }
     }
-    setScreen(nextDraftScreen("zoomed_in", last ? "conclusion_saved" : "section_saved"));
+    if (last) {
+      router.push(exitHref);
+      return;
+    }
+    setScreen(nextDraftScreen("zoomed_in", "section_saved"));
     requestHiddenDraftMilestone(paperId, {
       trigger: "draft_section_done",
       draftingComplete: last,
@@ -572,7 +620,7 @@ export function DraftingStage({
             </article>
           ))}
           <p className="text-sm">{plan.length} paragraphs · {wordCount(Object.values(saved).flat().join(" "))} words you wrote</p>
-          <Button type="button" onClick={() => router.push(`/app/papers/${paperId}/stage/6`)}>On to revision</Button>
+          <Button type="button" onClick={() => router.push(exitHref)} data-draft-exit>Back to your papers</Button>
         </section>
       ) : null}
     </div>

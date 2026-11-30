@@ -107,6 +107,29 @@ export function buildVoiceCorpus(pieces: VoicePiece[], maxWords = VOICE_CORPUS_M
  * One short line of how they actually talk, for Pau's context block: the
  * longest recent answer in their own words (never a required sample).
  */
+/**
+ * A later paper keeps the user's saved voice profile. Lines already in `pieces`
+ * are not repeated. Older lines come first so the newest answers stay last.
+ */
+export function withPriorVoice(pieces: VoicePiece[], priorText: string | null | undefined): VoicePiece[] {
+  const seen = new Set(pieces.map((p) => p.text.toLowerCase().replace(/\s+/g, " ")));
+  const older: VoicePiece[] = [];
+  for (const line of (priorText ?? "").split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    const key = text.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    older.push({ stage: 2, text, pasteRatio: null });
+  }
+  return [...older, ...pieces];
+}
+
+/** How they already talk, from the user-level profile, when this paper has no sample of its own. */
+export function priorVoiceLine(sample: string | null | undefined): string | null {
+  return voiceLineFrom(withPriorVoice([], sample));
+}
+
 export function voiceLineFrom(pieces: VoicePiece[]): string | null {
   const recent = pieces.slice(-12);
   let best: VoicePiece | null = null;

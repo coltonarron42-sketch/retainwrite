@@ -39,6 +39,8 @@ export type PaperSection = {
   needsAttention?: boolean;
   /** Code-built ≤12-word decision summary (spec §9.2). */
   decisionSummary?: string | null;
+  /** The student's own locked notes for this row. Never model prose. */
+  notes?: string[];
 };
 
 type Block = SkeletonView["blocks"][number];
@@ -139,7 +141,8 @@ export function wordsForBlock(block: Block, bodyBlocks: Block[], words: Skeleton
 export function needsTitlePage(input: { formattingRules?: string[] | null; citationStyle?: string | null; text?: string | null }): boolean {
   const rules = (input.formattingRules ?? []).join(" ");
   if (/\b(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`)) return !/\bno\s+(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`);
-  return (input.citationStyle ?? "").toLowerCase() === "apa";
+  // Stored styles are "APA 7", not the bare word "apa".
+  return /^apa\b/i.test((input.citationStyle ?? "").trim());
 }
 
 /** The session section a shape group is worked on in. */
@@ -197,6 +200,7 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
       preview: completed ? (summary ? [summary] : kept(s.ideas ?? [])) : [],
       needsAttention: !completed,
       decisionSummary: completed && summary ? summary : null,
+      notes: kept(s.ideas ?? []),
     };
   });
 }

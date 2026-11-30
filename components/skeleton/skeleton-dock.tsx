@@ -3,15 +3,15 @@
 // PC-30 (Colton t197u): The Skeleton. A small tab on the right edge of every writing-stage page
 // opens a full-screen, dark view of the whole paper in order. Done sections are white cards with
 // the student's own saved words; the rest are just their titles. Hover (desktop) or press-and-hold
-// (touch) lifts a section; click / release opens it where it's worked on now.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+// (touch) lifts a section; click opens a read-only view. Edit this section starts drafting.
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { HOLD_MS, IDLE, pressReduce, type PressEvent, type PressState } from "@/lib/skeleton/long-press";
-import { OPEN_EVENT, requestSection, revealSection, useLiveSkeleton } from "@/lib/skeleton/live";
-import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows, sectionHref, sectionTarget, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
+import { OPEN_EVENT, useLiveSkeleton } from "@/lib/skeleton/live";
+import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
+import { editSectionHref, SectionRead } from "@/components/papers/section-read";
 
 type Props = {
   paperId: string;
@@ -29,11 +29,12 @@ type Fetched = { view: SkeletonView | null; building: boolean; words: SkeletonWo
 
 const BUILDING = "Building your skeleton…";
 
-export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, titlePage = false }: Props) {
-  const router = useRouter();
+export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage = false }: Props) {
   const live = useLiveSkeleton(paperId);
   const [open, setOpen] = useState(false);
   const [fetched, setFetched] = useState<Fetched | null>(null);
+  const [reading, setReading] = useState<PaperSection | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const tabRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   // Opening a section moves focus into the chat (its box); closing otherwise goes back to the tab.
@@ -41,10 +42,14 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
 
   const show = useCallback(() => {
     opening.current = false;
+    setReading(null);
     returnFocus.current = (document.activeElement as HTMLElement | null) ?? null;
     setOpen(true);
   }, []);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    setReading(null);
+    setOpen(false);
+  }, []);
 
   useEffect(() => {
     window.addEventListener(OPEN_EVENT, show);
@@ -57,17 +62,22 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const started = Date.now();
-    const needWords = !live?.words || Object.keys(live.words).length === 0;
     const load = async () => {
       try {
         const [skel, saved] = await Promise.all([
           fetch(`/api/papers/${paperId}/skeleton`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as Promise<{ view?: SkeletonView | null; building?: boolean; reason?: string } | null>,
-          needWords && paperStage >= 2
-            ? (fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as Promise<{ session?: { sections?: SessionSectionLike[]; outlineDone?: string[] } } | null>)
+          paperStage >= 2
+            ? (fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as Promise<{ session?: { sections?: SessionSectionLike[]; outlineDone?: string[] }; drafts?: { fieldKey: string; text: string }[] } | null>)
             : Promise.resolve(null),
         ]);
         if (!alive) return;
         const sections = saved?.session?.sections ?? null;
+        const nextDrafts: Record<string, string> = {};
+        for (const row of saved?.drafts ?? []) {
+          if (!row.fieldKey.startsWith("draft:") || row.fieldKey.endsWith(":wip") || !row.text.trim()) continue;
+          nextDrafts[row.fieldKey.slice("draft:".length)] = row.text;
+        }
+        setDrafts(nextDrafts);
         const building = Boolean(skel?.building) || skel?.reason === "not_ready";
         setFetched({
           view: skel?.view ?? null,
@@ -113,16 +123,8 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
   const waiting = resolved.waiting;
 
   const openSection = (s: PaperSection) => {
-    const target = sectionTarget(paperStage, s);
-    if (!target) return;
-    opening.current = true;
-    setOpen(false);
-    if (target.stage === stage) {
-      requestSection({ stage: target.stage, section: target.section, block: s.id });
-      revealSection(target.stage, target.section);
-    } else {
-      router.push(sectionHref(paperId, target));
-    }
+    if (!s.completed || !s.sectionKey || paperStage < 2) return;
+    setReading(s);
   };
 
   return (
@@ -147,7 +149,19 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
           sections={sections}
           waiting={waiting}
           direction={view?.summary ?? null}
-          interactive={(s) => Boolean(sectionTarget(paperStage, s))}
+          interactive={(s) => Boolean(s.completed && s.sectionKey && paperStage >= 2)}
+          detail={
+            reading?.sectionKey ? (
+              <SectionRead
+                tone="ink"
+                title={reading.title}
+                notes={reading.notes ?? []}
+                written={(drafts[reading.sectionKey] ?? "").trim()}
+                editHref={editSectionHref(paperId, reading.sectionKey)}
+                onBack={() => setReading(null)}
+              />
+            ) : null
+          }
           onOpen={openSection}
           onClose={close}
           returnFocus={() => (opening.current ? null : returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : tabRef.current)}
@@ -198,6 +212,7 @@ export function SkeletonOverlay({
   onOpen,
   onClose,
   returnFocus,
+  detail = null,
 }: {
   sections: PaperSection[];
   waiting: string | null;
@@ -206,6 +221,7 @@ export function SkeletonOverlay({
   onOpen: (s: PaperSection) => void;
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
+  detail?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -313,7 +329,9 @@ export function SkeletonOverlay({
               {direction}
             </p>
           ) : null}
-          {!sections.length ? (
+          {detail ? (
+            detail
+          ) : !sections.length ? (
             <p className="mt-[20vh] text-center text-[16px] text-ds-on-ink-muted" role="status" data-skeleton-waiting>
               <span className="skel-pulse">{waiting ?? BUILDING}</span>
             </p>
