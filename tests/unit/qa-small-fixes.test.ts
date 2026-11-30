@@ -105,7 +105,7 @@ describe("Ready edit page", () => {
     expect(draftProgressLabel(0, 3, true)).toBeNull();
     expect(draftProgressLabel(0, 3, false)).toBe("Paragraph 1 of 3 in progress");
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain(
-      "draftProgressLabel(index, plan.length, keepReady)",
+      "draftProgressLabel(index, plan.length, showReady)",
     );
   });
 });

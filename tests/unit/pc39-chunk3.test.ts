@@ -61,7 +61,8 @@ describe("locked-section drafting plan", () => {
     const src = read("components/stages/drafting/drafting-stage.tsx");
     expect(src).not.toContain("On to revision");
     expect(src).not.toContain("/stage/6");
-    expect(src).toContain('screen: last ? "ready" : "drafting"');
+    expect(src).toContain('last ? "ready" : "drafting"');
+    expect(src).toContain("resumeScreenAfterEdit");
     expect(src).toContain("router.push(exitHref)");
     expect(src).toContain("Back to your papers");
     const route = read("app/app/papers/[paperId]/draft/page.tsx");

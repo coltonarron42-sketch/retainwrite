@@ -58,6 +58,12 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           savedContent={
             Object.prototype.hasOwnProperty.call(portal.drafts, target.key) ? portal.drafts[target.key] : undefined
           }
+          sectionFacts={portal.sections.map((item) => ({
+            key: item.key,
+            status: item.status,
+            ideas: item.ideas,
+          }))}
+          savedDrafts={portal.drafts}
           stageLabel={editPageLabel(portal.paper, {
             hasDraft: Object.keys(portal.drafts).length > 0,
             emptySection,

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { paperDraftsFromRows, reloadDraftBox, sectionContentKey } from "@/lib/papers/draft-box";
 import { draftFlushNeeded } from "@/lib/papers/use-draft-save";
-import { emptyConfirmedTitles, emptySectionNote, sectionDisplayText, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import { emptyConfirmedTitles, emptySectionNote, resumeScreenAfterEdit, sectionDisplayText, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { paperListStatus } from "@/lib/papers/status";
 
 const locked = "I think high schools should start later because teenagers' body clocks shift.";
@@ -96,5 +96,21 @@ describe("an edit is the section", () => {
     expect(back).toContain('href={`/app/papers/${paperId}`}');
     expect(back).toContain("data-back-skeleton");
     expect(readFileSync("components/papers/export-actions.tsx", "utf8")).toContain("Continue anyway");
+  });
+
+  it("returns to Ready after a cleared section is filled in again", () => {
+    const sections = [
+      { key: "intro", status: "confirmed" as const, ideas: ["I think the New Deal expanded federal power."] },
+      { key: "body", status: "confirmed" as const, ideas: ["Relief programs grew federal power."] },
+      { key: "lasting", status: "confirmed" as const, ideas: ["The programs outlasted the decade."] },
+    ];
+    const cleared = { lasting: "" };
+    expect(resumeScreenAfterEdit(sections, cleared, { key: "lasting", text: "" })).toBe("drafting");
+    expect(paperListStatus({ current_stage: 2, resume: { screen: "drafting" } }, { emptySection: true })).toBe("Drafting");
+    const refilled = "The programs outlasted the decade.";
+    expect(resumeScreenAfterEdit(sections, cleared, { key: "lasting", text: refilled })).toBe("ready");
+    expect(paperListStatus({ current_stage: 2, resume: { screen: "ready" } }, { hasDraft: true })).toBe("Ready");
+    expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("resumeScreenAfterEdit");
+    expect(readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8")).toContain("sectionFacts=");
   });
 });

@@ -63,6 +63,22 @@ export function emptyConfirmedTitles(
   return titles;
 }
 
+/**
+ * Ready when every confirmed section has text after this edit.
+ * One empty section keeps the paper in drafting.
+ */
+export function resumeScreenAfterEdit(
+  sections: { key: string; status?: string | null; ideas?: string[] | null }[],
+  drafts: Record<string, string | null | undefined>,
+  editing: { key: string; text: string },
+): "ready" | "drafting" {
+  const next = { ...drafts, [editing.key]: editing.text };
+  const locked = sections.filter((section) => section.status === "confirmed");
+  if (!locked.length) return "drafting";
+  const filled = locked.every((section) => sectionDisplayText(next, section.key, section.ideas).length > 0);
+  return filled ? "ready" : "drafting";
+}
+
 /** Soft note before an export. Not a gate: the student can still download. */
 export function emptySectionNote(titles: string[]): string | null {
   const names = titles.map((title) => title.replace(/\s+/g, " ").trim()).filter(Boolean);
