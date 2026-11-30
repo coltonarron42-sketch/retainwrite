@@ -324,6 +324,7 @@ export type LoopStep =
   | "probe"
   | "search"
   | "summarize"
+  | "select"
   | "confirm"
   | "logic_check"
   | "confirmed";
@@ -333,6 +334,7 @@ export const LOOP_STEP_ORDER: LoopStep[] = [
   "probe",
   "search",
   "summarize",
+  "select",
   "confirm",
   "logic_check",
   "confirmed",

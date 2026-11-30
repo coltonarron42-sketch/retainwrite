@@ -17,7 +17,19 @@ export const VOICE_BASELINE_MAX_AGE_DAYS = 180;
 
 /** AI-suggested research leads per paper, wildcards included (t47). */
 export const RESEARCH_LEADS_MAX_PER_PAPER = 20;
+export const RESEARCH_LEADS_BATCH_MIN = 3;
+export const RESEARCH_LEADS_BATCH_MAX = 5;
+export const RESEARCH_LEADS_WILDCARD_PER_BATCH = 1;
+/** App-initiated web searches per research turn (pointer finder only). */
+export const RESEARCH_SEARCH_BUDGET_PER_TURN = 3;
 export const SEARCH_PROMPT_MAX_WORDS = 32;
+export const LEAD_SCORE_WEIGHTS = {
+  rubricMatch: 0.45,
+  materialGrounded: 0.2,
+  verification: 0.15,
+  answerFit: 0.1,
+  documentation: 0.1,
+} as const;
 
 /**
  * Hybrid voice-note tiers (Colton t51). Numbers are provisional.

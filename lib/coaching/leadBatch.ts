@@ -1,10 +1,14 @@
 // SOP: coaching only, never generate submission text
 
 import {
+  LEAD_SCORE_WEIGHTS,
+  RESEARCH_LEADS_BATCH_MAX,
+  RESEARCH_LEADS_BATCH_MIN,
   RESEARCH_LEADS_MAX_PER_PAPER,
   SEARCH_PROMPT_MAX_WORDS,
 } from "@/lib/config";
 import { wordCount } from "@/lib/utils";
+import { WILDCARD_SKIPPED_CAP } from "@/lib/coaching/researchCopy";
 
 export const CONTROVERSY_NOTES = [
   "although controversial",
@@ -27,6 +31,14 @@ export type LeadCandidate = {
   controversyNote?: string | null;
   familyFriendly?: boolean;
   safetyFlags?: string[];
+  materialGrounded?: number;
+  verification?: number;
+  answerFit?: number;
+  documentation?: number;
+  kind?: string;
+  highlightMoves?: string[];
+  gradeRiskNote?: string | null;
+  whyOutsideBox?: string | null;
 };
 
 export type PreparedLead = LeadCandidate & {
@@ -48,14 +60,15 @@ export type LeadBatch = {
 
 export function controversyAllowed(note: string | null | undefined): boolean {
   if (note == null || note === "") return true;
-  return (CONTROVERSY_NOTES as readonly string[]).includes(note);
+  if ((CONTROVERSY_NOTES as readonly string[]).includes(note)) return true;
+  return /reported,\s*not confirmed/i.test(note);
 }
 
 export function wildcardIsSafe(
   wildcard: LeadCandidate,
   under18: boolean,
 ): { ok: true } | { ok: false; reason: string } {
-  if (!wildcard.wildcardWhy?.trim()) {
+  if (!wildcard.wildcardWhy?.trim() && !wildcard.whyOutsideBox?.trim()) {
     return { ok: false, reason: "missing wildcard why" };
   }
   if (!controversyAllowed(wildcard.controversyNote)) {
@@ -76,14 +89,50 @@ export function assertCanAddAiLead(aiSuggestedSoFar: number): void {
   }
 }
 
+/** Rubric-match score from spec §3.4. Interest tags are not included. */
+export function leadScore(lead: LeadCandidate): number {
+  const w = LEAD_SCORE_WEIGHTS;
+  const clamp = (n: number | undefined) => {
+    const v = n ?? 0;
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+  };
+  return (
+    w.rubricMatch * clamp(lead.rubricMatch) +
+    w.materialGrounded * clamp(lead.materialGrounded) +
+    w.verification * clamp(lead.verification) +
+    w.answerFit * clamp(lead.answerFit ?? (lead.studentNamed ? 1 : 0)) +
+    w.documentation * clamp(lead.documentation)
+  );
+}
+
 function byRank(a: LeadCandidate, b: LeadCandidate): number {
-  if (b.rubricMatch !== a.rubricMatch) return b.rubricMatch - a.rubricMatch;
-  if (Boolean(b.interestSteered) !== Boolean(a.interestSteered)) {
-    return Number(Boolean(b.interestSteered)) - Number(Boolean(a.interestSteered));
+  const scoreDelta = leadScore(b) - leadScore(a);
+  if (scoreDelta !== 0) return scoreDelta;
+  if ((b.materialGrounded ?? 0) !== (a.materialGrounded ?? 0)) {
+    return (b.materialGrounded ?? 0) - (a.materialGrounded ?? 0);
   }
+  if (b.rubricMatch !== a.rubricMatch) return b.rubricMatch - a.rubricMatch;
   return Number(Boolean(b.studentNamed)) - Number(Boolean(a.studentNamed));
 }
 
+function prepare(lead: LeadCandidate, rank: number | null, isWildcard: boolean): PreparedLead {
+  return {
+    ...lead,
+    rank,
+    isWildcard,
+    origin: "ai_suggested",
+    preselected: false,
+    status: "to_verify",
+  };
+}
+
+/**
+ * Cap rules (spec §3.3 D):
+ * remaining ≥ 4 → 3–5 safe + 1 wildcard
+ * remaining 2–3 → (remaining − 1) safe + 1 wildcard
+ * remaining = 1 → 1 safe, no wildcard (wildcard_skipped_cap)
+ * remaining = 0 → no batch
+ */
 export function assembleLeadBatch(input: {
   candidates: LeadCandidate[];
   wildcard: LeadCandidate | null;
@@ -97,7 +146,7 @@ export function assembleLeadBatch(input: {
       wildcard: null,
       capReached: true,
       trimmedWildcard: Boolean(input.wildcard),
-      omittedWildcardReason: input.wildcard ? "cap" : null,
+      omittedWildcardReason: input.wildcard ? WILDCARD_SKIPPED_CAP : null,
       rejectedExtra: true,
     };
   }
@@ -106,39 +155,35 @@ export function assembleLeadBatch(input: {
   let wildcard: PreparedLead | null = null;
   let trimmedWildcard = false;
   let omittedWildcardReason: string | null = null;
+  let canWildcard = false;
 
   if (input.wildcard) {
     const safe = wildcardIsSafe(input.wildcard, Boolean(input.under18));
     if (!safe.ok) {
       omittedWildcardReason = safe.reason;
       trimmedWildcard = true;
-    } else if (remaining <= sorted.length && remaining <= 5) {
+    } else if (remaining === 1) {
       trimmedWildcard = true;
-      omittedWildcardReason = "cap";
+      omittedWildcardReason = WILDCARD_SKIPPED_CAP;
+    } else {
+      canWildcard = true;
     }
   }
 
-  const wildcardSlot =
-    input.wildcard && !trimmedWildcard && omittedWildcardReason == null ? 1 : 0;
-  const rankedRoom = Math.min(5, sorted.length, remaining - wildcardSlot);
-  const ranked = sorted.slice(0, Math.max(0, rankedRoom)).map((lead, index) => ({
-    ...lead,
-    rank: index + 1,
-    isWildcard: false as const,
-    origin: "ai_suggested" as const,
-    preselected: false as const,
-    status: "to_verify" as const,
-  }));
+  let nSafe: number;
+  if (remaining === 1) {
+    nSafe = Math.min(1, sorted.length);
+  } else if (remaining <= 3) {
+    nSafe = Math.min(canWildcard ? remaining - 1 : remaining, sorted.length);
+  } else {
+    const desired = Math.min(RESEARCH_LEADS_BATCH_MAX, Math.max(RESEARCH_LEADS_BATCH_MIN, sorted.length));
+    nSafe = Math.min(desired, canWildcard ? remaining - 1 : remaining, sorted.length);
+  }
 
-  if (input.wildcard && !trimmedWildcard && omittedWildcardReason == null && ranked.length + 1 <= remaining) {
-    wildcard = {
-      ...input.wildcard,
-      rank: null,
-      isWildcard: true,
-      origin: "ai_suggested",
-      preselected: false,
-      status: "to_verify",
-    };
+  const ranked = sorted.slice(0, Math.max(0, nSafe)).map((lead, index) => prepare(lead, index + 1, false));
+
+  if (canWildcard && ranked.length + 1 <= remaining) {
+    wildcard = prepare(input.wildcard!, null, true);
   }
 
   const shown = ranked.length + (wildcard ? 1 : 0);
@@ -155,21 +200,21 @@ export function assembleLeadBatch(input: {
 export function guardLeadBatch(batch: LeadBatch): { ok: true } | { ok: false; reason: string } {
   const wildcards = batch.wildcard ? 1 : 0;
   if (wildcards > 1) return { ok: false, reason: "more than one wildcard" };
-  if (batch.ranked.length > 5) return { ok: false, reason: "more than 5 ranked leads" };
+  if (batch.ranked.length > RESEARCH_LEADS_BATCH_MAX) return { ok: false, reason: "more than 5 ranked leads" };
   for (const lead of batch.ranked) {
     if (lead.preselected) return { ok: false, reason: "ranked lead preselected" };
     if (lead.isWildcard) return { ok: false, reason: "ranked lead marked wildcard" };
   }
   if (batch.wildcard) {
     if (batch.wildcard.preselected) return { ok: false, reason: "wildcard preselected" };
-    if (!batch.wildcard.wildcardWhy) return { ok: false, reason: "wildcard why missing" };
+    if (!batch.wildcard.wildcardWhy && !batch.wildcard.whyOutsideBox) return { ok: false, reason: "wildcard why missing" };
     if (!controversyAllowed(batch.wildcard.controversyNote)) {
       return { ok: false, reason: "controversy note" };
     }
   }
-  const matches = batch.ranked.map((lead) => lead.rubricMatch);
-  const sorted = [...matches].sort((a, b) => b - a);
-  if (matches.some((value, index) => value !== sorted[index])) {
+  const scores = batch.ranked.map((lead) => leadScore(lead));
+  const sorted = [...scores].sort((a, b) => b - a);
+  if (scores.some((value, index) => value !== sorted[index])) {
     return { ok: false, reason: "not ranked by rubric match" };
   }
   return { ok: true };
