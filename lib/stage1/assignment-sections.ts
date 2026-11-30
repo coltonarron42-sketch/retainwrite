@@ -67,11 +67,13 @@ function slug(title: string): string {
     .slice(0, 32);
 }
 
-export function coachingSectionsFromTitles(titles: string[]): PaperSectionPlan[] {
+export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: boolean }): PaperSectionPlan[] {
   const out: PaperSectionPlan[] = [];
   const used = new Set<string>();
   for (const raw of titles) {
-    const title = displaySectionLabel(raw);
+    const title = opts?.exact
+      ? raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "")
+      : displaySectionLabel(raw);
     if (!title) continue;
     const kind = kindOfSection(title);
     if (kind === "format") continue;

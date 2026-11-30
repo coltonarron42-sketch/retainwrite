@@ -55,7 +55,7 @@ export function plansFromStudentSections(text: string): PaperSectionPlan[] {
   const raw = (text ?? "").replace(/\s+/g, " ").trim();
   if (!raw || JUNK.test(raw)) return [];
   const parts = expandCountedParts(splitSectionParts(raw).filter((p) => p.length >= 3 && !JUNK.test(p)));
-  return coachingSectionsFromTitles(parts);
+  return coachingSectionsFromTitles(parts, { exact: true });
 }
 
 function joinNames(xs: string[]): string {
@@ -68,4 +68,16 @@ function joinNames(xs: string[]): string {
 export function namedSectionsAck(titles: string[]): string {
   const list = joinNames(titles.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean));
   return list ? `Got it. We'll work through ${list}.` : "Got it. We'll start with the first section you named.";
+}
+
+
+/** On reload, a locally named section list wins over an empty or unpersisted server copy. */
+export function preferSessionOnReload<T extends { sections?: unknown[] | null }>(
+  remote: T | null | undefined,
+  local: T | null | undefined,
+): T | null {
+  const remoteCount = remote?.sections?.length ?? 0;
+  const localCount = local?.sections?.length ?? 0;
+  if (localCount && !remoteCount) return local ?? null;
+  return remote ?? local ?? null;
 }

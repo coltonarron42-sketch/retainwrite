@@ -201,6 +201,27 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
   });
 }
 
+
+/** Named Stage 2 rows win. An empty student list (ask still open) must not fall back to a default intro/body/conclusion shape. */
+export function resolveSkeletonRows(input: {
+  loopRows: PaperSection[] | null | undefined;
+  waiting?: string | null;
+  paperStage: number;
+  fallback: PaperSection[];
+  fallbackWaiting?: string | null;
+}): { sections: PaperSection[]; waiting: string | null } {
+  const unnamedAsk = "The assignment didn't name sections yet.";
+  if (input.loopRows && input.loopRows.length) {
+    return { sections: input.loopRows, waiting: null };
+  }
+  const waitingForNames = Boolean(input.waiting) || (input.paperStage >= 2 && Array.isArray(input.loopRows) && input.loopRows.length === 0);
+  if (waitingForNames) {
+    return { sections: [], waiting: input.waiting || unnamedAsk };
+  }
+  if (input.fallback.length) return { sections: input.fallback, waiting: null };
+  return { sections: [], waiting: input.fallbackWaiting ?? null };
+}
+
 /** Known acronyms kept uppercase in section titles (QA: "Goleman ei" → "Goleman EI"). */
 const TITLE_ACRONYMS = new Set(["EI", "EQ", "IQ", "AI", "APA", "MLA", "CEO", "CFO", "HR", "SWOT", "CSR", "MBA", "PHD"]);
 
