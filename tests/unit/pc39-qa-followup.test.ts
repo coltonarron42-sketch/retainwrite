@@ -29,7 +29,8 @@ describe("QA #113: editing a locked section continues from that sentence", () =>
     expect(confirmedNotes(notes)).toEqual(["Tired students learn less in the first hour."]);
     const src = read("components/stages/drafting/drafting-stage.tsx");
     expect(src).toContain("confirmedNotes(row?.notes)");
-    expect(src).toContain("useState(lockedSeed)");
+    expect(src).toContain("draftBoxText(lockedSeed, savedWip)");
+    expect(src).toContain("useState(boxSeed)");
     expect(src).toContain('!(lockedSeed && flag.kind === "gap")');
     expect(src).toContain("!lockedSeed");
   });
@@ -142,7 +143,8 @@ describe("roadmap update, one edit sentence, and a short paper note", () => {
 
   it("a locked edit shows the sentence in the box and not as extra labels", () => {
     const src = read("components/stages/drafting/drafting-stage.tsx");
-    expect(src).toContain("useState(lockedSeed)");
+    expect(src).toContain("draftBoxText(lockedSeed, savedWip)");
+    expect(src).toContain("useState(boxSeed)");
     expect(src).toContain("idea && !lockedSeed");
     expect(src).toContain("!lockedSeed ?");
   });

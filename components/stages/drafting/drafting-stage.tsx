@@ -26,6 +26,7 @@ import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
+import { draftBoxText, draftWipKey } from "@/lib/papers/draft-box";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
@@ -61,6 +62,8 @@ type Props = {
   keepReady?: boolean;
   /** Matches the paper's real status. Ready is never shown as Drafting. */
   stageLabel?: string;
+  /** Saved open box for this section. Absent until the student changes the box. */
+  savedWip?: string | null;
 };
 
 type Saved = Record<string, string[]>;
@@ -93,6 +96,7 @@ export function DraftingStage({
   persistProgress = true,
   keepReady = false,
   stageLabel = "Drafting",
+  savedWip,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -123,10 +127,13 @@ export function DraftingStage({
     const row = (paragraphs ?? []).find((item) => item.key === focusSection || item.sectionKey === focusSection);
     return confirmedNotes(row?.notes)[0] ?? "";
   })();
-  const [draft, setDraft] = useState(lockedSeed);
+  const boxSeed = draftBoxText(lockedSeed, savedWip);
+  const [draft, setDraft] = useState(boxSeed);
+  const boxTouched = useRef(false);
+  const boxSection = focusSection || plan[index]?.key || "section";
   const draftStatus = useDraftSave({
     paperId,
-    fieldKey: `draft:${plan[index]?.key ?? "section"}:wip`,
+    fieldKey: draftWipKey(boxSection),
     text: draft,
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: keepReady ? "ready" : "drafting" },
@@ -165,6 +172,10 @@ export function DraftingStage({
             }
             return next;
           });
+          if (focusSection && !boxTouched.current) {
+            const wip = drafts.find((row) => row.fieldKey === draftWipKey(focusSection));
+            if (wip) setDraft(wip.text);
+          }
         })
         .catch(() => undefined);
     }
@@ -351,7 +362,16 @@ export function DraftingStage({
       }
     }
     setSaved((prev) => ({ ...prev, [current.key]: nextSentences }));
+    boxTouched.current = true;
     setDraft("");
+    if (persist) {
+      await persistField(paperId, {
+        fieldKey: draftWipKey(focusSection || current.key),
+        text: "",
+        submitted: false,
+        resume: { stage: paperStage, sectionKey: current.key, screen: keepReady ? "ready" : "drafting" },
+      });
+    }
     setError(null);
     setDecline(false);
   }
@@ -563,7 +583,10 @@ export function DraftingStage({
               </div>
               <Textarea
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  boxTouched.current = true;
+                  setDraft(event.target.value);
+                }}
                 placeholder="Start here. It doesn't need to be perfect."
                 className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"
               />
