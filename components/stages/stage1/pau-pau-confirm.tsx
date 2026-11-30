@@ -9,6 +9,8 @@ import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
 import { extractFileText } from "@/lib/assignment/client-extract";
 import { markFieldConfirmed } from "@/lib/assignment/confirm";
 import { dsCaption } from "@/lib/ds/classes";
+import { AssignmentSummaryCard } from "@/components/stages/stage1/assignment-summary-card";
+import { BEGIN_COACHING } from "@/lib/stage1/chat-copy";
 import {
   ComposerDock,
   PauPauAvatar,
@@ -168,7 +170,7 @@ export function PauPauConfirm({
   // The first reply: the read-back, saved as the start of the conversation.
   useEffect(() => {
     if (turns.length || plain === undefined) return;
-    onTurns([{ role: "pau", paras: readBackParas(requirements, { pendingAsk: ask, seed: paperId, plain, sheetText }) }]);
+    onTurns([{ role: "pau", paras: readBackParas(requirements, { pendingAsk: confirmLabel === BEGIN_COACHING && ask === "sources" ? null : ask, seed: paperId, plain, sheetText }) }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turns.length, plain]);
 
@@ -491,7 +493,7 @@ export function PauPauConfirm({
           <PauPauGroup bubbles={t.paras} live={i === lastPau && i > 0}>
             {i === lastPau ? (
               <>
-                {ask === "sources" ? (
+                {ask === "sources" && confirmLabel !== BEGIN_COACHING ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <DsButton
                       type="button"
@@ -515,7 +517,7 @@ export function PauPauConfirm({
                     />
                   </div>
                 ) : null}
-                {ask !== "topic" ? (
+                {ask !== "topic" && confirmLabel !== BEGIN_COACHING ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <DsButton type="button" size="sm" variant="primary" disabled={replying || confirming} onClick={() => onConfirm()}>
                       {confirming ? "Starting…" : confirmLabel}
@@ -542,6 +544,15 @@ export function PauPauConfirm({
         <p id="confirm-error" className="text-[16px] leading-[1.6] text-ds-error" role="alert">
           {error}
         </p>
+      ) : null}
+      {confirmLabel === BEGIN_COACHING && ask !== "topic" ? (
+        <AssignmentSummaryCard
+          requirements={requirements}
+          sheetText={sheetText}
+          onConfirm={onConfirm}
+          confirming={replying || confirming}
+          confirmLabel={confirmLabel}
+        />
       ) : null}
       <p className={dsCaption}>
         Wrong file?{" "}
