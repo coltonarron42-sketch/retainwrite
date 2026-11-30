@@ -6,7 +6,7 @@ import type { ResumePointer } from "@/lib/papers/resume";
  */
 export function editPageLabel(
   paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
-  opts?: { hasDraft?: boolean },
+  opts?: { hasDraft?: boolean; emptySection?: boolean },
 ): string {
   return paperListStatus(paper, opts);
 }
@@ -14,9 +14,10 @@ export function editPageLabel(
 /** A plain status for My Papers. "Ready" is only set when the student finishes. */
 export function paperListStatus(
   paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
-  opts?: { hasDraft?: boolean },
+  opts?: { hasDraft?: boolean; emptySection?: boolean },
 ): string {
   const screen = paper.resume?.screen ?? "";
+  if (opts?.emptySection) return "Drafting";
   if (screen === "ready") return "Ready";
   if (
     opts?.hasDraft ||

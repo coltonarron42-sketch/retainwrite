@@ -5,7 +5,7 @@ import type { DemoPaper } from "@/lib/demo/store";
 import { initialStageProgress } from "@/lib/stages/assert";
 import { createClient } from "@/lib/supabase/server";
 
-export type ListedPaper = DemoPaper & { has_draft: boolean };
+export type ListedPaper = DemoPaper & { has_draft: boolean; empty_titles: string[] };
 
 export async function listAccountPapers(userId: string): Promise<ListedPaper[]> {
   const supabase = await createClient();
@@ -19,16 +19,43 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
 
   const ids = (data ?? []).map((row) => row.id as string);
   const drafted = new Set<string>();
+  const emptyKeys = new Map<string, Set<string>>();
   if (ids.length) {
     const { data: saves } = await supabase
       .from("paper_autosaves")
-      .select("paper_id, field_key")
+      .select("paper_id, field_key, draft_text")
       .eq("user_id", userId)
       .in("paper_id", ids)
       .like("field_key", "draft:%");
     for (const row of saves ?? []) {
       const key = String(row.field_key ?? "");
-      if (key.startsWith("draft:") && !key.endsWith(":wip")) drafted.add(String(row.paper_id));
+      const paperId = String(row.paper_id);
+      if (!key.startsWith("draft:") || key.endsWith(":wip")) continue;
+      drafted.add(paperId);
+      if (String(row.draft_text ?? "").trim()) continue;
+      const sectionKey = key.slice("draft:".length);
+      if (!sectionKey) continue;
+      const keys = emptyKeys.get(paperId) ?? new Set<string>();
+      keys.add(sectionKey);
+      emptyKeys.set(paperId, keys);
+    }
+  }
+  const emptyTitles = new Map<string, string[]>();
+  if (emptyKeys.size) {
+    const { data: sessions } = await supabase
+      .from("paper_autosaves")
+      .select("paper_id, draft_text")
+      .eq("user_id", userId)
+      .eq("field_key", "loop_session")
+      .in("paper_id", [...emptyKeys.keys()]);
+    for (const row of sessions ?? []) {
+      const paperId = String(row.paper_id);
+      const keys = emptyKeys.get(paperId);
+      if (!keys) continue;
+      emptyTitles.set(paperId, titlesForEmptyKeys(String(row.draft_text ?? ""), keys));
+    }
+    for (const [paperId, keys] of emptyKeys) {
+      if (!emptyTitles.has(paperId)) emptyTitles.set(paperId, [...keys]);
     }
   }
 
@@ -56,7 +83,28 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
       data: {},
     })),
     has_draft: drafted.has(row.id),
+    empty_titles: emptyTitles.get(row.id) ?? [],
   }));
+}
+
+function titlesForEmptyKeys(raw: string, keys: Set<string>): string[] {
+  try {
+    const session = JSON.parse(raw) as { sections?: unknown };
+    const sections = Array.isArray(session.sections) ? session.sections : [];
+    const titles: string[] = [];
+    for (const item of sections) {
+      if (!item || typeof item !== "object") continue;
+      const section = item as { key?: unknown; title?: unknown; skeletonTitle?: unknown; status?: unknown };
+      const key = typeof section.key === "string" ? section.key : "";
+      if (!keys.has(key)) continue;
+      if (section.status && section.status !== "confirmed") continue;
+      const title = String(section.skeletonTitle || section.title || key).replace(/\s+/g, " ").trim();
+      if (title) titles.push(title);
+    }
+    return titles.length ? titles : [...keys];
+  } catch {
+    return [...keys];
+  }
 }
 
 export async function loadAccountPaper(userId: string, paperId: string): Promise<{

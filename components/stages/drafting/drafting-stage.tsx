@@ -27,7 +27,7 @@ import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
 import { draftBoxText, draftWipKey, sectionContentKey } from "@/lib/papers/draft-box";
-import { savedSectionText } from "@/lib/papers/student-paper";
+import { resumeScreenAfterEdit, savedSectionText } from "@/lib/papers/student-paper";
 import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
@@ -66,6 +66,9 @@ type Props = {
   stageLabel?: string;
   /** Saved section text. Absent until this section has been saved. An empty string is a cleared section. */
   savedContent?: string | null;
+  /** Confirmed sections, so a save can put the paper back to Ready when every one has text. */
+  sectionFacts?: { key: string; status?: string | null; ideas?: string[] | null }[];
+  savedDrafts?: Record<string, string | null | undefined>;
 };
 
 type Saved = Record<string, string[]>;
@@ -99,6 +102,8 @@ export function DraftingStage({
   keepReady = false,
   stageLabel = "Drafting",
   savedContent,
+  sectionFacts = [],
+  savedDrafts = {},
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -134,12 +139,17 @@ export function DraftingStage({
   const boxTouched = useRef(false);
   const boxSection = focusSection || plan[index]?.key || "section";
   const contentKey = sectionContentKey(boxSection);
+  const editScreen =
+    focusSection && sectionFacts.length
+      ? resumeScreenAfterEdit(sectionFacts, savedDrafts, { key: boxSection, text: draft })
+      : null;
+  const showReady = editScreen ? editScreen === "ready" : keepReady;
   const draftStatus = useDraftSave({
     paperId,
     fieldKey: focusSection ? contentKey : draftWipKey(boxSection),
     text: draft,
     enabled: persist,
-    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: keepReady ? "ready" : "drafting" },
+    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: showReady ? "ready" : "drafting" },
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -341,7 +351,7 @@ export function DraftingStage({
           fieldKey: sectionContentKey(focusSection),
           text: draft,
           submitted: true,
-          resume: { stage: paperStage, sectionKey: current.key, screen: keepReady ? "ready" : "drafting" },
+          resume: { stage: paperStage, sectionKey: current.key, screen: showReady ? "ready" : "drafting" },
         });
         if (!savedOk) {
           setError("Couldn't save this section. It is still in the box.");
@@ -422,7 +432,11 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: focusSection ? draft : (saved[current.key] ?? []).join("\n"),
         submitted: true,
-        resume: { stage: paperStage, sectionKey: current.key, screen: last ? "ready" : "drafting" },
+        resume: {
+          stage: paperStage,
+          sectionKey: current.key,
+          screen: focusSection ? (showReady ? "ready" : "drafting") : last ? "ready" : "drafting",
+        },
       });
       if (!savedOk) {
         setError("Couldn't save this section. It is still here.");
@@ -481,8 +495,8 @@ export function DraftingStage({
         ))}
       </div>
       <nav aria-label="Paper progress" className="mb-4">
-        {draftProgressLabel(index, plan.length, keepReady) ? (
-          <p className="sr-only">{draftProgressLabel(index, plan.length, keepReady)}</p>
+        {draftProgressLabel(index, plan.length, showReady) ? (
+          <p className="sr-only">{draftProgressLabel(index, plan.length, showReady)}</p>
         ) : null}
         <button
           type="button"
@@ -502,7 +516,7 @@ export function DraftingStage({
       {screen === "zoomed_in" || screen === "jump_edit" ? (
         <section className="mx-auto max-w-xl space-y-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-rw-teal" data-edit-status>
-            {keepReady ? "Ready" : stageLabel}
+            {showReady ? "Ready" : stageLabel}
           </p>
           <h1 className="font-display text-3xl text-rw-ink">{current.title}</h1>
           {jumpBack != null ? (

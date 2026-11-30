@@ -13,7 +13,7 @@ import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows,
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import { editSectionHref, SectionRead } from "@/components/papers/section-read";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
-import { sectionDisplayText } from "@/lib/papers/student-paper";
+import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
 
 type Props = {
   paperId: string;
@@ -144,6 +144,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
       {open ? (
         <SkeletonOverlay
           sections={sections}
+          drafts={drafts}
           waiting={waiting}
           direction={view?.summary ?? null}
           interactive={(s) => Boolean(s.completed && s.sectionKey && paperStage >= 2)}
@@ -202,6 +203,7 @@ function useScrollLock() {
 
 export function SkeletonOverlay({
   sections,
+  drafts = {},
   waiting,
   direction,
   interactive,
@@ -211,6 +213,7 @@ export function SkeletonOverlay({
   detail = null,
 }: {
   sections: PaperSection[];
+  drafts?: Record<string, string>;
   waiting: string | null;
   direction: string | null;
   interactive: (s: PaperSection) => boolean;
@@ -332,7 +335,7 @@ export function SkeletonOverlay({
               <span className="skel-pulse">{waiting ?? BUILDING}</span>
             </p>
           ) : (
-            <SectionList sections={sections} interactive={interactive} onOpen={onOpen} />
+            <SectionList sections={sections} drafts={drafts} interactive={interactive} onOpen={onOpen} />
           )}
         </div>
       </div>
@@ -364,7 +367,17 @@ export function inertBehind(dialog: HTMLElement | null): () => void {
   };
 }
 
-function SectionList({ sections, interactive, onOpen }: { sections: PaperSection[]; interactive: (s: PaperSection) => boolean; onOpen: (s: PaperSection) => void }) {
+function SectionList({
+  sections,
+  drafts,
+  interactive,
+  onOpen,
+}: {
+  sections: PaperSection[];
+  drafts: Record<string, string>;
+  interactive: (s: PaperSection) => boolean;
+  onOpen: (s: PaperSection) => void;
+}) {
   const [press, setPress] = useState<PressState>(IDLE);
   const pressRef = useRef<PressState>(IDLE);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -394,9 +407,11 @@ function SectionList({ sections, interactive, onOpen }: { sections: PaperSection
     <ol className="flex flex-col items-stretch gap-9" aria-label="Your paper, in order">
       {sections.map((s) => {
         // Pattern 2: only completed rows are clickable; unfinished show "needs attention".
+        const emptied = s.completed && sectionSavedBlank(drafts, s.sectionKey ?? s.id);
+        const done = s.completed && !emptied;
         const can = interactive(s) && s.completed;
         const lifted = press.phase === "lifted" && press.id === s.id;
-        const summary = s.decisionSummary || (s.completed ? previewText(s.preview) : "");
+        const summary = done ? sectionDisplayText(drafts, s.sectionKey ?? s.id, s.notes ?? []) || s.decisionSummary || previewText(s.preview) : "";
         const content = (
           <>
             {s.kicker ? (
@@ -407,9 +422,9 @@ function SectionList({ sections, interactive, onOpen }: { sections: PaperSection
             ) : null}
             <span className="block text-center font-display text-[15px] font-medium tracking-[0.02em] text-ds-on-ink md:text-[16px]" data-skeleton-title>
               {s.title}
-              {s.completed ? null : <span className="sr-only"> (not started yet)</span>}
+              {done ? null : <span className="sr-only"> (not started yet)</span>}
             </span>
-            {s.completed ? (
+            {done ? (
               <span className="skel-card skel-card-done mt-3 block rounded-[4px] bg-white px-5 py-4 text-left text-[15px] leading-[1.65] text-ds-ink md:px-6 md:py-5" data-skeleton-words={s.id}>
                 <span className="mb-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-ds-sage-wash text-ds-sage-ink" aria-hidden="true" data-skeleton-check>
                   <svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>

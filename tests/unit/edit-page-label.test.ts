@@ -20,7 +20,7 @@ describe("edit page status label", () => {
     expect(page).toContain("editPageLabel");
     expect(page).toContain("stageLabel=");
     expect(stage).toContain('data-edit-status');
-    expect(stage).toContain('keepReady ? "Ready" : stageLabel');
+    expect(stage).toContain('showReady ? "Ready" : stageLabel');
     expect(stage).not.toContain(">Drafting</p>");
   });
 });

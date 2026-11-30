@@ -25,7 +25,16 @@ export function SectionRead({
     : "ds-focus inline-flex min-h-[44px] items-center text-[16px] font-semibold text-ds-ink";
   return (
     <article data-section-read className="mx-auto w-full max-w-[640px] text-left">
-      <button type="button" onClick={onBack} className={backClass} data-section-back>
+      <button
+        type="button"
+        className={backClass}
+        data-section-back
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onBack();
+        }}
+      >
         Back to the skeleton
       </button>
       <p className={`mt-6 text-[13px] font-semibold uppercase tracking-[0.08em] ${muted}`}>Read-only</p>
