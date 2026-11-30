@@ -99,6 +99,9 @@ describe("private access page", () => {
     const home = readFileSync("app/admin/page.tsx", "utf8");
     expect(home).toContain("notFound()");
     expect(home).toContain("requireAdmin");
+    const sop = readFileSync("app/admin/sop/page.tsx", "utf8");
+    expect(sop).toContain("notFound()");
+    expect(sop).toContain("requireAdmin");
     const student = [
       "components/app/dashboard.tsx",
       "components/app/new-paper-flow.tsx",
