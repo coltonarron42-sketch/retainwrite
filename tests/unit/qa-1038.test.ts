@@ -67,12 +67,14 @@ function stance(over: Record<string, unknown> = {}) {
 const turns = (html: string) => (html.match(/data-pau-turn/g) ?? []).length;
 
 describe("#1 Stage 2 opener is ONE reply", () => {
-  it("question + 'one section at a time' + prompt type + chips + the first ask are one Pau turn", () => {
+  it("question + 'one section at a time' + chips + the first ask are one Pau turn", () => {
     const html = stance();
     expect(turns(html)).toBe(1);
     expect(html).toContain("one section at a time");
-    expect(html).toContain("Prompt type");
-    expect(html).toMatch(/What(?:'|&#x27;|&#39;)s your idea for this section/);
+    expect(html).not.toContain("Prompt type");
+    expect(html).toContain("Do you already have an idea for this section, or want some probing questions?");
+    expect(html).not.toMatch(/What(?:'|&#x27;|&#39;)s your idea for this section/);
+    expect(html).not.toContain("Skip this section for now");
   });
   it("after a reload with history, the opener is still inside the first reply", () => {
     const transcript: LoopLine[] = [
@@ -82,7 +84,7 @@ describe("#1 Stage 2 opener is ONE reply", () => {
     const html = stance({ transcript, kind: "pick_lead" });
     expect(turns(html)).toBe(2);
     const first = html.slice(0, html.indexOf("You sent:"));
-    expect(first).toContain("Prompt type");
+    expect(first).not.toContain("Prompt type");
     expect(first).toContain("Do you already have an idea");
   });
 });

@@ -68,13 +68,13 @@ describe("PC-30 QA #6: Space opens a focused section, same as Enter", () => {
   for (const key of [" ", "Enter"]) {
     it(`key ${JSON.stringify(key)} opens once`, () => {
       const { onOpen } = overlay();
-      const btn = document.querySelector<HTMLButtonElement>('[data-skeleton-block="body-1"]')!;
+      const btn = document.querySelector<HTMLButtonElement>('[data-skeleton-block="intro"]')!;
       btn.focus();
       act(() => {
         btn.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       });
       expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onOpen.mock.calls[0]![0].id).toBe("body-1");
+      expect(onOpen.mock.calls[0]![0].id).toBe("intro");
     });
   }
   it("a held key (repeat) doesn't open again", () => {
@@ -84,6 +84,16 @@ describe("PC-30 QA #6: Space opens a focused section, same as Enter", () => {
       btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat: true, bubbles: true, cancelable: true }));
     });
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("Pattern 2: unfinished rows are not clickable", () => {
+  it("an unfinished section shows needs attention and is not a button", () => {
+    overlay();
+    expect(document.querySelector('[data-skeleton-block="body-1"]')).toBeNull();
+    expect(document.querySelector('[data-skeleton-attention]')?.textContent).toMatch(/needs attention/i);
+    expect(document.querySelector('[data-skeleton-block="intro"]')).toBeTruthy();
+    expect(document.querySelector('[data-skeleton-check]')).toBeTruthy();
   });
 });
 

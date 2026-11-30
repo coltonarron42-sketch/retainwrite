@@ -91,7 +91,7 @@ describe("4. punctuation", () => {
   it("fixes ?. and missing spaces", () => {
     expect(tidyPunct("what you want to argue?.")).toBe("what you want to argue?");
     expect(tidyPunct("before your point?Check it yourself")).toBe("before your point? Check it yourself");
-    expect(src("components/stages/loop/stance-chat.tsx")).toContain('{" "}<span className="ml-2 text-[13px] font-semibold uppercase text-ds-muted">Check it yourself</span>');
+    expect(src("lib/coaching/highlightReel.ts")).toContain("Check it yourself.");
   });
 });
 
@@ -130,8 +130,12 @@ describe("(a)-(d) follow-ups", () => {
   });
   it("the logic alert is visibly flagged", () => {
     const s = src("components/stages/loop/stance-chat.tsx");
-    expect(s).toContain("border-ds-amber");
     expect(s).toContain("data-logic-flag");
+    const checkpoint = src("components/coaching/logic-checkpoint.tsx");
+    expect(checkpoint).toContain("bg-ds-amber-wash");
+    expect(checkpoint).toContain("bg-ds-accent-wash");
+    expect(checkpoint).not.toContain("border-ds-error");
+    expect(checkpoint).not.toMatch(/red-700/);
   });
   it("outline gap: contradictory conclusion flagged; a named example counts", () => {
     expect(outlineGap("Conclusion", ["In the end transformational leadership isn't really the best for change."], "Transformational leadership works best for change.")).toMatch(/but your thesis says/);
