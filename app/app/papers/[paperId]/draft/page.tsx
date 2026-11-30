@@ -4,6 +4,7 @@ import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { requireUser } from "@/lib/auth/require-user";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { loadPaperPortal } from "@/lib/papers/load";
+import { editPageLabel } from "@/lib/papers/status";
 
 type Props = {
   params: Promise<{ paperId: string }>;
@@ -53,6 +54,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           exitHref="/app"
           persistProgress={false}
           keepReady={portal.paper.resume?.screen === "ready"}
+          stageLabel={editPageLabel(portal.paper)}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),

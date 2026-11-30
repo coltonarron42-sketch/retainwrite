@@ -59,6 +59,8 @@ type Props = {
   persistProgress?: boolean;
   /** A finished paper stays Ready until the student saves a new sentence. */
   keepReady?: boolean;
+  /** Matches the paper's real status. Ready is never shown as Drafting. */
+  stageLabel?: string;
 };
 
 type Saved = Record<string, string[]>;
@@ -90,6 +92,7 @@ export function DraftingStage({
   exitHref = "/app",
   persistProgress = true,
   keepReady = false,
+  stageLabel = "Drafting",
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -464,7 +467,9 @@ export function DraftingStage({
 
       {screen === "zoomed_in" || screen === "jump_edit" ? (
         <section className="mx-auto max-w-xl space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-rw-teal">Drafting</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-rw-teal" data-edit-status>
+            {keepReady ? "Ready" : stageLabel}
+          </p>
           <h1 className="font-display text-3xl text-rw-ink">{current.title}</h1>
           {jumpBack != null ? (
             <Button type="button" variant="outline" onClick={() => { setIndex(jumpBack); setJumpBack(null); setScreen("zoomed_in"); }}>

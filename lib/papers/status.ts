@@ -1,9 +1,17 @@
 import type { ResumePointer } from "@/lib/papers/resume";
 
 /**
- * A plain status for My Papers. Derived from the stage and the resume pointer.
- * No new column. "Ready" is only set when the student finishes the last section.
+ * Eyebrow on Edit this section. A Ready paper keeps the Ready label.
+ * Drafting is only the status when the paper is actually in drafting.
  */
+export function editPageLabel(
+  paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
+  opts?: { hasDraft?: boolean },
+): string {
+  return paperListStatus(paper, opts);
+}
+
+/** A plain status for My Papers. "Ready" is only set when the student finishes. */
 export function paperListStatus(
   paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
   opts?: { hasDraft?: boolean },
