@@ -5,7 +5,7 @@ import Link from "next/link";
 import { editSectionHref, SectionRead } from "@/components/papers/section-read";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
-import { fundingLabel, paperListStatus } from "@/lib/papers/status";
+import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 type LiveProps = {
@@ -13,7 +13,6 @@ type LiveProps = {
   paperId: string;
   title: string;
   status: string;
-  funding: string;
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
@@ -25,7 +24,6 @@ export function PaperHome(props: LiveProps) {
       paperId={props.paperId}
       title={props.title}
       status={props.status}
-      funding={props.funding}
       stage={props.stage}
       rows={props.rows}
       drafts={props.drafts}
@@ -57,7 +55,6 @@ export function DemoPaperHome({ paperId }: { paperId: string }) {
       paperId={paper.id}
       title={paper.title || "Untitled paper"}
       status={paperListStatus(paper)}
-      funding={fundingLabel(paper)}
       stage={paper.current_stage}
       rows={[]}
       drafts={{}}
@@ -70,7 +67,6 @@ function SkeletonPage({
   paperId,
   title,
   status,
-  funding,
   stage,
   rows,
   drafts,
@@ -79,7 +75,6 @@ function SkeletonPage({
   paperId: string;
   title: string;
   status: string;
-  funding: string;
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
@@ -88,7 +83,7 @@ function SkeletonPage({
   const [openId, setOpenId] = useState<string | null>(null);
   const open = rows.find((row) => row.id === openId && row.completed) ?? null;
   const unfinished = rows.some((row) => !row.completed);
-  const coachingHref = `/app/papers/${paperId}/stage/${Math.max(1, stage)}`;
+  const coachingHref = continueCoachingHref(paperId, stage, rows);
   const coachingLabel = stage <= 1 ? "Continue your assignment" : "Continue coaching";
 
   return (
@@ -96,7 +91,6 @@ function SkeletonPage({
       <div className="mx-auto max-w-[720px]">
         <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted" data-paper-status>
           {status}
-          {funding ? ` · ${funding}` : ""}
         </p>
         <h1 className="mt-2 font-display text-[32px] font-semibold leading-[1.2] text-ds-ink">{title}</h1>
         <div className="mt-6 flex flex-wrap gap-4">

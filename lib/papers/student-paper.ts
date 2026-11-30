@@ -8,6 +8,8 @@ export type StudentSection = { title: string; text: string };
 
 export type StudentPaper = {
   title: string;
+  /** Stored name only. Empty when the account has no display name. */
+  studentName: string | null;
   course: string | null;
   due: string | null;
   citationStyle: string | null;
@@ -32,6 +34,7 @@ export function savedSectionText(raw: string | null | undefined): string {
  */
 export function studentPaperFromSaved(input: {
   title?: string | null;
+  studentName?: string | null;
   course?: string | null;
   due?: string | null;
   citationStyle?: string | null;
@@ -48,8 +51,10 @@ export function studentPaperFromSaved(input: {
     sections.push({ title, text });
   }
   const title = (input.title ?? "").replace(/\s+/g, " ").trim() || "Untitled paper";
+  const studentName = (input.studentName ?? "").replace(/\s+/g, " ").trim();
   return {
     title,
+    studentName: studentName || null,
     course: input.course?.trim() || null,
     due: input.due?.trim() || null,
     citationStyle: input.citationStyle?.trim() || null,
@@ -82,6 +87,7 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
   const blocks: string[] = [];
   if (paper.titlePage) {
     blocks.push(paragraph(paper.title, true));
+    if (paper.studentName) blocks.push(paragraph(paper.studentName));
     if (paper.course) blocks.push(paragraph(paper.course));
     if (paper.due) blocks.push(paragraph(paper.due));
     if (paper.citationStyle) blocks.push(paragraph(paper.citationStyle));
@@ -167,6 +173,7 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   if (paper.titlePage) {
     push(paper.title);
     lines.push("");
+    if (paper.studentName) push(paper.studentName);
     if (paper.course) push(paper.course);
     if (paper.due) push(paper.due);
     if (paper.citationStyle) push(paper.citationStyle);

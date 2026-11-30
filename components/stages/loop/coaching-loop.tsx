@@ -110,6 +110,7 @@ import { OutlineChat } from "@/components/stages/loop/outline-chat";
 import type { SkeletonWords } from "@/components/stages/focus-panels";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
+import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
 import {
   afterMirror,
@@ -578,6 +579,8 @@ export function CoachingLoop({
         const waiting = unsentSection(base.sections.map((item) => item.key), (key) => unsentFor(key));
         if (waiting >= 0) index = waiting;
       }
+      // A locked section has no choices. Pick up the first section that still needs attention.
+      if (stage === 2) index = resumeCoachingIndex(base.sections, index);
       setActive(index >= 0 ? index : 0);
       const unsent = stage === 2 ? unsentFor(base.sections[index >= 0 ? index : 0]?.key) : "";
       if (unsent.trim()) setIdea((cur) => (cur.trim() ? cur : unsent));
@@ -1830,9 +1833,14 @@ export function CoachingLoop({
             discuss: onDiscuss,
             jumpTo: (index) => {
               if (index < 0) return;
+              const next = {
+                ...session,
+                activeIndex: index,
+                events: [...session.events, "section_skip_reminder_clicked"],
+              };
               setActive(index);
-              commit({ ...session, activeIndex: index });
-              log("section_skip_reminder_clicked");
+              commit(next);
+              syncSession(next, session.sections[index]?.key ?? "");
             },
             promptType: onPromptType,
           }}

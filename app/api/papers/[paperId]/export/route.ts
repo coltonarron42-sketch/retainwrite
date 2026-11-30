@@ -30,6 +30,8 @@ export async function GET(request: Request, ctx: Ctx) {
 
   const portal = await loadPaperPortal(user.id, paperId);
   if (!portal) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { data: profile } = await supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle();
+  const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
 
   const rules = portal.requirements?.formattingRules.value ?? null;
   const style =
@@ -38,6 +40,7 @@ export async function GET(request: Request, ctx: Ctx) {
       : portal.requirements?.citationStyleOther || portal.paper.citation_style;
   const paper = studentPaperFromSaved({
     title: portal.paper.title,
+    studentName,
     course: portal.requirements?.course.value || portal.paper.course,
     due: portal.requirements?.dueDate.value || portal.paper.due_date,
     citationStyle: style,

@@ -44,6 +44,7 @@ import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } f
 import { lessonLinkFor } from "@/lib/coaching/sourceCard";
 import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, type TeachCard } from "@/lib/coaching/teach";
 import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
+import { nextOpenSection } from "@/lib/stages/resume-section";
 import { wordCount } from "@/lib/utils";
 import { asideFollowUp, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
@@ -626,6 +627,15 @@ export function StanceChat(props: Props) {
       clearSent();
       if (!fromVoice) h.discuss([you(text), pau(discussionLine(transcript.length))]);
       return "discussion";
+    }
+    // A locked section has no choices. "Move on" (or any note) opens the next unfinished section.
+    if (kind === "locked_in") {
+      const next = nextOpenSection(sections, active);
+      if (next >= 0) {
+        clearSent();
+        h.jumpTo(next);
+        return "saved";
+      }
     }
     // Spoken words after a lock-in never land in the box as a stale note, and no
     // tap hint covers the next turn: on a call she points to the choices herself.

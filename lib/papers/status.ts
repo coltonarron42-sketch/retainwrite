@@ -38,3 +38,18 @@ export function fundingLabel(paper: { is_free_paper?: boolean; funded_by?: strin
 export function paperHomeHref(paperId: string): string {
   return `/app/papers/${paperId}`;
 }
+
+/**
+ * Continue coaching opens the first section that still needs attention.
+ * Stage 1 stays on the assignment. A paper with nothing left open stays on its stage.
+ */
+export function continueCoachingHref(
+  paperId: string,
+  stage: number,
+  rows: { completed: boolean; sectionKey: string | null }[],
+): string {
+  if (stage <= 1) return `/app/papers/${paperId}/stage/1`;
+  const next = rows.find((row) => !row.completed && row.sectionKey);
+  const base = `/app/papers/${paperId}/stage/${stage}`;
+  return next?.sectionKey ? `${base}?section=${encodeURIComponent(next.sectionKey)}` : base;
+}

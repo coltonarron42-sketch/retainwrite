@@ -8,7 +8,7 @@ import {
   type DemoPaper,
   type DemoProfile,
 } from "@/lib/demo/store";
-import { fundingLabel, paperHomeHref, paperListStatus } from "@/lib/papers/status";
+import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
 
 type Listed = DemoPaper & { has_draft?: boolean };
 
@@ -76,7 +76,7 @@ export function Dashboard({
                   {paper.title || "Untitled paper"}
                 </Link>
                 <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
-                  {paperListStatus(paper, { hasDraft: paper.has_draft })} · {fundingLabel(paper)}
+                  {paperListStatus(paper, { hasDraft: paper.has_draft })}
                 </p>
               </div>
               {mode === "live" ? (

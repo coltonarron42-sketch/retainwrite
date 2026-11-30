@@ -17,7 +17,7 @@ import {
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
-import { shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
+import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
 import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
@@ -243,7 +243,11 @@ export function DraftingStage({
   }));
   const noteKey = localIdeas.map((idea) => idea.text).join("|");
   const readback = shapeReadback({ ideas: localIdeas });
-  const flags = serverFlags.length ? serverFlags : readback.flags;
+  const flags = flagsForSection(serverFlags.length ? serverFlags : readback.flags, {
+    key: current?.key ?? "",
+    sectionKey: current?.sectionKey,
+    title: current?.title ?? "",
+  });
   const shownIdeas = serverIdeas ?? readback.ideas;
 
   useEffect(() => {
