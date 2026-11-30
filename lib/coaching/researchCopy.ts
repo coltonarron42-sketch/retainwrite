@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { sectionPurpose } from "@/lib/stage1/paper-context";
-import { roleJob, sectionJob } from "@/lib/stage1/assignment-sections";
+import { capitalizeJobLead, roleJob, sectionJob } from "@/lib/stage1/assignment-sections";
 
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
@@ -43,7 +43,7 @@ const GENERIC_SECTION_JOB = "Each section has one job in your paper; this is whe
 /** "Section 2 of 3 · Title" and, only when a job exists, ": job". No dangling colon. */
 export function sectionStepLabel(index: number, count: number, title: string, job: string | null | undefined): string {
   const name = title.replace(/\s+/g, " ").trim() || "This section";
-  const line = (job ?? "").replace(/\s+/g, " ").trim();
+  const line = capitalizeJobLead(job ?? "");
   const head = `Section ${index + 1} of ${count} · ${name}`;
   if (!line || line.toLowerCase() === name.toLowerCase()) return head;
   return `${head}: ${line}`;

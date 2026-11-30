@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type KeyboardEvent } from "react";
+import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   signInAction,
@@ -40,6 +40,7 @@ type Props = {
 export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
   const [email, setEmail] = useState(defaultEmail);
   const [passwordAttempt, setPasswordAttempt] = useState(0);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [signInState, signIn, signInPending] = useActionState(
     async (prev: AuthActionState, formData: FormData) => {
       const result = await signInAction(prev, formData);
@@ -53,9 +54,14 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
     initialState,
   );
 
-  const error = signInState.error ?? demoState.error;
+  const error = signInPending ? null : (signInState.error ?? demoState.error);
   const notice = signInState.notice ?? demoState.notice;
   const pending = signInPending || demoPending;
+
+  useEffect(() => {
+    if (signInPending || !signInState.error) return;
+    passwordRef.current?.focus();
+  }, [signInPending, signInState.error, passwordAttempt]);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -82,6 +88,7 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
           </Label>
           <Input
             key={passwordAttempt}
+            ref={passwordRef}
             className={dsInput}
             id="password"
             name="password"

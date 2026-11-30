@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 // t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
 
-import { assignmentSections, coachingSectionsFromTitles, sectionJob, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, capitalizeJobLead, coachingSectionsFromTitles, sectionJob, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
 
 export type RoadmapRow = {
@@ -47,7 +47,7 @@ export function sectionsAfterJobCall<T extends { key: string; needs: string }>(
 
 /** The job stored on the section. Roadmap and coaching both read this. */
 export function storedSectionJob(section: { needs?: string | null; job?: string | null }): string {
-  return (section.needs ?? section.job ?? "").replace(/\s+/g, " ").trim();
+  return capitalizeJobLead(section.needs ?? section.job ?? "");
 }
 
 /** Roadmap rows from the sections already saved. Titles and jobs are not recomputed. */
@@ -115,7 +115,7 @@ export function sectionJobLine(title: string, summary: string | null | undefined
   const job = (summary ?? "").replace(/\s+/g, " ").trim();
   const name = title.replace(/\s+/g, " ").trim();
   if (!job || job.toLowerCase() === name.toLowerCase()) return "";
-  return job;
+  return capitalizeJobLead(job);
 }
 
 function jobFor(plan: PaperSectionPlan, graded: string[]): string {
