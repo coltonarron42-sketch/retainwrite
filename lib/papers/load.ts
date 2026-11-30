@@ -1,5 +1,5 @@
 import { assignmentRequirementsSchema, type AssignmentRequirements } from "@/lib/assignment/schema";
-import { sectionDraftsFromSaves } from "@/lib/papers/draft-box";
+import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { DemoPaper } from "@/lib/demo/store";
 import { initialStageProgress } from "@/lib/stages/assert";
@@ -150,8 +150,6 @@ export type PaperPortal = {
   rawText: string;
   sections: PortalSection[];
   drafts: Record<string, string>;
-  /** Open writing box, keyed by section. Absent until the student changes the box. */
-  wip: Record<string, string>;
   promptType: "lesson" | "personal_experience" | "mixed";
   storyAngle: string;
   thesis: string;
@@ -212,7 +210,7 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
       session = null;
     }
   }
-  const { committed: drafts, wip } = sectionDraftsFromSaves(saves ?? []);
+  const drafts = paperDraftsFromRows(saves ?? []);
   const parsed = portalSections(session);
   const intro = parsed.sections.find((section) => section.kind === "intro");
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
@@ -225,7 +223,6 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
     rawText: loaded.rawText,
     sections: parsed.sections,
     drafts,
-    wip,
     promptType: parsed.promptType,
     storyAngle: loaded.storyAnswer ?? "",
     thesis,

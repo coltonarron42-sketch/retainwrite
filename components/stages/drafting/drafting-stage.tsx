@@ -26,7 +26,8 @@ import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
-import { draftBoxText, draftWipKey } from "@/lib/papers/draft-box";
+import { draftBoxText, draftWipKey, sectionContentKey } from "@/lib/papers/draft-box";
+import { savedSectionText } from "@/lib/papers/student-paper";
 import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
@@ -63,8 +64,8 @@ type Props = {
   keepReady?: boolean;
   /** Matches the paper's real status. Ready is never shown as Drafting. */
   stageLabel?: string;
-  /** Saved open box for this section. Absent until the student changes the box. */
-  savedWip?: string | null;
+  /** Saved section text. Absent until this section has been saved. An empty string is a cleared section. */
+  savedContent?: string | null;
 };
 
 type Saved = Record<string, string[]>;
@@ -97,7 +98,7 @@ export function DraftingStage({
   persistProgress = true,
   keepReady = false,
   stageLabel = "Drafting",
-  savedWip,
+  savedContent,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -128,13 +129,14 @@ export function DraftingStage({
     const row = (paragraphs ?? []).find((item) => item.key === focusSection || item.sectionKey === focusSection);
     return confirmedNotes(row?.notes)[0] ?? "";
   })();
-  const boxSeed = draftBoxText(lockedSeed, savedWip);
+  const boxSeed = draftBoxText(lockedSeed, savedContent);
   const [draft, setDraft] = useState(boxSeed);
   const boxTouched = useRef(false);
   const boxSection = focusSection || plan[index]?.key || "section";
+  const contentKey = sectionContentKey(boxSection);
   const draftStatus = useDraftSave({
     paperId,
-    fieldKey: draftWipKey(boxSection),
+    fieldKey: focusSection ? contentKey : draftWipKey(boxSection),
     text: draft,
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: keepReady ? "ready" : "drafting" },
@@ -169,13 +171,16 @@ export function DraftingStage({
             for (const row of drafts) {
               if (!row.fieldKey.startsWith("draft:") || row.fieldKey.endsWith(":wip")) continue;
               const key = row.fieldKey.slice("draft:".length);
+              if (focusSection && key === focusSection) continue;
               if (!next[key]?.length && row.text.trim()) next[key] = row.text.split("\n").filter(Boolean);
             }
             return next;
           });
           if (focusSection && !boxTouched.current) {
+            const content = drafts.find((row) => row.fieldKey === sectionContentKey(focusSection));
             const wip = drafts.find((row) => row.fieldKey === draftWipKey(focusSection));
-            if (wip) setDraft(wip.text);
+            const row = content ?? wip;
+            if (row) setDraft(savedSectionText(row.text));
           }
         })
         .catch(() => undefined);
@@ -330,6 +335,23 @@ export function DraftingStage({
       setDecline(false);
       return;
     }
+    if (focusSection) {
+      if (persist) {
+        const savedOk = await persistField(paperId, {
+          fieldKey: sectionContentKey(focusSection),
+          text: draft,
+          submitted: true,
+          resume: { stage: paperStage, sectionKey: current.key, screen: keepReady ? "ready" : "drafting" },
+        });
+        if (!savedOk) {
+          setError("Couldn't save this section. It is still in the box.");
+          return;
+        }
+      }
+      setError(null);
+      setDecline(false);
+      return;
+    }
     const editingLocked = Boolean(paragraphs?.length);
     const statuses = plan.map((row) => ({
       key: row.key,
@@ -378,7 +400,7 @@ export function DraftingStage({
   }
 
   async function finishParagraph() {
-    const text = (saved[current.key] ?? []).join(" ");
+    const text = focusSection ? draft : (saved[current.key] ?? []).join(" ");
     const words = wordCount(text);
     setLightNote(words < current.minWords ? "This section is still short. You can still mark it done." : null);
     if (!checked) {
@@ -398,7 +420,7 @@ export function DraftingStage({
     if (persist) {
       const savedOk = await persistField(paperId, {
         fieldKey: `draft:${current.key}`,
-        text: (saved[current.key] ?? []).join("\n"),
+        text: focusSection ? draft : (saved[current.key] ?? []).join("\n"),
         submitted: true,
         resume: { stage: paperStage, sectionKey: current.key, screen: last ? "ready" : "drafting" },
       });
@@ -576,7 +598,7 @@ export function DraftingStage({
           {step === "read" || step === "draft" || step === "tighten" ? (
             <div className="space-y-3">
               <div className="space-y-2">
-                {sentences.map((sentence, sentenceIndex) => (
+                {focusSection ? null : sentences.map((sentence, sentenceIndex) => (
                   <p key={`${sentence}-${sentenceIndex}`} className="rounded-md bg-white px-3 py-2 text-sm">
                     {sentence}
                   </p>

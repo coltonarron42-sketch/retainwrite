@@ -15,7 +15,6 @@ export function draftFlushNeeded(
   isSignedOut: boolean,
 ): boolean {
   if (!current.enabled || isSignedOut) return false;
-  if (!current.text.trim()) return false;
   if (baseline.fieldKey === current.fieldKey && baseline.text === current.text) return false;
   return true;
 }

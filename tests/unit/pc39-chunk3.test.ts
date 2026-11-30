@@ -202,8 +202,7 @@ describe("read-only section", () => {
       root.render(
         createElement(SectionRead, {
           title: "introduction with thesis",
-          notes: ["schools should start later"],
-          written: "Schools should start later because students are tired.",
+          text: "Schools should start later because students are tired.",
           editHref: "/app/papers/p/draft?section=intro",
           onBack: () => undefined,
         }),
@@ -212,26 +211,25 @@ describe("read-only section", () => {
     expect(document.querySelector("[data-skeleton-title]")?.textContent).toBe("introduction with thesis");
     expect(document.querySelector("[data-section-written]")?.textContent).toContain("Schools should start later");
     expect(document.querySelector("[data-edit-section]")?.getAttribute("href")).toBe("/app/papers/p/draft?section=intro");
-    expect(document.body.textContent).toContain("Your notes");
+    expect(document.body.textContent).not.toContain("Your notes");
     expect(document.body.textContent).not.toContain("On to revision");
   });
 
-  it("a locked section with no paragraph does not say it is unwritten", () => {
+  it("a locked section shows that sentence as the section, not a second notes list", () => {
     act(() => {
       root.render(
         createElement(SectionRead, {
           title: "Body",
-          notes: ["Tired students learn less in the first hour."],
-          decision: "Tired students learn less in the first hour.",
-          written: "",
+          text: "Tired students learn less in the first hour.",
           editHref: "/app/papers/p/draft?section=body",
           onBack: () => undefined,
         }),
       );
     });
     expect(document.querySelector("[data-section-unwritten]")).toBeNull();
-    expect(document.querySelector("[data-section-decision]")?.textContent).toContain("Tired students learn less");
+    expect(document.querySelector("[data-section-written]")?.textContent).toContain("Tired students learn less");
     expect(document.body.textContent).not.toContain("You haven't written this section yet.");
+    expect(document.body.textContent).not.toContain("Your notes");
   });
 
   it("an unfinished skeleton row is not a button", () => {
