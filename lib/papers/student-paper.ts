@@ -26,6 +26,20 @@ export type SavedDraftSection = {
   status?: string | null;
 };
 
+/**
+ * The text of one section. A saved edit wins, including a cleared box.
+ * Before any save, the locked sentence is the section.
+ */
+export function sectionDisplayText(
+  drafts: Record<string, string | null | undefined>,
+  sectionKey: string,
+  notes: string[] | null | undefined,
+): string {
+  const saved = drafts[sectionKey];
+  if (typeof saved === "string") return savedSectionText(saved);
+  return savedSectionText(confirmedNotes(notes).join("\n"));
+}
+
 /** Sentences the student saved for one section. Blank lines dropped. Nothing invented. */
 export function savedSectionText(raw: string | null | undefined): string {
   return (raw ?? "")
@@ -52,12 +66,13 @@ export function studentPaperFromSaved(input: {
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
-    const drafted = savedSectionText(input.drafts[section.key]);
+    const saved = input.drafts[section.key];
     const locked =
       section.status && section.status !== "confirmed"
         ? ""
         : savedSectionText(confirmedNotes(section.ideas).join("\n"));
-    const text = drafted || locked;
+    // A saved edit is the section, even when the student cleared it. Notes fill in only before any save.
+    const text = typeof saved === "string" ? savedSectionText(saved) : locked;
     if (!text) continue;
     const title = section.title.replace(/\s+/g, " ").trim() || section.key;
     sections.push({ title, text });

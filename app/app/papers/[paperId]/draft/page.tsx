@@ -54,7 +54,9 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           exitHref="/app"
           persistProgress={false}
           keepReady={portal.paper.resume?.screen === "ready"}
-          savedWip={portal.wip[target.key]}
+          savedContent={
+            Object.prototype.hasOwnProperty.call(portal.drafts, target.key) ? portal.drafts[target.key] : undefined
+          }
           stageLabel={editPageLabel(portal.paper, { hasDraft: Object.keys(portal.drafts).length > 0 })}
           sections={locked.map((item) => ({
             key: item.key,

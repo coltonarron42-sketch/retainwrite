@@ -5,7 +5,12 @@ export type SavedDraftRow = {
   text?: string | null;
 };
 
-/** In-progress text for one section. Committed sentences use the key without this suffix. */
+/** The section's paper text. Skeleton, edit box, and export all read this key. */
+export function sectionContentKey(sectionKey: string): string {
+  return `draft:${sectionKey}`;
+}
+
+/** Older in-progress rows. Read only so a saved edit is not stranded off the paper. */
 export function draftWipKey(sectionKey: string): string {
   return `draft:${sectionKey}:wip`;
 }
@@ -30,9 +35,22 @@ export function sectionDraftsFromSaves(rows: SavedDraftRow[]): {
       continue;
     }
     const sectionKey = key.slice("draft:".length);
-    if (sectionKey && text.trim()) committed[sectionKey] = text;
+    if (sectionKey) committed[sectionKey] = text;
   }
   return { committed, wip };
+}
+
+/**
+ * One map of section text. A content row wins, including a cleared box.
+ * A leftover wip row is used only when that section has no content row yet.
+ */
+export function paperDraftsFromRows(rows: SavedDraftRow[]): Record<string, string> {
+  const { committed, wip } = sectionDraftsFromSaves(rows);
+  const drafts = { ...committed };
+  for (const [key, text] of Object.entries(wip)) {
+    if (!Object.prototype.hasOwnProperty.call(drafts, key)) drafts[key] = text;
+  }
+  return drafts;
 }
 
 /** Saved typed text wins. The Your notes prefill is used only when that section has no saved box. */
@@ -41,13 +59,13 @@ export function draftBoxText(notesPrefill: string, saved?: string | null): strin
   return notesPrefill;
 }
 
-/** Reload path: read the same draft:section:wip row the box writes, then prefill only if it is absent. */
+/** Reload path: the content row the box writes. Notes only when that section was never saved. */
 export function reloadDraftBox(input: {
   sectionKey: string;
   notesPrefill: string;
   rows: SavedDraftRow[];
 }): string {
-  const { wip } = sectionDraftsFromSaves(input.rows);
-  const saved = Object.prototype.hasOwnProperty.call(wip, input.sectionKey) ? wip[input.sectionKey] : undefined;
+  const drafts = paperDraftsFromRows(input.rows);
+  const saved = Object.prototype.hasOwnProperty.call(drafts, input.sectionKey) ? drafts[input.sectionKey] : undefined;
   return draftBoxText(input.notesPrefill, saved);
 }

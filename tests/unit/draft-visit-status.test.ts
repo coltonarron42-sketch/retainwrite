@@ -40,6 +40,6 @@ describe("opening the draft page", () => {
     expect(mine).toContain("paperListStatus(paper, { hasDraft: paper.has_draft })");
     const load = readFileSync("lib/papers/load.ts", "utf8");
     expect(load.match(/key\.startsWith\("draft:"\) && !key\.endsWith\(":wip"\)/g)).toHaveLength(1);
-    expect(load).toContain("sectionDraftsFromSaves");
+    expect(load).toContain("paperDraftsFromRows");
   });
 });

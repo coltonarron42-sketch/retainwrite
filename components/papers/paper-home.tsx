@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { editSectionHref, SectionRead } from "@/components/papers/section-read";
+import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
+import { sectionDisplayText } from "@/lib/papers/student-paper";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
 import type { PaperSection } from "@/lib/skeleton/sections";
@@ -82,6 +84,7 @@ function SkeletonPage({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = rows.find((row) => row.id === openId && row.completed) ?? null;
+  const openText = open ? sectionDisplayText(drafts, open.sectionKey ?? open.id, open.notes ?? []) : "";
   const unfinished = rows.some((row) => !row.completed);
   const coachingHref = continueCoachingHref(paperId, stage, rows);
   const coachingLabel = stage <= 1 ? "Continue your assignment" : "Continue coaching";
@@ -120,9 +123,7 @@ function SkeletonPage({
           <div className="mt-10">
             <SectionRead
               title={open.title}
-              notes={open.notes ?? []}
-              decision={open.decisionSummary}
-              written={(drafts[open.sectionKey ?? open.id] ?? "").trim()}
+              text={openText}
               editHref={editSectionHref(paperId, open.sectionKey ?? open.id)}
               onBack={() => setOpenId(null)}
             />
@@ -153,9 +154,14 @@ function SkeletonPage({
                         <span className="mt-2 block font-display text-[20px] font-semibold leading-[1.2] text-ds-ink" data-skeleton-title>
                           {row.title}
                         </span>
-                        {row.decisionSummary ? (
-                          <span className="mt-2 block text-[15px] leading-[1.6] text-ds-muted">{row.decisionSummary}</span>
-                        ) : null}
+                        {(() => {
+                          const line = decisionLineFromNotes([
+                            sectionDisplayText(drafts, row.sectionKey ?? row.id, row.notes ?? []),
+                          ]);
+                          return line ? (
+                            <span className="mt-2 block text-[15px] leading-[1.6] text-ds-muted">{line}</span>
+                          ) : null;
+                        })()}
                       </button>
                     </li>
                   ) : (

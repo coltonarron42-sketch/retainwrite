@@ -12,6 +12,8 @@ import { OPEN_EVENT, useLiveSkeleton } from "@/lib/skeleton/live";
 import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import { editSectionHref, SectionRead } from "@/components/papers/section-read";
+import { paperDraftsFromRows } from "@/lib/papers/draft-box";
+import { sectionDisplayText } from "@/lib/papers/student-paper";
 
 type Props = {
   paperId: string;
@@ -72,12 +74,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
         ]);
         if (!alive) return;
         const sections = saved?.session?.sections ?? null;
-        const nextDrafts: Record<string, string> = {};
-        for (const row of saved?.drafts ?? []) {
-          if (!row.fieldKey.startsWith("draft:") || row.fieldKey.endsWith(":wip") || !row.text.trim()) continue;
-          nextDrafts[row.fieldKey.slice("draft:".length)] = row.text;
-        }
-        setDrafts(nextDrafts);
+        setDrafts(paperDraftsFromRows(saved?.drafts ?? []));
         const building = Boolean(skel?.building) || skel?.reason === "not_ready";
         setFetched({
           view: skel?.view ?? null,
@@ -155,9 +152,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
               <SectionRead
                 tone="ink"
                 title={reading.title}
-                notes={reading.notes ?? []}
-                decision={reading.decisionSummary}
-                written={(drafts[reading.sectionKey] ?? "").trim()}
+                text={sectionDisplayText(drafts, reading.sectionKey, reading.notes ?? [])}
                 editHref={editSectionHref(paperId, reading.sectionKey)}
                 onBack={() => setReading(null)}
               />
