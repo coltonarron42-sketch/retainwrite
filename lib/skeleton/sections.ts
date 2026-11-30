@@ -10,7 +10,15 @@ export type SkeletonGroup = "intro" | "body" | "conclusion";
 export type SkeletonWords = Partial<Record<SkeletonGroup, { locked: boolean; notes: string[]; outline?: string[] }>>;
 
 /** The loop session's three sections: intro, body, conclusion. */
-export type SessionSectionLike = { key: string; kind: string; status: string; ideas: string[] };
+export type SessionSectionLike = {
+  key: string;
+  kind: string;
+  status: string;
+  ideas: string[];
+  title?: string;
+  skeletonTitle?: string;
+  skeletonSummary?: string;
+};
 
 /** One row in The Skeleton. */
 export type PaperSection = {
@@ -27,6 +35,10 @@ export type PaperSection = {
   completed: boolean;
   /** The student's own saved words (only for completed sections). */
   preview: string[];
+  /** Pattern 2: unfinished rows show a light "needs attention" and are not clickable. */
+  needsAttention?: boolean;
+  /** Code-built ≤12-word decision summary (spec §9.2). */
+  decisionSummary?: string | null;
 };
 
 type Block = SkeletonView["blocks"][number];
@@ -163,6 +175,30 @@ export function paperSections(input: {
     out.push({ id: b.key, kicker, title, group: b.group, sectionKey: sessionKeyFor(b.group, input.sessionKeys ?? null), completed, preview: completed ? mine : [] });
   }
   return out;
+}
+
+/**
+ * Pattern 2: the vertical outline is the confirmed Stage 2 section list, in order,
+ * even when the ghost shape is not ready. Never invents Introduction / Body / Conclusion.
+ */
+export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSection[] {
+  return sections.map((s) => {
+    const completed = s.status === "confirmed";
+    const group: PaperSection["group"] = s.kind === "intro" ? "intro" : s.kind === "conclusion" ? "conclusion" : s.kind === "title" ? "title" : "body";
+    const title = (s.skeletonTitle || s.title || s.key).replace(/\s+/g, " ").trim();
+    const summary = (s.skeletonSummary ?? "").replace(/\s+/g, " ").trim();
+    return {
+      id: s.key,
+      kicker: null,
+      title,
+      group,
+      sectionKey: s.key,
+      completed,
+      preview: completed ? (summary ? [summary] : kept(s.ideas ?? [])) : [],
+      needsAttention: !completed,
+      decisionSummary: completed && summary ? summary : null,
+    };
+  });
 }
 
 /** Known acronyms kept uppercase in section titles (QA: "Goleman ei" → "Goleman EI"). */

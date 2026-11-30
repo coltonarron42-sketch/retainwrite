@@ -29,7 +29,7 @@ export function kindOfSection(title: string): SectionKind | "format" {
   if (FORMAT_ONLY.test(t)) return "format";
   if (/counter-?argu|rebuttal|opposing view|other side/i.test(t)) return "counterargument";
   if (/\bconclus/i.test(t)) return "conclusion";
-  if (/\bintroduc|\bopening\b/i.test(t) || (/^\s*(?:a |the )?(?:clear )?thesis\b/i.test(t) && !/\bbody\b/i.test(t))) return "intro";
+  if (/\bintro(?:duc|\b|s\b)|\bopening\b/i.test(t) || (/^\s*(?:a |the )?(?:clear )?thesis\b/i.test(t) && !/\bbody\b/i.test(t))) return "intro";
   if (/\bbody\b|supporting paragraphs?|evidence paragraphs?/i.test(t)) return "body";
   return "other";
 }
@@ -113,6 +113,8 @@ export function assignmentSections(input: {
     const other = coachingSectionsFromTitles(backup);
     if (other.length > plan.length) plan = other;
   }
+  // Student-named sections (Stage 2 empty-sections path) when the sheet named none.
+  if (!plan.length) plan = coachingSectionsFromTitles(input.mustInclude ?? []);
   return plan;
 }
 
