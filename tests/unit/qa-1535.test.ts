@@ -47,10 +47,11 @@ describe("QA 3:35 B: personality copy", () => {
     for (const f of ["lib/stage1/pau-pau.ts", "lib/coach/personality.ts", "lib/coach/quips.ts", "lib/coaching/memoryPath.ts"]) expect(read(f)).not.toMatch(/Riveting/);
   });
   it("first section opens with the locked probe, never 'New section, fresh start'", () => {
-    const first = stanceTurnParas("probe", ctx("Introduction", "p1", 0)).join(" ");
-    expect(first).toBe(LESSON_PROBE_OPENER);
+    const first = stanceTurnParas("probe", ctx("Introduction", "p1", 0));
+    expect(first).toContain(LESSON_PROBE_OPENER);
+    expect(first.join(" ")).not.toMatch(/New section, fresh start/);
     for (let i = 0; i < 5; i++) expect(stanceTurnParas("probe", ctx("Body", "p1", i)).join(" ")).not.toMatch(/New section, fresh start/);
-    expect(stanceTurnParas("probe", ctx("Body 1", "p1", 1)).join(" ")).toBe(LESSON_PROBE_OPENER);
+    expect(stanceTurnParas("probe", ctx("Body 1", "p1", 1))).toContain(LESSON_PROBE_OPENER);
   });
   it("no verbatim quip repeats across sections in one paper, and at most one 'I promise'", () => {
     for (const seed of ["11111111-aaaa", "b2c3", "paper-xyz", "00000000-0000-0000-0000-000000000000"]) {
