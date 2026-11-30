@@ -57,7 +57,7 @@ describe("PC-32 FIT CHECK: style + leader (Colton t227u)", () => {
 
   it("is wired after the note saves, once per pair, and never changes their note or returns the ghost", () => {
     const loop = src("components/stages/loop/coaching-loop.tsx");
-    expect(loop.match(/void fitCheck\(note, section\.key\);/g)?.length).toBe(2);
+    expect(loop.match(/void fitCheck\(note, section\.key\);/g)?.length).toBeUndefined();
     expect(loop).toContain("base0.events.includes(key)");
     const fn = loop.slice(loop.indexOf("async function fitCheck("), loop.indexOf("/** Which answer mode"));
     expect(fn).not.toMatch(/ideas:/);
@@ -90,7 +90,7 @@ describe("PC-32 FIT CHECK fires on Stage 2 entry and on a changed pair (QA 4:57 
   });
   it("runs once on entry, inline with the opener before the Intro, and the server keeps each result (reload-safe)", () => {
     const loop = src("components/stages/loop/coaching-loop.tsx");
-    expect(loop).toContain("if (live && d?.ok && stage === 2) await entryFitCheck(d, () => live);");
+    expect(loop).not.toContain("await entryFitCheck");
     expect(loop).toContain("fit: entryFit,");
     const chat = src("components/stages/loop/stance-chat.tsx");
     expect(chat).toMatch(/\.\.\.\(intro\.earlier \? \[intro\.earlier\] : \[\]\),\n\s+\.\.\.\(intro\.fit \?\? \[\]\),/);

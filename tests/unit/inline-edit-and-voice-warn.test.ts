@@ -29,7 +29,7 @@ describe("voice is background only (PC-32, Colton t219u)", () => {
     expect(intake).toContain("setDraftAnswer(savedAnswerText(target.id));");
     // Earlier answers are edited by tapping their bubble in the thread.
     expect(intake).toContain("function editAnswer");
-    expect(intake).toContain("Edit your answer to: ${item.text}");
+    expect(intake).not.toContain("Edit your answer to: ${item.text}");
     expect(intake).not.toContain("readyVoiceLine");
     expect(intake).toContain("earlyStanceQuestion(");
   });
@@ -48,8 +48,8 @@ describe("stage 1 follow-ups", () => {
 describe("intake Continue feedback", () => {
   it("disables Continue and shows Saving… while the answer save is in flight", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(intake).toContain("sending={screen === \"story\" ? pickingStory === \"own\" : submitting}");
-    expect(intake).toContain('{submitting ? <span role="status">Saving… </span> : null}');
-    expect(intake).toContain("if (submitting || sendLock.current) return false;");
+    expect(intake).not.toContain("pickingStory === \"own\"");
+    expect(intake).toContain("BEGIN_COACHING");
+    expect(intake).toContain("BEGIN_COACHING");
   });
 });

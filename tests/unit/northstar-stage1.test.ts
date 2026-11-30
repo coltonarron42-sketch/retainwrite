@@ -9,10 +9,10 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 const base = { checklistConfirmed: true, hasStory: true, stanceOk: true };
 
 describe("north-star Stage 1 gate (clarify, catch up, decide)", () => {
-  it("blocks until catch-up and decision are done", () => {
-    expect(stanceStartBlockers({ ...base, northstar: { catchUpDone: false, decided: false } })).toHaveLength(2);
-    expect(stanceStartBlockers({ ...base, northstar: { catchUpDone: true, decided: false } })).toEqual(["Pick a direction and tell me why."]);
-    expect(stanceStartBlockers({ ...base, northstar: { catchUpDone: true, decided: true } })).toEqual([]);
+  it("does not block on catch-up, direction, story, or an early take", () => {
+    expect(stanceStartBlockers({ ...base, northstar: { catchUpDone: false, decided: false } })).toEqual([]);
+    expect(stanceStartBlockers({ ...base, northstar: { catchUpDone: true, decided: false } })).toEqual([]);
+    expect(stanceStartBlockers({ ...base, checklistConfirmed: false, hasStory: false, stanceOk: false })).toEqual([]);
   });
   it("old papers keep the old gate", () => {
     expect(stanceStartBlockers(base)).toEqual([]);

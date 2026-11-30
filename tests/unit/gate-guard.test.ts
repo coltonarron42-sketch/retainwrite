@@ -21,9 +21,9 @@ describe("preserved gates: opening a URL never moves a paper", () => {
   });
   it("the shell: soft gate mounts no live stage (nothing can write), review is inert with a way back", () => {
     const shell = readFileSync("components/stages/stage-shell.tsx", "utf8");
-    const ahead = shell.slice(shell.indexOf('if (view === "ahead")'), shell.indexOf('const review = view === "review"'));
-    expect(ahead).toMatch(/<SoftGateView paperId=\{paperId\} stage=\{stage\} paperStage=\{here\} \/>/);
-    expect(ahead).not.toMatch(/<CoachingLoop|<AssignmentIntake/);
+    expect(shell).toContain("stage >= 3");
+    expect(shell).toContain("Open your paper");
+    expect(shell).not.toMatch(/<SoftGateView paperId=\{paperId\} stage=\{stage\} paperStage=\{here\} \/>/);
     const gate = readFileSync("components/stages/soft-gate-view.tsx", "utf8");
     expect(gate).toMatch(/gateParas\(stage, paperStage\)/);
     expect(gate).toMatch(/Back to Stage \{paperStage\}/);

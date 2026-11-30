@@ -67,12 +67,14 @@ function stance(over: Record<string, unknown> = {}) {
 const turns = (html: string) => (html.match(/data-pau-turn/g) ?? []).length;
 
 describe("#1 Stage 2 opener is ONE reply", () => {
-  it("question + 'one section at a time' + prompt type + chips + the first ask are one Pau turn", () => {
+  it("question + 'one section at a time' + chips + the first ask are one Pau turn", () => {
     const html = stance();
     expect(turns(html)).toBe(1);
     expect(html).toContain("one section at a time");
-    expect(html).toContain("Prompt type");
-    expect(html).toMatch(/What(?:'|&#x27;|&#39;)s your idea for this section/);
+    expect(html).not.toContain("Prompt type");
+    expect(html).toContain("Do you already have an idea for this section, or want some probing questions?");
+    expect(html).not.toMatch(/What(?:'|&#x27;|&#39;)s your idea for this section/);
+    expect(html).not.toContain("Skip this section for now");
   });
   it("after a reload with history, the opener is still inside the first reply", () => {
     const transcript: LoopLine[] = [
@@ -82,7 +84,7 @@ describe("#1 Stage 2 opener is ONE reply", () => {
     const html = stance({ transcript, kind: "pick_lead" });
     expect(turns(html)).toBe(2);
     const first = html.slice(0, html.indexOf("You sent:"));
-    expect(first).toContain("Prompt type");
+    expect(first).not.toContain("Prompt type");
     expect(first).toContain("Do you already have an idea");
   });
 });
@@ -215,7 +217,8 @@ describe("#5 Continue anyway is acknowledged and stays flagged in Stage 3", () =
     );
     expect(html).toContain("data-flag");
     expect(html).toContain("Flagged in Stance: This doesn&#x27;t answer");
-    expect(loop).toContain("item.continued && item.logic && item.logic.result.tier !== \"pass\"");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
   });
 });
 
@@ -238,19 +241,17 @@ describe("#7 lead titles are section-specific", () => {
   it("different sections and notes give different directions", () => {
     const intro = exampleLeadBatch({ ...base, studentIdea: "I think later starts help teens sleep before first period.", section: { key: "intro", title: "Introduction" } });
     const body = exampleLeadBatch({ ...base, studentIdea: "Sleep debt shows up in grades and car crashes.", section: { key: "body", title: "Body" } });
-    const a = intro.candidates.map((c) => c.name);
-    const b = body.candidates.map((c) => c.name);
-    expect(a.filter((n) => b.includes(n))).toEqual([]);
-    expect(a[0]).toContain("introduction");
-    expect(a[0]).toContain("later starts help teens sleep");
-    expect(b[0]).toContain("Sleep debt shows up in grades");
+    expect(intro.candidates).toEqual([]);
+    expect(body.candidates).toEqual([]);
+    expect(intro.candidates.map((c) => c.name).join(" ")).not.toContain("later starts help teens sleep");
+    expect(body.candidates.map((c) => c.name).join(" ")).not.toContain("Sleep debt shows up in grades");
     expect(stanceTurnParas("pick_lead", { section: section({ title: "Body" }), card: null, mirrorAsk: "", activeTrigger: null })[0]).toContain("for your body");
   });
   it("a long 'how did…' prompt is called 'your question', never spliced in mid-sentence", () => {
     const concl = exampleLeadBatch({ concept: "How did the New Deal change the relationship between Americans and the federal government?", assignmentText: "", rubricRef: "r", studentIdea: "People started expecting help from Washington in a crisis.", section: { key: "conclusion", title: "Conclusion" } });
     const names = concl.candidates.map((c) => c.name).join(" | ");
     expect(names).not.toMatch(/why how did|on how did/i);
-    expect(names).toContain("your question still matters");
+    expect(concl.candidates).toEqual([]);
   });
 });
 
@@ -268,7 +269,8 @@ describe("#9 the last outline section always shows the Continue step", () => {
   it("sending the last section never finishes the stage by itself", () => {
     const send = loop.slice(loop.indexOf("async function onOutlineSend"), loop.indexOf("function onOutlineAside"));
     expect(send).not.toContain("finishOutline(");
-    expect(loop).toContain("onFinish={() => void finishOutline(session)}");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("onFinish={() => void finishOutline(session)}");
   });
 });
 

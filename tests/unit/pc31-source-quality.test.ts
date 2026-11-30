@@ -23,13 +23,13 @@ describe("QA 3:46: source tiers", () => {
     expect(isBlockedSource("https://www.shortform.com/blog/x")).toBe(true);
   });
   it("prefers journals, publishers, HBR, news, universities and the company's own site", () => {
-    expect(sourceTier("https://hbr.org/2017/servant")).toBe(3);
+    expect(sourceTier("https://hbr.org/2017/servant")).toBe(2);
     expect(sourceTier("https://journals.sagepub.com/doi/10.1177/x")).toBe(3);
     expect(sourceTier("https://link.springer.com/article/x")).toBe(3);
     expect(sourceTier("https://sloanreview.mit.edu/article/x")).toBe(3);
-    expect(sourceTier("https://www.reuters.com/business/x")).toBe(3);
+    expect(sourceTier("https://www.reuters.com/business/x")).toBe(2);
     expect(sourceTier("https://edge.sagepub.com/northouse9e")).toBe(3);
-    expect(sourceTier("https://www.psu.edu/course/leadership")).toBe(2);
+    expect(sourceTier("https://www.psu.edu/course/leadership")).toBe(3);
     expect(sourceTier("https://www.southwest.com/about", "Herb Kelleher built Southwest Airlines by")).toBe(2);
     expect(sourceTier("https://www.southwest.com/about", "Cheryl Bachelder at Popeyes")).toBe(1);
     expect(sourceTier("https://randomleadershipblog.net/x")).toBe(1);
@@ -37,7 +37,8 @@ describe("QA 3:46: source tiers", () => {
   });
   it("the list is maintainable data", () => {
     expect(SOURCE_QUALITY.blocked).toContain("helpfulprofessor.com");
-    expect(SOURCE_QUALITY.strong).toContain("hbr.org");
+    expect(SOURCE_QUALITY.fine).toContain("hbr.org");
+    expect(SOURCE_QUALITY.strong).not.toContain("hbr.org");
   });
 });
 

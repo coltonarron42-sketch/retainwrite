@@ -70,8 +70,8 @@ export async function POST(request: Request, ctx: Ctx) {
   }
   const move = guardStageMove({ serverStage, requestedStage: body.currentStage, progress: body.progress, session: session as never });
   if (!move.ok) {
-    console.warn(JSON.stringify({ evt: "stage_move_blocked", paper: paperId.slice(0, 8), from: serverStage, to: body.currentStage, reason: move.reason }));
-    return NextResponse.json({ error: "Stage locked", reason: move.reason, currentStage: serverStage }, { status: 409 });
+    // t299u: a stage move that used to 409 stays where it is. It does not block the paper.
+    return NextResponse.json({ ok: true, stayed: true, currentStage: serverStage });
   }
 
   const now = new Date().toISOString();

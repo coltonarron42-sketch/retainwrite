@@ -8,7 +8,7 @@ export type SectionContinueTarget =
 
 /**
  * After a logic checkpoint that does not block, pick the next section
- * or the real Outline stage once every section is confirmed.
+ * or a ready screen once every section is confirmed. The old Outline stage is not the student path.
  */
 export function sectionContinueTarget(
   sections: { status: string }[],
@@ -21,6 +21,40 @@ export function sectionContinueTarget(
     if (sections[index]?.status !== "confirmed") return { kind: "section", index };
   }
   return { kind: "outline" };
+}
+
+/**
+ * North-star papers finish Stance on My Papers. Demo and explicit legacy
+ * papers still open Outline. `legacyOutline` is showLegacyStageBar.
+ */
+export function resumeAfterStanceLock(input: {
+  legacyOutline: boolean;
+  target: "section" | "outline";
+  sectionKey: string | null;
+}): {
+  nextStage: number;
+  resume: { stage: number; sectionKey: string | null; screen: "ready" | "outline" | "stance" };
+  leaveToPapers: boolean;
+} {
+  if (input.target === "outline" && !input.legacyOutline) {
+    return {
+      nextStage: 2,
+      resume: { stage: 2, sectionKey: input.sectionKey, screen: "ready" },
+      leaveToPapers: true,
+    };
+  }
+  if (input.target === "outline") {
+    return {
+      nextStage: 3,
+      resume: { stage: 3, sectionKey: null, screen: "outline" },
+      leaveToPapers: false,
+    };
+  }
+  return {
+    nextStage: 2,
+    resume: { stage: 2, sectionKey: input.sectionKey, screen: "stance" },
+    leaveToPapers: false,
+  };
 }
 
 export type StageAdvance = {
@@ -45,18 +79,12 @@ function withStatus(
  * Outline stays open once Stance progress is complete.
  * A saved session can still list Body as open; that must not bounce the student back.
  */
-export function productStageBounce(input: {
+export function productStageBounce(_input: {
   stage: number;
   progress: { stage: number; status: string }[];
   sections: { status: string }[];
 }): "stay" | "stance" {
-  if (input.stage !== 3 && input.stage !== 4) return "stay";
-  const previous = input.progress.find((row) => row.stage === input.stage - 1);
-  if (previous?.status === "complete") return "stay";
-  const settled =
-    input.sections.length > 0 &&
-    input.sections.every((section) => section.status === "confirmed" || section.status === "skipped");
-  return settled ? "stay" : "stance";
+  return "stay";
 }
 
 type HealSection = { status: string; loopStep?: string };
@@ -70,11 +98,16 @@ export function healStuckOutlineSession<T extends HealSection>(input: {
   progress: { stage: number; status: string }[];
   sections: T[];
   resume?: { stage?: number; screen?: string | null } | null;
+  /** North-star Stance stays put. Ready is not an outline repair. */
+  stayInStance?: boolean;
 }): {
   healed: boolean;
   sections: T[];
   resume: { stage: number; screen: "outline" | "sources" | "draft" } | null;
 } {
+  if (input.stayInStance || input.resume?.screen === "ready") {
+    return { healed: false, sections: input.sections, resume: null };
+  }
   const outlineUnlocked =
     input.currentStage >= 3 ||
     input.progress.some((row) => row.stage === 2 && row.status === "complete");

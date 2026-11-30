@@ -87,9 +87,8 @@ describe("t213u #4: unread readings", () => {
     expect(had.titles).toHaveLength(0);
   });
   it("the reading prompt looks for the reading first and labels topic answers naturally", () => {
-    expect(PAU_TEXT_MODES.reading).toMatch(/publisher's page/);
-    expect(PAU_TEXT_MODES.reading).toMatch(/Never use or cite pirated copies/);
-    expect(PAU_TEXT_MODES.reading).toMatch(/not from your copy/);
+    expect(PAU_TEXT_MODES.reading).toMatch(/page you actually found/);
+    expect(PAU_TEXT_MODES.reading).not.toMatch(/Never use or cite pirated copies/);
   });
 });
 

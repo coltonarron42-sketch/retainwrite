@@ -11,7 +11,6 @@ const SHORT_GATE_LINE = "That's everything for Stage 1. Tap Start Stage 2 whenev
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
-import { asQuestion, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
@@ -45,7 +44,6 @@ import {
 } from "@/lib/stage1/paper-context";
 import {
   CONFIRM_CHAT_FIELD,
-  isQuickConfirm,
   parseConfirmTurns,
   replayTurns,
   trimTurns,
@@ -85,6 +83,9 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
+import { clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, markPendingStage2, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -118,7 +119,6 @@ import { EARLY_STANCE_MIN_NOTE, earlyStanceQuestion } from "@/lib/stage1/early-s
 import { extractInterestTags } from "@/lib/stage1/interest-tags";
 import { preferLocalPosition, readLocalPosition, saveLocalPosition } from "@/lib/stage1/local-position";
 import { createLead, exampleLeadWhy, interestDisplay, LEADS_INTRO, leadLinks, leadSearchTerms, practitionerReason, practitionerSearchTerms, type ResearchLeadDraft } from "@/lib/stage1/leads";
-import { buildStoryAngleFallback, styleWordFrom } from "@/lib/stage1/story-angles";
 import { isContentQuestion } from "@/lib/coach/answer";
 import { isWriteRequest } from "@/lib/stages/stance-intent";
 import { reflectsSetAside, setAsideStyles } from "@/lib/stage1/style-negation";
@@ -150,7 +150,6 @@ import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
 import { cn, wordCount } from "@/lib/utils";
 import { Check, Info } from "lucide-react";
-import { citationComfortQuestion } from "@/lib/stage1/comfort";
 import { ChatHeader, ReplayButton, SpeakNew, useStopSpeechOnUnmount } from "@/components/stages/stage1/voice";
 import {
   SPARK_DECLINED,
@@ -164,7 +163,7 @@ import {
 import { setChatPref, useChatPrefs } from "@/lib/voice/prefs";
 import { SPARK_OFFER } from "@/lib/stage1/spark";
 import { asOnSheet, checklistLabel, longEnough, studentTurns, studentWordTotal, leaderAcross, yesWithMore } from "@/lib/stage1/lock-in";
-import { isRichStory, proposalReply, reflectParas, reflectStory, storyAngleText, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
+import { isRichStory, proposalReply, reflectParas, reflectStory, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { dsCaption, dsEyebrow, dsH1, dsInput, dsLink, dsSelect, dsTextarea } from "@/lib/ds/classes";
 
@@ -174,9 +173,7 @@ type Screen =
   | "card"
   | "followup"
   | "ai_policy"
-  | "coaching"
-  | "story"
-  | "gate";
+  | "coaching";
 
 type IntakeAnswer = {
   questionId: string;
@@ -206,6 +203,7 @@ type Props = {
   accountPaper?: DemoPaper | null;
   initialRequirements?: AssignmentRequirements | null;
   initialRawText?: string;
+  onNorthstar?: (northstar: boolean) => void;
 };
 
 const CITATION_OPTIONS: Array<CitationStyle | ""> = [
@@ -452,17 +450,6 @@ function MaterialBubbles({
   );
 }
 
-const INTEREST_Qs = [
-  {
-    id: "interest_1",
-    text: "What topics, hobbies, or people do you actually enjoy following right now?",
-  },
-  {
-    id: "interest_2",
-    text: "Is there a story, show, sport, job, or place that gets you talking?",
-  },
-];
-
 /** Types and named sources ("Must include: AAP 2014…") both show in the box. */
 function requiredSourcesText(value: RequiredSourcesValue | null | undefined): string {
   if (!value) return "";
@@ -481,11 +468,9 @@ function fieldNeedsAttention(field: Field<unknown>) {
 
 /** PC-28: what the Stage 1 welcome line names (the last thing finished, what's next). */
 export function stage1Fill(screen: string, qIndex: number): { done: string | null; next: string } {
-  if (screen === "card") return { done: "reading your assignment", next: "checking I got it right" };
-  if (screen === "story") return { done: "the warm-up questions", next: "picking your angle" };
-  if (screen === "gate") return { done: "every Stage 1 question", next: "the Stage 1 checklist" };
-  if (screen === "coaching" && qIndex < 0) return { done: "the warm-up questions", next: "your early take" };
-  if (screen === "coaching") return { done: qIndex > 0 ? `question ${qIndex}` : "your assignment read-back", next: `question ${qIndex + 1}` };
+  if (screen === "card" || screen === "coaching") {
+    return { done: "reading your assignment", next: "checking I got it right" };
+  }
   return { done: null, next: "the next step" };
 }
 
@@ -495,6 +480,7 @@ export function AssignmentIntake({
   accountPaper = null,
   initialRequirements = null,
   initialRawText = "",
+  onNorthstar,
 }: Props) {
   const router = useRouter();
   const resumedIntake = useRef(false);
@@ -585,7 +571,6 @@ export function AssignmentIntake({
   // Moving to the next step after a reply: its saved answer / prefill goes in only if they haven't typed since.
   const setBoxUnlessTyped = (next: string, sent?: string) =>
     setDraftAnswer((d) => (d.trim() && d.trim() !== (sent ?? "").trim() ? d : next));
-  const dropSentStory = (sent?: string) => setOwnStory((d) => (!d.trim() || (sent !== undefined && d.trim() === sent.trim()) ? "" : d));
   const [gateSaid, setGateSaid] = useState<{ id: number; said: string }[]>([]);
   const latestSendNow = useRef<((text: string, fromBox: boolean) => boolean | void) | null>(null);
   // Colton 1:54 R1: what a lost student first said, kept while the summary offer is open.
@@ -743,23 +728,19 @@ export function AssignmentIntake({
   }, [northstarPending, briefCall]);
   /** The field-by-field editor behind Pau's "Fix something". */
   const [editingDetails, setEditingDetails] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => isPendingStage2(paperId));
+  const confirmingRef = useRef(confirming);
   const [startingStance, setStartingStance] = useState(false);
-  const [storyAngles, setStoryAngles] = useState<StoryAngle[]>([]);
-  const [storyAngle, setStoryAngle] = useState<{
-    text: string;
-    source: "ai" | "student";
-  } | null>(null);
-  const [ownStory, setOwnStory] = useState("");
-  /** Which story is being saved: an angle id, "own", or null. Shown right away. */
-  const [pickingStory, setPickingStory] = useState<string | null>(null);
+  const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
+  const storyAngles: StoryAngle[] = [];
+  const storyAngle = null;
   /** True while a reload is still fetching the saved draft for the open question. */
   const [restoringDraft, setRestoringDraft] = useState(false);
   /**
    * Editing an earlier answer (tapped its bubble): where the student was, and
    * what they had typed there, so sending the edit takes them straight back.
    */
-  const [editReturn, setEditReturn] = useState<{ at: number | "story" | "gate" | "stance"; draft: string } | null>(null);
+  const [editReturn, setEditReturn] = useState<{ at: number | "stance"; draft: string } | null>(null);
   // Draft text for the resumed question, held until that question is open so
   // it is never shown (or autosaved) under a different question.
   const draftRestore = useRef<{ questionId: string; text: string; opened: boolean; serverDone: boolean } | null>(null);
@@ -877,7 +858,7 @@ export function AssignmentIntake({
     if (confirmed) setChecklistConfirmed(true);
     // Already confirmed with Pau ("Let's go"): a reload goes on to the
     // first question instead of showing the read-back again.
-    setScreen((current) => (current === "upload" ? (confirmed ? "coaching" : "card") : current));
+    setScreen((current) => (current === "upload" ? "card" : current));
   }, [paperId, accountPaper, initialRequirements, initialRawText, resumeReady]);
 
   useEffect(() => {
@@ -922,7 +903,6 @@ export function AssignmentIntake({
           if (localPos.questionId) data = { ...data, resume: { screen: "coaching", questionId: localPos.questionId } };
         }
         if (data.answers?.length) setAnswers(data.answers);
-        if (data.storyAngle?.text) setStoryAngle(data.storyAngle);
         const nextScreen = intakeScreenAfterLoad({
           resumeScreen: data.resume?.screen,
           resumeQuestionId: data.resume?.questionId,
@@ -930,23 +910,18 @@ export function AssignmentIntake({
         });
         if (nextScreen === "gate") {
           setChecklistConfirmed(true);
-          setScreen("gate");
+          setScreen("card");
           resumedIntake.current = true;
         } else if (nextScreen === "story") {
-          setScreen("story");
+          setScreen("card");
           resumedIntake.current = true;
         } else if (nextScreen === "coaching") {
-          setScreen("coaching");
+          setScreen("card");
         }
-        // Reload while typing the early take: reopen that box directly.
-        const stanceOpen = nextScreen === "stance" && Boolean(data.storyAngle?.text);
-        if (stanceOpen) {
-          resumedIntake.current = true;
-          setQIndex(-1);
-          setScreen("coaching");
-        } else if (nextScreen === "stance") {
+        const stanceOpen = false;
+        if (nextScreen === "stance") {
           setChecklistConfirmed(true);
-          setScreen("gate");
+          setScreen("card");
           resumedIntake.current = true;
         }
         const questionId = data.resume?.questionId ?? null;
@@ -1030,21 +1005,6 @@ export function AssignmentIntake({
   const recPending = useRef<Record<string, DecisionOption | null>>({});
   /** How many times they said no to her recommendation (QA 1:16: it only moves on after a no). */
   const recNos = useRef<Record<string, number>>({});
-  // QA 3:51: switching between the story box and the answer box never strands what they typed mid-reply.
-  const prevScreen = useRef(screen);
-  useEffect(() => {
-    const was = prevScreen.current;
-    prevScreen.current = screen;
-    if (was === screen) return;
-    if (screen === "story" && draftAnswer.trim() && !ownStory.trim()) {
-      setOwnStory(draftAnswer);
-      setDraftAnswer("");
-    } else if (was === "story" && screen === "coaching" && ownStory.trim() && !draftAnswer.trim()) {
-      setDraftAnswer(ownStory);
-      setOwnStory("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen]);
   const [catchUpOffer, setCatchUpOffer] = useState<string | null>(null);
   // QA 3:06 minor: after the catch-up offer, the transcript stays in order (their lost note, the offer, their yes, the summary).
   const [offerReply, setOfferReply] = useState<Record<string, string>>({});
@@ -1073,72 +1033,12 @@ export function AssignmentIntake({
   );
   const coachingPlan = useMemo(() => {
     if (!requirements || !briefLoaded) return [] as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
-    // QA 11:08 (root cause of the hobbies line): a new paper's first brief comes before the read-back
-    // sets "north star", so the plan briefly read as an old paper and its first question was the
-    // optional hobbies one: drawn for a moment, recorded in Past chat and spoken. Wait for the answer.
-    if (brief && brief.northstarSet === false && !answers.length && !northstarWaitOver)
-      return [] as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
-    const topic =
-      requirements.topic.value ||
-      requirements.promptQuestion.value ||
-      "this assignment";
-    const plan: { id: string; kind: IntakeAnswer["kind"]; text: string }[] = [];
-    const northstar = Boolean(brief?.northstar);
-    const has = (id: string) => answers.some((a) => a.questionId === id && a.answerText.trim());
-    if (northstar) {
-      // t268u: Stage 1 ends at the confirmed summary plus a single Begin coaching button.
-      // The research conversation starts in Stage 2. No ideas / starting-point question here.
-      return plan;
-    }
-    const prepared = false;
-    const getToKnowOff = false;
-    // Colton 11:41: no get-to-know-you questions on north-star papers, for any student
-    // (hobbies, story/show/sport, APA comfort, the generic "seen it in real life"). Every early
-    // question serves the assignment: read-back, catch-up, decision with its reason, early take.
-    if (!northstar && !skippedInterest && !prepared) {
-      INTEREST_Qs.forEach((q) =>
-        plan.push({ id: q.id, kind: "interest", text: q.text }),
-      );
-    }
-    if (!northstar && ((!prepared && !getToKnowOff) || has("bg_comfort")))
-      plan.push({
-        id: "bg_comfort",
-        kind: "background",
-        text: citationComfortQuestion(requirements),
-      });
-    // The plain read-back and their decision already cover this one on north-star papers.
-    if (!northstar)
-      plan.push({
-        id: "coaching_take",
-        kind: "coaching",
-        text: "In your own words, what do you think this assignment wants you to figure out?",
-      });
-    // PC-32 (Colton t219u, Nov 25): no "write a few sentences" voice question in Stage 1 any more.
-    // Voice is captured in the background from every answer; an older paper that already
-    // answered it keeps it (its history and resume stay intact).
-    if (!northstar && has("personal_1")) plan.push({
-      id: "personal_1",
-      kind: "personal",
-      // QA 11/23: never paste the whole assignment clause into the template.
-      text: brief?.options?.options.length
-        ? `When have you seen ${brief.options.options.map((o) => o.label.replace(/[.!?]+$/, "")).slice(0, 3).join(", ")} (or something like them) in real life — a coach, a boss, a teacher, a team, or something you follow? Write at least a few sentences.`
-        : isQuestionTopic(topic) || /^(which|what|how|why|whether|who)\b/i.test(topic.trim())
-          ? `When has the big question in this assignment come up in your own life — school, work, family, or something you follow? Write at least a few sentences.`
-          : topic.split(/\s+/).length > 8
-            ? `When have you seen the idea behind this assignment show up in real life — school, work, family, or something you follow? Write at least a few sentences.`
-            : `When have you seen an idea like ${topicMidSentence(topic)} show up in real life — school, work, family, or something you follow? Write at least a few sentences.`,
-    });
-    // Early stance is asked after Pick your story (3.4a → stance on the angle).
-    // PC-32: the extra "write a little more" voice question is gone; kept only where it was answered.
-    if (!northstar && has("fallback_voice")) {
-      plan.push({
-        id: "fallback_voice",
-        kind: "fallback_voice",
-        text: "Before we start the stance interview, write a little more in your own words — no editing. Why does this assignment matter to you, or what's a moment when you saw this idea in real life?",
-      });
-    }
-    return plan;
-  }, [requirements, skippedInterest, briefLoaded, brief, northstarWaitOver, answers]);
+    // t268u: a new paper, demo, or an unset north-star flag never grows an interview,
+    // even after the brief wait. The research conversation starts in Stage 2.
+    // Only questions this paper already answered stay, so an older personal_1 or
+    // fallback_voice answer can resume.
+    return buildStage1CoachingPlan(answers) as { id: string; kind: IntakeAnswer["kind"]; text: string }[];
+  }, [requirements, briefLoaded, answers]);
   // Prepared or get-to-know-skipped north-star students never get the extra voice question
   // (the plan leaves it out), so nothing may wait on it (QA 7:02 AM walk: a blank screen after the reason).
   // QA 10:21 walk C (root cause of the hang): the plan can shrink under the current index
@@ -1186,55 +1086,15 @@ export function AssignmentIntake({
     if (resume.skipInterest) setSkippedInterest(true);
     if (resume.screen === "gate") {
       settleRestore();
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     if (resume.screen === "coaching" || pendingQuestion.current) {
-      const asked = pendingQuestion.current || new URLSearchParams(window.location.search).get("question");
-      const askedIndex = asked ? coachingPlan.findIndex((question) => question.id === asked) : -1;
-      const index = askedIndex >= 0 ? askedIndex : resume.index;
-      const askedQuestion = askedIndex >= 0 ? coachingPlan[askedIndex] : null;
-      const askedDone = askedQuestion
-        ? answers.some((answer) => answer.questionId === askedQuestion.id)
-        : false;
-      const allAnswered = coachingPlan
-        .filter((question) => !(resume.skipInterest && question.kind === "interest"))
-        .every((question) => answers.some((answer) => answer.questionId === question.id));
-      // Every intake question answered: reopen Pick your story (or the early
-      // stance if a story is already picked) instead of a blank "Loading…" step.
-      if (allAnswered && (askedIndex < 0 || askedDone)) {
-        settleRestore();
-        if (storyAngle) goToStanceOnStory();
-        else finishCoaching(answers);
-        return;
-      }
-      // The reopened question is already answered (a reload right after Send,
-      // before the server had the next position): move on, as the chat did,
-      // instead of asking it again. Skipped questions stay skipped.
-      if (askedDone && askedIndex >= 0) {
-        let next = askedIndex + 1;
-        while (next < coachingPlan.length && answers.some((answer) => answer.questionId === coachingPlan[next]?.id)) next++;
-        if (next >= coachingPlan.length) {
-          settleRestore();
-          // PC-32: no extra voice question after the plan; straight on.
-          if (storyAngle) goToStanceOnStory();
-          else finishCoaching(answers);
-          return;
-        }
-        settleRestore();
-        setQIndex(next);
-        setScreen("coaching");
-        setDraftAnswer("");
-        return;
-      }
-      setQIndex(index);
-      setScreen("coaching");
-      const restore = draftRestore.current;
-      if (restore && !restore.opened && coachingPlan[index]?.id === restore.questionId && restore.text) {
-        // Prefill once, and never over words already in the box (QA 5:44 PM).
-        const text = restore.text;
-        setDraftAnswer((current) => (current.trim() ? current : text));
-      }
+      // Old interview resumes stay on the assignment summary. Those questions are not asked again.
+      pendingQuestion.current = null;
+      settleRestore();
+      setScreen("card");
+      return;
     }
     settleRestore();
   }, [demoMode, answers, coachingPlan, storyAngle, skippedInterest, resumeReady]);
@@ -1334,17 +1194,21 @@ export function AssignmentIntake({
     brief?.northstar && !answers.some((a) => a.questionId === "decision_pick")
       ? informedSaying(answers.find((a) => a.questionId === "material_check")?.answerText ?? "", brief.options?.options ?? [])?.stance ?? null
       : null;
-  // Short Stage 1 (PC-32): the only gate is the confirmed assignment; their idea is optional.
-  const shortStage1 = Boolean(brief?.northstar);
-  // New papers: the summary CTA is "Begin coaching". Demo and older papers keep the legacy label.
-  const beginCoachingCta = !demoMode && brief?.northstar !== false;
+  // Short Stage 1: assignment, summary, Begin coaching. Demo and an unset flag stay here.
+  // A legacy paper that already wrote an early take keeps that gate.
+  const shortStage1 = stage1SkipsEarlyTake({
+    demoMode,
+    northstar: brief?.northstarSet ? brief.northstar : null,
+    hasEarlyTake: Boolean(earlyStance?.answerText.trim()),
+  });
+  const beginCoachingCta = shortStage1;
   // A refresh after the card was confirmed used to reopen the ideas question; send them back to the summary.
   useEffect(() => {
     if (checklistConfirmed) cardOkRef.current = true;
   }, [checklistConfirmed]);
   useEffect(() => {
     if (!brief?.northstar || !checklistConfirmed) return;
-    if (screen === "coaching" || screen === "gate") setScreen("card");
+    if (screen === "coaching") setScreen("card");
   }, [brief?.northstar, checklistConfirmed, screen]);
 
   const northstarGate = brief?.northstar && !shortStage1
@@ -1391,8 +1255,7 @@ export function AssignmentIntake({
       return;
     }
     curQId.current = null;
-    if (storyAngle) goToStanceOnStory();
-    else finishCoaching(answers);
+    finishCoaching(answers);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey, qIndex, screen]);
   // A plain empty step (index past the plan, nothing pending) never strands them either.
@@ -1402,7 +1265,6 @@ export function AssignmentIntake({
     const t = setTimeout(() => {
       const next = coachingPlan.findIndex((x) => !answers.some((a) => a.questionId === x.id));
       if (next >= 0) setQIndex(next);
-      else if (storyAngle) goToStanceOnStory();
       else finishCoaching(answers);
     }, 600);
     return () => clearTimeout(t);
@@ -1413,27 +1275,10 @@ export function AssignmentIntake({
   // server's /intake/complete says the decision is missing.
   const [forceRecover, setForceRecover] = useState<string | null>(null);
   useEffect(() => {
-    if (screen !== "gate" || !northstarGate || !briefLoaded || startingStance) return;
-    if (northstarGate.decided && !forceRecover) return;
-    const open = (id: string) => !answers.some((a) => a.questionId === id && a.answerText.trim());
-    const ids = forceRecover ? [forceRecover, "decision_why", "decision_pick"] : ["decision_pick", "decision_why", "leader_pick"];
-    let target = coachingPlan.findIndex((x) => ids.includes(x.id) && open(x.id));
-    if (target < 0) for (const id of ids) { target = coachingPlan.findIndex((x) => x.id === id); if (target >= 0) break; }
+    // The old gate screen never opens. A missing decision does not re-ask it here.
+    if (!forceRecover) return;
     setForceRecover(null);
-    // An informed lock-in has no decision questions in its plan: add the "why" so Pau asks in the chat.
-    if (target < 0 && !needWhy) {
-      setNeedWhy(true);
-      return;
-    }
-    if (target < 0) return;
-    setEditReturn({ at: "gate", draft: "" });
-    setRecovering(true);
-    curQId.current = coachingPlan[target].id;
-    setDraftAnswer("");
-    setQIndex(target);
-    setScreen("coaching");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, northstarGate?.decided, briefLoaded, forceRecover, planKey]);
+  }, [forceRecover]);
 
   // Step 4: read-aloud and hesitation help (both optional, saved per user).
   useStopSpeechOnUnmount();
@@ -1483,7 +1328,6 @@ export function AssignmentIntake({
   const hideReadAloud = rtMode || (rtFlag !== false && !demoMode);
   const voiceRef = useRef<(text: string, kind?: string) => Promise<string>>(async () => "ignored");
   const draftRef = useRef(draftAnswer);
-  const storyRef = useRef(ownStory);
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const rt = useRealtimeCall({
     paperId,
@@ -1554,7 +1398,6 @@ export function AssignmentIntake({
   useEffect(() => {
     rtScreenRef.current = rtView;
     draftRef.current = draftAnswer;
-    storyRef.current = ownStory;
   });
   // Spoken words on each screen go through the same handlers as typing.
   useEffect(() => {
@@ -1582,12 +1425,6 @@ export function AssignmentIntake({
           }
           return moved();
         }
-        if (screen === "story") {
-          const box = storyRef.current.trim();
-          if (!box) return "empty";
-          await submitOwnStory(box);
-          return moved();
-        }
         // Read-back / checklist: their spoken reply is already on its way through the
         // typed path; report whether the app moved on rather than a stale "nothing".
         for (let i = 0; i < 15; i++) {
@@ -1596,7 +1433,7 @@ export function AssignmentIntake({
         }
         return "nothing_to_submit";
       }
-      if ((screen === "coaching" || screen === "story") && isControlPhrase(text)) return "move_on_words";
+      if (screen === "coaching" && isControlPhrase(text)) return "move_on_words";
       const qNow = screen === "coaching" ? coachingPlan[qIndex] : undefined;
       // "Have you read it?": whatever they say is their answer (lost or not), word for word.
       if (qNow?.id === "material_check") {
@@ -1614,7 +1451,7 @@ export function AssignmentIntake({
       // Her own summary heard back (echo or parroting) is never their answer.
       if (qNow && b && overlapsTeaching(text, { v: 1, readback: b.readback ?? undefined, summaries: b.summary ? [b.summary] : undefined })) return "echo_of_summary";
       // Requests to Pau are answered by her, never saved as their answer (or voice sample).
-      if ((screen === "coaching" || screen === "story") && isSaidToCoach(text)) return "said_to_coach";
+      if (screen === "coaching" && isSaidToCoach(text)) return "said_to_coach";
       if (screen === "coaching") {
         // The ref first: her move-on can arrive before the next render.
         draftRef.current = appendSpoken(draftRef.current, text);
@@ -1622,27 +1459,9 @@ export function AssignmentIntake({
         setError(null);
         return "in_box";
       }
-      if (screen === "story") {
-        storyRef.current = appendSpoken(storyRef.current, text);
-        setOwnStory(storyRef.current);
-        setError(null);
-        return "in_box";
-      }
       if (screen === "card" && confirmSendRef.current) {
         await confirmSendRef.current(text);
         return "sent_to_readback";
-      }
-      if (screen === "gate") {
-        // The same strict yes as typing; anything else is just talk.
-        const blocked = stanceStartBlockers({
-          northstar: northstarGate,
-          checklistConfirmed: cardGate.ok,
-          hasStory: Boolean(storyAngle),
-          stanceOk,
-        });
-        if (!isQuickConfirm(text) || blocked.length > 0) return "aside";
-        await completeStage1();
-        return "starting_stage2";
       }
       return "ignored";
     };
@@ -1708,6 +1527,47 @@ export function AssignmentIntake({
     typingArbiter.setTypedPrompt(typedPrompt);
     return () => typingArbiter.setTypedPrompt(false);
   }, [typedPrompt]);
+
+  // A remount during Begin coaching must keep Starting… and finish the jump (QA #109).
+  // This effect must live above any early return — placing it after the
+  // "Picking up where you left off…" gate threw on every new paper (QA #111).
+  useEffect(() => {
+    if (!shouldResumePendingStage2({
+      paperId,
+      pending: isPendingStage2(paperId),
+      paper,
+      requirements,
+      confirmReady,
+      resumePending,
+    })) return;
+    // Keep Starting… even if a start is already in flight (no second confirm).
+    setConfirming(true);
+    confirmingRef.current = true;
+    if (inFlightStage2Start(paperId)) return;
+    let cancelled = false;
+    void (async () => {
+      const start = completeStage1Ref.current;
+      if (!start) return;
+      const left = await start();
+      if (cancelled) return;
+      if (!left) {
+        confirmingRef.current = isPendingStage2(paperId);
+        setConfirming(isPendingStage2(paperId));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, paper, requirements, confirmReady, resumePending]);
+
+  useEffect(() => {
+    if (demoMode) {
+      onNorthstar?.(false);
+      return;
+    }
+    if (brief?.northstar) onNorthstar?.(true);
+    else if (brief?.northstarSet) onNorthstar?.(false);
+  }, [demoMode, brief?.northstar, brief?.northstarSet, onNorthstar]);
 
   // Nothing (no intro, no prefill, no speech) until the restore completes,
   // including the saved read-back turns (QA 5:44 PM).
@@ -1918,7 +1778,7 @@ export function AssignmentIntake({
   }
 
   async function confirmCard(opts?: { aiPolicyAck?: boolean }) {
-    if (!requirements || confirming) return;
+    if (!requirements || !claimBeginCoaching(confirmingRef)) return;
     const gate = assertAssignmentConfirmGate(requirements);
     if (!gate.ok) {
       setError(gate.reasons[0] ?? "Fix the citation style description first.");
@@ -1942,6 +1802,8 @@ export function AssignmentIntake({
     const ack = Boolean(opts?.aiPolicyAck || aiPolicyAck);
     if (ack) setAiPolicyAck(true);
     setConfirming(true);
+    // Keep Starting… across a remount during this save, before Stage 2 opens (QA #109).
+    markPendingStage2(paperId);
 
     try {
       const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
@@ -1956,6 +1818,8 @@ export function AssignmentIntake({
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         if (!demoMode) {
           setError(data.error ?? "We couldn't save this assignment. Please try again.");
+          clearPendingStage2(paperId);
+          releaseBeginCoaching(confirmingRef);
           setConfirming(false);
           return;
         }
@@ -1963,6 +1827,8 @@ export function AssignmentIntake({
     } catch {
       if (!demoMode) {
         setError("We couldn't save this assignment. Please try again.");
+        clearPendingStage2(paperId);
+        releaseBeginCoaching(confirmingRef);
         setConfirming(false);
         return;
       }
@@ -1993,14 +1859,23 @@ export function AssignmentIntake({
     const view = await briefCall({ action: "confirm_readback" });
     if (view && !view.options) void briefCall({ action: "options" });
     // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
-    if (view?.northstar || briefRef.current?.northstar) {
-      setConfirming(false);
-      await completeStage1();
+    if (view?.northstar || briefRef.current?.northstar || shortStage1) {
+      markPendingStage2(paperId);
+      const left = await completeStage1();
+      // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
+      if (!left) {
+        clearPendingStage2(paperId);
+        releaseBeginCoaching(confirmingRef);
+        setConfirming(false);
+      }
       dropSent();
       pasteMeta.reset();
       return;
     }
-    setScreen("coaching");
+    clearPendingStage2(paperId);
+    releaseBeginCoaching(confirmingRef);
+    setConfirming(false);
+    setScreen("card");
     setQIndex(0);
     dropSent();
     pasteMeta.reset();
@@ -2023,73 +1898,10 @@ export function AssignmentIntake({
     setQIndex(next);
   }
 
-  function finishCoaching(nextAnswers: IntakeAnswer[]) {
-    // t268u: short Stage 1 has no wrap-up questions; send them back to the summary + Begin coaching.
-    if (shortStage1) {
-      setScreen("card");
-      return;
-    }
-    // North star: their decision (their words, with their reason) IS the direction; no second angle picker.
-    const said = (id: string) => nextAnswers.find((a) => a.questionId === id)?.answerText.trim() ?? "";
-    // Their stated stance plus its reason (and leader) when they came in prepared.
-    const why = said("decision_why");
-    const dNow = (briefRef.current ?? brief)?.decision;
-    // QA 1:16: the decision save can still be in flight here; their informed words are the direction either way.
-    const informedNow = brief?.northstar && !said("decision_pick") ? informedSaying(said("material_check"), (briefRef.current ?? brief)?.options?.options ?? []) : null;
-    const savedStated = dNow?.answer?.trim() && !said("decision_pick") ? dNow.answer.replace(/^[.\s]+/, "") : "";
-    // A parsed pick can be shorter than what they wrote; their own full words win (QA 1:16: Walton got angle cards).
-    const statedAnswer = informedNow?.stance && wordCount(informedNow.stance) > wordCount(savedStated) ? informedNow.stance : savedStated;
-    const statedDecision = statedAnswer ? (why && !statedAnswer.includes(why) ? `${statedAnswer} ${why}` : statedAnswer) : "";
-    const pickDecision = said("decision_pick") ? [said("decision_pick"), why].filter(Boolean).join(" ") : "";
-    const leaderSaid = said("leader_pick");
-    const decided = brief?.northstar
-      ? [pickDecision || statedDecision, leaderSaid && !(pickDecision || statedDecision).includes(leaderSaid) ? leaderSaid : ""].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 500)
-      : "";
-    // (The server's story-pick gate needs 15+ words of their own; shorter picks still see the angle cards.)
-    if (decided && !storyAngle && wordCount(decided) >= 15) {
-      setStoryAngle({ text: decided, source: "student" });
-      setStoryFromDecision(true);
-      void fetch(`/api/papers/${paperId}/intake/story-pick`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: decided, source: "student" }),
-      }).catch(() => undefined);
-      afterStoryPicked();
-      return;
-    }
-    const phrases = nextAnswers
-      .filter((a) => a.isVoiceSample && a.answerText.trim())
-      .map((a) => a.answerText.trim());
-    const topic =
-      requirements?.topic.value ||
-      requirements?.promptQuestion.value ||
-      "this assignment";
-    // North star: the cards build on their decision, never the prompt read back (QA 8:31 AM).
-    const bd = (briefRef.current ?? brief)?.decision;
-    const bl = (briefRef.current ?? brief)?.leader;
-    const decisionFor = brief?.northstar && bd
-      ? { pick: bd.pick !== "their own" ? bd.pick : styleWordFrom(bd.answer), leader: bl?.pick && bl.pick !== "their own" ? bl.pick : null }
-      : null;
-    const angles =
-      storyAngles.length > 0
-        ? storyAngles
-        : buildStoryAngleFallback({ topic, studentPhrases: phrases, decision: decisionFor });
-    setStoryAngles(angles);
-    void fetch(`/api/papers/${paperId}/intake/story-options`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topic: topic.slice(0, 500), studentPhrases: phrases.slice(0, 20).map((p) => p.slice(0, 400)), decision: decisionFor }),
-    })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json()) as { angles?: StoryAngle[] };
-        if (data.angles?.length) setStoryAngles(data.angles);
-      })
-      .catch(() => undefined);
-    setScreen("story");
+  function finishCoaching(_nextAnswers: IntakeAnswer[]) {
+    setScreen("card");
   }
 
-  /** What Pau taught (summary + read-back): used to keep it out of their answers. */
   function teachCtx(): PaperContext {
     return {
       v: 1,
@@ -2215,7 +2027,7 @@ export function AssignmentIntake({
       const chose = stylesIn(both);
       const aside = setAsideStyles(both);
       const styleNote = chose.length || aside.length ? `\nStyles they chose: ${chose.join(", ") || "none named"}.${aside.length ? ` Styles they set aside (never reflect these as theirs): ${aside.join(", ")}.` : ""}` : "";
-      const got = await pauTurn("story", `Their story: ${story}${said.trim() !== story.trim() ? `\nTheir latest message: ${said}` : ""}${styleNote}`, qn.text, 18_000);
+      const got = await pauTurn("answer", `Their story: ${story}${said.trim() !== story.trim() ? `\nTheir latest message: ${said}` : ""}${styleNote}`, qn.text, 18_000);
       const llm = got && !reflectsSetAside(got.join("\n"), both) ? got : null;
       setAsideBusy(null);
       setPendingSaid(null);
@@ -2371,8 +2183,6 @@ export function AssignmentIntake({
       void persistField(paperId, { fieldKey: "stage1:stance_early", text: story, submitted: true, resume: { stage: 1, questionId: "stance_early", screen: "gate" } });
       // QA 2:12 PM #2: the angle route takes at most 500 characters; a long story is sent as its
       // opening (whole sentences, their words), never the 400 a 742-character story got.
-      const angle = storyAngleText(story);
-      if (wordCount(angle) >= 15) void fetch(`/api/papers/${paperId}/intake/story-pick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: angle, source: "student" }) }).catch(() => undefined);
     }
     const stanceQ = earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value });
     setAnswers((prev) => [
@@ -2383,14 +2193,14 @@ export function AssignmentIntake({
     // QA full prod walk (8979326a): a yes with more shows (and is recorded) as they typed it.
     setOfferReply((prev) => ({ ...prev, [qn.id]: said ?? "Yes, let's run with it" }));
     if (qn.id === "stance_early") setStanceSent(said ?? "Yes, let's run with it");
-    setStoryAngle({ text: story, source: "student" });
+    setScreen("card");
     setStoryFromDecision(true);
     setStanceViaStory(qn.id);
     setStoryStyle(r.style);
     await Promise.race([saved, new Promise((res) => setTimeout(res, 4_000))]);
     setDecisionSaving(false);
     setError(null);
-    setScreen("gate");
+    setScreen("card");
   }
 
   // QA 11:40 #2: the catch-up, offered after vague picks when they skipped it.
@@ -2423,8 +2233,7 @@ export function AssignmentIntake({
     const q = coachingPlan[qIndex];
     if (!q) {
       if (qIndex >= coachingPlan.length && coachingPlan.length > 0) {
-        if (storyAngle) goToStanceOnStory();
-        else finishCoaching(answers);
+        finishCoaching(answers);
       }
       return;
     }
@@ -2684,10 +2493,8 @@ export function AssignmentIntake({
       return;
     }
     if (!opts?.skip && q.id === "stance_early") text = withoutFiller(text);
-    if (!opts?.skip && q.id === "stance_early" && wordCount(text) < 25 && earlyTakeFull(text)) text = earlyTakeFull(text)!;
-    if (!opts?.skip && q.id === "stance_early" && wordCount(text) < 25) {
-      setShortEcho(text);
-      setError(moreWordsNote(wordCount(text), 25, "Your early take", text, shortTries.current++, askKind(q.text)));
+    if (q.id === "stance_early") {
+      setScreen("card");
       return;
     }
 
@@ -2925,7 +2732,7 @@ export function AssignmentIntake({
         setQIndex(open);
         return;
       }
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     if (qIndex + 1 < coachingPlan.length) {
@@ -2935,18 +2742,6 @@ export function AssignmentIntake({
       return;
     }
 
-    // Revisiting answers after the early take: go back to the checklist.
-    if (storyAngle && nextAnswers.some((a) => a.questionId === "stance_early")) {
-      setScreen("gate");
-      return;
-    }
-
-    // The story angle is already picked (the checklist says so): go on to the
-    // early take instead of asking for the story again.
-    if (storyAngle) {
-      goToStanceOnStory();
-      return;
-    }
     finishCoaching(nextAnswers);
   }
 
@@ -2962,241 +2757,11 @@ export function AssignmentIntake({
     pasteMeta.reset();
     setDraftAnswer(savedAnswerText(target.id));
     setQIndex(index);
-    setScreen("coaching");
+    setScreen("card");
   }
 
-  function goToStanceOnStory() {
-    if (shortStage1) {
-      setScreen("gate");
-      return;
-    }
-    // QA 5:46: this runs after her reply lands; words typed since Enter stay in the box.
-    setBoxUnlessTyped(savedAnswerText("stance_early"));
-    setError(null);
-    pasteMeta.reset();
-    setScreen("coaching");
-    // Stance is appended temporarily via a high qIndex sentinel handled below
-    setQIndex(-1); // signals stance-only mode
-  }
-
-  async function pickStory(angle: StoryAngle) {
-    if (pickingStory) return;
-    setPickingStory(angle.id);
-    const picked = { text: angle.question, source: "ai" as const };
-    setStoryAngle(picked);
-    setStoryFromDecision(false);
-    await fetch(`/api/papers/${paperId}/intake/story-pick`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: angle.question,
-        source: "ai",
-        angleId: angle.id,
-      }),
-    }).catch(() => undefined);
-    setPickingStory(null);
-    afterStoryPicked();
-  }
-
-  async function submitOwnStory(spoken?: string) {
-    setShortEcho(null);
-    const rawStory = (spoken ?? ownStory).trim();
-    const text = withoutFiller(rawStory);
-    if (rawStory && !text) {
-      setError(fillerNudge("own_story"));
-      if (!spoken) setOwnStory("");
-      return;
-    }
-    if (wordCount(text) < 15) {
-      setShortEcho(text);
-      // QA prod smoke (51dddefe): on the informed path this step asks for their example ("When did … lead people through a big change"): example nudges.
-      const exampleStep = Boolean(brief?.northstar && (brief?.decision?.source === "stated" || informedLead));
-      setError(moreWordsNote(wordCount(text), 15, "Your own angle", text, shortTries.current++, exampleStep ? "example" : "claim"));
-      return;
-    }
-    if (pickingStory) return;
-    // A pasted reading paragraph is material, never the angle (QA 6:03 AM).
-    if (brief?.northstar && looksLikePastedReading(text, pasteMeta.meta.pasteRatio)) {
-      dropSentStory(text);
-      pasteMeta.reset();
-      setError("That looks like part of the reading, so I saved it as material instead of your angle. Tell me your angle in your own words.");
-      const works = requirements ? namedWorksFrom(requirements, rawText) : [];
-      const missing = brief?.missing ?? [];
-      void briefCall({ action: "reading", title: missing.length === 1 ? missing[0]! : works.length === 1 ? displayWork(works[0]!).replace(/[“”]/g, "") : "Pasted reading", text: text.slice(0, 200_000) });
-      return;
-    }
-    // t204u: a real story with its style, typed here, is their direction AND their early take: no second ask.
-    const storyR = brief?.northstar && isRichStory(text) ? reflectStory(text) : null;
-    if (storyR) {
-      dropSentStory(text);
-      await runWithStory({ story: text, reflect: storyR }, { id: "story_own", text: "I'll write my own story angle" });
-      return;
-    }
-    setPickingStory("own");
-    setStoryAngle({ text, source: "student" });
-    setStoryFromDecision(false);
-    setAnswers((prev) => [
-      ...prev.filter((a) => a.questionId !== "story_own"),
-      {
-        questionId: "story_own",
-        questionText: "I'll write my own story angle",
-        kind: "story_angle",
-        answerText: text,
-        isVoiceSample: true,
-        pasteRatio: pasteMeta.meta.pasteRatio,
-      },
-    ]);
-    await fetch(`/api/papers/${paperId}/intake/story-pick`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, source: "student" }),
-    }).catch(() => undefined);
-    pasteMeta.reset();
-    dropSentStory(text);
-    setPickingStory(null);
-    afterStoryPicked();
-  }
-
-  /**
-   * QA 3:51 nit: a real reason (15+ words with a causal link: because, so, led to…) is an early take.
-   * Joined with the pick they already gave in their own words, it meets the 25-word server gate
-   * without asking for "a couple more sentences". Null when it isn't one.
-   */
-  function earlyTakeFull(text: string): string | null {
-    const t = text.trim();
-    if (wordCount(t) >= 25) return t;
-    // Round 4 #2: a solid reason is accepted: it joins what they already said (their pick, their
-    // reading answer), all their own words, so the 25-word early take is met without a re-ask.
-    // QA 11:51 (b): a full sentence of their own ("Walton visited stores and listened…") is a take too.
-    const fullSentence = wordCount(t) >= 8 && /^[A-Z"“]/.test(t) && /[.!]["”]?\s*$/.test(t);
-    if (!(isSolidReason(t) || fullSentence || (wordCount(t) >= 15 && CAUSAL_LINK.test(t)))) return null;
-    const said = (id: string) => [...answers].reverse().find((a) => a.questionId === id && a.answerText.trim())?.answerText.trim() ?? "";
-    const pieces = [lockedInStance || briefRef.current?.decision?.answer || brief?.decision?.answer || "", said("decision_pick"), said("decision_why"), said("material_check")]
-      .map((x) => (x ?? "").trim())
-      .filter((x, i, all) => x && !isFillerSaying(x) && !isLostSaying(x) && all.findIndex((y) => y === x) === i && !t.includes(x.slice(0, 30)) && !x.includes(t.slice(0, 30)));
-    let both = t;
-    for (const piece of pieces) {
-      if (wordCount(both) >= 25) break;
-      both = `${piece}\n${both}`;
-    }
-    return wordCount(both) >= 25 ? both : null;
-  }
-
-  async function submitStanceAnswer(spoken?: string) {
-    // QA 3:00: what they already sent (turned back as short) stays part of the take; new lines add to it.
-    const prevShort = withoutFiller(error && shortEcho ? shortEcho : "");
-    setShortEcho(null);
-    const fresh = withoutFiller((spoken ?? draftAnswer).trim());
-    // QA 3:26 AM #4: a filler send gets the filler nudge, never "Closer.", and is never kept.
-    if (!fresh && (spoken ?? draftAnswer).trim()) {
-      if (prevShort) setShortEcho(prevShort);
-      setError(fillerNudge("stance_early"));
-      if (!spoken) setDraftAnswer("");
-      return;
-    }
-    if (fresh && (await storyTurn({ id: "stance_early", text: earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value }) }, fresh, (spoken ?? draftAnswer).trim()))) {
-      if (prevShort) setShortEcho(prevShort);
-      return;
-    }
-    // PC-31: "write my take for me" or "find me examples…" on the early take is a request to her, never their take.
-    if (fresh && brief?.northstar && (isWriteRequest(fresh) || (RESEARCH_ASK.test(fresh) && fresh.split(/\s+/).length <= 30))) {
-      if (prevShort) setShortEcho(prevShort);
-      if (!spoken) setDraftAnswer("");
-      setError(null);
-      await answerAside("stance_early", earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value }), fresh);
-      return;
-    }
-    const joined = prevShort && fresh && !fresh.includes(prevShort) ? `${prevShort}\n${fresh}` : fresh || prevShort;
-    const text = earlyTakeFull(joined) ?? joined;
-    if (wordCount(text) < 25) {
-      const nudge = moreWordsNote(wordCount(text), 25, "Your early take", text, shortTries.current++, askKind(stanceAskRef.current));
-      setShortEcho(text);
-      setStanceTries((prev) => [...prev, { id: Date.now(), said: fresh || joined, nudge }].slice(-8));
-      setError(nudge);
-      return;
-    }
-    setStanceSent(fresh && text !== fresh ? fresh : null);
-    if (!demoMode) {
-      const saved = await persistField(paperId, {
-        fieldKey: "stage1:stance_early",
-        text,
-        submitted: true,
-        resume: { stage: 1, questionId: "stance_early", screen: "gate" },
-      });
-      if (!saved) {
-        setError("Couldn't save that answer. It is still in the box.");
-        return;
-      }
-      void fetch(`/api/papers/${paperId}/intake/next-question`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          answer: text,
-          questionId: "stance_early",
-          questionText: "What's your early take?",
-          questionKind: "coaching",
-          sequence: 50,
-        }),
-      }).catch(() => undefined);
-    }
-    const nextAnswers: IntakeAnswer[] = [
-      ...answers.filter((a) => a.questionId !== "stance_early"),
-      {
-        questionId: "stance_early",
-        questionText: earlyStanceQuestion({
-          topic: requirements?.topic.value,
-          promptQuestion: requirements?.promptQuestion.value,
-        }),
-        kind: "coaching",
-        answerText: text,
-        isVoiceSample: true,
-        pasteRatio: pasteMeta.meta.pasteRatio,
-      },
-    ];
-    setAnswers(nextAnswers);
-    // QA 3:00 BLOCKER (one source of truth): an informed lock-in's reason is their early take.
-    // The saved decision (what the gate and the server read) gets it, so the gate turns ✓.
-    {
-      const d = (briefRef.current ?? brief)?.decision;
-      const base = d?.answer || lockedInStance || "";
-      if (brief?.northstar && base && (!d?.answer || (!decisionHasReason(base) && !base.includes(text.slice(0, 40))))) {
-        void briefCall({ action: "decision", question: d?.question ?? brief.options?.question ?? "Your pick", answer: `${base.replace(/[.!?\s]+$/, "")}. ${text}`.slice(0, 2000), source: d?.source ?? "stated" });
-      }
-    }
-    dropSent(fresh);
-    pasteMeta.reset();
-    setError(null);
-    setEditReturn(null);
-
-    if (requirements && leads.length === 0) {
-      const scholarly = !!requirements.requiredSources.value?.scholarlyRequired;
-      const interestAnswers = nextAnswers.filter((a) => a.kind === "interest").map((a) => a.answerText);
-      const tags = extractInterestTags(interestAnswers);
-      const shown = tags[0] ? interestDisplay(tags[0], interestAnswers) : null;
-      const suggested = [
-        createLead({
-          name: "A practitioner voice in this topic",
-          whyAssignment: practitionerReason(requirements.topic.value || requirements.promptQuestion.value, shown),
-          scholarlyRequired: scholarly,
-          searchTerms: practitionerSearchTerms(requirements.topic.value || requirements.promptQuestion.value, tags[0], searchPicks()),
-        }),
-      ];
-      if (tags[0]) {
-        suggested.push(
-          createLead({
-            name: shown?.media ? `Something from ${shown.name} that shows the same idea` : `An example connected to ${shown?.name ?? tags[0]}`,
-            whyAssignment: exampleLeadWhy(tags[0], requirements.topic.value || requirements.promptQuestion.value, interestAnswers),
-            whyInterest: `Touches on your interest in ${shown?.name ?? tags[0]}.`,
-            steeredBy: "both",
-            scholarlyRequired: scholarly,
-            searchTerms: leadSearchTerms(requirements.topic.value || requirements.promptQuestion.value, tags[0], searchPicks()),
-          }),
-        );
-      }
-      setLeads(suggested);
-    }
-
-    setScreen("gate");
+  async function submitStanceAnswer(_spoken?: string) {
+    setScreen("card");
   }
 
   function acceptLead(lead: ResearchLeadDraft) {
@@ -3208,22 +2773,17 @@ export function AssignmentIntake({
   }
 
   /** Tap an earlier answer's bubble: reopen that question with the answer in the box. */
-  function editAnswer(target: number | "story" | "stance") {
-    if (submitting || pickingStory) return;
+  function editAnswer(target: number | "stance") {
+    if (submitting) return;
     setEditSeq((n) => n + 1);
     if (!editReturn) {
       setEditReturn({
-        at: screen === "story" ? "story" : screen === "gate" ? "gate" : qIndex < 0 ? "stance" : qIndex,
-        draft: screen === "story" ? ownStory : screen === "coaching" ? draftAnswer : "",
+        at: qIndex < 0 ? "stance" : qIndex,
+        draft: screen === "coaching" ? draftAnswer : "",
       });
     }
-    if (target === "story") {
-      setError(null);
-      setScreen("story");
-      return;
-    }
     if (target === "stance") {
-      goToStanceOnStory();
+      setScreen("card");
       return;
     }
     openQuestion(target);
@@ -3237,49 +2797,35 @@ export function AssignmentIntake({
     setError(null);
     pasteMeta.reset();
     if (!back) return;
-    if (back.at === "story") {
-      setOwnStory(back.draft);
-      setScreen("story");
-      return;
-    }
-    if (back.at === "gate") {
-      setScreen("gate");
-      return;
-    }
     if (back.at === "stance") {
-      goToStanceOnStory();
+      setScreen("card");
       setDraftAnswer(back.draft || nextAnswers.find((a) => a.questionId === "stance_early")?.answerText || "");
       return;
     }
     const target = coachingPlan[back.at];
-    setScreen("coaching");
+    setScreen("card");
     setQIndex(back.at);
     setDraftAnswer(back.draft || nextAnswers.find((a) => a.questionId === target?.id)?.answerText || "");
   }
 
   /** Story picked (or changed): on to the early take, or back to the wrap-up if that's done. */
   function afterStoryPicked() {
-    const back = editReturn;
-    setEditReturn(null);
-    if (back?.at === "gate" && answers.some((a) => a.questionId === "stance_early")) {
-      setScreen("gate");
-      return;
-    }
-    goToStanceOnStory();
-    if (back?.at === "stance" && back.draft) setDraftAnswer(back.draft);
+    setScreen("card");
   }
 
-  async function completeStage1() {
-    if (!requirements || !paper || startingStance) return;
+  async function completeStage1(): Promise<boolean> {
+    if (!requirements || !paper) return false;
     if (!cardGate.ok && !cardOkRef.current) {
       setError("Confirm the assignment card first.");
-      return;
+      return false;
     }
-    if (!shortStage1 && !stanceOk) {
-      setError("Add a couple more sentences to your early take.");
-      return;
-    }
+    return shareStage2Start(paperId, completeStage1Work);
+  }
+
+  async function completeStage1Work(): Promise<boolean> {
+    if (!requirements || !paper) return false;
     setStartingStance(true);
+    markPendingStage2(paperId);
 
     try {
       // PC-29 QA round 3: the last answer's decision save lands first, so Stage 2 opens with it.
@@ -3293,7 +2839,6 @@ export function AssignmentIntake({
             answers,
             leads,
             useInterestProfile: !skippedInterest,
-            storyAngle: storyAngle ?? undefined,
           }),
         });
       let res = await post();
@@ -3309,24 +2854,20 @@ export function AssignmentIntake({
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string; reasons?: string[]; reask?: string };
         setStartingStance(false);
+        clearPendingStage2(paperId);
         // The server says the decision is missing: re-ask it right here (never a dead end).
         if (data.reasons?.includes("decision")) {
           setError(null);
           setForceRecover(data.reask ?? "decision_why");
-          return;
+          return false;
         }
         setError(data.error ?? "Could not finish Stage 1.");
-        return;
+        return false;
       }
     } catch {
       /* fall through to local demo complete */
     }
 
-    if (!storyAngle && !shortStage1) {
-      setError("Pick a story angle before continuing.");
-      setScreen("story");
-      return;
-    }
     // PC-29 QA minor: Stage 1 is finished; the voice call ends cleanly (after her short "Let's go.").
     if (rt.on) window.setTimeout(() => rt.stop(), 1_500);
 
@@ -3363,7 +2904,11 @@ export function AssignmentIntake({
     };
     upsertDemoPaper(next);
     router.push(`/app/papers/${paperId}/stage/2`);
+    return true;
   }
+  completeStage1Ref.current = completeStage1;
+
+  const intakeEyebrow = showLegacyStageBar({ demoMode, northstar: brief?.northstarSet ? brief.northstar : null }) ? "Stage 1 · Intake" : "";
 
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;
@@ -3374,7 +2919,7 @@ export function AssignmentIntake({
     return (
       <div className="mx-auto max-w-[680px]">
         <SpeakNew scope={paperId} items={rtMode ? [] : uploadSpeak} />
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         <div className="mt-4 space-y-6">
           <PauPauGroup
             showName
@@ -3424,7 +2969,7 @@ export function AssignmentIntake({
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
                   <input
                     type="checkbox"
-                    className="mt-[6px] h-4 w-4 accent-[#c4785a]"
+                    className="mt-[6px] h-4 w-4 accent-[#0B6909]"
                     checked={rightsOk}
                     onChange={(e) => {
                       setRightsOk(e.target.checked);
@@ -3460,7 +3005,7 @@ export function AssignmentIntake({
   if (screen === "parsing") {
     return (
       <div className="mx-auto max-w-[680px]">
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         <div className="mt-4 space-y-6">
           <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />
           {sentMessage ? <StudentBubble message={sentMessage} /> : null}
@@ -3520,7 +3065,7 @@ export function AssignmentIntake({
   if (screen === "card" && requirements && !editingDetails) {
     return (
       <div className="mx-auto max-w-[680px]">
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
+        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
         {focusTools}
         <div className="mt-4 space-y-6">
           {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
@@ -3538,7 +3083,7 @@ export function AssignmentIntake({
                 setConfirmTurns([]);
                 setScreen("upload");
               }}
-              confirming={confirming}
+              confirming={confirming || startingStance}
               error={error}
               turns={confirmTurns}
               onTurns={setConfirmTurns}
@@ -4023,7 +3568,7 @@ export function AssignmentIntake({
             aria-modal="true"
             aria-label="View source"
           >
-            <div className="max-h-[70vh] w-full max-w-[560px] overflow-auto rounded-[12px] border border-ds-border bg-ds-surface p-8 font-ds-sans shadow-ds-card">
+            <div className="max-h-[70vh] w-full max-w-[560px] overflow-auto rounded-[10px] border border-ds-border bg-ds-surface p-8 font-ds-sans shadow-ds-card">
               <p className={dsEyebrow}>
                 View source · {viewSource.label}
               </p>
@@ -4080,1056 +3625,6 @@ export function AssignmentIntake({
     );
   }
 
-  if ((screen === "coaching" || screen === "story" || screen === "gate") && requirements) {
-    const stanceMode = screen === "coaching" && qIndex < 0;
-    const introBubbles = brief?.northstar ? [STAGE_PURPOSE[1], ...INTRO_BUBBLES] : INTRO_BUBBLES;
-    const stanceBase = earlyStanceQuestion({
-      topic: requirements.topic.value,
-      promptQuestion: requirements.promptQuestion.value,
-    });
-    // Colton 12:08 (INFORMED): straight to the next thing the assignment needs, never a re-ask.
-    const stanceText =
-      brief?.northstar && brief.decision?.source === "stated"
-        ? informedNext(
-            [brief.decision.answer, answers.find((a) => a.questionId === "material_check")?.answerText ?? ""].join(" "),
-            brief.leader?.pick && brief.leader.pick !== "their own" ? brief.leader.pick : brief.leader?.answer && brief.leader.question === "stated" ? null : null,
-            answers.some((a) => a.questionId === "story_own"),
-          )
-        : stanceBase;
-    stanceAskRef.current = stanceText;
-    const informedStance = [brief?.decision?.answer ?? "", answers.find((a) => a.questionId === "material_check")?.answerText ?? ""].join(" ").trim();
-    const informedLeader =
-      (brief?.leader?.pick && brief.leader.pick !== "their own" ? brief.leader.pick : null) ?? informedSaying(informedStance)?.leader ?? null;
-    const informedStory = Boolean(brief?.northstar && (brief?.decision?.source === "stated" || informedLead));
-    const q =
-      screen !== "coaching"
-        ? null
-        : stanceMode
-          ? { id: "stance_early", kind: "coaching" as const, text: stanceText }
-          : coachingPlan[qIndex];
-    const isInterest = q?.kind === "interest";
-    const editing = editReturn !== null;
-    // t204u: while her story reply (or an interview question) is the open ask, the plan's question stays off screen: one ask per turn.
-    const storyAsk = Boolean(q && ((storyProposal && storyProposal.qid === q.id) || (interview && interview.qid === q.id) || (storyTieBack && storyTieBack.qid === q.id)));
-    // QA 12:48 #3 (one ask per turn, enforced where the turn is drawn): once she has replied in place to this
-    // question, that reply is the open ask. The plan's question stays where it was first asked (above her
-    // replies), is never re-asked under them, and no spark offer is added.
-    const qAsidesNow = q ? qaAsides.filter((x) => x.qid === q.id && !snap?.asides.has(x.id)) : [];
-    const asideQ = Boolean(q && !editing && qAsidesNow.length > 0);
-    const storyChips = (
-      <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Quick answers">
-        <DsButton type="button" size="sm" disabled={submitting} data-story-yes onClick={() => send("Yes, let's run with it")}>
-          Yes, run with it
-        </DsButton>
-        {interviewDone.current ? null : (
-          <DsButton type="button" size="sm" variant="secondary" disabled={submitting} data-story-interview onClick={() => send("Interview me about it first")}>
-            Interview me first
-          </DsButton>
-        )}
-      </div>
-    );
-    const askKids = (q: NonNullable<typeof coachingPlan[number]>) => (
-      <>
-              {q.id === "material_check" ? (
-                <div className="space-y-2 pt-1">
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Quick answers">
-                    {catchUpOffer === q.id ? (
-                      <>
-                        <DsButton type="button" size="sm" disabled={submitting} data-catchup-yes onClick={() => send("Yes, catch me up on the key points")}>
-                          Yes, catch me up
-                        </DsButton>
-                        <DsButton type="button" size="sm" variant="secondary" disabled={submitting} data-catchup-no onClick={() => send("No thanks, let's pick a direction")}>
-                          No thanks, let's pick
-                        </DsButton>
-                      </>
-                    ) : null}
-                    {["I haven't read it yet", "I've read it"].map((choice) => (
-                      <DsButton key={choice} type="button" size="sm" variant="secondary" disabled={submitting} onClick={() => send(choice)}>
-                        {choice}
-                      </DsButton>
-                    ))}
-                    <DsButton type="button" size="sm" variant="secondary" onClick={() => setReadingOpen((v) => !v)}>
-                      Add a reading
-                    </DsButton>
-                  </div>
-                  {readingTools}
-                </div>
-              ) : q.id === "decision_pick" && brief?.options?.options.length ? (
-                <div className="space-y-3 pt-1">
-                <div className={cn("flex flex-wrap gap-2", noLeaderAsked.current[q.id] && "hidden")} role="group" aria-label="Options" data-style-chips-hidden={noLeaderAsked.current[q.id] ? "" : undefined}>
-                  {/* QA ethos (after #77): after "narrow it to two", the chips are those two. */}
-                  {((two) => (two.length ? brief.options.options.filter((o) => two.includes(o.label)) : brief.options.options.slice(0, 3)))(narrowedTwo(lastProbe.current[q.id] ?? null)).map((o) => (
-                    <DsButton
-                      key={o.label}
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setDraftAnswer((d) => (!d.trim() || /^I'd pick [^.]{1,60} because\s*$/.test(d) ? `I'd pick ${o.label} because ` : d))}
-                    >
-                      {o.label}
-                    </DsButton>
-                  ))}
-                </div>
-                {/* QA round 6 minor: the reading help is its own row under the styles, never read as a style option. */}
-                {catchUpOffer === q.id || brief.missing?.length ? (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-ds-border pt-3" role="group" aria-label="Reading help" data-reading-help>
-                    <span className={dsCaption}>Before you pick, if it helps:</span>
-                    {catchUpOffer === q.id ? (
-                      <DsButton type="button" size="sm" variant="ghost" disabled={submitting} data-catchup-offer onClick={() => void catchUpNow(q.id)}>
-                        Catch me up on the reading first
-                      </DsButton>
-                    ) : null}
-                    {brief.missing?.length ? (
-                      <DsButton type="button" size="sm" variant="ghost" onClick={() => setReadingOpen((v) => !v)}>
-                        Add a reading
-                      </DsButton>
-                    ) : null}
-                  </div>
-                ) : null}
-                {readingTools}
-                </div>
-              ) : q.id === "leader_pick" && brief?.options?.people?.length ? (
-                <div className="space-y-1 pt-1">
-                  {/* QA 7:02 AM: the prefill is the start of THEIR sentence; say so, and put the cursor at its end. */}
-                  <p className={dsCaption} data-leader-hint>
-                    Tap one, then finish the sentence with your reason.
-                  </p>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Leaders">
-                    {brief.options.people.map((o) => (
-                      <DsButton
-                        key={o.label}
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setDraftAnswer((d) => (d.trim() ? d : `I'd go with ${o.label} because `));
-                          setTimeout(() => {
-                            const all = document.querySelectorAll<HTMLTextAreaElement>("textarea");
-                            const ta = all[all.length - 1];
-                            if (!ta) return;
-                            ta.focus();
-                            ta.setSelectionRange(ta.value.length, ta.value.length);
-                          }, 0);
-                        }}
-                      >
-                        {o.label}
-                      </DsButton>
-                    ))}
-                  </div>
-                </div>
-              ) : q.kind === "background" ? (
-                <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Quick answers">
-                  {["Not comfortable yet", "Somewhat comfortable", "Comfortable"].map((choice) => (
-                    <DsButton
-                      key={choice}
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={submitting}
-                      onClick={() => send(choice)}
-                    >
-                      {choice}
-                    </DsButton>
-                  ))}
-                </div>
-              ) : null}
-              {isInterest && q.id === "interest_1" ? (
-                <p className="text-[13px] leading-[1.6] text-ds-muted">
-                  Optional. I use this only to steer research leads toward things you enjoy.
-                </p>
-              ) : null}
-              {stanceMode ? <p className="text-[13px] leading-[1.6] text-ds-muted">{EARLY_STANCE_MIN_NOTE}</p> : null}
-              {sparkHere ? (
-                <SparkExchange
-                  inline
-                  turn={sparkHere}
-                  active
-                  onYes={() => void answerSpark()}
-                  onNo={() => updateSpark(sparkHere.qid, { status: "declined" })}
-                  onOff={() => {
-                    setChatPref("sparkOff", true);
-                    updateSpark(sparkHere.qid, { status: "off" });
-                  }}
-                />
-              ) : null}
-      </>
-    );
-    const introAbove = Boolean(q && !editing && q.id === coachingPlan[0]?.id && qaAsides.some((x) => x.qid === q.id && !snap?.asides.has(x.id)));
-    // Latest answer wins (an edit replaces the earlier one).
-    const answerFor = (id: string) =>
-      [...answers].reverse().find((a) => a.questionId === id && a.answerText.trim())?.answerText ?? "";
-    const stanceAnswer = answerFor("stance_early");
-    const beyondPlan = screen !== "coaching" || stanceMode;
-    const lastAnswered = coachingPlan.reduce((last, item, i) => (answerFor(item.id) ? i : last), -1);
-    // Questions reached so far: everything answered, plus any skipped on the way.
-    const reach = beyondPlan
-      ? coachingPlan.length
-      : Math.max(lastAnswered + 1, qIndex);
-    const blockers = shortStage1
-      ? cardGate.ok ? [] : ["Confirm the assignment card first."]
-      : stanceStartBlockers({
-          northstar: northstarGate,
-          checklistConfirmed: cardGate.ok,
-          hasStory: Boolean(storyAngle),
-          stanceOk,
-        });
-    const draftWords = wordCount(screen === "story" ? ownStory : draftAnswer);
-    // The gate checklist (north star: confirmed, material, decision with reason, early take).
-    const startingNow = shortStage1 ? classifyStartingPoint({ ...ideasSaid(answers), lostAtStart: Boolean(brief?.lostAtStart) }) : null;
-    const gateChecks = startingNow ? (
-                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-gate-checklist>
-                    {shortStage1Checklist({ confirmed: cardGate.ok, kind: startingNow.kind }).map((item) => (
-                      <li key={item.label}>
-                        {item.done ? "✓" : "○"} {item.label}
-                      </li>
-                    ))}
-                  </ul>
-                ) : northstarGate ? (
-                  <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]" data-gate-checklist>
-                    {northstarChecklist({
-                      confirmed: cardGate.ok,
-                      catchUpDone: northstarGate.catchUpDone,
-                      decided: northstarGate.decided,
-                      stanceOk,
-                      earlyFromStory:
-                        Boolean(stanceViaStory) ||
-                        Boolean(brief?.decision?.answer && answers.find((a) => a.questionId === "stance_early")?.answerText.trim() === brief.decision.answer.trim()),
-                      // QA prod smoke (5d7aca1): every style they chose, as the "✓ Your styles" line lists them.
-                      styles: (() => {
-                        const all = chosenStyles([brief?.decision?.answer, ...["material_check", "decision_pick", "decision_why", "stance_early"].flatMap((id) => answers.filter((a) => a.questionId === id).map((a) => a.answerText))]);
-                        return all.length ? all : storyStyle ? [storyStyle] : [];
-                      })(),
-                      leader: brief?.leader?.pick && brief.leader.pick !== "their own" && brief.leader.pick.length <= 40 ? brief.leader.pick : leaderAlready,
-                      materialLabel: materialGateLabel({
-                        catchUpDone: northstarGate.catchUpDone,
-                        materialShown: Boolean(brief?.materialShown),
-                        kinds: (brief?.summaries?.length ? brief.summaries : brief?.summary ? [brief.summary] : []).map((x) => x.kind),
-                        materialAnswer: answers.filter((a) => a.questionId === "material_check").at(-1)?.answerText ?? null,
-                        shownInChat: caughtUp,
-                        lostAtStart: Boolean(brief?.lostAtStart),
-                      }),
-                    }).map((item) => (
-                      <li key={item.label}>
-                        {item.done ? "✓" : "○"} {item.label}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                <ul key="checks" className="space-y-1 text-[16px] leading-[1.6]">
-                  <li>{cardGate.ok ? "✓" : "○"} Assignment checklist confirmed</li>
-                  <li>{storyAngle ? "✓" : "○"} Story angle picked</li>
-                  <li>{stanceOk ? "✓ Early take: a few sentences in your own words" : "○ Early take: a few sentences in your own words"}</li>
-                </ul>
-                );
-    // A friendly nudge while the note is short, never a bare word counter (QA 6:03 AM).
-    // QA 3:00: the typing hint never stands in for Pau's reply: hidden while she is replying,
-    // while a message is pending or queued, and whenever her reply is on screen.
-    const hintQuiet = Boolean(error) || submitting || Boolean(pendingSaid) || Boolean(queuedSaid);
-    const minNote = hintQuiet ? null : stanceMode ? shortNoteNudge("stance", draftWords) : screen === "story" ? shortNoteNudge("story", draftWords) : null;
-    // Photos, a paste or a link to the reading (north star B; Colton 11:41 PM).
-    const readingTools = q ? (readingOpen ? (
-                    <div className="space-y-2">
-                      <label className="block text-[13px] text-ds-muted" htmlFor="reading-files">
-                        Take photos of the pages (or upload a PDF or Word file):
-                      </label>
-                      <input
-                        id="reading-files"
-                        type="file"
-                        multiple
-                        accept="image/*,.pdf,.doc,.docx,.txt,.rtf,.odt"
-                        disabled={readingBusy}
-                        onChange={(e) => {
-                          const files = Array.from(e.target.files ?? []).slice(0, 12);
-                          e.target.value = "";
-                          if (!files.length) return;
-                          setReadingBusy(true);
-                          setReadingNote("Reading your pages…");
-                          void (async () => {
-                            const texts: string[] = [];
-                            for (const f of files) {
-                              const r = await extractFileText(paperId, f).catch(() => null);
-                              if (r && r.ok && r.text.trim()) texts.push(r.text.trim());
-                            }
-                            const text = texts.join("\n\n");
-                            const v = text ? await briefCall({ action: "reading", title: files.length === 1 ? files[0]!.name : `${files.length} photos of your reading`, text: text.slice(0, 200_000) }) : null;
-                            setReadingBusy(false);
-                            setReadingNote(v ? null : "I couldn't read text from those. Try clearer photos, or paste the text.");
-                            if (v) {
-                              setReadingOpen(false);
-                              setReoffer(q.id);
-                            }
-                          })();
-                        }}
-                        className="block text-[14px]"
-                      />
-                      <label className="block text-[13px] text-ds-muted" htmlFor="reading-link">
-                        Or send me a link to it:
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          id="reading-link"
-                          type="url"
-                          inputMode="url"
-                          placeholder="https://…"
-                          value={readingLink}
-                          onChange={(e) => setReadingLink(e.target.value)}
-                          className="ds-focus min-h-[40px] flex-1 rounded-[8px] border border-ds-border bg-ds-page px-3 text-[15px]"
-                        />
-                        <DsButton
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          disabled={readingBusy || !/^https?:\/\/\S+\.\S+/.test(readingLink.trim())}
-                          onClick={() => {
-                            setReadingBusy(true);
-                            setReadingNote("Opening your link…");
-                            void briefCall({ action: "reading_link", url: readingLink.trim() }).then((v) => {
-                              setReadingBusy(false);
-                              setReadingNote(null);
-                              if (v) {
-                                setReadingLink("");
-                                setReadingOpen(false);
-                                setReoffer(q.id);
-                              }
-                            });
-                          }}
-                        >
-                          Use this link
-                        </DsButton>
-                      </div>
-                      {readingNote ? (
-                        <p className="text-[13px] text-ds-muted" role="status">
-                          {readingNote}
-                        </p>
-                      ) : null}
-                      <label className="block text-[13px] text-ds-muted" htmlFor="reading-paste">
-                        Paste the reading (or the part you were assigned). I'll use it for the key points.
-                      </label>
-                      <textarea
-                        id="reading-paste"
-                        className="ds-focus min-h-[120px] w-full rounded-[8px] border border-ds-border bg-ds-page p-3 text-[15px]"
-                        value={readingText}
-                        onChange={(e) => setReadingText(e.target.value)}
-                      />
-                      <DsButton
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        disabled={readingBusy || readingText.trim().length < 200}
-                        onClick={() => {
-                          setReadingBusy(true);
-                          void briefCall({ action: "reading", title: "Pasted reading", text: readingText.trim() }).then((v) => {
-                            setReadingBusy(false);
-                            if (v) {
-                              setReadingOpen(false);
-                              setReadingText("");
-                              setReoffer(q.id);
-                            }
-                          });
-                        }}
-                      >
-                        {readingBusy ? "Reading it…" : "Use this reading"}
-                      </DsButton>
-                    </div>
-                  ) : null) : null;
-    const statusFor = (said: string) =>
-      q?.id === "material_check" && materialLost(said)
-        ? "Digging it up… pulling together the key points."
-        : q?.id === "material_check" || ((brief?.northstar ?? true) && mayNeedLookup(said)) || wordCount(said) >= 25
-          ? "Digging it up…"
-          : "Thinking…";
-    const send = (text?: string) => {
-      const typedNow = (text ?? draftAnswer).trim();
-      // QA 1:16 (composer): a second, different message sent right after the first joins it, so
-      // both are kept and Pau replies once. Identical repeats (double Enter) add nothing.
-      if (coalesce.current) {
-        if (typedNow && !coalesce.current.text.split("\n").includes(typedNow)) {
-          const parts = [...partsOf(coalesce.current.text), typedNow];
-          coalesce.current.text += `\n${typedNow}`;
-          saidParts.current.set(coalesce.current.text, parts);
-        }
-        if (!text) setDraftAnswer("");
-        setPendingSaid(coalesce.current.text);
-        return;
-      }
-      // QA round 6: "ok" within ~1 s of a real answer, or while Pau's reply to it is pending, is part of
-      // that answer: it shows as its own bubble under it, and Pau replies once (never to the "ok").
-      if (typedNow && !text && isFillerOnly(typedNow) && lastReal.current && !queuedRef.current && (submitting || sendLock.current || Date.now() - lastReal.current.at < 1500 || (lastReplyAt.current >= lastReal.current.at && Date.now() - lastReplyAt.current < 1000))) {
-        const key = lastReal.current.key;
-        if (!partsOf(key).includes(typedNow)) saidParts.current.set(key, [...partsOf(key), typedNow]);
-        setFoldTick((n) => n + 1);
-        setDraftAnswer("");
-        return;
-      }
-      // QA 9:37 AM: one send at a time, even for two taps in the same tick.
-      // QA 3:00: typed while a reply is in flight: queued (on screen), never dropped.
-      if (submitting || sendLock.current) {
-        if (typedNow && !text) {
-          const prev = queuedRef.current;
-          queuedRef.current = prev ? (prev.split("\n").includes(typedNow) ? prev : `${prev}\n${typedNow}`) : typedNow;
-          if (prev && queuedRef.current !== prev) saidParts.current.set(queuedRef.current, [...partsOf(prev), typedNow]);
-          setQueuedSaid(queuedRef.current);
-          setDraftAnswer("");
-        }
-        return;
-      }
-      if (typedNow && !text) {
-        sendLock.current = true;
-        if (!text) setDraftAnswer("");
-        setPendingSaid(typedNow);
-        setAsideBusy(statusFor(typedNow));
-        const enteredAt = Date.now();
-        const entry = { text: typedNow, timer: setTimeout(() => {
-          const joined = coalesce.current?.text ?? typedNow;
-          coalesce.current = null;
-          // QA 2:12 PM #1: "My high school soccer coach, Mr. Alvarez" then "ok": Pau answers the
-          // real answer; a trailing filler never turns it into a non-answer.
-          const merged = keepSubstance(partsOf(joined));
-          if (merged !== joined || partsOf(joined).length > 1) saidParts.current.set(merged, partsOf(joined));
-          lastReal.current = isFillerOnly(merged) ? null : { key: merged, at: enteredAt };
-          sendLock.current = false;
-          // QA 5:46: between steps (the last question answered, the early take not up yet) the
-          // render that took this Enter has nothing to send it to, so go through the latest
-          // screen and retry until something takes it; never dropped silently.
-          const fireNow = (n: number) => {
-            const went = latestSendNow.current?.(merged, true);
-            if (went === false && n < 80) {
-              setTimeout(() => fireNow(n + 1), 75);
-              return;
-            }
-            if (went === false) {
-              setPendingSaid(null);
-              setAsideBusy(null);
-              setDraftAnswer((d) => (d.trim() ? `${merged}\n${d}` : merged));
-            }
-          };
-          fireNow(0);
-        }, 450) };
-        coalesce.current = entry;
-        return;
-      }
-      sendNow(text, false);
-    };
-    const sendNow = (text: string | undefined, fromBox: boolean): boolean => {
-      if (submitting || sendLock.current) return false;
-      sendLock.current = true;
-      rejectedRef.current = false;
-      setSubmitting(true);
-      // QA 10:21: a status in the same tick as send on every path (taps, "I've read it", long
-      // multi-part messages), not only the ones that look like a lookup.
-      const said = (text ?? draftAnswer).trim();
-      if (said) setAsideBusy(statusFor(said));
-      void (stanceMode ? submitStanceAnswer(text) : submitAnswer(text ? { text } : undefined)).finally(() => {
-        lastReplyAt.current = Date.now();
-        sendLock.current = false;
-        setSubmitting(false);
-        setAsideBusy(null);
-        setPendingSaid(null);
-        const queuedNext = queuedRef.current;
-        if (queuedNext) {
-          // The queued message goes right after the reply. If the first was turned back (too short),
-          // both go together as one answer, so neither is lost.
-          queuedRef.current = null;
-          // QA 3:26 AM #4: a turned-back filler send never merges into the next one.
-          const merged0 = fromBox && rejectedRef.current && withoutFiller(text ?? "") ? `${withoutFiller(text ?? "")}\n${queuedNext}` : queuedNext;
-          const merged = keepSubstance(partsOf(queuedNext).length > 1 && merged0 === queuedNext ? partsOf(queuedNext) : [merged0]);
-          if (merged !== queuedNext || partsOf(queuedNext).length > 1) saidParts.current.set(merged, partsOf(queuedNext));
-          lastReal.current = isFillerOnly(merged) ? null : { key: merged, at: Date.now() };
-          // QA 3:51: the screen may not have re-rendered yet (a heavy render can take longer than a
-          // beat), so a send that is still "busy" is retried, never silently dropped. It stays on
-          // screen as queued until it actually goes.
-          const fire = (n: number) => {
-            const went = latestSendNow.current?.(merged, true);
-            if (went === false && n < 80) {
-              setTimeout(() => fire(n + 1), 75);
-              return;
-            }
-            // Still nowhere to send it after ~6 s: back in the box, never lost.
-            if (went === false) setDraftAnswer((d) => (d.trim() ? `${merged}\n${d}` : merged));
-            setQueuedSaid(null);
-          };
-          setTimeout(() => fire(0), 60);
-          return;
-        }
-        // Turned back: their words go back in the box, never lost.
-        // QA 3:06: a short early take stays in the chat (and counts toward the next send), not back in the box.
-        if (fromBox && rejectedRef.current && text && withoutFiller(text) && !stanceMode) setDraftAnswer((d) => (d.trim() ? (d.includes(text) ? d : `${text}\n${d}`) : text));
-      });
-      return true;
-    };
-    // A message queued during her reply goes to whatever she's asking now (the story question too).
-    latestSendNow.current =
-      screen === "story"
-        ? (t: string) => void submitOwnStory(t)
-        : screen === "gate"
-          ? (t: string) => setGateSaid((prev) => [...prev, { id: Date.now(), said: t }].slice(-6))
-          : // QA 3:51: between steps (the last question answered, the early take not up yet) there is
-            // nothing to take it, so wait for the next step instead of losing it.
-            (t: string, fromBox: boolean) => (!stanceMode && !coachingPlan[qIndex] ? false : sendNow(t, fromBox));
-    const sparkHere = q && sparks[q.id] && !asideQ ? { qid: q.id, ...sparks[q.id]! } : null;
-    const sparkFor = (qid: string) =>
-      sparks[qid] ? (
-        <SparkExchange inline turn={sparks[qid]!} active={false} onYes={() => {}} onNo={() => {}} onOff={() => {}} />
-      ) : null;
-    const answerSpark = async () => {
-      if (!q) return;
-      updateSpark(q.id, { status: "loading" });
-      let questions: string[] | undefined;
-      try {
-        const res = await fetch(`/api/papers/${paperId}/intake/spark`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            questionId: q.id,
-            questionText: q.text.slice(0, 600),
-            questionKind: q.kind,
-            // QA 11:40 #4: no spark question about material they haven't read.
-            unread: (Boolean(brief?.northstar) && !caughtUp && !isPreparedSaying(materialAnswerNow)) || undefined,
-            topic: (requirements.promptQuestion.value || requirements.topic.value || "").slice(0, 500) || undefined,
-            interests: ["interest_1", "interest_2"]
-              .map((id) => answerFor(id).slice(0, 200))
-              .filter(Boolean),
-          }),
-        });
-        if (res.ok) questions = ((await res.json()) as { questions?: string[] }).questions;
-      } catch {
-        /* fall through */
-      }
-      updateSpark(q.id, {
-        status: "shown",
-        questions: questions?.length
-          ? questions
-          : ["What's the first thing that comes to mind when you think about this topic?", "Where have you run into this in your own life?"],
-      });
-    };
-    // Only Pau's own spoken sentences go to read-aloud.
-    // t204u: her story reply / interview question is the turn the call says (the plan's question is off screen).
-    const storyTurnText = (storyAsk || asideQ) && q ? (storyTieBack?.qid === q.id ? storyTieBack.paras : qAsidesNow.at(-1)?.paras ?? []).join(" ") : "";
-    const currentTurnTexts: string[] = storyTurnText ? [storyTurnText] : q && !(decisionSaving && q.id === "decision_pick")
-      ? [
-          editing
-            ? `Sure, change anything and send it again. ${q.text}`
-            : stanceMode
-              ? `Last one before the stance interview. ${q.text}`
-              : q.text,
-        ]
-      : screen === "story"
-        ? ["Here are a few directions your paper could take, built from what you told me."]
-        : screen === "gate"
-          ? startingNow
-            ? [ideasAck(startingNow), SHORT_GATE_LINE]
-            : ["That's everything for Stage 1. Ready for the stance interview?"]
-          : [];
-    // PC-29 QA round 2: what the call says is the copy this turn shows, word for word.
-    // QA 11:51 (b): with a nudge or error up, the call says only that, never the whole prompt again.
-    voiceLineRef.current = (screen === "coaching" && error) ? error : [
-      error ?? "",
-      screen === "story"
-        ? informedStory
-          ? informedStoryAsk(informedLeader)
-          : "Here are a few directions your paper could take, built from what you told me. Tap one, or write your own angle below."
-        : [screen === "coaching" ? teachSpoken : "", ...currentTurnTexts].filter(Boolean).join(" "),
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .trim();
-    // Leads fold into Pau's CURRENT turn (PLAN.md 9): her intro, the links, then the question. Never a separate bubble.
-    const leadsShown = leads.length > 0 && (screen === "coaching" || screen === "gate") && !stanceMode;
-    const leadsList = leadsShown ? (
-      <ul key="leads" className="space-y-3" aria-label="Research leads" data-leads>
-                {leads.map((lead) => (
-                  <li key={lead.name} className="rounded-[8px] border border-ds-border bg-ds-page p-3 text-[16px]">
-                    <p className="font-semibold">{lead.name}</p>
-                    <p className="text-ds-muted">{lead.whyAssignment}</p>
-                    {lead.whyInterest ? <p className="text-ds-muted">{lead.whyInterest}</p> : null}
-                    <ul className="mt-1 flex flex-wrap gap-x-4" aria-label={`Look for: ${lead.name}`}>
-                      {leadLinks(lead, requirements?.topic.value || requirements?.promptQuestion.value).map((link) => (
-                        <li key={link.kind}>
-                          <a
-                            href={link.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            data-lead-link={link.kind}
-                            className={`inline-flex min-h-[48px] items-center ${dsLink}`}
-                          >
-                            {link.label}
-                            <span className="sr-only"> (opens in a new tab)</span>
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                    <DsButton type="button" size="sm" variant="secondary" className="mt-1" onClick={() => acceptLead(lead)}>
-                      Add as a lead
-                    </DsButton>
-                  </li>
-                ))}
-              </ul>
-    ) : null;
-    const leadsBubbles = leadsShown ? [LEADS_INTRO, leadsList] : [];
-    const threadSpeak: SpeakItem[] = [
-      ...introBubbles.map((text, i) => ({ key: `intro:${i}`, text })),
-      ...coachingPlan.slice(0, reach).map((item) => ({ key: `q:${item.id}`, text: item.text })),
-      ...(storyAngle || screen === "story"
-        ? [{ key: "story:intro", text: "Here are a few directions your paper could take, built from what you told me.", turn: screen === "story" }]
-        : []),
-      // Leads: voice reads only Pau's intro, never the links or lead cards; spoken before the question it rides with.
-      ...(leadsShown ? [{ key: "leads:intro", text: LEADS_INTRO }] : []),
-      ...(q ? [{ key: editing ? `edit:${editSeq}:${q.id}` : `q:${q.id}`, text: currentTurnTexts[0]!, turn: true }] : []),
-      ...(screen === "story" && editing
-        ? [{ key: `edit:${editSeq}:story`, text: "Here are a few directions your paper could take, built from what you told me.", turn: true }]
-        : []),
-      ...(screen === "gate" ? [{ key: "gate", text: currentTurnTexts.join(" "), turn: true }] : []),
-      ...(sparkHere ? [{ key: `spark-offer:${sparkHere.qid}`, text: SPARK_OFFER }] : []),
-      ...(sparkHere?.status === "declined" ? [{ key: `spark-reply:${sparkHere.qid}`, text: SPARK_DECLINED }] : []),
-      ...(sparkHere?.status === "off" ? [{ key: `spark-reply:${sparkHere.qid}`, text: SPARK_OFF }] : []),
-      ...(sparkHere?.questions ?? []).map((text, i) => ({ key: `spark:${sparkHere!.qid}:${i}`, text })),
-      ...(error && (MORE_WORDS_NOTE.test(error) || /^Tell me a little/.test(error)) ? [{ key: `err:${error}`, text: error }] : []),
-    ].filter((i, idx, all) => i.text && all.findIndex((j) => j.key === i.key) === idx);
-
-    const lastMaterialTurn = confirmTurns.reduce((last, t, i) => (t.role === "pau" && (t as { material?: boolean }).material ? i : last), -1);
-    return (
-      <div className="mx-auto max-w-[680px]">
-        <SpeakNew scope={paperId} items={rtMode ? [] : threadSpeak} />
-        <ChatHeader eyebrow="Stage 1 · Intake" eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
-        {focusTools}
-        <div className="mt-4 space-y-4" aria-label="Conversation with Pau" role="log">
-          {/* PC-28: on a return, the one opener first; earlier turns stay in "Past chat". */}
-          <FocusOpener line={welcomeLine} scope={paperId} signal={`${screen}:${qIndex}:${answers.length}:${confirmTurns.length}`} silent={rtMode} onProgress={openSkeleton} />
-          {/* The start of the chat, rebuilt from what's saved. */}
-          {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
-          {sentMessage && !snap ? <StudentBubble message={sentMessage} /> : null}
-          {snap ? null : confirmTurns.length ? (
-            confirmTurns.map((t, i) =>
-              t.role === "student" ? (
-                <StudentBubble key={`ct${i}`} message={{ text: t.text, files: [], at: 0 }} />
-              ) : (
-                <Fragment key={`ct${i}`}>
-                  <PauPauGroup bubbles={t.paras} />
-                  {/* QA 10:21 walk A: the key points shown before the confirm stay on the page after it. */}
-                  {i === lastMaterialTurn && brief && (brief.summary || brief.summaries?.length) ? (
-                    <div data-confirm-material>
-                      <MaterialBubbles brief={brief} paperId={paperId} darkWebOk={false} lead="" />
-                    </div>
-                  ) : null}
-                </Fragment>
-              ),
-            )
-          ) : (
-            <PauPauGroup bubbles={readBackParas(requirements, { seed: paperId })} />
-          )}
-
-          {coachingPlan.map((item, i) => {
-            const said = answerFor(item.id);
-            if (!said && i >= reach) return null;
-            // t204u: their story finished Stage 1; questions it made unnecessary never show as "Skipped".
-            if (!said && stanceViaStory) return null;
-            const isCurrent = q?.id === item.id;
-            if (isCurrent && !editing) return null;
-            // PC-28: answered before this return: saved, shown in "Past chat", not here.
-            if (snap?.answered.has(item.id) && !isCurrent) return null;
-            return (
-              <div key={item.id} className="space-y-4">
-                {/* The first question comes in the same reply as the intro. */}
-                {/* QA 11:26: an answered question reads as it was asked (lead-in and all), never as the plan re-words it later. */}
-                <PauPauGroup bubbles={i === 0 ? [...introBubbles, ...(askedAs.current[item.id] ?? [item.text])] : askedAs.current[item.id] ?? [item.text]}>
-                  {isCurrent ? null : sparkFor(item.id)}
-                </PauPauGroup>
-                {said && offerReply[item.id]
-                  ? qaAsides
-                      .filter((x) => x.qid === item.id)
-                      .map((x) => (
-                        <div key={x.id} className="space-y-4" data-past-aside>
-                          {saidBubbles(x.said)}
-                          <PauPauGroup bubbles={x.paras} />
-                        </div>
-                      ))
-                  : null}
-                <EchoBubble
-                  text={
-                    // QA: messages sent before the answer (turned back as "doesn't count yet") stay on
-                    // screen with it, as one turn, instead of vanishing once the answer lands.
-                    said && !offerReply[item.id] && qaAsides.some((x) => x.qid === item.id && x.filler)
-                      ? [...qaAsides.filter((x) => x.qid === item.id && x.filler).map((x) => x.said), said].join("\n")
-                      : (said && offerReply[item.id]) || said || "Skipped"
-                  }
-                  chatText={(said && offerReply[item.id]) || said || "Skipped"}
-                  muted={!said}
-                  editing={isCurrent}
-                  onEdit={() => editAnswer(i)}
-                  editLabel={said ? `Edit your answer to: ${item.text}` : `Answer this one now: ${item.text}`}
-                />
-                {foldedAfter(said)}
-                {item.id === "material_check" && brief && (brief.lostAtStart || materialLost(said)) ? (
-                  <MaterialBubbles brief={brief} paperId={paperId} lead={lostLead({ concept: brief.options?.concept, ask: brief.readback?.ask, hasSummary: Boolean(brief.summary || brief.summaries?.length) })} />
-                ) : null}
-                {item.id === "material_check" && summaryBusy && !asideBusy ? (
-                  <>
-                    {/* The reassurance and the core idea show right away (QA 1:16); the summary follows when it's ready. */}
-                    {brief && !(brief.summary || brief.missingAsk) ? (
-                      <PauPauGroup bubbles={[lostLead({ concept: brief.options?.concept, ask: brief.readback?.ask }).replace(/ Here's a summary[^]*$/, " Give me a moment to pull together the key ideas from your professor's sources.")]} />
-                    ) : null}
-                    <ReadingBubble status="Digging it up… pulling together the key points." startedAt={Date.now()} />
-                  </>
-                ) : null}
-              </div>
-            );
-          })}
-
-          {/* North star: their decision above IS the direction (QA 7:02 AM: never a second "Which direction…?"). */}
-          {storyAngle && screen !== "story" && !storyFromDecision && brief && brief.northstarSet !== false && !(brief.northstar && brief.decision) && !snap?.story ? (
-            <div className="space-y-4">
-              <PauPauBubble showName={false}>Which direction do you want to take your paper?</PauPauBubble>
-              {storyAngle.source === "student" ? (
-                <EchoBubble
-                  text={storyAngle.text}
-                  onEdit={() => editAnswer("story")}
-                  editLabel="Change your story angle"
-                />
-              ) : (
-                <PickedChip
-                  label={shortLabel(storyAngle.text)}
-                  fullText={storyAngle.text}
-                  onEdit={() => editAnswer("story")}
-                  editLabel="Change your story angle"
-                />
-              )}
-            </div>
-          ) : null}
-          {stanceAnswer && !(stanceMode && !editing) && !snap?.answered.has("stance_early") && !(stanceViaStory && stanceViaStory !== "stance_early") ? (
-            <div className="space-y-4">
-              <PauPauGroup bubbles={askedAs.current.stance_early ?? [stanceText]}>{stanceMode ? null : sparkFor("stance_early")}</PauPauGroup>
-              {qaAsides
-                .filter((x) => x.qid === "stance_early")
-                .map((x) => (
-                  <div key={x.id} className="space-y-4" data-past-aside>
-                    {saidBubbles(x.said)}
-                    <PauPauGroup bubbles={x.paras} />
-                  </div>
-                ))}
-              {stanceTries.map((t) => (
-                <div key={t.id} className="space-y-4" data-stance-try>
-                  {saidBubbles(t.said)}
-                  <PauPauGroup bubbles={[t.nudge]} />
-                </div>
-              ))}
-              <EchoBubble
-                text={stanceSent ?? stanceAnswer}
-                chatText={stanceSent ?? stanceAnswer}
-                editing={stanceMode}
-                onEdit={() => editAnswer("stance")}
-                editLabel="Edit your early take"
-              />
-              {foldedAfter(stanceSent ?? stanceAnswer)}
-            </div>
-          ) : null}
-
-          {/* QA 11:08 (lost-path order): her Stage 1 intro came first, so it stays above her replies to the first question. */}
-          {introAbove && !asideQ ? <PauPauGroup bubbles={introBubbles} /> : null}
-          {/* QA 12:48 #3: the question as it was first asked stays above her in-place replies. */}
-          {/* QA round 5 (3): with the intro, it's one turn (as first drawn), never split in two. */}
-          {q && asideQ && introAbove ? (
-            <PauPauGroup bubbles={[...introBubbles, ...(askedAs.current[q.id] ?? [q.text])]} headingIndex={introBubbles.length + (askedAs.current[q.id] ?? [q.text]).length - 1} headingId="coach-question" />
-          ) : null}
-          {q && asideQ && !introAbove ? (
-            <PauPauGroup bubbles={askedAs.current[q.id] ?? [q.text]} headingIndex={(askedAs.current[q.id] ?? [q.text]).length - 1} headingId="coach-question" />
-          ) : null}
-          {/* Questions and pastes she answered in place for this question (never saved as answers). */}
-          {q
-            ? qaAsides
-                .filter((a) => a.qid === q.id && !snap?.asides.has(a.id))
-                .map((a) => (
-                  <div key={a.id} className="space-y-4" data-interview-aside>
-                    {saidBubbles(a.said)}
-                    <PauPauGroup bubbles={a.paras}>{storyProposal?.id === a.id && !storyTieBack ? storyChips : null}</PauPauGroup>
-                  </div>
-                ))
-            : null}
-          {/* The key points come in where they were asked for (after the request), not above it. */}
-          {q && reoffer === q.id && brief && (brief.summary || brief.missingAsk) ? (
-            <MaterialBubbles brief={brief} paperId={paperId} darkWebOk={false} lead={storyTieBack?.qid === q.id ? "General background and your sources, in plain words:" : "No worries. Here's what I've got again. Take a look, then answer in your own words."} />
-          ) : null}
-          {q && storyTieBack?.qid === q.id && !summaryBusy ? <PauPauGroup bubbles={storyTieBack.paras}>{storyProposal ? storyChips : null}</PauPauGroup> : null}
-          {pendingSaid ? (
-            <div data-pending-said>
-              {saidBubbles(pendingSaid)}
-            </div>
-          ) : null}
-          {/* QA 1:16 (lag): a lost student is reassured and taught the core idea right away, while the summary loads. */}
-          {asideBusy?.startsWith("Digging it up… pulling") && !pendingSaid && brief && !(brief.summary || brief.missingAsk) ? (
-            <PauPauGroup bubbles={[lostLead({ concept: brief.options?.concept, ask: brief.readback?.ask }).replace(/ Here's a summary[^]*$/, " Give me a moment to pull together the key ideas from your professor's sources.")]} />
-          ) : null}
-          {asideBusy ? <ReadingBubble status={asideBusy} startedAt={Date.now()} /> : null}
-          {queuedSaid ? (
-            <div data-queued-said>
-              {saidBubbles(queuedSaid)}
-              <p className="mt-1 text-right text-[13px] leading-[1.5] text-ds-muted" role="status">Sends as soon as Pau replies.</p>
-            </div>
-          ) : null}
-          {/* QA 11:21: never the style question while an informed answer's decision is still saving (an in-between plan). */}
-          {/* Pau's current turn. */}
-          {q && !(decisionSaving && q.id === "decision_pick") && !storyAsk && asideQ ? (
-            // Her reply above is the open ask: only the quick answers stay (no second question, no spark offer).
-            <div className="space-y-2 pl-10 sm:pl-12" data-chat-skip data-ask-chips>
-              {askKids(q)}
-            </div>
-          ) : null}
-          {q && !(decisionSaving && q.id === "decision_pick") && !storyAsk && !asideQ ? (
-            <PauPauGroup
-              bubbles={keepAsked(q.id, editing, [
-                ...(!editing && q.id === coachingPlan[0]?.id && !introAbove ? introBubbles : []),
-                editing
-                  ? recovering
-                    ? "One thing before the stance interview: I still need the reason behind your pick. One or two sentences is plenty."
-                    : "Sure, change anything and send it again."
-                  : null,
-                ...leadsBubbles,
-                ...(informedLead && !editing && q.id !== "material_check" ? informedLead : []),
-                stanceMode && !editing ? "Last one before the stance interview." : null,
-                q.text,
-              ].filter((b) => Boolean(b)), !editing && q.id === coachingPlan[0]?.id && !introAbove ? introBubbles.length : 0)}
-              headingIndex={
-                (!editing && q.id === coachingPlan[0]?.id && !introAbove ? introBubbles.length : 0) +
-                (editing ? 1 : 0) +
-                leadsBubbles.length +
-                (informedLead && !editing && q.id !== "material_check" ? informedLead.length : 0) +
-                (stanceMode && !editing ? 1 : 0)
-              }
-              headingId="coach-question"
-            >
-              {askKids(q)}
-              <ReplayButton texts={currentTurnTexts} className="-ml-2" />
-            </PauPauGroup>
-          ) : null}
-
-          {leadsShown && screen === "coaching" && !q ? <PauPauGroup bubbles={leadsBubbles} /> : null}
-
-          {sparkHere && !q ? (
-            <SparkExchange
-              turn={sparkHere}
-              active
-              onYes={() => void answerSpark()}
-              onNo={() => updateSpark(sparkHere.qid, { status: "declined" })}
-              onOff={() => {
-                setChatPref("sparkOff", true);
-                updateSpark(sparkHere.qid, { status: "off" });
-              }}
-            />
-          ) : null}
-
-          {screen === "story" && informedStory ? (
-            // QA 1:16: an informed student never gets generic angle cards: the affirmation, the
-            // checklist, then ONE concrete question about their own example (answered below).
-            <PauPauGroup
-              bubbles={[...(informedLead ?? []), informedStoryAsk(informedLeader)]}
-              headingIndex={(informedLead ?? []).length}
-              headingId="story-ask"
-            />
-          ) : screen === "story" ? (
-            <PauPauGroup
-              bubbles={[
-                "Here are a few directions your paper could take, built from what you told me.",
-                <ul key="angles" className="space-y-2" aria-label="Story angles">
-                  {storyAngles.map((angle) => (
-                    <li key={angle.id}>
-                      <button
-                        type="button"
-                        disabled={Boolean(pickingStory)}
-                        aria-busy={pickingStory === angle.id}
-                        onClick={() => void pickStory(angle)}
-                        className={cn(
-                          "ds-focus w-full rounded-[8px] border bg-ds-page px-4 py-3 text-left transition-colors duration-150 hover:border-ds-accent disabled:cursor-not-allowed",
-                          pickingStory === angle.id ? "border-ds-accent" : "border-ds-border",
-                        )}
-                      >
-                        <span className="block text-[16px] font-semibold leading-[1.5] text-ds-ink">
-                          {angle.question}
-                        </span>
-                        <span className="mt-1 block text-[14px] leading-[1.5] text-ds-muted">
-                          {pickingStory === angle.id ? "Saving your pick…" : angle.whyFits}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>,
-                "Tap one, or write your own angle below. You can change it later.",
-              ]}
-              headingIndex={0}
-              headingId="story-ask"
-            />
-          ) : null}
-
-
-          {screen === "gate" ? (
-            <PauPauGroup
-              bubbles={[
-                ...leadsBubbles,
-                ...(startingNow ? [ideasAck(startingNow), SHORT_GATE_LINE] : ["That's everything for Stage 1. Ready for the stance interview?"]),
-                gateChecks,
-              ].filter((b) => b !== null)}
-              headingIndex={leadsBubbles.length}
-              headingId="gate-ask"
-            >
-              <div className="pt-2">
-                <DsButton
-                  type="button"
-                  variant="primary"
-                  disabled={startingStance || blockers.length > 0}
-                  onClick={() => void completeStage1()}
-                >
-                  {shortStage1 ? (startingStance ? "Starting Stage 2…" : "Start Stage 2") : startingStance ? "Starting the stance interview…" : "Start stance interview"}
-                </DsButton>
-                {blockers.map((reason) => (
-                  <p key={reason} className="mt-2 text-[13px] leading-[1.6] text-ds-muted" role="status">
-                    {reason}
-                  </p>
-                ))}
-                {snap ? (
-                  <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted">
-                    To change something,{" "}
-                    <button type="button" className="font-semibold text-ds-ink underline underline-offset-4" data-show-answers onClick={focus.unfocus}>
-                      Show my answers
-                    </button>{" "}
-                    and tap the one to change.
-                  </p>
-                ) : (
-                  <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted">
-                    To change something, tap any of your answers above.
-                  </p>
-                )}
-                {rtMode ? (
-                  <div className="mt-3">
-                    {/* PC-29 QA minor: Stage 1 is done here; say what voice is waiting for (no text box). */}
-                    <RealtimeControls
-                      call={rt}
-                      listenHint={startingStance ? "Starting the stance interview…" : blockers.length ? "Voice is on. Tap an answer above to change it." : shortStage1 ? "Say “yes” or tap Start Stage 2." : "Say “yes” or tap Start stance interview."}
-                    />
-                  </div>
-                ) : null}
-              </div>
-            </PauPauGroup>
-          ) : null}
-          {screen === "gate"
-            ? gateSaid.slice(snap?.gateSaid ?? 0).map((g) => (
-                <div key={g.id} className="space-y-4" data-gate-said>
-                  {saidBubbles(g.said)}
-                  <PauPauGroup bubbles={[GATE_SAID_REPLY]} />
-                </div>
-              ))
-            : null}
-
-          {rt.on ? <LiveTurns rows={rt.live} /> : null}
-          {stanceMode && !editing && stanceTries.length
-            ? stanceTries.map((t) => (
-                <div key={t.id} className="space-y-4" data-stance-try>
-                  {saidBubbles(t.said)}
-                  <PauPauGroup bubbles={[t.nudge]} />
-                </div>
-              ))
-            : error && shortEcho ? <StudentBubble message={{ text: shortEcho, files: [], at: 0 }} /> : null}
-          {error && !(stanceMode && !editing && stanceTries.at(-1)?.nudge === error) ? (
-            <PauPauBubble showName={false} live>
-              <span role="alert">{error}</span>
-            </PauPauBubble>
-          ) : null}
-        </div>
-
-        {screen === "gate" ? null : (
-          <ComposerDock>
-            {/* QA 5:46: ONE composer for every Stage 1 step (story box included), so the textarea is never
-                remounted mid-session and nothing typed right after an Enter is lost. */}
-            <ChatComposer
-              paperId={paperId}
-              labelledBy={screen === "story" ? "story-ask" : "coach-question"}
-              value={screen === "story" ? ownStory : draftAnswer}
-              onChange={(next) => {
-                if (screen === "story") {
-                  pasteMeta.onChange(ownStory, next);
-                  setOwnStory(next);
-                } else {
-                  pasteMeta.onChange(draftAnswer, next);
-                  setDraftAnswer(next);
-                }
-              }}
-              onPaste={pasteMeta.onPaste}
-              inputProps={{
-                onDrop: pasteMeta.onDrop,
-                onBeforeInput: pasteMeta.onBeforeInput,
-                "aria-busy": (screen !== "story" && restoringDraft) || undefined,
-              }}
-              minRows={1}
-              sending={screen === "story" ? pickingStory === "own" : submitting}
-              onQueue={screen === "story" ? undefined : () => send()}
-              sendLabel="Send"
-              placeholder={
-                screen === "story"
-                  ? "Or write your own angle as a question"
-                  : restoringDraft && !draftAnswer
-                    ? "Restoring your draft…"
-                    : PLACEHOLDERS[q?.id ?? ""] ?? "Tell me in your own words"
-              }
-              onSend={screen === "story" ? () => void submitOwnStory() : () => send()}
-              realtimeSlot={rtMode ? <RealtimeControls call={rt} /> : undefined}
-            />
-            {minNote ? (
-              // Floats above the box (QA 4:42 #1): typing never changes the dock's height.
-              <p
-                className="pointer-events-none absolute inset-x-4 bottom-full mb-1 rounded-[8px] border border-ds-border bg-ds-surface px-3 py-2 text-[13px] leading-[1.6] text-ds-muted shadow-ds-card sm:inset-x-0"
-                role="note"
-                data-min-note
-              >
-                {minNote}
-              </p>
-            ) : null}
-            {/* Fixed height whatever the screen shows here (Skip, Saving…, the voice meter). */}
-            <div className="mt-1 flex h-[48px] items-center justify-between gap-x-4 overflow-hidden text-[13px] leading-[1.6] text-ds-muted" data-dock-footer>
-              <div className="flex min-w-0 flex-1 items-center gap-x-1 overflow-x-auto whitespace-nowrap">
-                {editing ? (
-                  <button
-                    type="button"
-                    className="ds-focus min-h-[48px] px-2 font-semibold underline-offset-4 hover:underline"
-                    onClick={() => returnFromEdit(answers)}
-                  >
-                    Cancel edit
-                  </button>
-                ) : screen === "coaching" && !stanceMode ? (
-                  <>
-                    {/* QA 1:11 AM minor: no Skip on a question Stage 1 needs (it would only bounce back). */}
-                    {q && STAGE1_REQUIRED_QS.includes(q.id) ? null : (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        className="ds-focus min-h-[48px] px-2 font-semibold underline-offset-4 hover:underline"
-                        onClick={() => void submitAnswer({ skip: true })}
-                      >
-                        Skip
-                      </button>
-                    )}
-                    {isInterest ? (
-                      <button
-                        type="button"
-                        className="ds-focus min-h-[48px] px-2 underline-offset-4 hover:underline"
-                        onClick={skipInterest}
-                      >
-                        Skip the get-to-know-you questions
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
-              <p className="flex shrink-0 items-center gap-2 whitespace-nowrap px-2">
-                {restoringDraft && !draftAnswer ? <span role="status">Restoring your draft… </span> : null}
-                {submitting ? <span role="status">Saving… </span> : null}
-                <SaveStatus status={draftStatus} />
-              </p>
-            </div>
-          </ComposerDock>
-        )}
-        <ScrollToNewest
-          signal={`${screen}:${qIndex}:${answers.length}:${storyAngles.length}:${editing ? 1 : 0}:${error ?? ""}:${sparkHere?.status ?? ""}`}
-        />
-      </div>
-    );
-  }
 
   return null;
 }
@@ -5147,9 +3642,9 @@ function CardField({
 }) {
   return (
     <div
-      className={`rounded-[12px] border p-6 ${
+      className={`rounded-[10px] border p-6 ${
         attention && !confirmed
-          ? "border-[rgba(212,160,23,0.5)] bg-[rgba(212,160,23,0.08)]"
+          ? "border-ds-accent bg-ds-accent-wash"
           : "border-ds-border bg-ds-surface"
       }`}
     >
@@ -5162,7 +3657,7 @@ function CardField({
           </span>
         ) : attention ? (
           <span className="inline-flex items-center gap-2 text-[13px] text-ds-ink">
-            <span className="h-2 w-2 rounded-full bg-ds-amber" aria-hidden />
+            <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
             Needs a look
           </span>
         ) : null}

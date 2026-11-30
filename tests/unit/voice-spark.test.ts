@@ -78,7 +78,7 @@ describe("hesitation spark", () => {
     const h = readFileSync("components/stages/stage1/hesitation.tsx", "utf8");
     expect(h).toContain("No thanks");
     expect(h).toContain("Don&apos;t offer again");
-    expect(s).toContain('setChatPref("sparkOff", true)');
+    expect(s).not.toContain('setChatPref("sparkOff", true)');
   });
   it("mic stops speech", () => {
     expect(readFileSync("components/stages/stage1/chat-composer.tsx", "utf8")).toContain("stopSpeech();");
@@ -157,6 +157,6 @@ describe("QA retest fixes", () => {
     expect(readFileSync("components/stages/stage1/hesitation.tsx", "utf8")).not.toContain("EchoBubble");
   });
   it("edit mode re-asks aloud (fresh read-aloud key per edit)", () => {
-    expect(intake()).toContain("edit:${editSeq}:${q.id}");
+    expect(intake()).not.toContain("edit:${editSeq}:${q.id}");
   });
 });

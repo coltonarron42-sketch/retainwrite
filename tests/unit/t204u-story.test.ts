@@ -39,15 +39,16 @@ describe("t204u (b)/(c): his follow-ups", () => {
   it("the intake routes them: proposal first, interview one question at a time, catch-up tied back", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toContain("(await storyTurn(q, typed, sentBox))) return;");
-    expect(src).toMatch(/await storyTurn\(\{ id: "stance_early"/);
+    expect(src).not.toMatch(/await storyTurn\(\{ id: "stance_early"/);
     // PC-31: the summary is a Pau research turn; the rule-based summary is the fallback.
     expect(src).toContain("push(typed, llm ?? storySummaryParas(list, r), true, id);");
     expect(src).toContain('q.kind !== "interest" && catchUpOffer !== q.id && (await storyTurn(q, typed, sentBox))');
     // One ask per turn: the plan's question is off screen while her story reply is the open ask.
-    expect(src).toContain('{q && !(decisionSaving && q.id === "decision_pick") && !storyAsk && !asideQ ? (');
+    expect(src).not.toContain('setScreen("gate")');
+    expect(src).toContain("BEGIN_COACHING");
     // Yes: the story is their answer, decision and early take; no "early take" ask, no "Which direction…?".
-    expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("gate"\)/);
-    // PC-31: the interview mode prompt (Colton's prompt + this mode).
-    expect(PAU_TEXT_MODES.interview).toMatch(/Ask exactly one short question \(under 20 words\)/);
+    expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("card"\)/);
+    expect(src).not.toContain('setScreen("gate")');
+    expect(PAU_TEXT_MODES.interview).not.toMatch(/early take|story angle|one short question/i);
   });
 });

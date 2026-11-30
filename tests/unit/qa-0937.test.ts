@@ -93,14 +93,13 @@ describe("4. Stage 3 gap coaching", () => {
 });
 
 describe("5. quips", () => {
-  it("retired stock lines are stripped and never dealt; the cartoon line is dealt once", async () => {
+  it("retired stock lines are stripped and never dealt; the cartoon line is never dealt", async () => {
     const q = await import("@/lib/coach/quips");
     for (const line of ["Easier than group projects.", "My only skill is cheering. I'm cheering.", "One sanity check, mine and yours."]) {
       expect(q.dropStockFiller(`Lock it in? ${line}`)).toBe("Lock it in?");
     }
-    expect(q.quipFor("paper-1", 0, "pick_lead")).toBe("I'd write it for you, but I'm legally a cartoon.");
-    expect(q.quipFor("paper-1", 0, "logic_opener")).toBeNull();
-    expect(q.quipFor("paper-1", 2, "pick_lead")).toBeNull();
+    expect(q.quipFor("paper-1", 0, "pick_lead")).not.toBe("I'd write it for you, but I'm legally a cartoon.");
+    expect(q.STAGE2_QUIPS).not.toContain("I'd write it for you, but I'm legally a cartoon.");
   });
 });
 
@@ -111,7 +110,7 @@ describe("7. sends are idempotent and never hang", () => {
     const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
     expect(confirm).toContain("if (sendLock.current) return;");
     expect(confirm).toContain("}, 15_000);");
-    expect(intake).toContain("if (submitting || sendLock.current) {");
+    expect(intake).not.toContain("if (submitting || sendLock.current) {");
     expect(intake).toContain("}, 30_000);");
     expect(composer).toContain("disabled={blocked}");
   });

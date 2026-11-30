@@ -11,6 +11,10 @@ import { leadingName, titleName } from "@/lib/copy/names";
 export { titleName } from "@/lib/copy/names";
 import { notAlreadyNamed } from "@/lib/stage1/readback-tidy";
 import { andList, answerNamesOption, decisionHasReason, decisionLabel, pickedStyles, type DecisionOption, type PaperContext, type ReadbackPlain } from "@/lib/stage1/paper-context";
+import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { assignmentSectionsFromRequirements } from "@/lib/stage1/assignment-sections";
+import { mergeGradedLines, sourcesPhrase, syncAskLength } from "@/lib/stage1/pau-pau";
+import { NOT_STATED } from "@/lib/stage1/summary-card";
 
 /** "I think my team…" → "you think your team…": the student's reason, in second person. */
 export function toSecondPerson(text: string): string {
@@ -133,9 +137,49 @@ export function stage2Earlier(
   return `Earlier you told me ${lower.replace(/([.!?]\s+)([a-z])/g, (_x, a: string, b: string) => a + b.toUpperCase()).replace(/…$/, "")}${/…$/.test(told) ? "…" : "."}${who && !new RegExp(who.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(said) ? ` Your example: ${who}.` : ""}`;
 }
 
+
+function joinFacts(xs: string[]): string {
+  if (xs.length <= 1) return xs[0] ?? "";
+  if (xs.length === 2) return `${xs[0]} and ${xs[1]}`;
+  return `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`;
+}
+
+export type Stage2IntroFacts = {
+  requirements?: AssignmentRequirements | null;
+  sheetText?: string | null;
+};
+
+/** When Stage 2 has the confirmed card facts, restatement follows those (QA #101), not a stale ask. */
+function factsRestatement(ask: string, readback: ReadbackPlain, facts: Stage2IntroFacts): string {
+  const req = facts.requirements;
+  if (!req) return "";
+  const synced = syncAskLength((ask || "").replace(/\s+/g, " ").trim(), req);
+  const sheet = facts.sheetText ?? "";
+  const plan = assignmentSectionsFromRequirements(req, { sheetText: sheet });
+  const sectionTitles = plan.map((s) => s.title);
+  const listed = sectionTitles.length
+    ? sectionTitles
+    : (readback.sections ?? []).filter(Boolean);
+  const sectionsLine = listed.length
+    ? `The paper's sections are ${joinFacts(listed)}.`
+    : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
+  const sources = sourcesPhrase(req);
+  const sourcesLine = sources ? `It calls for ${sources}.` : "";
+  const graded = mergeGradedLines(req, readback.graded ?? []);
+  const gradedLine = graded.length ? `You'll be graded on ${joinFacts(graded)}.` : "";
+  const due = req.dueDate.value?.trim();
+  const dueLine = due && due.length <= 60 ? `It's due ${due.replace(/^due:?\s*/i, "")}.` : "";
+  return [synced, sectionsLine, sourcesLine, gradedLine, dueLine].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}
+
 /** The opener's heading and body: the read-back's plain words win over a parsed topic. */
-export function stage2IntroText(readback: ReadbackPlain | null | undefined, fallback: { heading: string; body: string }): { heading: string; body: string } {
-  const ask = readback?.ask?.replace(/\s+/g, " ").trim();
+export function stage2IntroText(readback: ReadbackPlain | null | undefined, fallback: { heading: string; body: string }, facts?: Stage2IntroFacts | null): { heading: string; body: string } {
+  const ask0 = readback?.ask?.replace(/\s+/g, " ").trim();
+  const ask = facts?.requirements && ask0 ? syncAskLength(ask0, facts.requirements) : ask0;
+  if (facts?.requirements) {
+    const body = factsRestatement(ask ?? "", readback ?? { ask: ask ?? "", mustInclude: [], graded: [] }, facts);
+    if (body) return { heading: "Your assignment, in plain words", body };
+  }
   if (!ask) return fallback;
   // PC-29b: the list skips what the sentence above it already names (its sources, "one real leader").
   // QA #84: the assigned readings are always listed, with the checklist's pinned label; the

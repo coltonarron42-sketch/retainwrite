@@ -7,7 +7,8 @@
 
 /** Stage 2 pool. Each teases the situation, never the student; no repeated pattern. */
 export const STAGE2_QUIPS = [
-  "I'd write it for you, but I'm legally a cartoon.",
+  "Take your time. A clear idea here will carry the rest of the paper.",
+  "I'm here to help you think it through, not to write it for you.",
 ] as const;
 
 /**
@@ -64,9 +65,8 @@ function hash(s: string): number {
 export const SIGNATURE_QUIP = "I'd write it for you, but I'm legally a cartoon.";
 
 /**
- * The "cartoon" joke family (QA 6:53 PM #3): one pool, one use per paper. Its
- * only line is the signature, dealt once (section 1); no other pool, template,
- * welcome line or model reply calls Pau a cartoon.
+ * Retired (QA #103): the cartoon line is never dealt. Model replies that
+ * call Pau a cartoon are still stripped.
  */
 export const CARTOON_FAMILY = [SIGNATURE_QUIP] as const;
 const CARTOON = /\bcartoon\b/i;
@@ -84,7 +84,7 @@ export function quipDeck(seed: string): string[] {
     const j = h % (i + 1);
     [deck[i], deck[j]] = [deck[j]!, deck[i]!];
   }
-  return [SIGNATURE_QUIP, ...deck];
+  return deck;
 }
 
 /** The quip for one slot in one section, or null (pool used up / no seed). */

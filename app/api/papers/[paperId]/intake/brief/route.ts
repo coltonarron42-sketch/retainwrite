@@ -236,8 +236,10 @@ export async function POST(request: Request, ctx: Ctx) {
   const save = async (fn: (p: PaperContext) => PaperContext) => (cur = await writePaperContext(supabase, paperId, userId, fn));
 
   switch (body.action) {
-    case "context":
-      return NextResponse.json({ ok: true, ...publicView(cur) });
+    case "context": {
+      const { data: asg } = await supabase.from("assignments").select("requirements").eq("paper_id", paperId).maybeSingle();
+      return NextResponse.json({ ok: true, ...publicView(cur), requirements: asg?.requirements ?? null });
+    }
     case "readback": {
       if (!cur.readback) {
         const rb = await generateReadback(await basics(supabase, paperId));

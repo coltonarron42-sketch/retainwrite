@@ -1,6 +1,6 @@
 # RetainWrite
 
-Student paper-writing **coach** (not a writer). Six gated stages. You write every sentence.
+Student paper-writing coach. The path is the assignment and a clear summary, a section roadmap, one section at a time, then a draft from the locked ideas. The student owns every sentence.
 
 See [STATE.md](STATE.md) for current project status.
 
@@ -22,7 +22,7 @@ npm run dev
 
 **Demo mode:** Log in / Sign up pages include “Continue in demo mode,” which sets a session cookie and unlocks `/app` even when Supabase env vars are present. Paper data still uses localStorage. Without Supabase keys, `/app` is open with no cookie required.
 
-**Stage 1** follows `retainwrite-stage1-intake-spec.md` (assignment-first): upload/paste → confirm parsed Assignment card → coaching questions → voice gate → Start stance interview. Rule-based parse is used when Grok is offline.
+**Stage 1** is the assignment, a clear summary, and Begin coaching. The older coaching-question, voice-gate, and stance-interview steps in `retainwrite-stage1-intake-spec.md` are not current. Rule-based parse is used when Grok is offline.
 
 ### Supabase
 

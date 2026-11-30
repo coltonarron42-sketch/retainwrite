@@ -54,10 +54,10 @@ describe("upload first, never a long typed answer", () => {
   });
   it("no word-count gate on the short (north-star) Stage 1: only the confirmed card and read-back", () => {
     const route = read("app/api/papers/[paperId]/intake/complete/route.ts");
-    const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else {\n    const blocked = legacyGate();"));
+    const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else if (pctx.northstar === false && stance?.answerText.trim()) {"));
     expect(north).toContain("Confirm the summary of the assignment first.");
     expect(north).not.toMatch(/wordCount\(|words\s*</);
-    expect(read("lib/voice/realtime/persona.ts")).toMatch(/never ask for a writing sample/);
+    expect(read("lib/voice/realtime/persona.ts")).toMatch(/never ask for a writing sample/i);
   });
 });
 
@@ -111,7 +111,7 @@ describe("Begin coaching, no ideas question (t268u)", () => {
     const route = read("app/api/papers/[paperId]/intake/complete/route.ts");
     expect(route).toContain("answers: z.array(answerSchema).default([])");
     expect(route).not.toContain("answers: z.array(answerSchema).min(1)");
-    const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else {\n    const blocked = legacyGate();"));
+    const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else if (pctx.northstar === false && stance?.answerText.trim()) {"));
     expect(north).toContain("Confirm the summary of the assignment first.");
     expect(north).not.toMatch(/wordCount\(|words\s*</);
   });

@@ -17,8 +17,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { DsButton } from "@/components/ui/ds-button";
 import { clipWords } from "@/lib/copy/clip";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
+import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
-import { assignmentSections } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, coachingSectionsFromTitles } from "@/lib/stage1/assignment-sections";
+import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
+import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
+import { utteranceNamesSections } from "@/lib/coaching/named-session";
+import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
+import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
+import { buildStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
+import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
+import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { fitKey, fitPairForNote, fitPairFromContext, type FitPair } from "@/lib/stage2/fit-check";
 import { isQuestionTopic } from "@/lib/copy/topic-phrase";
 import { dsBody, dsCaption, dsCard, dsEyebrow, dsH1, dsLabel, dsTextarea } from "@/lib/ds/classes";
@@ -30,6 +43,7 @@ import {
   sourceSearchDirections,
   stageLessonHeader,
   assignmentPurposeLine,
+  isOwnIdeaLead,
   visibleSourceLead,
 } from "@/lib/coaching/exampleLeads";
 import {
@@ -51,7 +65,6 @@ import {
   notesOnPrompt,
   type FinalizedLogic,
 } from "@/lib/coaching/logicCheck";
-import { highlightReelFor, seedLeadFromHighlight } from "@/lib/coaching/highlightReel";
 import { mirrorQuestion } from "@/lib/coaching/memoryPath";
 import {
   safetyNoteFor,
@@ -68,6 +81,7 @@ import {
   healStuckOutlineSession,
   productStageBounce,
   progressAfterLogicContinue,
+  resumeAfterStanceLock,
   sectionContinueTarget,
 } from "@/lib/stages/advance";
 import type { StageProgressRow } from "@/lib/stages/assert";
@@ -96,10 +110,10 @@ import { refreshStoredLogic, revisionPrefill } from "@/lib/coaching/logicRevisio
 import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
 import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-chat";
-import { OutlineChat } from "@/components/stages/loop/outline-chat";
 import type { SkeletonWords } from "@/components/stages/focus-panels";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
+import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
 import {
   afterMirror,
@@ -112,7 +126,7 @@ import {
   type LoopLine,
 } from "@/lib/stages/stance-turn";
 import { finalStanceIntent, intentReply, isWriteRequest, needsModel, rulesStanceIntent, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
-import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK } from "@/lib/coach/effort";
+import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
 import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
@@ -140,6 +154,7 @@ type PaperBrief = {
   northstar?: boolean;
   /** PC-32: where they start after the short Stage 1 (has ideas / read the material / no clue). */
   startingPoint?: PaperContext["startingPoint"] | null;
+  requirements?: AssignmentRequirements | null;
 };
 
 type RuntimeSection = {
@@ -153,10 +168,18 @@ type RuntimeSection = {
   teachStatus: TeachStatus | null;
   teachAspect: string | null;
   ideas: string[];
+  /** Confirmed at lock. Replaced notes stay in ideas for the chat. */
+  lockedNotes?: string[];
   loopStep: SectionLockState["loopStep"];
   status: SectionLockState["status"];
   searchStatus: "required" | "not_needed";
   chosenLead: string | null;
+  leadTier?: "safe" | "wildcard";
+  sourceCard?: SourceSummaryCard | null;
+  studentUse?: string;
+  confirmSnapshot?: ReturnType<typeof buildConfirmSnapshot> | null;
+  skeletonTitle?: string;
+  skeletonSummary?: string;
   logic: FinalizedLogic | null;
   logicRevealed: boolean;
   continued: boolean;
@@ -188,6 +211,12 @@ type Session = {
    */
   aside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
   outlineAside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
+  /** AI leads already shown, counting toward the 20-lead cap (spec §3.3). */
+  shownAiLeads?: string[];
+  /** t294u: the roadmap was confirmed. Stored on loop_session. */
+  roadmapConfirmed?: boolean;
+  /** A later section being looked at. Null while they work the open section. -1 is the roadmap. */
+  lookAheadIndex?: number | null;
 };
 
 type Props = {
@@ -206,6 +235,7 @@ type Props = {
     progress: StageProgressRow[],
     currentStage: number,
   ) => void | boolean | Promise<void | boolean>;
+  onNorthstar?: (northstar: boolean) => void;
 };
 
 
@@ -219,9 +249,11 @@ function storageKey(paperId: string) {
   return `rw_loop_${paperId}`;
 }
 
-function buildSections(extraction: LessonExtraction, assignmentText = "", sectionTitles?: string[] | null): RuntimeSection[] {
+function buildSections(extraction: LessonExtraction, assignmentText = "", sectionTitles?: string[] | null, forceTitles = false): RuntimeSection[] {
   const concept = extraction.lesson.concepts[0]?.term ?? null;
-  const plan = assignmentSections({ sheetText: assignmentText, mustInclude: sectionTitles ?? [] });
+  const plan = forceTitles && sectionTitles?.length
+    ? coachingSectionsFromTitles(sectionTitles, { exact: true })
+    : assignmentSections({ sheetText: assignmentText, namedByStudent: sectionTitles ?? [] });
   const seeds = plan.map((s) => ({
     key: s.key,
     title: s.title,
@@ -242,9 +274,15 @@ function buildSections(extraction: LessonExtraction, assignmentText = "", sectio
       teachStatus,
       teachAspect: null,
       ideas: [],
-      loopStep: teachStatus === "not_applicable" ? "probe" : "teach",
+      loopStep: "probe",
       status: "open",
-      searchStatus: memory ? "not_needed" : "required",
+      searchStatus: offersLeadsByDefault({
+        kind: section.kind,
+        mode: section.mode,
+        rubricRequiresSources: rubricTextRequiresSources(assignmentText),
+      })
+        ? "required"
+        : "not_needed",
       chosenLead: null,
       logic: null,
       logicRevealed: false,
@@ -269,7 +307,31 @@ function freshSession(assignmentText: string): Session {
     nudgeKept: false,
     nudgeRework: false,
     events: [`prompt_type_classified:${extraction.promptType}`],
+    shownAiLeads: [],
+    roadmapConfirmed: false,
+    lookAheadIndex: null,
   };
+}
+
+function roadmapIsOpen(session: Session): boolean {
+  if (session.roadmapConfirmed) return false;
+  const worked = (session.transcript ?? []).some((line) => line.who === "you" && line.k !== "roadmap" && line.k !== "plan");
+  return !worked;
+}
+
+function roadmapPlanFor(
+  session: Session,
+  facts: { structural?: string[] | null; graded?: string[] | null; wordsMin?: number | null; wordsMax?: number | null; ghostBodies?: { title?: string | null; job?: string | null }[] | null },
+) {
+  return buildStage2Roadmap({
+    assignmentText: session.assignmentText,
+    structural: facts.structural ?? null,
+    graded: facts.graded ?? null,
+    wordsMin: facts.wordsMin ?? null,
+    wordsMax: facts.wordsMax ?? null,
+    ghostBodies: facts.ghostBodies ?? null,
+    alreadyNamed: session.sections.map((item) => item.title),
+  });
 }
 
 /** How long leads wait for the model search terms before the keyword fallback. */
@@ -287,6 +349,7 @@ export function CoachingLoop({
   persist = true,
   stageProgress = [],
   onStageProgress,
+  onNorthstar,
 }: Props) {
   const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
@@ -298,8 +361,11 @@ export function CoachingLoop({
   // Before that, show a loading line, not the paste box: the confirmed
   // assignment is on its way and must not be asked for again.
   const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [entryRoadmap, setEntryRoadmap] = useState(true);
   // North star D: what Stage 1 learned (read-back, material key points, decision), for Stages 2-3.
   const [pctx, setPctx] = useState<PaperBrief | null>(null);
+  const pctxRef = useRef<PaperBrief | null>(null);
+  pctxRef.current = pctx;
   // PC-29 QA round 3: the Stage 2 opener (the plain-words assignment, "Earlier you picked …") waits
   // for the paper context instead of showing (and saying) the parsed-topic fallback first.
   const [pctxSettled, setPctxSettled] = useState(false);
@@ -308,6 +374,9 @@ export function CoachingLoop({
   /** The style + leader known so far (entry, then each checked note), so a note can change one half. */
   const fitPair = useRef<FitPair | null>(null);
   const [asideChips, setAsideChips] = useState<string[]>([]);
+  useEffect(() => {
+    clearPendingStage2(paperId);
+  }, [paperId]);
   useEffect(() => {
     if (!persist || stage < 2 || stage > 3) return;
     let live = true;
@@ -322,7 +391,7 @@ export function CoachingLoop({
         if (live && d?.ok) setPctx(d);
         // QA 4:57 PM: the style + leader they already gave (Stage 1 ideas, an older pick) gets its
         // fit check once, on Stage 2 entry, shown inline with the opener before the Intro.
-        if (live && d?.ok && stage === 2) await entryFitCheck(d, () => live);
+        // Fit-check is not a Stage 2 turn. Their idea is not rewritten or blocked.
       })
       .catch(() => undefined)
       .finally(() => {
@@ -335,7 +404,16 @@ export function CoachingLoop({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperId, persist, stage]);
+  useEffect(() => {
+    if (!persist) {
+      onNorthstar?.(false);
+      return;
+    }
+    if (pctx?.northstar) onNorthstar?.(true);
+    else if (pctx && pctx.northstar === false) onNorthstar?.(false);
+  }, [persist, pctx?.northstar, pctx, onNorthstar]);
   const introReady = !persist || pctxSettled;
+  const legacyStageBar = showLegacyStageBar({ demoMode: !persist, northstar: pctx?.northstar ?? (persist ? true : false) });
   // PC-28: the skeleton (ghost paper #1 shape, ghost #2 body titles) plus the student's own words.
   const skelSections = session?.sections ?? [];
   const skelWords: SkeletonWords = skeletonWordsFromSession(skelSections, session?.outlineDone ?? [], keptIdeas);
@@ -353,16 +431,26 @@ export function CoachingLoop({
   usePublishSkeleton(
     paperId,
     sessionLoaded
-      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), waiting: skeletonView ? null : "Building your skeleton…" }
+      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), rows: paperSectionsFromLoop(skelSections), waiting: skelSections.length ? null : "The assignment didn't name sections yet." }
       : null,
   );
   // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
   const stage1Past = useStage1Past(paperId, persist);
-  const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Stage 2 · Stance");
+  const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Earlier");
   const [idea, setIdea] = useState("");
   // Clear only the text that was sent: words typed while a reply was loading
   // stay in the box (QA 12:25 #4: a send was silently lost).
-  const clearSent = (sent: string) => setIdea((cur) => (cur.trim() === sent.trim() ? "" : cur));
+  const justSent = useRef("");
+  const clearSent = (sent: string) => {
+    justSent.current = sent.trim();
+    const key = stanceDraftKey(sessionRef.current?.sections[active]?.key);
+    if (key) {
+      delete unsentDrafts.current[key];
+      clearLocalDraft(paperId, key);
+      if (persist) void persistField(paperId, { fieldKey: key, text: "", submitted: false, resume: draftPointer({ stage: 2, sectionKey: sessionRef.current?.sections[active]?.key ?? null }) });
+    }
+    setIdea((cur) => (cur.trim() === sent.trim() ? "" : cur));
+  };
   // The box empties on send; a note that wasn't saved goes back unless they typed something new.
   const restore = (sent: string) => setIdea((cur) => (cur.trim() ? cur : sent));
   const replacingClaim = useRef(false);
@@ -391,7 +479,7 @@ export function CoachingLoop({
   useEffect(() => {
     if (stage !== 2 || !sessionLoaded || !activeKey) return;
     const unsent = unsentFor(activeKey);
-    if (unsent.trim()) setIdea((cur) => (cur.trim() ? cur : unsent));
+    if (unsent.trim() && unsent.trim() !== justSent.current) setIdea((cur) => (cur.trim() ? cur : unsent));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- per section, not per keystroke
   }, [stage, sessionLoaded, activeKey, paperId]);
   const paste = usePasteMeta();
@@ -480,6 +568,8 @@ export function CoachingLoop({
         const untouched = base.sections.every((s) => s.status === "open" && !(s.ideas ?? []).length && s.loopStep !== "confirmed");
         const keys = base.sections.map((s) => s.key).join(",");
         const want = planned.map((s) => s.key).join(",");
+        // Keep a saved named list. If the sheet named none and the student has
+        // not named any (planned empty / sections empty), do not invent a default outline.
         if (untouched && planned.length && keys !== want) {
           const extraction = base.extraction ?? extractLesson(incoming);
           base.sections = buildSections(extraction, incoming);
@@ -502,6 +592,8 @@ export function CoachingLoop({
         progress: stageProgressRef.current,
         sections: base.sections,
         resume,
+        // North-star Stance does not get repaired into Outline. Legacy and demo still do.
+        stayInStance: persist && pctxRef.current?.northstar !== false,
       });
       if (healed.healed && healed.resume) {
         base.sections = healed.sections;
@@ -536,9 +628,11 @@ export function CoachingLoop({
         const waiting = unsentSection(base.sections.map((item) => item.key), (key) => unsentFor(key));
         if (waiting >= 0) index = waiting;
       }
+      // A locked section has no choices. Pick up the first section that still needs attention.
+      if (stage === 2) index = resumeCoachingIndex(base.sections, index);
       setActive(index >= 0 ? index : 0);
       const unsent = stage === 2 ? unsentFor(base.sections[index >= 0 ? index : 0]?.key) : "";
-      if (unsent.trim()) setIdea((cur) => (cur.trim() ? cur : unsent));
+      if (unsent.trim() && unsent.trim() !== justSent.current) setIdea((cur) => (cur.trim() ? cur : unsent));
     };
     if (!persist) {
       finish(saved, []);
@@ -547,8 +641,8 @@ export function CoachingLoop({
     void fetch(`/api/papers/${paperId}/autosave`)
       .then(async (res) => (res.ok ? res.json() : null))
       .then((data: { session?: Session; drafts?: { fieldKey: string; text: string }[]; resume?: { stage?: number; screen?: string | null; sectionKey?: string } } | null) => {
-        const remote = data?.session?.sections ? data.session : null;
-        finish(remote ?? saved, data?.drafts ?? [], data?.resume?.sectionKey, data?.resume);
+        const remote = data?.session?.sections ? data.session : data?.session ?? null;
+        finish(preferSessionOnReload(remote, saved), data?.drafts ?? [], data?.resume?.sectionKey, data?.resume);
       })
       .catch(() => finish(saved, []));
     return () => {
@@ -716,9 +810,10 @@ export function CoachingLoop({
   async function saveLoop(next: Session, fieldKey: string, text: string, resume: { stage: number; sectionKey?: string }) {
     if (!persist) return true;
     await syncChain.current;
+    const sessionRow = fieldKey === "loop_session";
     const ok = await persistField(paperId, {
       fieldKey,
-      text,
+      text: sessionRow ? JSON.stringify(next) : text,
       submitted: true,
       resume: { ...resume, screen: "stance" },
       session: next,
@@ -756,10 +851,18 @@ export function CoachingLoop({
         : item,
     );
     const target = sectionContinueTarget(sections, active);
-    const result = progressAfterLogicContinue(
-      stageProgress,
-      target.kind === "section" ? "section" : "outline",
-    );
+    const legacyOutline = showLegacyStageBar({
+      demoMode: !persist,
+      northstar: pctxRef.current?.northstar ?? null,
+    });
+    const exit = resumeAfterStanceLock({
+      legacyOutline,
+      target: target.kind,
+      sectionKey: target.kind === "section" ? sections[target.index]?.key ?? null : section.key,
+    });
+    const result = exit.leaveToPapers
+      ? { blocked: false as const, nextStage: 2, progress: stageProgress }
+      : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
     const ack =
@@ -788,12 +891,13 @@ export function CoachingLoop({
         fieldKey: "loop_session",
         text: JSON.stringify(savedSession),
         submitted: true,
-        resume:
-          target.kind === "outline"
-            ? { stage: 3, screen: "outline" }
-            : { stage: 2, sectionKey: sections[nextIndex]?.key ?? null, screen: "stance" },
+        resume: exit.resume,
         session: savedSession,
       });
+    }
+    if (exit.leaveToPapers) {
+      router.push("/app");
+      return;
     }
     persistAndGo(result.progress, result.nextStage);
     if (stage >= 2 && stage <= 4) {
@@ -965,7 +1069,7 @@ export function CoachingLoop({
     // PC-31: "write my intro" gets her reframe (a question about their point); "find me examples" gets real research.
     if (isWriteRequest(text)) return "reframe";
     if (RESEARCH_ASK.test(text)) return "research";
-    if (SUMMARY_ASK.test(text)) return "summary";
+    if (SUMMARY_ASK.test(text) || wantsMaterialContext(text)) return "summary";
     if (intent === "content_question") return "answer";
     if (intent === "request_help" || isLostSaying(text)) return "lost";
     return null;
@@ -975,6 +1079,7 @@ export function CoachingLoop({
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
+    // "Ask me questions" stays in the chat. It does not open lead cards.
     const mode = forced ?? answerModeFor(intent, said);
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
@@ -1003,15 +1108,17 @@ export function CoachingLoop({
     // the next turn and a reload); the aside marker only shapes her next ask.
     const transcript = withLines([...more, ...paras.map((text): LoopLine => ({ k: section.key, who: "pau", text }))]);
     const moveToProbe = intent === "request_probe" && (turn === "teach_card" || turn === "mirror");
+    const askedForSources = RESEARCH_ASK.test(said) || SUMMARY_ASK.test(said);
     const next: Session = {
       ...session,
       transcript,
       aside: { k: section.key, at: transcript.length, paras: [], intent },
-      sections: moveToProbe
-        ? session.sections.map((item) =>
-            item.key === section.key ? { ...item, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" } : item,
-          )
-        : session.sections,
+      sections: session.sections.map((item) => {
+        if (item.key !== section.key) return item;
+        if (askedForSources) return { ...item, loopStep: "search" as const, searchStatus: "required" as const };
+        if (moveToProbe) return { ...item, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" };
+        return item;
+      }),
       events: [...session.events, `stance_${intent}`],
     };
     commit(next);
@@ -1098,7 +1205,6 @@ export function CoachingLoop({
     );
     paste.reset();
     clearSent(note);
-    void fitCheck(note, section.key);
   }
 
   async function onProbeSave(more: LoopLine[], opts?: { fromTeach?: boolean; replace?: boolean; text?: string; append?: boolean }) {
@@ -1120,34 +1226,36 @@ export function CoachingLoop({
     const live = (sessionRef.current ?? session)?.sections.find((item) => item.key === section.key) ?? section;
     const probed = afterProbe(live, note, replacingClaim.current);
     // An added reply over the confirm goes back to the confirm with both notes, not to new directions.
-    const step = opts?.append ? { ...probed, loopStep: "summarize" as const } : probed;
+    const probedStep = opts?.append ? { ...probed, loopStep: "confirm" as const } : probed;
+    const logic = checkNotes({ ...live, ...teach }, note, null);
+    const step = applyProbeLogic(probedStep, logic);
     replacingClaim.current = false;
     const transcript = withLines(more);
+    const logicPatch = step.showWarning
+      ? { logic, logicRevealed: true as const, continued: false }
+      : { logic: null, logicRevealed: false as const, continued: false };
     const nextSession: Session = {
       ...session,
       transcript,
       sections: session.sections.map((item) =>
-        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep: step.loopStep } : item,
+        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep: step.loopStep, ...logicPatch } : item,
       ),
     };
     if (!(await saveLoop(nextSession, `stance:${section.key}`, note, { stage: 2, sectionKey: section.key }))) {
       restore(note);
       return;
     }
-    const reel =
-      section.mode === "lesson" && section.concept
-        ? highlightReelFor({ answer: note, concept: section.concept })
-        : null;
-    const seeded = reel ? seedLeadFromHighlight(reel) : null;
     const ratio = paste.meta.pastedChars + paste.meta.typedChars > 0 ? paste.meta.pasteRatio : 0;
     updateSection(
       section.key,
       {
         ...teach,
         ideas: step.ideas,
-        chosenLead: seeded?.name ?? live.chosenLead,
+        chosenLead: live.chosenLead && !isOwnIdeaLead(live.chosenLead, [note, ...live.ideas]) ? live.chosenLead : null,
         loopStep: step.loopStep,
-        ...(opts?.replace ? { logic: null, logicRevealed: false } : {}),
+        ...(step.showWarning
+          ? { logic, logicRevealed: true, continued: false }
+          : { logic: null, logicRevealed: false, continued: false }),
       },
       {
         transcript,
@@ -1166,20 +1274,134 @@ export function CoachingLoop({
     );
     paste.reset();
     clearSent(note);
-    void fitCheck(note, section.key);
+  }
+
+  function rememberShownLeads(names: string[], extra?: Partial<Session>): string[] {
+    const prev = sessionRef.current?.shownAiLeads ?? session?.shownAiLeads ?? [];
+    const next = [...prev];
+    for (const name of names) {
+      const n = name.trim();
+      if (n && !next.includes(n)) next.push(n);
+    }
+    return next;
   }
 
   function onNameLead(text: string, more: LoopLine[]) {
     if (!section || !text.trim()) return;
-    updateSection(section.key, { chosenLead: text.trim(), loopStep: "summarize" }, { transcript: withLines(more) });
+    const name = text.trim();
+    if (isOwnIdeaLead(name, section.ideas)) {
+      updateSection(section.key, { loopStep: "confirm", sourceCard: null, chosenLead: section.chosenLead && !isOwnIdeaLead(section.chosenLead, section.ideas) ? section.chosenLead : null }, { transcript: withLines(more) });
+      return;
+    }
+    updateSection(
+      section.key,
+      {
+        chosenLead: name,
+        leadTier: "safe",
+        loopStep: "summarize",
+        sourceCard: cardFromLeadResearch({ name, idea: keptIdeas(section.ideas).join(" "), concept: section.concept, rubricRef: section.rubricRef }),
+        studentUse: "",
+      },
+      { transcript: withLines(more), shownAiLeads: rememberShownLeads([name]) },
+    );
     log("section_lead_picked");
     clearSent(idea);
   }
 
   function onPickLead(lead: PreparedLead, more: LoopLine[]) {
     if (!section) return;
-    updateSection(section.key, { chosenLead: lead.name, loopStep: "summarize" }, { transcript: withLines(more) });
+    if (isOwnIdeaLead(lead.name, section.ideas)) {
+      updateSection(section.key, { loopStep: "confirm", sourceCard: null }, { transcript: withLines(more) });
+      return;
+    }
+    updateSection(
+      section.key,
+      {
+        chosenLead: lead.name,
+        leadTier: lead.isWildcard ? "wildcard" : "safe",
+        loopStep: "summarize",
+        sourceCard: cardFromLeadResearch({ name: lead.name, idea: keptIdeas(section.ideas).join(" "), concept: section.concept, rubricRef: section.rubricRef, research: lead.whyFits }),
+        studentUse: "",
+      },
+      { transcript: withLines(more), shownAiLeads: rememberShownLeads([lead.name]) },
+    );
     log(lead.isWildcard ? "lead_wildcard_picked" : "section_lead_picked");
+  }
+
+  function onShowMoreLeads(more: LoopLine[]) {
+    if (!session || !section) return;
+    const visible = [
+      ...(examples?.candidates ?? []).map((c) => c.name),
+    ];
+    updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more), shownAiLeads: rememberShownLeads(visible) });
+    log("lead_batch_shown");
+  }
+
+  function onUseSource(more: LoopLine[], studentUse: string) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "select", studentUse }, { transcript: withLines(more) });
+  }
+
+  function onSkipSource(more: LoopLine[]) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "search", sourceCard: null, studentUse: "" }, { transcript: withLines(more) });
+  }
+
+  function onSelectIdea(more: LoopLine[], text: string) {
+    if (!section) return;
+    const ideas = text.trim() ? [...keptIdeas(section.ideas), text.trim()] : section.ideas;
+    updateSection(section.key, { ideas, loopStep: "confirm", studentUse: text.trim() || section.studentUse }, { transcript: withLines(more) });
+  }
+
+  function onNotYet(more: LoopLine[]) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "probe" }, { transcript: withLines(more) });
+    log("section_not_yet");
+  }
+
+  async function onNamedSections(text: string): Promise<{ ok: true } | { ok: false }> {
+    if (!session) return { ok: false };
+    const plans = plansFromStudentSections(text);
+    if (!plans.length) return { ok: false };
+    const sections = buildSections(session.extraction, session.assignmentText, plans.map((p) => p.title));
+    const next: Session = {
+      ...session,
+      sections,
+      activeIndex: 0,
+      transcript: withLines([
+        { k: "plan", who: "pau", text: UNNAMED_SECTIONS_TEACH },
+        { k: "plan", who: "you", text },
+        // Tag the ack with section 1 so it appears before that section's teach + probe (QA #107).
+        { k: sections[0]?.key ?? "plan", who: "pau", text: namedSectionsAck(plans.map((p) => p.title)) },
+      ]),
+    };
+    // Persist and confirm the write before the ack + Section 1 teach/probe (QA #110).
+    if (!(await saveLoop(next, "loop_session", text, { stage: 2, sectionKey: sections[0]?.key }))) {
+      return { ok: false };
+    }
+    commit(next);
+    setActive(0);
+    return { ok: true };
+  }
+
+  async function onRoadmapConfirm(rows: { title: string }[]) {
+    const base = sessionRef.current ?? session;
+    if (!base || !rows.length) return;
+    const sections = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true);
+    const next: Session = {
+      ...base,
+      sections,
+      activeIndex: 0,
+      roadmapConfirmed: true,
+      lookAheadIndex: null,
+      transcript: withLines([
+        { k: "roadmap", who: "pau", text: "Here's the paper, section by section." },
+        { k: "roadmap", who: "you", text: "This looks right" },
+      ]),
+    };
+    if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
+    commit(next);
+    setActive(0);
   }
 
   /** The model's relevance verdict for a note (null: it didn't answer, rules decide). */
@@ -1236,21 +1458,53 @@ export function CoachingLoop({
     // Every kept note stays at lock-in; an added reply never silently replaces the thesis (QA 8:31 AM).
     const current = base.sections.find((item) => item.key === section.key) ?? section;
     const kept = keptIdeas(current.ideas);
-    const notes = kept.join(" ");
-    // Relevance first, on every section: ask the model now, use it at "Yes, check it".
+    const lockedNotes = confirmedNotes(kept);
+    // Check the sentence being locked. An earlier note they already replaced must not fail this lock.
+    const notes = lockedNotes.join(" ") || kept.join(" ");
     relevance.current = { key: `${section.key}:${notes}`, verdict: fetchRelevance(notes, section.title) };
     const logic = checkNotes(current, notes, null);
+    const snap = buildConfirmSnapshot({
+      sectionTitle: current.title,
+      ideas: kept,
+      leaderName: current.chosenLead,
+      leaderTier: current.leadTier,
+      style: [current.teachAspect, current.concept].find((item) => item && item !== SOMETHING_ELSE) ?? null,
+      verifiedSources: current.sourceCard?.isCitable ? 1 : 0,
+    });
+    // QA #103: Yes, lock it in locks a clean idea, or an idea they already continued anyway.
+    // A warning still never hard-stops, and does not replace the lock choices.
+    if (logic.result.tier === "pass" || current.continued) {
+      updateSection(
+        section.key,
+        {
+          logic,
+          logicRevealed: true,
+          ideas: kept,
+          lockedNotes,
+          confirmSnapshot: snap,
+          skeletonTitle: snap.skeletonTitle,
+          skeletonSummary: snap.skeletonSummary,
+        },
+        { transcript: withLines(more) },
+      );
+      void continueAfterLogic("pass", []);
+      return;
+    }
     updateSection(
       section.key,
       {
         loopStep: "logic_check",
         logic,
-        logicRevealed: false,
+        logicRevealed: true,
         ideas: kept,
+        lockedNotes,
+        confirmSnapshot: snap,
+        skeletonTitle: snap.skeletonTitle,
+        skeletonSummary: snap.skeletonSummary,
       },
       { transcript: withLines(more) },
     );
-    log("logic_opener_shown");
+    log("logic_check_run");
   }
 
   async function onLogicOpener(choice: "yes" | "tweak", more: LoopLine[]) {
@@ -1303,7 +1557,9 @@ export function CoachingLoop({
       return;
     }
     if (choice === "continued") {
-      void continueAfterLogic("continued", more);
+      // Continue anyway is the warning's secondary, not a lock. They can still Yes, lock it in / Not yet.
+      updateSection(section.key, afterContinueAnyway(), { transcript: withLines(more) });
+      log("logic_strong_continued");
       return;
     }
     if (choice === "keep") {
@@ -1342,31 +1598,6 @@ export function CoachingLoop({
       activeIndex: 0,
     });
     setActive(0);
-  }
-
-  // ── Stage 3: one section at a time. The final step is the old Continue.
-  async function finishOutline(base: Session) {
-    const sections = outlineSectionsForContinue(base.sections, outlineDrafts.current);
-    const nextSession = { ...base, sections };
-    commit(nextSession);
-    if (persist) {
-      for (const item of sections) {
-        const outlineText = keptIdeas(item.ideas).join("\n");
-        if (!outlineText.trim()) continue;
-        const ok = await persistField(paperId, {
-          fieldKey: `outline:${item.key}`,
-          text: outlineText,
-          submitted: true,
-          resume: { stage: 3, sectionKey: item.key, screen: "outline" },
-          session: nextSession,
-        });
-        if (!ok) {
-          setThinNote("Couldn't save the outline.");
-          return;
-        }
-      }
-    }
-    await continueProductStage();
   }
 
   async function onOutlineSend(key: string, text: string, more: LoopLine[]) {
@@ -1444,23 +1675,34 @@ export function CoachingLoop({
         defaultTeachCard(subject === "your topic" ? clipWords(section.concept, 60) : subject, section.rubricRef)
       : null;
   const followUp = section?.mode === "lesson" && idea.trim() ? teachThenAsk(idea) : null;
+  const wantsSources = section?.loopStep === "search";
   const examples =
-    section && section.mode === "lesson"
+    section && wantsSources
       ? exampleLeadBatch({
           concept: subject === "your topic" ? section.concept : subject,
           assignmentText: subject === "your topic" ? session.assignmentText : subject,
-          studentIdea: keptIdeas(section.ideas).join(" "),
+          studentIdea:
+            section.logic && section.logic.result.tier !== "pass"
+              ? ""
+              : keptIdeas(section.ideas).join(" "),
           rubricRef: section.rubricRef,
           section: { key: section.key, title: section.title },
           searchTerm: searchTerms.key === termCacheKey ? searchTerms.map[section.key] ?? null : null,
+          materials: (pctx?.summaries ?? []).map((item) => ({
+            title: item.title,
+            points: item.points,
+            url: item.sources?.[0]?.url ?? null,
+            fromStudent: item.kind === "reading" || item.kind === "assignment",
+          })),
         })
       : null;
+  const shownNames = new Set(session.shownAiLeads ?? []);
   const batch =
     examples?.personalized
       ? assembleLeadBatch({
-          candidates: examples.candidates,
-          wildcard: examples.wildcard,
-          aiSuggestedSoFar: session.answers.filter((answer) => answer.kind === "probe").length > 8 ? 20 : 0,
+          candidates: examples.candidates.filter((c) => !shownNames.has(c.name)),
+          wildcard: examples.wildcard && !shownNames.has(examples.wildcard.name) ? examples.wildcard : null,
+          aiSuggestedSoFar: (session.shownAiLeads ?? []).length,
           under18: false,
         })
       : null;
@@ -1475,6 +1717,13 @@ export function CoachingLoop({
         })
       : null;
 
+  const sheetNamedCount = assignmentSections({
+    sheetText: session.assignmentText,
+    structuralRequirements: pctx?.requirements?.structuralRequirements?.value ?? null,
+  }).length;
+  const namesAreSaved = session.sections.length > 0 && Boolean(session.roadmapConfirmed);
+  const stanceReady = sheetNamedCount > 0 || namesAreSaved;
+
   return (
     <div className="mx-auto max-w-3xl pb-24">
       {moving ? (
@@ -1482,23 +1731,69 @@ export function CoachingLoop({
           Opening the next stage…
         </p>
       ) : null}
-      {stage >= 4 ? (
-        <div className="mb-4 flex items-center gap-3">
-          {/* Sources already has a shell in PLAN.md; presence only, no Stage 4 logic. */}
-          {stage === 4 ? <PauFace alive className="h-10 w-10 shrink-0" /> : null}
-          <p className={dsEyebrow}>
-            Stage {stage} of {STAGE_LABELS.length} · {STAGE_LABELS[stage - 1]}
-          </p>
-        </div>
+      {stage === 2 && session && introReady && (session.sections.length === 0 || roadmapIsOpen(session) || (entryRoadmap && session.sections.length > 0)) ? (
+        <Stage2Roadmap
+          doneTitles={session.sections.filter((item) => item.status === "confirmed" || item.status === "skipped").map((item) => item.title)}
+          {...roadmapPlanFor(session, {
+            structural: pctx?.requirements?.structuralRequirements?.value ?? null,
+            graded: pctx?.readback?.graded ?? null,
+            wordsMin: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMin ?? null : null,
+            wordsMax: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMax ?? null : null,
+            ghostBodies: (skeletonView?.blocks ?? []).filter((block) => block.group === "body").map((block) => ({ title: block.title || block.sub, job: block.sub })),
+          })}
+          onConfirm={async (rows) => {
+            if (!rows.length) return;
+            await onRoadmapConfirm(rows);
+            const saved = sessionRef.current;
+            if (saved?.roadmapConfirmed && saved.sections.length > 0) setEntryRoadmap(false);
+          }}
+        />
       ) : null}
-
+      {stage === 2 && !session?.sections.length && !introReady ? (
+        <p className="text-sm text-rw-ink" role="status">
+          Opening Stance…
+        </p>
+      ) : null}
       {stage === 2 && section && !introReady ? (
         <p className="text-sm text-rw-ink" role="status">
           Opening Stance…
         </p>
       ) : null}
-      {stage === 2 && section && introReady ? (
+      {stage === 2 && section && introReady && !roadmapIsOpen(session) && !entryRoadmap && stanceReady ? (
         <StanceChat
+          afterRoadmap
+          onGoBack={() => {
+            const base = sessionRef.current;
+            if (!base) return;
+            if (base.lookAheadIndex != null) {
+              commit({ ...base, lookAheadIndex: null });
+              return;
+            }
+            if (base.activeIndex > 0) {
+              const index = base.activeIndex - 1;
+              const next = { ...base, activeIndex: index, lookAheadIndex: null };
+              setActive(index);
+              commit(next);
+              return;
+            }
+            commit({ ...base, lookAheadIndex: -1 });
+          }}
+          lookAhead={(() => {
+            if (session.lookAheadIndex == null) return null;
+            if (session.lookAheadIndex < 0) {
+              const plan = roadmapPlanFor(session, {
+                structural: pctx?.requirements?.structuralRequirements?.value ?? null,
+                graded: pctx?.readback?.graded ?? null,
+                wordsMin: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMin ?? null : null,
+                wordsMax: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMax ?? null : null,
+                ghostBodies: (skeletonView?.blocks ?? []).filter((block) => block.group === "body").map((block) => ({ title: block.title || block.sub, job: block.sub })),
+              });
+              return { title: "The roadmap", job: plan.lines.join(" ") };
+            }
+            const ahead = session.sections[session.lookAheadIndex];
+            return { title: ahead?.title ?? "This section", job: ahead?.needs ?? "This section's job." };
+          })()}
+          legacyStageBar={legacyStageBar}
           sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
           skeleton={skeleton}
           earlier={stage1Past}
@@ -1514,7 +1809,7 @@ export function CoachingLoop({
                     : isQuestionTopic(subject)
                       ? "This is the question your paper answers. We'll work through it one section at a time."
                       : assignmentPurposeLine(subject),
-            }),
+            }, { requirements: pctx?.requirements ?? null, sheetText: session.assignmentText }),
             purpose: STAGE_PURPOSE[2],
             earlier: stage2Earlier(pctx?.decision, pctx?.leader, pctx?.options?.options ?? [], pctx ? (fitPairFromContext(pctx, sessionRef.current?.assignmentText ?? "")?.leader ?? null) : null) ?? (pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint)),
             fit: entryFit,
@@ -1566,10 +1861,36 @@ export function CoachingLoop({
                 }
               : null
           }
+          searchTerms={
+            searchTerms.key === termCacheKey && searchTerms.map[section.key]
+              ? [{ term: searchTerms.map[section.key]!, why: "Built from your note and the assignment." }]
+              : undefined
+          }
+          sourceCard={section.sourceCard ?? null}
+          studentUse={section.studentUse ?? ""}
+          onStudentUse={(text) => updateSection(section.key, { studentUse: text })}
+          voiceOn={false}
           transcript={session.transcript ?? []}
           aside={session.aside ?? null}
           asideChips={asideChips}
           classify={classifyIntent}
+          onNameSections={async (text) => {
+            const base = sessionRef.current;
+            if (!base || base.roadmapConfirmed) return false;
+            if (base.sections.some((item) => item.status === "confirmed" || item.status === "skipped")) return false;
+            if (
+              assignmentSections({
+                sheetText: base.assignmentText,
+                structuralRequirements: pctx?.requirements?.structuralRequirements?.value ?? null,
+              }).length
+            ) {
+              return false;
+            }
+            const plans = plansFromStudentSections(text);
+            if (!utteranceNamesSections(text, plans.map((plan) => plan.title))) return false;
+            const saved = await onNamedSections(text);
+            return saved.ok;
+          }}
           onAside={onAside}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
@@ -1608,64 +1929,53 @@ export function CoachingLoop({
             triggersSkip: () => log("memory_triggers_skipped"),
             nameLead: onNameLead,
             pickLead: onPickLead,
+            showMoreLeads: (more) => {
+              const names = [...(batch?.ranked ?? []).map((l) => l.name), batch?.wildcard?.name ?? ""];
+              if (!session || !section) return;
+              updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more), shownAiLeads: rememberShownLeads(names) });
+              log("lead_batch_shown");
+            },
+            useSource: onUseSource,
+            skipSource: onSkipSource,
+            selectIdea: onSelectIdea,
             confirm: onConfirm,
+            notYet: onNotYet,
             logicOpener: onLogicOpener,
             logicResult: onLogicResult,
             skipSection: onSkipSection,
             discuss: onDiscuss,
             jumpTo: (index) => {
-              if (index < 0) return;
+              const base = sessionRef.current ?? session;
+              if (!base) return;
+              if (index < 0) {
+                const legacy = showLegacyStageBar({
+                  demoMode: !persist,
+                  northstar: pctxRef.current?.northstar ?? null,
+                });
+                if (!legacy) router.push("/app");
+                return;
+              }
+              const next = {
+                ...base,
+                activeIndex: index,
+                lookAheadIndex: null,
+                events: [...base.events, "section_skip_reminder_clicked"],
+              };
               setActive(index);
-              commit({ ...session, activeIndex: index });
-              log("section_skip_reminder_clicked");
+              commit(next);
+              syncSession(next, base.sections[index]?.key ?? "");
             },
             promptType: onPromptType,
           }}
         />
       ) : null}
 
-      {stage === 3 &&
-      productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (
-        <OutlineChat
-          sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
-          skeleton={skeleton}
-          earlier={stage2Past}
-          pick={pctx?.decision ? pickPhrase(pctx.decision, pctx.options?.options ?? []) : null}
-          leader={pickedLeader(pctx ? { leader: pctx.leader ?? undefined, decision: pctx.decision ?? undefined, options: pctx.options ?? undefined } : null)}
-          paperId={paperId}
-          persist={persist}
-          voice={persist && paperStage === 3}
-          sections={session.sections}
-          done={session.outlineDone ?? []}
-          transcript={session.outlineTranscript ?? []}
-          aside={session.outlineAside ?? null}
-          classify={classifyIntent}
-          onAside={onOutlineAside}
-          flags={Object.fromEntries(
-            session.sections
-              .filter((item) => item.continued && item.logic && item.logic.result.tier !== "pass")
-              // QA 1:11 AM #2: an off-prompt flag from the old question extraction (sources line read as the
-              // question) doesn't carry into Stage 3 when the notes do answer the real question.
-              .filter(
-                (item) =>
-                  !(item.logic!.result.citedTerm?.rubricRef === "prompt" || /doesn't answer the question your prompt asks/i.test(item.logic!.result.reason ?? "")) ||
-                  !notesOnPrompt(keptIdeas(item.ideas).join(" "), realQuestion, session.assignmentText ?? ""),
-              )
-              .map((item) => [item.key, item.logic!.result.reason || LOGIC_STRONG_HEADLINE]),
-          )}
-          saving={outlineSaving || moving}
-          error={thinNote}
-          skipped={skipped.map((item) => ({ key: item.key, title: item.title }))}
-          voiceNote={voice.note}
-          onSend={(key, text, more) => void onOutlineSend(key, text, more)}
-          onReopen={onOutlineReopen}
-          onFinish={() => void finishOutline(session)}
-          onGoBack={(key) => {
-            setActive(session.sections.findIndex((sectionItem) => sectionItem.key === key));
-            log("section_skip_reminder_clicked");
-            router.push(`/app/papers/${paperId}/stage/2`);
-          }}
-        />
+      {stage === 3 ? (
+        <p className="mx-auto max-w-xl px-4 py-6 text-sm text-ds-ink-soft" data-stage3-skeleton>
+          This paper&apos;s sections are on the skeleton. Open one to draft from the ideas you locked.
+          {" "}
+          <a className="underline" href={`/app/papers/${paperId}`}>Open your paper</a>
+        </p>
       ) : null}
 
       {stage === 4 &&
@@ -1783,7 +2093,7 @@ export function CoachingLoop({
         <div className="fixed inset-x-0 bottom-0 border-t border-rw-ink/10 bg-white px-4 py-3 text-sm">
           {skipped.map((item) => (
             <p key={item.key}>
-              You skipped {item.title}. It needs to be finished before you start your draft.{" "}
+              You skipped {item.title}. You can come back to it anytime.{" "}
               <button
                 type="button"
                 className="font-semibold text-rw-teal"
@@ -1942,9 +2252,9 @@ function StageFive({
   if (locked) {
     return (
       <div className="mt-8 rounded-xl bg-white p-4">
-        <h2 className="font-display text-2xl">Drafting locked</h2>
+        <h2 className="font-display text-2xl">Write in your words</h2>
         <p className="mt-2 text-sm text-rw-ink/75">
-          Finish or skip every section before the draft opens. Skipped sections still need to be finished.
+          You can write any section, or go back to one you skipped.
         </p>
         {skipped.map((title) => (
           <button key={title} type="button" className="mt-2 block text-sm font-semibold text-rw-teal" onClick={() => onJump(title)}>

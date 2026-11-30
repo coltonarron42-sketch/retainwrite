@@ -208,14 +208,25 @@ describe("highlight reel and leads", () => {
     expect(batch.wildcard?.preselected).toBe(false);
     expect(batch.ranked.every((lead) => lead.preselected === false)).toBe(true);
 
+    // remaining 2 (spec §3.3 D): 1 safe + 1 wildcard
     const atCap = assembleLeadBatch({
       aiSuggestedSoFar: 18,
       candidates: [ranked("A", 0.8), ranked("B", 0.7), ranked("C", 0.6), ranked("D", 0.5)],
       wildcard,
     });
-    expect(atCap.wildcard).toBeNull();
-    expect(atCap.trimmedWildcard).toBe(true);
-    expect(atCap.ranked.length).toBe(2);
+    expect(atCap.wildcard?.isWildcard).toBe(true);
+    expect(atCap.trimmedWildcard).toBe(false);
+    expect(atCap.ranked.length).toBe(1);
+
+    // remaining 1: 1 safe, no wildcard
+    const lastSlot = assembleLeadBatch({
+      aiSuggestedSoFar: 19,
+      candidates: [ranked("A", 0.8), ranked("B", 0.7), ranked("C", 0.6), ranked("D", 0.5)],
+      wildcard,
+    });
+    expect(lastSlot.wildcard).toBeNull();
+    expect(lastSlot.trimmedWildcard).toBe(true);
+    expect(lastSlot.ranked.length).toBe(1);
 
     expect(() => assertCanAddAiLead(RESEARCH_LEADS_MAX_PER_PAPER)).toThrow(/cap/i);
     const full = assembleLeadBatch({
@@ -503,7 +514,7 @@ describe("section locking, counterargument, and outline export", () => {
     ];
     expect(assertSectionStepUnlocked(sections, "b", "teach").ok).toBe(false);
     expect(nextSectionUnlocks(sections, "a")).toBe(true);
-    expect(stage5Locked([{ status: "skipped" }, { status: "confirmed" }])).toBe(true);
+    expect(stage5Locked([{ status: "skipped" }, { status: "confirmed" }])).toBe(false);
     expect(stage5Locked([{ status: "confirmed" }])).toBe(false);
     const state = { saved: true };
     expect(previewWritesNothing(state)).toBe(state);

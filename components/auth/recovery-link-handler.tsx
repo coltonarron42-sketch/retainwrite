@@ -59,7 +59,7 @@ export function RecoveryLinkHandler({
       <p className={`mt-4 ${dsError}`} role="alert">
         {resetErrorMessage(error)}
       </p>
-      <div className="mt-8 rounded-[12px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
+      <div className="mt-8 rounded-[10px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
         <ForgotPasswordForm />
       </div>
     </>

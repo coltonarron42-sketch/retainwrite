@@ -30,6 +30,8 @@ export const PARSE_TIMEOUT_MS = 12_000;
 export function isFormatOrLengthLine(value: string | null | undefined): boolean {
   const text = value?.replace(/\s+/g, " ").trim() ?? "";
   if (!text) return false;
+  // "Write a 2-page response paper in APA" is the assignment they pasted, not a bare format line.
+  if (/\bwrite\s+(?:a|an)\b/i.test(text) && /\b(paper|essay|response|analysis|reflection)\b/i.test(text)) return false;
   if (/^\(?\d{3,5}\s*words?\)?/i.test(text)) return true;
   const hits = text.match(/\b(words?|pages?|double|spaced|mla|apa|chicago|format|spacing|font|margin)\b/gi) ?? [];
   if (hits.length < 2) return false;

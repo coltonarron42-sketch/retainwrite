@@ -309,8 +309,9 @@ describe("PC-32 Stage 1 ideas: acknowledge, summarize back, note, move on (Colto
   });
   it("the voice persona keeps Stage 1 light and never an interview", () => {
     const persona = src("lib/voice/realtime/persona.ts");
-    expect(persona).toMatch(/Keep it light: this is never an interview/);
-    expect(persona).toMatch(/no probing, no "why" chains/);
+    expect(persona).toMatch(/Not an interview/);
+    expect(persona).toMatch(/Begin coaching/);
+    expect(persona).not.toMatch(/no probing, no "why" chains/);
   });
 });
 
@@ -327,7 +328,7 @@ describe("QA Nov 25 (main): read-back facts only", () => {
     expect(src("lib/stage1/confirm-reply.ts")).not.toContain("withYear(");
   });
   it("(c) a second style chip replaces an untouched chip prefill", () => {
-    expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("/^I'd pick [^.]{1,60} because\\s*$/.test(d) ? `I'd pick ${o.label} because ` : d");
+    expect(src("components/stages/stage1/assignment-intake.tsx")).not.toContain("I'd pick ${o.label} because");
   });
 });
 

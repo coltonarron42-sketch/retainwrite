@@ -192,7 +192,7 @@ function shortSource(raw: string): string | null {
   return raw.slice(0, 100).replace(/\s+\S*$/, "") + "…";
 }
 
-function sourcesPhrase(req: AssignmentRequirements): string | null {
+export function sourcesPhrase(req: AssignmentRequirements): string | null {
   const sources = req.requiredSources.value;
   if (!sources) return null;
   const named = namedSource(req);
@@ -386,6 +386,26 @@ export const RECONFIRM_ASK = "Look right now? If so, we're ready to roll.";
  * The read-back as ONE reply (PLAN.md 9): a few paragraphs in a single message,
  * ending with the one thing Pau needs, or the invitation to confirm.
  */
+
+/** Keep a typed "in plain words" ask in step with the stored length after a correction (QA #98). */
+export function syncAskLength(ask: string, req: AssignmentRequirements): string {
+  const length = req.length.value;
+  if (!ask || !length) return ask;
+  const range = (a?: number, b?: number) =>
+    a && b && a !== b ? `${a.toLocaleString("en-US")}–${b.toLocaleString("en-US")}` : a ? a.toLocaleString("en-US") : b ? b.toLocaleString("en-US") : null;
+  const pages = range(length.pagesMin, length.pagesMax);
+  const words = range(length.wordsMin, length.wordsMax);
+  let out = ask;
+  if (pages) {
+    out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?-page\b/gi, `${pages}-page`);
+    out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?\s+pages?\b/gi, `${pages} pages`);
+  } else if (words) {
+    out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?-word\b/gi, `${words}-word`);
+    out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?\s+words?\b/gi, `${words} words`);
+  }
+  return out;
+}
+
 export function readBackParas(
   full: AssignmentRequirements,
   opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string; reconfirm?: boolean } = {},
@@ -429,7 +449,7 @@ function readBackParasRaw(
     const sectionsLine = listedAsSections
       ? `The paper's sections are ${joinList(sectionTitles)}.`
       : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
-    const formatLeftover = leftover;
+    const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
     const sourcesLine = sources ? `It calls for ${sources}.` : "";
     const strong = nonSectionMustInclude(p.mustInclude, sectionTitles).filter((item) => {
@@ -440,7 +460,7 @@ function readBackParasRaw(
     const gradedItems = mergeGradedLines(view, p.graded);
     const plainParas = [
       [facts, citationGapLine(view, opts.pendingAsk ?? null)].filter(Boolean).join(" "),
-      `In plain words, here's what it's asking: ${p.ask.replace(/\s+/g, " ").trim()}`,
+      `In plain words, here's what it's asking: ${syncAskLength(p.ask, view).replace(/\s+/g, " ").trim()}`,
       [
         sectionsLine,
         formatLeftover.length ? `You'll also need ${joinList(formatLeftover)}.` : "",
@@ -466,10 +486,22 @@ function readBackParasRaw(
 }
 
 
+/** Length, citation style, and bare "format" facts already have their own lines (QA #105). */
+export function isLengthOrCitationFact(item: string): boolean {
+  const t = item.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/\b(apa|mla|chicago|turabian|harvard|ieee|vancouver)(?:\s*\d+)?(?:\s*(?:format|style|citation))?\b/i.test(t) && !/\bsources?\b/i.test(t)) return true;
+  if (/\b(citation style|citation format|in-text citations?)\b/i.test(t)) return true;
+  if (/\b\d+\s*[–-]?\s*(page|pages|word|words)\b|\b\d+-page\b|\bpage length\b|\bword count\b/i.test(t)) return true;
+  if (/^(?:a\s+)?(?:\d+-)?(?:page|pages|word|words)\s+(?:response\s+)?(?:paper|essay|length)\b/i.test(t)) return true;
+  return false;
+}
+
 /** Success-criteria phrases that are not already listed as section titles. */
 export function nonSectionMustInclude(mustInclude: string[], sectionTitles: string[]): string[] {
   const said = sectionTitles.join(" ").toLowerCase();
   return mustInclude.filter((item) => {
+    if (isLengthOrCitationFact(item)) return false;
     const kind = kindOfSection(item);
     if (kind === "intro" || kind === "body" || kind === "counterargument" || kind === "conclusion") return false;
     const key = item.toLowerCase().replace(/^(?:a|an|the)\s+/, "").trim();
@@ -573,7 +605,7 @@ function ackFromUpdates(updates?: CorrectionDelta | null): string | null {
 export function plainFromStoredFacts(full: AssignmentRequirements, sheetText = "", prior?: ReadbackPlain | null): ReadbackPlain {
   const { view } = trustedView(full);
   const plan = assignmentSectionsFromRequirements(view, { mustInclude: prior?.mustInclude, sheetText });
-  const ask = (prior?.ask || view.promptQuestion.value || view.topic.value || "").replace(/\s+/g, " ").trim();
+  const ask = syncAskLength((prior?.ask || view.promptQuestion.value || view.topic.value || "").replace(/\s+/g, " ").trim(), view);
   return {
     ask,
     mustInclude: prior?.mustInclude?.length ? prior.mustInclude : [],

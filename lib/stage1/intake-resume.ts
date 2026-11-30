@@ -15,24 +15,9 @@ export type IntakeResume = {
   screen: "coaching" | "gate" | "stay";
 };
 
-/** Reload should continue, not restart get-to-know-you after later answers exist. */
-export function resumeIntake(planIds: string[], answeredIds: string[]): IntakeResume {
-  const answered = new Set(answeredIds);
-  if (answered.has("stance_early")) {
-    return { index: planIds.length, skipInterest: false, screen: "gate" };
-  }
-  const later = ["bg_comfort", "coaching_take", "personal_1", "fallback_voice"].some((id) =>
-    answered.has(id),
-  );
-  const hasInterest = planIds.some((id) => id.startsWith("interest_") && answered.has(id));
-  const skipInterest = later && !hasInterest;
-  const ids = skipInterest ? planIds.filter((id) => !id.startsWith("interest_")) : planIds;
-  const index = resumeQuestionIndex(ids, answeredIds);
-  return {
-    index,
-    skipInterest,
-    screen: index < ids.length ? "coaching" : "stay",
-  };
+/** A resume opens the assignment summary. Old answers are not asked again. */
+export function resumeIntake(planIds: string[], _answeredIds: string[]): IntakeResume {
+  return { index: planIds.length, skipInterest: false, screen: "stay" };
 }
 
 /** A refresh should reopen the question in progress, not the assignment checklist. */
@@ -41,17 +26,8 @@ export function intakeScreenAfterLoad(input: {
   resumeQuestionId?: string | null;
   hasAnswers: boolean;
 }): "card" | "coaching" | "gate" | "story" | "stance" {
-  if (input.resumeScreen === "gate") return "gate";
-  // Typing the early take (draft autosave says "coaching"): reopen that box.
-  if (input.resumeQuestionId === "stance_early") return input.resumeScreen === "coaching" ? "stance" : "gate";
-  if (input.resumeScreen === "story") return "story";
-  if (
-    input.resumeScreen === "coaching" ||
-    Boolean(input.resumeQuestionId) ||
-    input.hasAnswers
-  ) {
-    return "coaching";
-  }
+  // t299u: a resume opens the assignment summary. Never the interview, story, gate, or early take.
+  void input;
   return "card";
 }
 
@@ -71,15 +47,9 @@ export function stanceStartBlockers(input: {
    */
   northstar?: { catchUpDone: boolean; decided: boolean };
 }): string[] {
-  const reasons: string[] = [];
-  if (!input.checklistConfirmed) reasons.push("Confirm the assignment card first.");
-  if (input.northstar && !input.northstar.catchUpDone) reasons.push("Tell me whether you've read the material (or want the key points).");
-  if (input.northstar && !input.northstar.decided) reasons.push("Pick a direction and tell me why.");
-  if (!input.hasStory) reasons.push("Pick a story angle first.");
-  // PC-32 (Colton t219u, Nov 25): voice is captured in the background in every stage; it is never a
-  // Stage 1 step, condition or note. Stage 1 is the assignment, its summary and a first direction.
-  if (!input.stanceOk) reasons.push("Add a couple more sentences to your early take.");
-  return reasons;
+  // t299u: the story, catch-up, direction, and early take are not a blocking checklist.
+  void input;
+  return [];
 }
 
 /**

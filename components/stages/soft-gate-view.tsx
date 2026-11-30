@@ -43,7 +43,7 @@ export function SoftGateView({ paperId, stage, paperStage }: { paperId: string; 
           Back to Stage {paperStage}: {STAGE_LABELS[paperStage - 1] ?? ""}
         </a>
       </Button>
-      <div inert className="mt-8 rounded-[12px] border border-ds-border p-4 opacity-60" aria-label="Preview, not active yet">
+      <div inert className="mt-8 rounded-[10px] border border-ds-border p-4 opacity-60" aria-label="Preview, not active yet">
         <p className="text-[15px] leading-[1.6] text-ds-muted">{STAGE_PREVIEWS[stage - 1]}</p>
         <textarea
           disabled

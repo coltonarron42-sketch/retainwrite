@@ -1,9 +1,15 @@
+import { notFound } from "next/navigation";
+import { AdminChrome } from "@/components/admin/admin-chrome";
+import { requireAdmin } from "@/lib/admin/access";
 import { voiceNudgeStats } from "@/lib/coaching/sop";
 
 const EMPTY = voiceNudgeStats([]);
 
-export default function AdminSopPage() {
+export default async function AdminSopPage() {
+  const admin = await requireAdmin();
+  if (!admin) notFound();
   return (
+    <AdminChrome title="SOP review">
     <main className="mx-auto max-w-3xl px-5 py-12">
       <h1 className="font-display text-4xl text-rw-ink">SOP review</h1>
       <section className="mt-8 rounded-2xl bg-white p-5">
@@ -34,5 +40,6 @@ export default function AdminSopPage() {
         </p>
       </section>
     </main>
+    </AdminChrome>
   );
 }

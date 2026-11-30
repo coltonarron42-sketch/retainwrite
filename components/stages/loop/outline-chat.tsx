@@ -1,8 +1,6 @@
 "use client";
 
 import { lowerTitle } from "@/lib/copy/name-case";
-import { SourceHintCard } from "@/components/stages/source-hint";
-import { sourceHintsFor } from "@/lib/coaching/source-hints";
 import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
@@ -38,6 +36,7 @@ export type OutlineSectionView = { key: string; title: string; needs: string; id
 
 type Props = {
   paperId: string;
+  legacyStageBar?: boolean;
   /** P3: the paper's stored sources, placed per section. */
   sources?: MaterialSummary[];
   persist: boolean;
@@ -354,10 +353,10 @@ export function OutlineChat(props: Props) {
   return (
     <div className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="3">
       <SpeakNew scope={`${paperId}:stage3`} items={speak} />
-      <ChatHeader eyebrow="Stage 3 · Outline" eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
+      <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
       {/* QA 7:11 AM: the mapped outline, visible and editable: each section, its purpose, their points in their words. */}
       <FocusBar onPast={() => setPanel("past")} hasPast={transcript.length > 0 || Boolean(props.earlier?.length)} />
-      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 3 · Outline")} onClose={() => setPanel(null)} /> : null}
+      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       {/* PC-28: the outline so far stays one tap away (collapsed), never stacked above the prompt. */}
       <details className="mt-4 rounded-md border border-ds-border p-4" aria-label="Your outline" data-outline-map>
         <summary className={`ds-focus cursor-pointer ${dsEyebrow}`}>Your outline so far ({done.length} of {sections.length})</summary>
@@ -446,10 +445,6 @@ export function OutlineChat(props: Props) {
               <p className={dsCaption} data-section-step data-section-key={current.key} data-outline-current={current.key}>
                 Section {index + 1} of {sections.length} · {current.title}
               </p>
-              {/* P3: at the section's first outline prompt, the source to cite on this line. */}
-              {!transcript.some((l) => l.who !== "pau" && l.k === current.key) ? (
-                <SourceHintCard stage={3} sectionTitle={current.title} hints={sourceHintsFor(current, sections, props.sources)} />
-              ) : null}
               {flag ? (
                 <p className="border-l-2 border-ds-accent pl-3 text-[16px]" data-flag>
                   Flagged in Stance: {flag} You chose to keep going, so give this section another look as you outline it.
@@ -479,7 +474,7 @@ export function OutlineChat(props: Props) {
             <div className="space-y-1 border-t border-ds-border pt-3 text-[16px]">
               {props.skipped.map((item) => (
                 <p key={item.key}>
-                  You skipped {item.title}. It needs to be finished before you start your draft.{" "}
+                  You skipped {item.title}. You can come back to it anytime.{" "}
                   <button type="button" className={`ds-focus min-h-[48px] ${dsLink}`} onClick={() => props.onGoBack(item.key)}>
                     Go back to {item.title}
                   </button>

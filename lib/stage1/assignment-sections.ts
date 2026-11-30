@@ -18,10 +18,10 @@ export type PaperSectionPlan = {
 /** Format-only parts: not Stage 2 loop tabs. */
 const FORMAT_ONLY = /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|bibliography|abstract)$/i;
 
+/** Trim a sheet or student title. Never title-case: keep the wording they typed. */
 export function displaySectionLabel(raw: string): string {
   const t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
-  if (!t) return "";
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  return t;
 }
 
 export function kindOfSection(title: string): SectionKind | "format" {
@@ -29,7 +29,7 @@ export function kindOfSection(title: string): SectionKind | "format" {
   if (FORMAT_ONLY.test(t)) return "format";
   if (/counter-?argu|rebuttal|opposing view|other side/i.test(t)) return "counterargument";
   if (/\bconclus/i.test(t)) return "conclusion";
-  if (/\bintroduc|\bopening\b/i.test(t) || (/^\s*(?:a |the )?(?:clear )?thesis\b/i.test(t) && !/\bbody\b/i.test(t))) return "intro";
+  if (/\bintro(?:duc|\b|s\b)|\bopening\b/i.test(t) || (/^\s*(?:a |the )?(?:clear )?thesis\b/i.test(t) && !/\bbody\b/i.test(t))) return "intro";
   if (/\bbody\b|supporting paragraphs?|evidence paragraphs?/i.test(t)) return "body";
   return "other";
 }
@@ -67,11 +67,13 @@ function slug(title: string): string {
     .slice(0, 32);
 }
 
-export function coachingSectionsFromTitles(titles: string[]): PaperSectionPlan[] {
+export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: boolean }): PaperSectionPlan[] {
   const out: PaperSectionPlan[] = [];
   const used = new Set<string>();
   for (const raw of titles) {
-    const title = displaySectionLabel(raw);
+    const title = opts?.exact
+      ? raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "")
+      : displaySectionLabel(raw);
     if (!title) continue;
     const kind = kindOfSection(title);
     if (kind === "format") continue;
@@ -102,6 +104,8 @@ export function sectionsFromSheet(sheetText: string): string[] {
 export function assignmentSections(input: {
   structuralRequirements?: string[] | null;
   mustInclude?: string[] | null;
+  /** Student-named coaching sections when the sheet named none. Not mustInclude (format/length/citation). */
+  namedByStudent?: string[] | null;
   sheetText?: string | null;
 }): PaperSectionPlan[] {
   const fromStruct = (input.structuralRequirements ?? []).map((s) => s.trim()).filter(Boolean);
@@ -113,16 +117,19 @@ export function assignmentSections(input: {
     const other = coachingSectionsFromTitles(backup);
     if (other.length > plan.length) plan = other;
   }
+  // Student-named sections (Stage 2 empty-sections path) when the sheet named none.
+  if (!plan.length) plan = coachingSectionsFromTitles(input.namedByStudent ?? [], { exact: true });
   return plan;
 }
 
 export function assignmentSectionsFromRequirements(
   req: Pick<AssignmentRequirements, "structuralRequirements"> | null | undefined,
-  extra?: { mustInclude?: string[] | null; sheetText?: string | null },
+  extra?: { mustInclude?: string[] | null; sheetText?: string | null; namedByStudent?: string[] | null },
 ): PaperSectionPlan[] {
   return assignmentSections({
     structuralRequirements: req?.structuralRequirements?.value ?? null,
     mustInclude: extra?.mustInclude,
+    namedByStudent: extra?.namedByStudent,
     sheetText: extra?.sheetText,
   });
 }

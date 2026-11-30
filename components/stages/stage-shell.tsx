@@ -11,6 +11,7 @@ import type { StageProgressRow } from "@/lib/stages/assert";
 import { stageView } from "@/lib/stages/gate-guard";
 import { SoftGateView } from "@/components/stages/soft-gate-view";
 import { STAGE_LABELS } from "@/lib/config";
+import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { getDemoPaper, upsertDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -39,6 +40,9 @@ export function StageShell({
 }: Props) {
   const router = useRouter();
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(undefined);
+  // Demo and older non-north-star papers keep the 1-of-6 lock bar. t268u hides it (QA residual).
+  const [northstar, setNorthstar] = useState<boolean | null>(demoMode ? false : null);
+  const legacyBar = showLegacyStageBar({ demoMode, northstar });
 
   useEffect(() => {
     if (initialPaper) {
@@ -71,8 +75,7 @@ export function StageShell({
     );
   }
 
-  // Past stages: read-only review. Later stages: soft gate (message + a look,
-  // nothing live, nothing written). The paper's own stage: live. (Colton, Nov 23)
+  // Outline and later stage URLs open the paper, not a six-stage gate.
   const view = stageView(stage, paper.current_stage);
   const here = paper.current_stage;
   // PC-30: The Skeleton's tab is on every stage page (outside the read-only fieldset).
@@ -89,31 +92,34 @@ export function StageShell({
       })}
     />
   );
-  const backHref = `/app/papers/${paperId}/stage/${here}`;
-  const backLabel = `Back to Stage ${here}: ${STAGE_LABELS[here - 1] ?? ""}`;
-  if (view === "ahead") {
-    return (
-      <div className="flex min-h-[70vh] flex-1 flex-col">
+  const backHref = `/app/papers/${paperId}`;
+  const backLabel = "Back to your paper";
+  const progress = legacyBar ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6 pt-2" : "px-6 pt-2 md:px-16"}>
           <StageProgress paperId={paperId} current={stage} statuses={statuses} />
         </div>
-        <SoftGateView paperId={paperId} stage={stage} paperStage={here} />
+      ) : null;
+  if (stage >= 3) {
+    return (
+      <div className="mx-auto max-w-xl px-6 py-16 font-ds-sans text-ds-ink">
+        <p>Your sections are on the paper.</p>
+        <Link className="mt-4 inline-block underline" href={`/app/papers/${paperId}`}>
+          Open your paper
+        </Link>
         {dock}
       </div>
     );
   }
-  const review = view === "review";
+  const review = view === "review" && stage < here;
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col">
-      {/* PLAN.md 9: a slim progress row, not a stage sidebar. */}
-      <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6 pt-2" : "px-6 pt-2 md:px-16"}>
-        <StageProgress paperId={paperId} current={stage} statuses={statuses} />
-      </div>
+      {/* PLAN.md 9: slim 1-of-6 row for demo / legacy papers only (t268u hides it). */}
+      {progress}
       {review ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6" : "px-6 md:px-16"} data-stage-view="review">
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
-            <span>Stage {stage} is done. You&apos;re looking back at your saved work (read-only).</span>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
+            <span>You&apos;re looking back at saved work.</span>
             <Button asChild size="sm">
               <a href={backHref} data-stage-back>{backLabel}</a>
             </Button>
@@ -139,6 +145,7 @@ export function StageShell({
               accountPaper={demoMode ? null : paper}
               initialRequirements={initialRequirements}
               initialRawText={initialRawText}
+              onNorthstar={setNorthstar}
             />
           </div>
         ) : (
@@ -152,6 +159,7 @@ export function StageShell({
             storyAnswer={storyAnswer}
             savedBeat={paper.stage_progress.find((row) => row.stage === 5)?.data ?? null}
             persist={!demoMode}
+            onNorthstar={setNorthstar}
             stageProgress={paper.stage_progress.map((row) => ({
               stage: row.stage,
               status: row.status,

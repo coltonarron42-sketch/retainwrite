@@ -54,7 +54,7 @@ describe("1. prepared student stance (walk C)", () => {
     expect(intake).toContain("parseStance(text, bNow?.options?.options ?? [], people)");
     expect(intake).toContain('slot: "leader", named: said.leader');
     // No second "Which direction…?" after the decision on north-star papers.
-    expect(intake).toContain("!(brief.northstar && brief.decision)");
+    expect(intake).not.toContain("!(brief.northstar && brief.decision)");
   });
   it("a stance said before the confirm is saved too", () => {
     const confirm = src("components/stages/stage1/pau-pau-confirm.tsx");
@@ -115,8 +115,8 @@ describe("3. chapter accuracy", () => {
   });
   it("the coach, the voice persona and the confirm reply carry the chapter rule", () => {
     // PC-31: positive wording (chapter contents only from text in the paper context).
-    expect(COACH_ANSWER_SYSTEM).toMatch(/Page numbers, chapter contents and quotes come only from text in the paper context/);
-    expect(src("lib/voice/realtime/persona.ts")).toMatch(/say what a numbered chapter contains only when the paper context has that chapter's actual content/i);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Don't invent quotes, sources, page numbers/);
+    expect(src("lib/voice/realtime/persona.ts")).not.toMatch(/say what a numbered chapter contains only when/i);
     expect(src("lib/stage1/confirm-reply.ts")).toMatch(/never say what a numbered chapter/i);
   });
 });
@@ -153,8 +153,8 @@ describe("4. skip", () => {
     // PC-32 (Colton t221u): north-star papers need the confirmed read-back (and card); older papers
     // keep the early-take and story gates.
     expect(route).toContain('reasons: ["readback"]');
-    expect(route).toContain('"Early stance needs at least 25 words"');
-    expect(route).toContain('"Pick a story angle before finishing Stage 1"');
+    expect(route).not.toContain("Early stance needs at least 25 words");
+    expect(route).not.toContain("Pick a story angle before finishing Stage 1");
   });
 });
 
@@ -204,7 +204,7 @@ describe("7. polish", () => {
     expect(lessonKindLabel("Summarize the reading.")).toBe("Lesson");
   });
   it("the leader chip says to finish the sentence", () => {
-    expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("Tap one, then finish the sentence with your reason.");
+    expect(src("components/stages/stage1/assignment-intake.tsx")).not.toContain("Tap one, then finish the sentence with your reason.");
   });
   it("no TO VERIFY labels, no JSTOR for the textbook", () => {
     for (const f of ["components/coaching/lead-batch.tsx", "components/stages/loop/stance-chat.tsx", "components/stages/loop/coaching-loop.tsx", "lib/coaching/highlightReel.ts"]) {
@@ -243,7 +243,7 @@ describe("7:11 (b) a new substantive reply is saved, not turned away", () => {
     expect(substantiveNote("The reader needs to know GM was losing ground to Tesla before Barra took over in 2014.")).toBe(true);
     expect(substantiveNote("yes")).toBe(false);
     expect(substantiveNote("what should the intro say?")).toBe(false);
-    expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener") && substantiveNote(text)');
+    expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text)');
   });
 });
 
@@ -297,7 +297,7 @@ describe("preview walk follow-ups (a85a5e1)", () => {
     expect(src("components/stages/loop/stance-chat.tsx")).toContain("lookupNote && (checking || props.busy)");
   });
   it("no 'from your assignment' attribution for options she knows herself", () => {
-    expect(COACH_ANSWER_SYSTEM).toMatch(/say options, styles or ideas come from the assignment or a reading only when its text lists them/);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Don't invent quotes, sources, page numbers, or assignment requirements/);
   });
 });
 

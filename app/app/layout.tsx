@@ -24,11 +24,12 @@ export default async function AppLayout({
       {access.kind !== "user" ? <DemoLossBanner /> : null}
       <header className="border-b border-ds-border px-6 py-4 font-ds-sans md:px-16">
         <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <Link
-            href="/"
-            className="ds-focus rounded-[8px] font-display text-[20px] font-semibold leading-[1.2] text-ds-ink"
-          >
-            RetainWrite
+          <Link href="/" className="ds-focus inline-flex shrink-0 rounded-[8px]">
+            <img
+              src="/brand/RetainWrite-lockup-horizontal-light.svg"
+              alt="RetainWrite"
+              className="h-8 w-auto md:h-10"
+            />
           </Link>
           <nav aria-label="Account" className="-mr-2 flex flex-wrap items-center gap-x-1 md:gap-x-3">
             <AppNavLink href="/app" exact>

@@ -7,7 +7,7 @@ import {
   type PaperContext,
 } from "@/lib/stage1/paper-context";
 import { loadVoicePieces } from "@/lib/server/voice/capture";
-import { voiceLineFrom } from "@/lib/style/voice-capture";
+import { priorVoiceLine, voiceLineFrom } from "@/lib/style/voice-capture";
 
 /**
  * Server read/write of the paper-level context (RLS: the student's own client).
@@ -113,6 +113,16 @@ export async function loadContextExtras(supabase: SupabaseClient, paperId: strin
       voiceSample = voiceLineFrom(await loadVoicePieces(supabase, paperId));
     } catch {
       voiceSample = null;
+    }
+  }
+  // A new paper has no sample of its own. Reuse the voice profile they already saved.
+  if (!voiceSample) {
+    try {
+      const { data } = await supabase.from("voice_profiles").select("sample_text").limit(1);
+      const row = Array.isArray(data) ? data[0] : null;
+      voiceSample = priorVoiceLine(row && typeof row.sample_text === "string" ? row.sample_text : null);
+    } catch {
+      voiceSample = voiceSample ?? null;
     }
   }
   return {

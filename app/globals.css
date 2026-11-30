@@ -3,23 +3,37 @@
 @tailwind utilities;
 
 :root {
-  --rw-ink: #16312b;
-  --rw-paper: #eef4f1;
-  --rw-teal: #0f766e;
-  --rw-sky: #9ec9c3;
-  --rw-mist: #d7e8e2;
+  /* Same greens as the site look, so older rw utilities are not a second palette. */
+  --rw-ink: #151915;
+  --rw-paper: #f5f5f1;
+  --rw-teal: #0b6909;
+  --rw-sky: #b5c9b8;
+  --rw-mist: #ecf3ea;
 
-  /* PLAN.md 8.1 Design System — Editorial-Warm */
-  --ds-page: #faf7f2;
+  /* Approved site look. See docs/design/PAPER-COACH-VISUAL.md */
+  --ds-page: #f5f5f1;
   --ds-surface: #ffffff;
-  --ds-ink: #1c2b2d;
-  --ds-muted: #4f5d60; /* QA 3:35 D: >= 5.9:1 on cream #F7EFE0 */
-  --ds-faint: #5f6b6e; /* readable as text: >= 4.8:1 on cream */
-  --ds-accent: #c4785a;
-  --ds-sage: #7a9e7e;
-  --ds-amber: #d4a017;
-  --ds-error: #c0392b;
-  --ds-border: #e8e2da;
+  --ds-band: #ecf3ea;
+  --ds-ink: #151915;
+  --ds-muted: #464d46;
+  --ds-faint: #566056;
+  --ds-accent: #0b6909;
+  --ds-accent-hover: #014501;
+  --ds-sage: #0e6b6b;
+  --ds-amber: #fec100;
+  --ds-error: #b42318;
+  --ds-border: #dcdfd7;
+  --ds-sage-ink: #0e6b6b;
+  --ds-amber-ink: #7a5600;
+  --ds-accent-wash: #e7f1e5;
+  --ds-amber-wash: #f7f6f1;
+  --ds-sage-wash: #e7f3f3;
+  --ds-dark: #0f2414;
+  --ds-on-dark: #f1f5f1;
+  --ds-on-dark-muted: #b5c9b8;
+  --ds-on-ink-muted: #b5c9b8;
+  --ds-on-ink: #f1f5f1;
+  --ds-attention-on-ink: #fec100;
 }
 
 html,
@@ -39,9 +53,9 @@ body {
 
 .bg-hero-atmosphere {
   background:
-    radial-gradient(120% 80% at 10% 20%, #f7fbf9 0%, transparent 55%),
-    radial-gradient(90% 70% at 85% 30%, #b7d8d1 0%, transparent 50%),
-    linear-gradient(160deg, #e7f2ee 0%, #cfe3dc 45%, #a9cfc6 100%);
+    radial-gradient(120% 80% at 10% 20%, #ffffff 0%, transparent 55%),
+    radial-gradient(90% 70% at 85% 30%, #ecf3ea 0%, transparent 50%),
+    linear-gradient(160deg, #f5f5f1 0%, #ecf3ea 45%, #e7f1e5 100%);
 }
 
 .hero-notebook {
@@ -87,8 +101,7 @@ body {
   }
 }
 
-/* PLAN.md 8.4 buttons. Terracotta with white text is 3.4:1, so the label is
-   large text (19px bold) to meet WCAG AA (8.7). */
+/* Primary action: 48px, radius 8, accent fill, white label. No button shadow. */
 @layer components {
   .ds-btn-primary,
   .ds-btn-secondary,
@@ -110,10 +123,12 @@ body {
   .ds-btn-primary {
     background: var(--ds-accent);
     color: #ffffff;
-    box-shadow: 0 2px 8px rgba(196, 120, 90, 0.25);
+    box-shadow: none;
   }
-  .ds-btn-primary:hover {
-    box-shadow: 0 4px 16px rgba(196, 120, 90, 0.32);
+  .ds-btn-primary:hover,
+  .ds-btn-primary:active {
+    background: var(--ds-accent-hover);
+    box-shadow: none;
   }
   .ds-btn-secondary {
     background: var(--ds-surface);
@@ -209,14 +224,44 @@ body {
 /* PC-30 The Skeleton (full screen). Subtle lift: ~1.02 scale, a few px up, deeper shadow. */
 .skel-overlay {
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity 200ms ease-out;
+  background: var(--ds-ink);
+  color: var(--ds-on-ink);
+}
+.skel-card-done {
+  box-shadow: 0 1px 4px rgba(28, 43, 45, 0.06);
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+.skel-card-done:hover,
+.skel-card-done:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.skel-summary-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+}
+@media (max-width: 700px) {
+  .skel-summary-clamp { -webkit-line-clamp: 3; }
+}
+.ghost-outline {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.08;
+  color: var(--ds-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel-card-done:hover,
+  .skel-card-done:focus-visible { transform: none; }
 }
 .skel-overlay.skel-overlay-in {
   opacity: 1;
 }
 .skel-focus:focus-visible {
-  outline: 2px solid #e7e7e9;
-  outline-offset: 4px;
+  outline: 2px solid var(--ds-on-ink);
+  outline-offset: 2px;
 }
 .skel-item {
   -webkit-touch-callout: none;
@@ -240,21 +285,21 @@ body {
 }
 .skel-item[data-lifted] .skel-card,
 .skel-item:focus-visible .skel-card {
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 .skel-item-title[data-lifted] > span:first-child,
 .skel-item-title:focus-visible > span:first-child {
-  color: #e7e7e9;
+  color: var(--ds-on-ink);
 }
 @media (hover: hover) and (pointer: fine) {
   .skel-item:hover {
     transform: translateY(-4px) scale(1.02);
   }
   .skel-item:hover .skel-card {
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
   }
   .skel-item-title:hover > span:first-child {
-    color: #e7e7e9;
+    color: var(--ds-on-ink);
   }
 }
 .skel-clamp {

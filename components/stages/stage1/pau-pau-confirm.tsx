@@ -8,6 +8,10 @@ import { DsButton } from "@/components/ui/ds-button";
 import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
 import { extractFileText } from "@/lib/assignment/client-extract";
 import { markFieldConfirmed } from "@/lib/assignment/confirm";
+import { sessionForNamedTitles, utteranceNamesSections } from "@/lib/coaching/named-session";
+import { namedSectionsAck, plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { persistField } from "@/lib/papers/persist";
+import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { dsCaption } from "@/lib/ds/classes";
 import { AssignmentSummaryCard } from "@/components/stages/stage1/assignment-summary-card";
 import { BEGIN_COACHING } from "@/lib/stage1/chat-copy";
@@ -247,6 +251,31 @@ export function PauPauConfirm({
         return;
       }
       onConfirm();
+      return;
+    }
+
+    // The sheet named no sections. A list they type is saved on the session, not on the card.
+    const sheetNamed = assignmentSections({
+      sheetText: sheetText ?? "",
+      structuralRequirements: reqRef.current.structuralRequirements?.value ?? null,
+    });
+    const namedPlans = sheetNamed.length ? [] : plansFromStudentSections(text);
+    if (utteranceNamesSections(text, namedPlans.map((plan) => plan.title))) {
+      const titles = namedPlans.map((plan) => plan.title);
+      const next = sessionForNamedTitles({ assignmentText: sheetText ?? "", titles, utterance: text });
+      const ok = await persistField(paperId, {
+        fieldKey: "loop_session",
+        text: JSON.stringify(next),
+        submitted: true,
+        session: next,
+        resume: { stage: 1, sectionKey: next.sections[0]?.key ?? null, screen: "card" },
+      });
+      if (!ok) {
+        if (spoken === undefined) setDraft(text);
+        push({ role: "pau", paras: ["Couldn't save those section names. They're still here."] });
+        return;
+      }
+      push({ role: "pau", paras: [namedSectionsAck(titles)] });
       return;
     }
 

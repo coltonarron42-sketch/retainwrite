@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { logicOpenerText, stanceTurnParas, STOCK_POOLS, stockLine } from "@/components/stages/loop/stance-chat";
 import { stageFromPath, welcomeStateName } from "@/components/stages/stage1/welcome-back";
 import { isQuip, STAGE2_QUIPS } from "@/lib/coach/quips";
+import { LESSON_PROBE_OPENER, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 
 import { toneIssues } from "@/lib/coach/tone";
 import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
@@ -37,6 +38,14 @@ function stockSentences(lines: string[], titles: string[]): string[] {
   return lines.flatMap(sentences).filter((s) => !named.test(s));
 }
 
+/** t268u locks the same probe and confirm on every section; those repeats are allowed. */
+function isLockedLoopLine(s: string): boolean {
+  if (s === LESSON_PROBE_OPENER) return true;
+  if (MEMORY_PROBE_OPENER.split(/(?<=[.!?])\s+/).includes(s) || s === MEMORY_PROBE_OPENER) return true;
+  if (/^Are you comfortable moving forward with/.test(s)) return true;
+  return false;
+}
+
 const SEEDS = Array.from({ length: 60 }, (_, i) => `paper-${i}-${(i * 7919).toString(36)}`);
 
 describe("QA 4:42 #2: no stock line repeats verbatim within a paper", () => {
@@ -49,7 +58,7 @@ describe("QA 4:42 #2: no stock line repeats verbatim within a paper", () => {
         it(`${label}, ${mode} path, ${tier} logic: every stock sentence is said once`, () => {
           for (const seed of SEEDS) {
             const said = stockSentences(wholePaper(seed, [...titles], mode, tier), [...titles]);
-            const dupes = said.filter((s, i) => said.indexOf(s) !== i);
+            const dupes = said.filter((s, i) => said.indexOf(s) !== i && !isLockedLoopLine(s));
             expect(dupes, seed).toEqual([]);
           }
         });

@@ -39,7 +39,7 @@ export function sourceTier(urlOrHost: string, about = ""): Tier {
   if (academic) {
     if (pdf && !/\.(?:edu|gov)$/.test(host)) return 1; // a textbook PDF on a foreign university server
     if (Q.eduMarketingHost.test(host)) return 1;
-    return 2;
+    return 3;
   }
   // A company's own site, for a bullet about that company ("Southwest Airlines" → southwest.com).
   if (about) {
@@ -51,6 +51,49 @@ export function sourceTier(urlOrHost: string, about = ""): Tier {
 }
 
 export const passes = (urlOrHost: string, about = "") => sourceTier(urlOrHost, about) >= 2;
+
+export type SourcePlace = "student" | "scholarly" | "web" | "skip";
+
+/** Student materials, then scholarly pages, then the open web. */
+export function sourcePlace(url: string, student = false): SourcePlace {
+  if (student) return "student";
+  const tier = sourceTier(url);
+  if (tier >= 3) return "scholarly";
+  if (tier >= 2) return "web";
+  return "skip";
+}
+
+export function sourcePlaceRank(place: SourcePlace): number {
+  if (place === "student") return 3;
+  if (place === "scholarly") return 2;
+  if (place === "web") return 1;
+  return 0;
+}
+
+const DISCOVERY_HOST = /(?:^|\.)(?:semanticscholar\.org|openalex\.org|scholar\.google\.com)$/;
+
+export function isDiscoveryHost(urlOrHost: string): boolean {
+  return DISCOVERY_HOST.test(hostOf(urlOrHost));
+}
+
+function doiIn(text: string): string | null {
+  const match = text.match(/\b(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)/);
+  return match ? match[1]!.replace(/[.)]+$/, "") : null;
+}
+
+/** A page we may read. Aggregator hosts are readable; they are not the link we show. */
+export function mayRead(url: string): boolean {
+  return sourceTier(url) >= 2 || isDiscoveryHost(url);
+}
+
+/** The link to show. An aggregator page becomes a DOI link when one is present. */
+export function citeUrl(url: string, pageText = ""): string | null {
+  if (isDiscoveryHost(url)) {
+    const doi = doiIn(`${url} ${pageText}`);
+    return doi ? `https://doi.org/${doi}` : null;
+  }
+  return sourceTier(url) >= 2 ? url : null;
+}
 
 export function sourceName(urlOrHost: string): string {
   const host = hostOf(urlOrHost);

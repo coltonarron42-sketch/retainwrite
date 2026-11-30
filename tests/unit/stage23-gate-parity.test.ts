@@ -41,7 +41,9 @@ function legacyPanels(s: {
   if (s.loopStep === "probe") shown.push("probe");
   if (s.loopStep === "search" && !o.personalized) shown.push("name_lead");
   if (s.loopStep === "search" && o.hasBatch) shown.push("pick_lead");
-  if (s.loopStep === "summarize" || s.loopStep === "confirm") shown.push("confirm");
+  if (s.loopStep === "summarize") shown.push("summarize");
+  if (s.loopStep === "select") shown.push("select");
+  if (s.loopStep === "confirm") shown.push("confirm");
   if (s.loopStep === "logic_check" && s.hasLogic && !s.logicRevealed) shown.push("logic_opener");
   if (s.loopStep === "logic_check" && s.hasLogic && s.logicRevealed) shown.push("logic_result");
   return shown;
@@ -55,7 +57,7 @@ describe("E gate parity: one old panel ⇔ one Pau turn", () => {
   it("every section state maps to the same step as before", () => {
     let checked = 0;
     for (const mode of ["lesson", "memory"] as const)
-      for (const loopStep of ["teach", "probe", "search", "summarize", "confirm", "logic_check", "confirmed"])
+      for (const loopStep of ["teach", "probe", "search", "summarize", "select", "confirm", "logic_check", "confirmed"])
         for (const status of ["open", "confirmed", "skipped", "reopened"])
           for (const hasCard of [true, false])
             for (const personalized of [true, false])
@@ -70,7 +72,7 @@ describe("E gate parity: one old panel ⇔ one Pau turn", () => {
                   else expect(["none", "locked_in"]).toContain(now);
                   checked++;
                 }
-    expect(checked).toBe(2 * 7 * 4 * 2 * 2 * 2 * 2);
+    expect(checked).toBe(2 * 8 * 4 * 2 * 2 * 2 * 2);
   });
 });
 
@@ -83,7 +85,7 @@ describe("E gate parity: transitions are the old ones", () => {
         for (const searchStatus of ["required", "not_needed"] as const) {
           const section = { ...base, searchStatus };
           const oldIdeas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-          const oldStep = section.searchStatus === "not_needed" ? "summarize" : "search";
+          const oldStep = "confirm";
           expect(afterProbe(section, idea, replacing)).toEqual({ ideas: oldIdeas, loopStep: oldStep });
         }
   });
@@ -119,21 +121,19 @@ describe("E gate parity: transitions are the old ones", () => {
   it("the stage gates themselves are untouched and still wired", () => {
     expect(sectionContinueTarget([{ status: "confirmed" }, { status: "open" }], 0)).toEqual({ kind: "section", index: 1 });
     expect(sectionContinueTarget([{ status: "confirmed" }, { status: "confirmed" }], 1)).toEqual({ kind: "outline" });
-    expect(stage5Locked([{ status: "skipped" }])).toBe(true);
-    expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stance");
+    expect(stage5Locked([{ status: "skipped" }])).toBe(false);
+    expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stay");
     expect(loop).toContain("const target = sectionContinueTarget(sections, active);");
-    expect(loop).toContain('productStageBounce({ stage, progress: stageProgress, sections: session.sections }) === "stay" ? (\n        <OutlineChat');
-    // Stage 3 ends exactly like the old Continue: save every outline, then advance.
-    const finish = loop.slice(loop.indexOf("async function finishOutline"), loop.indexOf("async function onOutlineSend"));
-    expect(finish).toContain("outlineSectionsForContinue(base.sections, outlineDrafts.current)");
-    expect(finish).toContain("fieldKey: `outline:${item.key}`");
-    expect(finish.indexOf("await persistField")).toBeLessThan(finish.indexOf("await continueProductStage()"));
-    expect(finish).toMatch(/if \(!ok\) \{\s*setThinNote\("Couldn't save the outline."\);\s*return;/);
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
+    expect(loop).not.toContain("async function finishOutline");
+    expect(loop).toContain("data-stage3-skeleton");
   });
-  it("logic choices route as before (keep/continued/pass continue; revise reopens the probe)", () => {
+  it("logic choices route as before (keep/pass continue; Continue anyway goes to confirm; revise reopens the probe)", () => {
     const body = loop.slice(loop.indexOf("function onLogicResult"), loop.indexOf("function onSkipSection"));
     expect(body).toContain('void continueAfterLogic("pass", more)');
-    expect(body).toContain('void continueAfterLogic("continued", more)');
+    expect(body).toContain("afterContinueAnyway()");
+    expect(body).not.toContain('void continueAfterLogic("continued", more)');
     expect(body).toContain('void continueAfterLogic("keep", more)');
     expect(body).toContain('updateSection(section.key, { loopStep: "probe", logicRevealed: false, logic: null }');
     const opener = loop.slice(loop.indexOf("function onLogicOpener"), loop.indexOf("function onLogicResult"));
@@ -150,7 +150,8 @@ describe("E gate parity: transitions are the old ones", () => {
 describe("E: chat model, persistence and the student's words", () => {
   it("Stage 2 and 3 render as Pau chats with the shared composer, voice header and slim row", () => {
     expect(loop).toContain("<StanceChat");
-    expect(loop).toContain("<OutlineChat");
+    expect(loop).toContain("data-stage3-skeleton");
+    expect(loop).not.toContain("<OutlineChat");
     for (const src of [stance, outline]) {
       expect(src).toContain("<ChatHeader");
       expect(src).toContain("<ChatComposer");

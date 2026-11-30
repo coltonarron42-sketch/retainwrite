@@ -3,6 +3,7 @@ import { computeStyleMetrics } from "@/lib/style/metrics";
 import {
   buildVoiceCorpus,
   collectVoicePieces,
+  withPriorVoice,
   type IntakeVoiceRow,
   type LoopVoiceSession,
   type VoicePiece,
@@ -24,7 +25,7 @@ export async function loadVoicePieces(supabase: SupabaseClient, paperId: string,
       .order("created_at", { ascending: true }),
     supabase
       .from("paper_autosaves")
-      .select("draft_text")
+      .select("field_key, draft_text")
       .eq("paper_id", paperId)
       .eq("field_key", "loop_session")
       .maybeSingle(),
@@ -36,9 +37,10 @@ export async function loadVoicePieces(supabase: SupabaseClient, paperId: string,
     skipped: r.decision === "skipped",
     pasteRatio: r.paste_ratio == null ? null : Number(r.paste_ratio),
   }));
+  const loopText = session.data?.draft_text;
   let loop: LoopVoiceSession = null;
   try {
-    loop = session.data?.draft_text ? (JSON.parse(session.data.draft_text) as LoopVoiceSession) : null;
+    loop = loopText ? (JSON.parse(loopText) as LoopVoiceSession) : null;
   } catch {
     loop = null;
   }
@@ -65,7 +67,15 @@ export async function refreshVoiceProfile(
       const at = data?.updated_at ? Date.parse(String(data.updated_at)) : 0;
       if (at && Date.now() - at < opts.throttleMs) return { ok: true, skipped: "throttled" };
     }
-    const corpus = buildVoiceCorpus(await loadVoicePieces(supabase, paperId, opts.extra));
+    const fresh = await loadVoicePieces(supabase, paperId, opts.extra);
+    const freshCorpus = buildVoiceCorpus(fresh);
+    // A new paper keeps the voice they already have. An empty paper must not replace it.
+    let priorText: string | null = null;
+    if (freshCorpus.words) {
+      const { data: priorRow } = await supabase.from("voice_profiles").select("sample_text").eq("user_id", userId).maybeSingle();
+      priorText = typeof priorRow?.sample_text === "string" ? priorRow.sample_text : null;
+    }
+    const corpus = freshCorpus.words ? buildVoiceCorpus(withPriorVoice(fresh, priorText)) : freshCorpus;
     if (!corpus.words) return { ok: true, skipped: "empty" };
     const metrics = computeStyleMetrics(corpus.text);
     const now = new Date().toISOString();

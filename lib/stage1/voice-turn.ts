@@ -61,15 +61,10 @@ function stage1Spoken(s: Parameters<typeof stage1VoiceScreen>[0]): string {
       return join(err, s.greeting);
     case "card":
       return join(err, readBackSpoken(s.lastPau, s.turns));
-    case "coaching": {
-      const q = s.ask ?? s.question ?? "";
-      if (!q) return "";
-      return join(err, s.teach, s.editing ? "Sure, change anything and send it again." : s.qIndex < 0 ? "Last one before the stance interview." : "", q);
-    }
+    case "coaching":
     case "story":
-      return join(err, "Here are a few directions your paper could take, built from what you told me. Tap one, or write your own angle below.");
     case "gate":
-      return join("That's everything for Stage 1. Ready for the stance interview?", err);
+      return join(err, "The assignment summary is on screen.");
     default:
       return "";
   }
@@ -89,11 +84,11 @@ function stage1VoiceScreenText(s: Parameters<typeof stage1VoiceScreen>[0]): Omit
     case "ai_policy":
       return { key: "ai_policy", text: "The app shows a note about the class's AI policy; the student taps to acknowledge it.", choices: [] };
     case "coaching":
-      return { key: `q:${s.qIndex}:${s.editing ? "edit" : ""}`, text: `${s.qIndex < 0 ? "Last one before the stance interview (their early take, a few sentences). " : ""}Question on screen: ${s.question ?? ""}${note}`, choices: [] };
+      return { key: `q:${s.qIndex}:${s.editing ? "edit" : ""}`, text: `The assignment summary is on screen.${note}`, choices: [] };
     case "story":
-      return { key: "story", text: `Story angle: tap one of these, or describe their own angle.${note}`, choices: s.angles.slice(0, 4) };
+      return { key: "card", text: `The assignment summary is on screen.${note}`, choices: [] };
     case "gate":
-      return { key: "gate", text: `That's everything for Stage 1. Ready for the stance interview? (A clear yes starts it, or they tap Start stance interview.)${note}`, choices: ["Start stance interview"] };
+      return { key: "card", text: `The assignment summary is on screen. Begin coaching when it looks right.${note}`, choices: ["Begin coaching"] };
     default:
       return { key: s.screen, text: note, choices: [] };
   }

@@ -26,7 +26,7 @@ describe("Colton 12:08: diagnose first, then branch", () => {
     expect(informedAffirm(t, { leader: "Sam Walton" }).join(" ")).toContain("Locked in, in your words: “Sam Walton, servant and transformational leadership”");
     expect(informedAffirm(psy).join(" ")).toContain(psy);
     expect(a).toMatch(/expand on it later/);
-    expect(intake).toContain("informedNext(");
+    expect(intake).not.toContain("informedNext(");
   });
   it("LOST: reassure, teach the core idea, then the professor's sources", () => {
     const l = lostLead({ concept: "Leaders move people or organizations toward a larger goal, and they do it with different styles.", ask: "x" });

@@ -25,11 +25,13 @@ describe("PC-31 pasteable-prose gate", () => {
   });
   it("blocks the essay even when it's split across items or followed by a question", () => {
     const paras = ESSAY_MANDY.split(/(?<=\.)\s+/);
-    const r = gateParas([...paras, "Want me to keep going?"], { context: "write my body paragraph" });
+    const r = gateParas([...paras, "Want me to keep going?"], { afterWriteRequest: true, context: "write my body paragraph" });
     expect(r.blocked).toBe(true);
     expect(r.paras.join(" ")).not.toMatch(/exemplifies|Ultimately/);
-    expect(countAsks(r.paras)).toBe(1);
-    expect(r.paras[r.paras.length - 1]).toMatch(/\?$/);
+    expect(r.paras.join(" ")).toMatch(/Want me to keep going/);
+    const labeled = gateParas(["For example, a line like this can work: Later start times give teens the sleep the first bell takes, and the day gets easier to start."], { afterWriteRequest: true });
+    expect(labeled.blocked).toBe(false);
+    expect(labeled.paras.join(" ")).toMatch(/For example/);
   });
   it("uses Colton's reframe wording, section-specific when it can", () => {
     expect(reframeQuestion({ seed: 0 })).toBe("I can help you think through that — what's the main point you want this paragraph to make?");
@@ -98,6 +100,9 @@ describe("PC-31 reasoning effort per turn", () => {
     expect(classifyTurn("looks good", { step: "readback" })).toMatchObject({ intent: "readback", effort: "none" });
     expect(classifyTurn("can you write my intro for me")).toMatchObject({ intent: "write_request", effort: "none" });
     expect(classifyTurn("What is servant leadership?")).toMatchObject({ intent: "explain", effort: "low" });
+    expect(classifyTurn("what does this mean")).toMatchObject({ intent: "summary", search: false });
+    expect(classifyTurn("I'm confused")).toMatchObject({ intent: "summary", search: false });
+    expect(classifyTurn("I think later start times help teens sleep and focus in class.").intent).not.toBe("summary");
     expect(voiceEffort("low")).toBe("none");
     expect(voiceEffort("high")).toBe("high");
   });
@@ -110,22 +115,22 @@ describe("PC-31 reasoning effort per turn", () => {
 });
 
 describe("PC-31 prompt", () => {
-  it("uses Colton's structure and wording verbatim, text and voice", () => {
-    for (const h of ["## Role & Persona", "## Objective", "## Conversation Flow", "## Guardrails & Escalation", "## Voice & Communication Style"]) expect(PAU_CORE_PROMPT).toContain(h);
-    expect(PAU_CORE_PROMPT).toContain("I can help you think through that — what's the main point you want this paragraph to make?");
+  it("uses one light goal for text and voice", () => {
+    expect(PAU_CORE_PROMPT).toMatch(/Keep the student focused on their paper/);
+    expect(PAU_CORE_PROMPT).toMatch(/Teach, then ask/);
+    expect(PAU_CORE_PROMPT).toMatch(/Never write their sentences/);
+    expect(PAU_CORE_PROMPT).not.toMatch(/## Role & Persona|## House rules|R1,/);
     expect(pauTextSystem("research")).toContain(PAU_CORE_PROMPT);
-    expect(buildStage1Instructions("state")).toContain(PAU_CORE_PROMPT);
-    expect(buildInstructions("state")).toContain(PAU_CORE_PROMPT);
-  });
-  it("keeps Colton's locked rules R1-R5 and the general-background label", () => {
-    const s = pauTextSystem("summary");
-    for (const r of ["R1", "R2", "R3", "R4", "R5"]) expect(s).toContain(`- ${r},`);
-    expect(s).toContain('label it "general background"');
+    expect(pauTextSystem("research")).not.toMatch(/Never use content farms|essay mills/);
+    expect(buildStage1Instructions("state")).toContain("Keep the student focused on their paper");
+    expect(buildInstructions("state")).toContain("Keep the student focused on their paper");
+    expect(buildStage1Instructions("state")).not.toMatch(/six stages|Intake, Stance, Outline/);
+    expect(buildInstructions("state")).not.toMatch(/Non-negotiable rules|school lunch/);
   });
   it("route wires the gate, the one-ask cap, effort, web search and the signed spoken answer", () => {
     const src = readFileSync("app/api/papers/[paperId]/coach/answer/route.ts", "utf8");
     expect(src).toContain("gateParas(paras");
-    expect(src).toContain("capOneAsk(paras)");
+    expect(src).not.toContain("capOneAsk(paras)");
     expect(src).toContain("classifyTurn(body.message");
     expect(src).toContain("grokResearch(");
     expect(src).toContain("signSpoken(paperId, spokenText)");
@@ -182,7 +187,8 @@ describe("PC-31 gate: read-backs of their own story pass", () => {
     const essay =
       "Mandy exemplified servant leadership by consistently prioritizing the needs and development of her team members. Through weekly one-on-one meetings, she identified growth opportunities and established clear pathways toward promotion. Consequently, her team emerged as the highest-performing unit, which demonstrates that servant leadership ultimately produces superior organizational outcomes during periods of change.";
     expect(echoShare(essay, exact.story)).toBeLessThan(PROSE_GATE.echoShare);
-    expect(gateParas([essay], { names: ["Mandy"], echo: exact.story }).blocked).toBe(true);
+    expect(gateParas([essay], { names: ["Mandy"], echo: exact.story }).blocked).toBe(false);
+    expect(gateParas([essay], { afterWriteRequest: true, names: ["Mandy"], echo: exact.story }).blocked).toBe(true);
   });
 });
 

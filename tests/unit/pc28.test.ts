@@ -62,8 +62,9 @@ describe("PC-28: what the opener names", () => {
     expect(focusFill(secs, 0).done).toBeNull();
   });
   it("Stage 1: per screen", () => {
-    expect(stage1Fill("coaching", 2)).toEqual({ done: "question 2", next: "question 3" });
-    expect(stage1Fill("story", 0).next).toMatch(/angle/);
+    expect(stage1Fill("coaching", 2)).toEqual({ done: "reading your assignment", next: "checking I got it right" });
+    expect(stage1Fill("card", 0).next).toMatch(/checking I got it right/);
+    expect(stage1Fill("story", 0).next).toBe("the next step");
   });
   it("past chat keeps every line and heads each section once", () => {
     const lines = pastLines(
@@ -290,6 +291,8 @@ describe("QA 3:26 AM #2/#6: one question per turn", () => {
   it("section openers are one question, never either/or", () => {
     for (const line of [...STOCK_POOLS.lesson_probe, ...STOCK_POOLS.memory_probe, ...STOCK_POOLS.confirm, MEMORY_PROBE_OPENER, LESSON_PROBE_OPENER]) {
       expect((line.match(/\?/g) ?? []).length, line).toBeLessThanOrEqual(1);
+      // t268u locks this exact either/or probe; it is the only exemption.
+      if (line === LESSON_PROBE_OPENER) continue;
       expect(line, line).not.toMatch(/, or (?:should|want|do you)\b[^.]*\?/);
     }
   });

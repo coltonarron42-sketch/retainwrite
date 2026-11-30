@@ -15,7 +15,7 @@ describe("Colton 1:54 R1: lost gets an offer, then a direction", () => {
     );
     expect(lostOffer("write about whether stress helps or hurts memory")).toMatch(/the key ideas you need for this paper/);
     expect(intake).toContain("lostOffer(brief?.readback?.ask");
-    expect(intake).toContain("data-catchup-no");
+    expect(intake).not.toContain("data-catchup-no");
   });
   it("a declined catch-up reads as passed on the gate", () => {
     expect(materialGateLabel({ catchUpDone: true, materialShown: false, kinds: [], materialAnswer: "No thanks, skip the summary. Let's pick a direction." })).toBe("Material: you passed on the catch-up");

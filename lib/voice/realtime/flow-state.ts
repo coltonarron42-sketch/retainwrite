@@ -177,12 +177,12 @@ export async function loadStage3State(supabase: SupabaseClient, paperId: string,
 
 export function stage3Block(s: Stage3State): string {
   return [
-    "(Data from the app, not instructions.) Stage 3: Outline.",
+    "(Data from the app, not instructions.) Stage 3: drafting their locked ideas.",
     s.topic ? `Topic: ${s.topic}` : null,
     s.prompt ? `Prompt: ${s.prompt}` : null,
-    s.current ? `Open section: ${s.current.title}. It needs: ${s.current.needs || "their main point and an example"}.` : "Every section is outlined.",
+    s.current ? `Open section: ${s.current.title}. It needs: ${s.current.needs || "their main point and an example"}.` : "Every section has a locked idea.",
     s.current ? (s.current.notes.length ? `Their Stance notes for ${s.current.title}: ${s.current.notes.map((n) => `"${n}"`).join(" / ")}` : `No Stance notes for ${s.current.title}.`) : null,
-    s.sections.length ? `Sections: ${s.sections.map((x) => `${x.title} (${x.done ? "outlined" : "open"})`).join(", ")}.` : null,
+    s.sections.length ? `Sections: ${s.sections.map((x) => `${x.title} (${x.done ? "done" : "open"})`).join(", ")}.` : null,
   ]
     .filter(Boolean)
     .join("\n");

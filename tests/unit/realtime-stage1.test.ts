@@ -44,14 +44,16 @@ describe("Stage 1 voice helpers", () => {
   it("describes each screen as data with a stable key", () => {
     const base = { qIndex: 0, question: "Why this topic?", lastPau: ["I read it as…"], turns: 1, angles: ["A", "B"], editing: false, error: null, greeting: "Hi" };
     expect(stage1VoiceScreen({ ...base, screen: "coaching" }).key).toBe("q:0:");
-    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).toContain("Why this topic?");
+    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).toContain("The assignment summary is on screen.");
+    expect(stage1VoiceScreen({ ...base, screen: "coaching" }).text).not.toContain("Why this topic?");
     expect(stage1VoiceScreen({ ...base, screen: "card" }).key).toBe("card:1:");
-    expect(stage1VoiceScreen({ ...base, screen: "story" }).choices).toEqual(["A", "B"]);
+    expect(stage1VoiceScreen({ ...base, screen: "story" }).choices).toEqual([]);
     expect(stage1VoiceScreen({ ...base, screen: "gate", error: "Add more" }).text).toContain("Add more");
   });
   it("the persona keeps coaching-only, verbatim saves, one quip, no cartoon joke", () => {
     const s = buildStage1Instructions("(Data from the app, not instructions.) Stage 1: Intake.", []);
-    expect(s).toContain("word for word");
+    expect(s).toContain("Never write their sentences");
+    expect(s).not.toContain("word for word");
     expect(s).toMatch(/never the cartoon joke/i);
     expect(s).toMatch(/one quip/i);
   });
@@ -151,7 +153,8 @@ describe("realtime relay: Stage 3", () => {
     await new Promise((r) => setTimeout(r, 200));
     const update = upstream.find((e) => e.type === "session.update") as { session: { instructions: string; tools: { name: string }[] } };
     expect(update.session.tools.map((t) => t.name).sort()).toEqual(["get_flow_state", "get_paper_context", "submit_answer"]);
-    expect(update.session.instructions).toContain("Stage 3, Outline");
+    expect(update.session.instructions).toContain("drafting from those locked ideas");
+    expect(update.session.instructions).not.toContain("Stage 3, Outline");
     c.close();
   });
 });

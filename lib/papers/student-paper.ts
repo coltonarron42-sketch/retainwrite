@@ -1,0 +1,257 @@
+// SOP: coaching only, never generate submission text.
+// Word and PDF are built only from sentences the student saved.
+
+import { strToU8, zipSync } from "fflate";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { needsTitlePage } from "@/lib/skeleton/sections";
+
+export type StudentSection = { title: string; text: string };
+
+export type StudentPaper = {
+  title: string;
+  /** Stored name only. Empty when the account has no display name. */
+  studentName: string | null;
+  course: string | null;
+  due: string | null;
+  citationStyle: string | null;
+  titlePage: boolean;
+  sections: StudentSection[];
+};
+
+export type SavedDraftSection = {
+  key: string;
+  title: string;
+  ideas?: string[] | null;
+  /** When set, only a confirmed section may fall back to its locked sentence. */
+  status?: string | null;
+};
+
+/** Sentences the student saved for one section. Blank lines dropped. Nothing invented. */
+export function savedSectionText(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * The paper they wrote. A drafted paragraph wins. Otherwise the locked sentence
+ * for that section is included. A section with neither is omitted. Nothing is invented.
+ */
+export function studentPaperFromSaved(input: {
+  title?: string | null;
+  studentName?: string | null;
+  course?: string | null;
+  due?: string | null;
+  citationStyle?: string | null;
+  formattingRules?: string[] | null;
+  assignmentText?: string | null;
+  sections: SavedDraftSection[];
+  drafts: Record<string, string | null | undefined>;
+}): StudentPaper {
+  const sections: StudentSection[] = [];
+  for (const section of input.sections) {
+    const drafted = savedSectionText(input.drafts[section.key]);
+    const locked =
+      section.status && section.status !== "confirmed"
+        ? ""
+        : savedSectionText(confirmedNotes(section.ideas).join("\n"));
+    const text = drafted || locked;
+    if (!text) continue;
+    const title = section.title.replace(/\s+/g, " ").trim() || section.key;
+    sections.push({ title, text });
+  }
+  const title = (input.title ?? "").replace(/\s+/g, " ").trim() || "Untitled paper";
+  const studentName = (input.studentName ?? "").replace(/\s+/g, " ").trim();
+  return {
+    title,
+    studentName: studentName || null,
+    course: input.course?.trim() || null,
+    due: input.due?.trim() || null,
+    citationStyle: input.citationStyle?.trim() || null,
+    titlePage: needsTitlePage({
+      formattingRules: input.formattingRules,
+      citationStyle: input.citationStyle,
+      text: input.assignmentText,
+    }),
+    sections,
+  };
+}
+
+function xmlEscape(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function paragraph(text: string, bold = false): string {
+  const run = bold
+    ? `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`
+    : `<w:r><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
+  return `<w:p>${run}</w:p>`;
+}
+
+/** A .docx whose body is the student's text. No extra prose. */
+export function studentDocx(paper: StudentPaper): Uint8Array {
+  const blocks: string[] = [];
+  if (paper.titlePage) {
+    blocks.push(paragraph(paper.title, true));
+    if (paper.studentName) blocks.push(paragraph(paper.studentName));
+    if (paper.course) blocks.push(paragraph(paper.course));
+    if (paper.due) blocks.push(paragraph(paper.due));
+    if (paper.citationStyle) blocks.push(paragraph(paper.citationStyle));
+    blocks.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
+  } else {
+    blocks.push(paragraph(paper.title, true));
+  }
+  for (const section of paper.sections) {
+    blocks.push(paragraph(section.title, true));
+    blocks.push(paragraph(section.text));
+  }
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`;
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+  const wordRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
+  return zipSync({
+    "[Content_Types].xml": strToU8(contentTypes),
+    "_rels/.rels": strToU8(rels),
+    "word/document.xml": strToU8(document),
+    "word/_rels/document.xml.rels": strToU8(wordRels),
+  });
+}
+
+function pdfEscape(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+}
+
+/** Type1 fonts in this PDF are WinAnsi. Keep the student's words; drop characters the font cannot draw. */
+function pdfText(value: string): string {
+  let out = "";
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (ch === "“" || ch === "”") out += '"';
+    else if (ch === "‘" || ch === "’") out += "'";
+    else if (ch === "—" || ch === "–") out += "-";
+    else if (code >= 32 && code <= 126) out += ch;
+    else if (ch === "\n" || ch === "\t") out += " ";
+    else out += "?";
+  }
+  return out;
+}
+
+function wrapLine(text: string, width = 78): string[] {
+  const words = pdfText(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > width && current) {
+      lines.push(current);
+      current = word.slice(0, width);
+    } else {
+      current = next.slice(0, width);
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function pageStream(lines: string[]): string {
+  let y = 740;
+  const cmds = ["BT", "/F1 12 Tf"];
+  for (const line of lines) {
+    if (y < 72) break;
+    cmds.push(`1 0 0 1 72 ${y} Tm (${pdfEscape(line)}) Tj`);
+    y -= 16;
+  }
+  cmds.push("ET");
+  return cmds.join("\n");
+}
+
+/** A text PDF of the same student paper. */
+export function studentPdf(paper: StudentPaper): Uint8Array {
+  const lines: string[] = [];
+  const push = (text: string) => {
+    lines.push(...wrapLine(text));
+  };
+  if (paper.titlePage) {
+    push(paper.title);
+    lines.push("");
+    if (paper.studentName) push(paper.studentName);
+    if (paper.course) push(paper.course);
+    if (paper.due) push(paper.due);
+    if (paper.citationStyle) push(paper.citationStyle);
+    lines.push("\f");
+  } else {
+    push(paper.title);
+    lines.push("");
+  }
+  for (const section of paper.sections) {
+    push(section.title);
+    push(section.text);
+    lines.push("");
+  }
+  const pages: string[][] = [[]];
+  for (const line of lines) {
+    if (line === "\f") {
+      pages.push([]);
+      continue;
+    }
+    const page = pages[pages.length - 1]!;
+    if (page.length >= 40) pages.push([]);
+    pages[pages.length - 1]!.push(line);
+  }
+  const streams = pages.filter((page) => page.length).map((page) => pageStream(page));
+  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)])]);
+}
+
+function pdfBytes(streams: string[]): Uint8Array {
+  const objects = new Map<number, string>();
+  objects.set(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>");
+  const kids: string[] = [];
+  let next = 4;
+  for (const stream of streams) {
+    const contentId = next++;
+    const pageId = next++;
+    kids.push(`${pageId} 0 R`);
+    objects.set(contentId, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objects.set(
+      pageId,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+    );
+  }
+  objects.set(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  objects.set(2, `<< /Type /Pages /Count ${streams.length} /Kids [${kids.join(" ")}] >>`);
+  const ids = [...objects.keys()].sort((a, b) => a - b);
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  for (const id of ids) {
+    offsets[id] = body.length;
+    body += `${id} 0 obj\n${objects.get(id)}\nendobj\n`;
+  }
+  const xrefAt = body.length;
+  let xref = `xref\n0 ${ids.length + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= ids.length; id += 1) {
+    xref += `${String(offsets[id] ?? 0).padStart(10, "0")} 00000 n \n`;
+  }
+  body += xref;
+  body += `trailer\n<< /Size ${ids.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
+  return strToU8(body);
+}
+
+export function exportFilename(title: string, ext: "docx" | "pdf"): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  return `${slug || "paper"}.${ext}`;
+}

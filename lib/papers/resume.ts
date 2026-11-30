@@ -14,7 +14,9 @@ export function continueHref(paper: {
 }): string {
   const resumeStage = paper.resume?.stage;
   const current = paper.current_stage;
-  // Preserved gates: Continue always opens the paper's own stage, never one ahead.
+  // Outline is not a student stage. A paper past research opens its skeleton.
+  if (current >= 3) return `/app/papers/${paper.id}`;
+  // Continue opens the paper's own stage, never one ahead.
   const safeStage = current;
   const params = new URLSearchParams();
   if (resumeStage === safeStage) {

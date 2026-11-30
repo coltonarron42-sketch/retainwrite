@@ -6,7 +6,7 @@ import { logSessionEvent } from "@/lib/session-events";
 
 export const runtime = "nodejs";
 
-// Student answers run long (the early take is a few sentences): clip them,
+// Clip a long note. This route does not start a story-angle interview.
 // never reject the request (QA 12:25 #2: a 300-char answer returned 400).
 const bodySchema = z.object({
   topic: z.string().max(4000).transform((v) => v.slice(0, 500)).optional(),

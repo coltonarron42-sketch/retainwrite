@@ -61,7 +61,7 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("user_id", who.userId)
     .maybeSingle();
   if (readError || !row?.requirements) {
-    return NextResponse.json({ error: "Couldn't save that source yet." }, { status: 409 });
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const requirements = row.requirements as Record<string, unknown>;
   const field = {

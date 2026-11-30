@@ -227,6 +227,15 @@ export function parseAssignmentFallback(
   if (question) {
     req.promptQuestion = extractedField(question.slice(0, 400), 0.7, question.slice(0, 120));
   }
+  // "Write a 2-page response paper in APA" is the assignment they pasted.
+  // Ask them to paste the prompt only when this line is missing too.
+  if (!req.topic.value && !req.promptQuestion.value) {
+    const wrote = text.match(/\bwrite\s+(?:a|an)\s+[^.!?\n]{8,200}/i);
+    if (wrote && !isPlaceholderTopic(wrote[0])) {
+      const line = wrote[0].replace(/\s+/g, " ").trim();
+      req.promptQuestion = extractedField(line.slice(0, 400), 0.66, line.slice(0, 120));
+    }
+  }
 
   // First-line topic guesses and due dates are not used in production.
   if (allowGuesses && !req.topic.value) {

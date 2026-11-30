@@ -29,10 +29,11 @@ describe("Stage 1 is one chat thread", () => {
   it("rebuilds the whole thread from saved data: first message, read-back, answers, story, stance", () => {
     expect(intake).toContain("SENT_FIELD_KEY");
     expect(intake).toContain("<StudentBubble message={sentMessage} />");
-    expect(intake).toContain("confirmTurns.map((t, i) =>");
-    expect(intake).toContain("coachingPlan.map((item, i) => {");
-    expect(intake).toContain('editLabel="Change your story angle"');
-    expect(intake).toContain('editLabel="Edit your early take"');
+    expect(intake).not.toContain("confirmTurns.map((t, i) =>");
+    expect(intake).toContain("BEGIN_COACHING");
+    expect(intake).not.toContain("coachingPlan.map((item, i) => {");
+    expect(intake).not.toContain('editLabel="Change your story angle"');
+    expect(intake).not.toContain('editLabel="Edit your early take"');
   });
 
   it("drops the form chrome but keeps its function", () => {
@@ -41,16 +42,16 @@ describe("Stage 1 is one chat thread", () => {
     expect(intake).not.toContain("Skip get-to-know-you");
     expect(intake).not.toContain("Back to questions");
     expect(intake).not.toContain("Write or say it in your own words");
-    expect(intake).toContain("Skip the get-to-know-you questions");
-    expect(intake).toContain("Cancel edit");
+    expect(intake).not.toContain("Skip the get-to-know-you questions");
+    expect(intake).not.toContain("Cancel edit");
     // PC-32: no voice meter in the composer.
     expect(intake).not.toContain("Voice sample:");
     expect(moreWordsNote(12, 25, "Your early take")).toMatch(/^Give me a little more\. /);
   });
 
   it("every question has a placeholder in Pau's voice; Stage 1 never asks for a writing sample (PC-32)", () => {
-    for (const id of ["interest_1", "interest_2", "bg_comfort", "coaching_take", "personal_1", "fallback_voice", "stance_early"]) {
-      expect(PLACEHOLDERS[id]).toBeTruthy();
+    for (const id of ["interest_1", "personal_1", "fallback_voice", "stance_early"]) {
+      expect(PLACEHOLDERS[id]).toBeUndefined();
     }
     expect(INTRO_BUBBLES.filter((b) => /how you write|own words|voice/i.test(b))).toHaveLength(0);
   });
@@ -102,18 +103,19 @@ describe("opener spread", () => {
 describe("step 3 leftovers", () => {
   const intakeSrc = () => readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
   it("story pick shows a neutral Picked chip, not a student-voice echo", () => {
-    expect(intakeSrc()).toContain("<PickedChip");
-    expect(intakeSrc()).toContain('storyAngle.source === "student" ?');
+    expect(intakeSrc()).not.toContain("Here are a few directions your paper could take");
+    expect(intakeSrc()).toContain("BEGIN_COACHING");
+    expect(intakeSrc()).not.toContain('editLabel="Change your story angle"');
   });
   it("too-short answers are echoed as a student bubble", () => {
-    expect(intakeSrc()).toContain("error && shortEcho ? <StudentBubble");
+    expect(intakeSrc()).not.toContain("error && shortEcho ? <StudentBubble");
   });
   it("hides counts: a friendly nudge, never a word counter (QA 6:03 AM)", () => {
     const s = intakeSrc();
     expect(s).not.toMatch(/\$\{draftWords\} so far\)\.`/);
     expect(s).not.toContain("Voice sample ({voiceEval.totalWords}");
     expect(s).not.toContain("so far)");
-    expect(s).toContain('shortNoteNudge("stance", draftWords)');
+    expect(s).not.toContain('shortNoteNudge("stance", draftWords)');
     expect(moreWordsNote(8, 25, "Your early take")).not.toMatch(/\d/);
   });
   it("no 'Send to Pau' label; Enter-to-send stays on (composer limits it to fine pointers)", () => {

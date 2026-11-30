@@ -411,9 +411,9 @@ export function paperContextBlock(ctx: PaperContext, extra: ContextExtras = {}):
 /* ------------------------- stage and section purpose ------------------------- */
 
 export const STAGE_PURPOSE: Record<1 | 2 | 3, string> = {
-  1: "Stage 1 is quick: we get the assignment in, make sure it's clear what it's really asking, and see if you already have an idea. No writing yet.",
-  2: "Stance is where you decide what you actually think, section by section, in your own words. Your notes here become your outline.",
-  3: "Outline turns your Stance notes into a short plan: one line per point, so every paragraph has a job before you draft.",
+  1: "Stage 1 is the assignment, a short summary, and Begin coaching. Research starts in Stage 2.",
+  2: "Stage 2 opens with the section roadmap, then one section at a time: teach, probe, sources, your idea, confirm, and lock.",
+  3: "Drafting is sentence by sentence from the ideas you locked. You write each sentence, and My Papers keeps the skeleton.",
 };
 
 /** Why this section exists, in one teaching line. */

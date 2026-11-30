@@ -1,5 +1,7 @@
 # STATE
 
+The locked student path (t268u, t295u, t297u, t298u, t299u) is an open coaching chat: Stage 1 is the assignment and a clear summary, then Begin coaching. Stage 2 is a section roadmap, then one section at a time (teach, their idea or leads, lock, a light note that never blocks). They can skip, look ahead, and come back. Drafting is Edit this section from the locked ideas. No word-count gates, no write-ahead block, no previous-paper upload, no stance interview, no Outline stage, no writing-sample question. Off-task or inappropriate requests are still refused. Everything under Verified functionality that names a six-stage path, a stance interview, Outline, or a voice sample is the older snapshot and is superseded.
+
 Snapshot of what is visible on `main` at
 `871c55c6c2719588cf726926243c18093a305101` (squash-merge of #84, 25 Nov 2026,
 7:40 PM America/Denver). This file records implementation status only. It is
@@ -31,19 +33,15 @@ the repo. This is not a claim of a live production QA pass.
   — `PLAN.md` §3 and §9 (Short Stage 1; Voice capture);
   `retainwrite-stage1-intake-spec.md` (superseded voice-sample note);
   `tests/unit/pc32-stage1-short.test.ts`; `tests/unit/label-qa84.test.ts`
-- **Stage 2 Stance.** Section-by-section stance interview, including the
-  style/leader fit check.
-  — `PLAN.md` §3 and §9 (Stage 2 FIT CHECK); `lib/stage2/fit-check.ts`;
-  `tests/unit/pc32-fit-check.test.ts`
-- **Stage 3 Outline.** Outline chat in the shared coaching loop; Grok Voice
-  relay is wired for Stage 3.
-  — `PLAN.md` §9 (Stage 3 on Grok Voice);
-  `components/stages/loop/outline-chat.tsx`; `tests/unit/outline-voice.test.ts`
-- **Stage 5 Drafting.** When `FEATURES.draftingMuscle` is on (it is, in
-  `lib/config.ts`), the drafting stage component is used. The student-facing
-  name is “Drafting”; the code route is stage 5.
-  — `retainwrite-stage3-draft-spec.md`;
-  `components/stages/drafting/drafting-stage.tsx`
+- **Stage 2 research (supersedes the stance interview).** Roadmap, then one
+  section at a time. The old style/leader fit check is not a required turn.
+  — `components/stages/loop/coaching-loop.tsx`; `components/stages/loop/stance-chat.tsx`
+- **Outline is not the student path (supersedes Stage 3 Outline).** A paper
+  that would have opened Outline goes to the skeleton and Edit this section.
+  — `components/stages/loop/coaching-loop.tsx`; `lib/papers/resume.ts`
+- **Drafting.** Edit this section from locked ideas. Any section can be saved.
+  The old stage-5 name is not the current path.
+  — `components/stages/drafting/drafting-stage.tsx`
 - **Shared paper memory, skeleton, hidden ghost draft.** `paper_context` is
   stored and used by later text and the voice relay. The Skeleton is a
   full-screen view. A server-only hidden/ghost draft exists with an overlap

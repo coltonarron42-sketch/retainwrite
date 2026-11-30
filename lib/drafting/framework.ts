@@ -14,13 +14,8 @@ export type FrameworkParagraph = {
   minWords: number;
 };
 
-const BODY_FLOOR = 50;
-const INTRO_FLOOR = 60;
-
-export function paragraphMinimum(kind: ParagraphKind, sectionCount: number): number {
-  if (kind === "intro" || kind === "conclusion") return INTRO_FLOOR;
-  const share = Math.floor(400 / Math.max(1, sectionCount));
-  return Math.max(BODY_FLOOR, Math.min(share, 120));
+export function paragraphMinimum(_kind: ParagraphKind, _sectionCount: number): number {
+  return 0;
 }
 
 export function buildFramework(

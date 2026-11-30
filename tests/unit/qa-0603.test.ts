@@ -60,8 +60,8 @@ describe("1. read-back confirm", () => {
     expect(stripReadingRefusal("I can't summarize Goleman for you, that'd be doing the reading. Here's the idea: EI matters.")).toBe("Here's the idea: EI matters.");
     expect(cleanCoachAnswer(["That would be doing the reading for you. Goleman names five parts."])).toEqual(["Goleman names five parts."]);
     // PC-31: phrased as what she does (answer with what you know; label general background).
-    expect(COACH_ANSWER_SYSTEM).toMatch(/You may research, summarize/);
-    expect(readFileSync("lib/voice/realtime/persona.ts", "utf8")).toMatch(/Answer with what you know/);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Teach, then ask/);
+    expect(readFileSync("lib/voice/realtime/persona.ts", "utf8")).not.toMatch(/Answer with what you know/);
   });
   it("the confirm card has a visible Confirm button", () => {
     const src = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
@@ -197,7 +197,7 @@ describe("4. gate and checklist", () => {
       }).decided,
     ).toBe(true);
     expect(northstarGateFrom({ answers: [], decisionAnswer: "Team-based because it shares the work of change", needsLeader: true }).decided).toBe(false);
-    expect(stanceStartBlockers({ checklistConfirmed: true, hasStory: true, stanceOk: true, northstar: { catchUpDone: true, decided: false } })).toContain("Pick a direction and tell me why.");
+    expect(stanceStartBlockers({ checklistConfirmed: true, hasStory: true, stanceOk: true, northstar: { catchUpDone: true, decided: false } })).toEqual([]);
   });
   it("a friendly nudge replaces the bare counter", () => {
     expect(shortNoteNudge("stance", 8)).not.toMatch(/\d/);
@@ -206,8 +206,8 @@ describe("4. gate and checklist", () => {
   });
   it("prepared students skip the hobby and APA-comfort detour; server gates stay", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(intake).toMatch(/!skippedInterest && !prepared/);
-    expect(intake).toMatch(/\(!prepared && !getToKnowOff\) \|\| has\("bg_comfort"\)/);
+    expect(intake).toContain("buildStage1CoachingPlan(answers)");
+    expect(intake).not.toMatch(/!skippedInterest && !prepared/);
     expect(readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8")).toMatch(/25/);
   });
 });

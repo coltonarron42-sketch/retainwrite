@@ -15,10 +15,8 @@ export function coachAnswerSystem(mode: CoachAnswerMode, o: { plain?: boolean } 
   return `${pauTextSystem(mode, o)}\n${COACH_ANSWER_RULES}`;
 }
 
-/** #79 (QA 5:51 PM), kept through the PC-31 merge: never their thesis, a write request gets a decline and one question. */
-export const COACH_ANSWER_RULES = `Never state the student's thesis or argument for them ("Your paper will argue…", "You'll argue that…"): refer to it as their pick ("You picked servant leadership with Sam Walton…").
-Asked to write any part for them (an intro, body paragraph, conclusion, thesis, paragraph or sentence): no recap and no facts; say that part's theirs to write and ask one question that gets their own idea.
-Always end with exactly ONE question about THEIR choice or idea (never "…, and which…?" or two asks).`;
+/** The words they turn in are theirs. A labeled example of how a line can work is not their submission. */
+export const COACH_ANSWER_RULES = `The words they submit are theirs. A labeled example of how a sentence like that can work is fine. Writing their paragraph is not. A question is optional.`;
 
 /** The "answer" mode prompt (kept as a constant for callers and tests). */
 export const COACH_ANSWER_SYSTEM = coachAnswerSystem("answer");
@@ -191,25 +189,17 @@ export function shapeContentAnswer(input: { paras: string[]; background?: unknow
     }
     if (out.length) kept.push(out.join(" "));
   }
-  const bgQuestion = [...background].reverse().find(isQuestion) ?? null;
+  const asked = background.filter(isQuestion);
   const bg = background
     .map((x) => x.replace(/^(?:also,?\s+)/i, ""))
     .map((x) => x.replace(/^from general background[^:]*:\s*/i, "").replace(/^from general background,?\s*/i, ""))
     .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
     .filter((x) => !isQuestion(x));
-  // The question goes last, after the labelled background part.
-  const flat = oneQuestion(kept);
-  const tailQ = flat.length && isQuestion(sentencesOf(flat[flat.length - 1]!).pop() ?? "") ? sentencesOf(flat[flat.length - 1]!).pop()! : null;
-  // R1: a content answer always ends on exactly one ask about THEIR choice (the model sometimes drops it).
-  const lastQ =
-    tailQ ??
-    (bgQuestion ? oneQuestion([bgQuestion])[0] ?? null : null) ??
-    (aboutLeader ? "Which of those do you want to build on in your paper?" : "Which part of that do you want to use in your paper?");
-  const body = tailQ ? [...flat.slice(0, -1), sentencesOf(flat[flat.length - 1]!).slice(0, -1).join(" ")].filter(Boolean) : flat;
-  const result = [...body];
+  // A question the model wrote can stay. Do not invent one.
+  const result = [...kept];
   if (bg.length) result.push(`${BACKGROUND_LABEL} ${bg.join(" ")}`);
-  if (lastQ) result.push(lastQ);
-  return result.slice(0, 4);
+  result.push(...asked);
+  return result.slice(0, 6);
 }
 
 /* ---------------- QA 6:15 PM: structured content answers ---------------- */
@@ -219,7 +209,7 @@ export const COACH_ANSWER_STRUCTURED = `Mode "answer" output (QA 6:15 PM). Retur
 - readingPoints: what the student's assigned readings say that answers the question. ONLY readings listed in "readings" (use its id), and ONLY what that reading's key_points support. Never credit a reading with a claim it doesn't make; never tie the student's leader to a reading or author unless that reading's key_points name the leader. The assigned readings are READINGS, never background: anything you say about them goes here, never in leaderFacts. Empty when no reading is relevant (for a question about how their own leader acted, usually empty). Plain sentences without "From your…" (the app adds the reading's name).
 - leaderFacts: ONLY when the question is about a person (usually their leader) or asks for real examples; for a concept question ("What are the main leadership styles?") leave it EMPTY and use readingPoints and explain. General-background facts about real people, companies or events (for a question about a leader: 2-3 concrete things that person actually did: actions, decisions, habits, with names and specifics). Pick the 2-3 best-known, widely documented behaviors that show the student's style (student_style; e.g. for servant leadership: listening to associates, regular store visits, profit sharing), not side trivia or cost-cutting unless they asked about it. Leave out precise numbers, dates, distances and anecdotes unless they're famous; anything you're not sure is widely reported, leave out. Each item one or two complete, plain, grammatical sentences, standing alone. Never mention a reading or its author here, never connect the leader to a reading, never invent events, numbers or quotes; if you're not sure of a detail, leave it out. No label (the app adds "From general background (check before citing):").
 - explain: 0-2 plain sentences of how-to or concept explanation in your own words (how a good intro works, what a term means). No facts about real people or events here and no claims about the readings; empty string when not needed.
-- question: exactly ONE short question about THEIR choice that fits what you just gave. Start with "Which of those…" only when you gave two or more items; otherwise ask something that fits. Never two asks, never "…, and which…".
+- question: optional. Leave it empty when the teaching, the labeled example, or the lead summary already stands. Do not invent a question just to end the turn.
 - Never state their thesis for them ("Your paper will argue…"); say "You picked…" instead.`;
 
 export type ReadingRef = { id: string; title: string; author: string | null; noun: "article" | "chapter" | "book" | "reading"; points: string };
@@ -454,7 +444,8 @@ export function shapeStructuredAnswer(input: { raw: StructuredAnswer; readings: 
   if (explain.length) paras.push(explain.join(" "));
   paras.push(...readingParas);
   if (facts.length) paras.push(`${BACKGROUND_LABEL} ${facts.slice(0, 3).join(" ")}`);
-  paras.push(fittingQuestion(raw.question, { items, facts: facts.length, readings: readingParas.length, explain: explain.length > 0 }));
+  const asked = fittingQuestion(raw.question, { items, facts: facts.length, readings: readingParas.length, explain: explain.length > 0 });
+  if (asked) paras.push(asked);
   return { paras: paras.slice(-4), leaderFacts: leaderFactCount, readingPoints: readingParas.length, aboutLeader };
 }
 
@@ -469,18 +460,13 @@ function overlap(a: string, b: string): number {
   return n / Math.min(A.size, B.size);
 }
 
-/** ONE question that fits the content: "Which of those…" only after a list (QA 6:15 PM). */
+/** A question the model wrote, or nothing. Do not invent one. */
 export function fittingQuestion(q: unknown, n: { items: number; facts: number; readings: number; explain?: boolean }): string {
   const asks = sentencesOf(cleanItem(q)).filter(isQuestion);
   let out = asks.length ? splitStackedAsk(asks[asks.length - 1]!) : "";
   if (out && THESIS_FOR_THEM.test(out)) out = "";
   if (out && /^which (?:one )?of (?:those|these|them)\b/i.test(out) && n.items < 2) out = "";
-  if (out) return capFirst(out);
-  if (n.facts >= 2) return "Which of those do you want to build on in your paper?";
-  if (n.items >= 2) return "Which of those ideas fits what you want to say?";
-  if (n.items === 1) return "How could you use that in your paper?";
-  if (n.explain) return "Which part of that fits what you want to say?";
-  return "What do you already know about it?";
+  return out ? capFirst(out) : "";
 }
 
 /** No solid facts after one retry: say so plainly and say where to look; never invent. */
@@ -517,7 +503,6 @@ export function pruneGhostParas(paras: string[], ok: (t: string) => boolean): st
   }
   if (!kept.length) return [];
   const isQ = isQuestion(last);
-  if (!isQ) return ok(last) ? [...kept, last] : kept;
-  const factCount = sentencesOf(kept.find((p) => p.startsWith(BACKGROUND_LABEL))?.slice(BACKGROUND_LABEL.length) ?? "").length;
-  return [...kept, ok(last) ? last : factCount >= 2 ? "Which of those do you want to build on in your paper?" : "Which part of that fits what you want to say?"];
+  if (!isQ || !ok(last)) return kept;
+  return [...kept, last];
 }

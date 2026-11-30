@@ -19,6 +19,8 @@ export type StanceTurnKind =
   | "probe"
   | "name_lead"
   | "pick_lead"
+  | "summarize"
+  | "select"
   | "confirm"
   | "logic_opener"
   | "logic_result"
@@ -52,7 +54,9 @@ export function stanceTurnFor(
     if (!opts.personalized) return "name_lead";
     return opts.hasBatch ? "pick_lead" : "none";
   }
-  if (s.loopStep === "summarize" || s.loopStep === "confirm") return "confirm";
+  if (s.loopStep === "summarize") return "summarize";
+  if (s.loopStep === "select") return "select";
+  if (s.loopStep === "confirm") return "confirm";
   if (s.loopStep === "logic_check") {
     if (!s.hasLogic) return "none";
     return s.logicRevealed ? "logic_result" : "logic_opener";
@@ -66,9 +70,10 @@ export function afterProbe(
   section: { ideas: string[]; searchStatus: "required" | "not_needed" },
   idea: string,
   replacing: boolean,
-): { ideas: string[]; loopStep: "summarize" | "search" } {
+): { ideas: string[]; loopStep: "confirm" | "search" } {
   const ideas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-  return { ideas, loopStep: section.searchStatus === "not_needed" ? "summarize" : "search" };
+  // Their idea stays an idea. The next step is confirm and lock, not a source card of their sentence.
+  return { ideas, loopStep: "confirm" };
 }
 
 /** The step after the memory mirror (old "Save what it means to you"). */

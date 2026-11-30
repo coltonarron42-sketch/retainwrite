@@ -2,6 +2,7 @@
 // PC-30 The Skeleton (full screen): the paper's sections in order, which ones are done, and
 // where each one is worked on now. Pure functions over the existing data (the ghost shape view
 // and the student's saved section notes); nothing here stores or invents content.
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 
 export type SkeletonGroup = "intro" | "body" | "conclusion";
@@ -10,7 +11,17 @@ export type SkeletonGroup = "intro" | "body" | "conclusion";
 export type SkeletonWords = Partial<Record<SkeletonGroup, { locked: boolean; notes: string[]; outline?: string[] }>>;
 
 /** The loop session's three sections: intro, body, conclusion. */
-export type SessionSectionLike = { key: string; kind: string; status: string; ideas: string[] };
+export type SessionSectionLike = {
+  key: string;
+  kind: string;
+  status: string;
+  ideas: string[];
+  /** The idea locked at confirm. Replaced notes stay in the chat, not here. */
+  lockedNotes?: string[] | null;
+  title?: string;
+  skeletonTitle?: string;
+  skeletonSummary?: string;
+};
 
 /** One row in The Skeleton. */
 export type PaperSection = {
@@ -27,6 +38,12 @@ export type PaperSection = {
   completed: boolean;
   /** The student's own saved words (only for completed sections). */
   preview: string[];
+  /** Pattern 2: unfinished rows show a light "needs attention" and are not clickable. */
+  needsAttention?: boolean;
+  /** Code-built ≤12-word decision summary (spec §9.2). */
+  decisionSummary?: string | null;
+  /** The student's own locked notes for this row. Never model prose. */
+  notes?: string[];
 };
 
 type Block = SkeletonView["blocks"][number];
@@ -127,7 +144,8 @@ export function wordsForBlock(block: Block, bodyBlocks: Block[], words: Skeleton
 export function needsTitlePage(input: { formattingRules?: string[] | null; citationStyle?: string | null; text?: string | null }): boolean {
   const rules = (input.formattingRules ?? []).join(" ");
   if (/\b(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`)) return !/\bno\s+(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`);
-  return (input.citationStyle ?? "").toLowerCase() === "apa";
+  // Stored styles are "APA 7", not the bare word "apa".
+  return /^apa\b/i.test((input.citationStyle ?? "").trim());
 }
 
 /** The session section a shape group is worked on in. */
@@ -163,6 +181,57 @@ export function paperSections(input: {
     out.push({ id: b.key, kicker, title, group: b.group, sectionKey: sessionKeyFor(b.group, input.sessionKeys ?? null), completed, preview: completed ? mine : [] });
   }
   return out;
+}
+
+/**
+ * Pattern 2: the vertical outline is the confirmed Stage 2 section list, in order,
+ * even when the ghost shape is not ready. Never invents Introduction / Body / Conclusion.
+ */
+export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSection[] {
+  return sections.map((s) => {
+    const completed = s.status === "confirmed";
+    const group: PaperSection["group"] = s.kind === "intro" ? "intro" : s.kind === "conclusion" ? "conclusion" : s.kind === "title" ? "title" : "body";
+    const title = (s.skeletonTitle || s.title || s.key).replace(/\s+/g, " ").trim();
+    const summary = (s.skeletonSummary ?? "").replace(/\s+/g, " ").trim();
+    const notes = s.status === "confirmed"
+      ? ((s.lockedNotes ?? []).map((n) => n.trim()).filter(Boolean).length
+          ? (s.lockedNotes ?? []).map((n) => n.trim()).filter(Boolean)
+          : confirmedNotes(s.ideas))
+      : [];
+    return {
+      id: s.key,
+      kicker: null,
+      title,
+      group,
+      sectionKey: s.key,
+      completed,
+      preview: completed ? (summary ? [summary] : notes) : [],
+      needsAttention: !completed,
+      decisionSummary: completed && summary ? summary : null,
+      notes,
+    };
+  });
+}
+
+
+/** Named Stage 2 rows win. An empty student list (ask still open) must not fall back to a default intro/body/conclusion shape. */
+export function resolveSkeletonRows(input: {
+  loopRows: PaperSection[] | null | undefined;
+  waiting?: string | null;
+  paperStage: number;
+  fallback: PaperSection[];
+  fallbackWaiting?: string | null;
+}): { sections: PaperSection[]; waiting: string | null } {
+  const unnamedAsk = "The assignment didn't name sections yet.";
+  if (input.loopRows && input.loopRows.length) {
+    return { sections: input.loopRows, waiting: null };
+  }
+  const waitingForNames = Boolean(input.waiting) || (input.paperStage >= 2 && Array.isArray(input.loopRows) && input.loopRows.length === 0);
+  if (waitingForNames) {
+    return { sections: [], waiting: input.waiting || unnamedAsk };
+  }
+  if (input.fallback.length) return { sections: input.fallback, waiting: null };
+  return { sections: [], waiting: input.fallbackWaiting ?? null };
 }
 
 /** Known acronyms kept uppercase in section titles (QA: "Goleman ei" → "Goleman EI"). */

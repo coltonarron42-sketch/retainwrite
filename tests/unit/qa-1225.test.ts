@@ -63,7 +63,7 @@ describe("#2 story-options accepts long voice answers", () => {
     expect(src).toMatch(/slice\(0, 400\)/);
     expect(z).toBeTruthy();
     const client = read("components/stages/stage1/assignment-intake.tsx");
-    expect(client).toMatch(/phrases\.slice\(0, 20\)\.map\(\(p\) => p\.slice\(0, 400\)\)/);
+    expect(client).not.toContain("/intake/story-options");
   });
 });
 

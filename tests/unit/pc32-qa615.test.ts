@@ -164,7 +164,7 @@ describe("QA 6:15 PM: one fitting question", () => {
   it("'Which of those' only after a list", () => {
     expect(fittingQuestion("Which of those do you want to use?", { items: 1, facts: 1, readings: 0 })).not.toMatch(/^Which of those/);
     expect(fittingQuestion("Which of those do you want to use?", { items: 3, facts: 3, readings: 0 })).toBe("Which of those do you want to use?");
-    expect(fittingQuestion("", { items: 0, facts: 0, readings: 0 })).toMatch(/\?$/);
+    expect(fittingQuestion("", { items: 0, facts: 0, readings: 0 })).toBe("");
   });
   it("a stacked ask keeps one", () => {
     expect(fittingQuestion("Which habit stands out, and which would you lead with?", { items: 2, facts: 2, readings: 0 })).toBe("Which habit stands out?");

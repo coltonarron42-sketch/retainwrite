@@ -85,7 +85,7 @@ describe("turn 4: the two offered, and why, from their own words", () => {
     expect(g.two.map((o) => o.label)).toEqual(["Transformational", "Situational"]);
   });
   it("the chips show only the two after a narrowed turn", () => {
-    expect(intake).toContain("narrowedTwo(lastProbe.current[q.id] ?? null)).map((o) => (");
+    expect(intake).not.toContain("narrowedTwo(lastProbe.current[q.id] ?? null)).map((o) => (");
     expect(intake).toContain("said: [materialAnswerNow, ...qaAsides.filter((x) => x.qid === q.id).map((x) => x.said), text].filter(Boolean).join(\"\\n\"),");
   });
   it("leaders keep their own path (unchanged)", () => {

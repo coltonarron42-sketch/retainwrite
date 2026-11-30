@@ -40,7 +40,7 @@ describe("resume link", () => {
         current_stage: 3,
         resume: { stage: 2, sectionKey: "conclusion", screen: "stance" },
       }),
-    ).toBe("/app/papers/paper-1/stage/3");
+    ).toBe("/app/papers/paper-1");
     expect(DRAFT_SAVE_DELAY_MS).toBe(2000);
   });
 });

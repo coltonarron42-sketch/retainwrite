@@ -15,15 +15,16 @@ import {
   type IntroVariant,
 } from "@/lib/coaching/introFormats";
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
+import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
+import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
-import { shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
+import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
 import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { persistField } from "@/lib/papers/persist";
-import { draftPointer } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
@@ -45,6 +46,18 @@ type Props = {
     teachAspect: string | null;
   }[];
   savedBeat?: unknown;
+  /** Locked Stage 2 sections, in order. When set, this replaces the generic intro/body/conclusion plan. */
+  paragraphs?: FrameworkParagraph[] | null;
+  /** Open this section's writing box. Exact key from the skeleton. */
+  focusSection?: string | null;
+  /** The paper's real stage. Autosave may only point the resume at this stage. */
+  paperStage?: number;
+  /** Where the last section sends the student. My Papers, never a revision stage. */
+  exitHref?: string;
+  /** Legacy stage 5 still records progress. The skeleton path must not move current_stage. */
+  persistProgress?: boolean;
+  /** A finished paper stays Ready until the student saves a new sentence. */
+  keepReady?: boolean;
 };
 
 type Saved = Record<string, string[]>;
@@ -70,6 +83,12 @@ export function DraftingStage({
   sections,
   savedBeat = null,
   persist = true,
+  paragraphs = null,
+  focusSection = null,
+  paperStage = 5,
+  exitHref = "/app",
+  persistProgress = true,
+  keepReady = false,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -84,10 +103,15 @@ export function DraftingStage({
       } satisfies LedgerInput),
     [paperId, promptType, storyAngle, thesis, lessonConcept, sections],
   );
-  const plan = useMemo(() => buildFramework(ledger), [ledger]);
+  const built = useMemo(() => buildFramework(ledger), [ledger]);
+  const plan = paragraphs?.length ? paragraphs : built;
   const variant = variantFromPromptType(promptType, sections[0]?.mode);
-  const [index, setIndex] = useState(0);
-  const [step, setStep] = useState<"opener" | "read" | "draft" | "tighten">("opener");
+  const [index, setIndex] = useState(() => {
+    if (!focusSection || !paragraphs?.length) return 0;
+    const found = paragraphs.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection);
+    return found >= 0 ? found : 0;
+  });
+  const [step, setStep] = useState<"opener" | "read" | "draft" | "tighten">(focusSection ? "read" : "opener");
   const [choice, setChoice] = useState<"shot" | "breakdown" | null>(null);
   const [showShape, setShowShape] = useState(false);
   const [draft, setDraft] = useState("");
@@ -96,7 +120,7 @@ export function DraftingStage({
     fieldKey: `draft:${plan[index]?.key ?? "section"}:wip`,
     text: draft,
     enabled: persist,
-    resume: draftPointer({ stage: 5, sectionKey: plan[index]?.key ?? null }),
+    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: keepReady ? "ready" : "drafting" },
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -106,6 +130,11 @@ export function DraftingStage({
   const [error, setError] = useState<string | null>(null);
   const [jumpBack, setJumpBack] = useState<number | null>(null);
   const [decline, setDecline] = useState(false);
+  const [example, setExample] = useState<LabeledExample | null>(null);
+  const [ideaCursor, setIdeaCursor] = useState(0);
+  const [lightNote, setLightNote] = useState<string | null>(null);
+  const [logicTier, setLogicTier] = useState<"pass" | "moderate" | "strong" | null>(null);
+  const [logicContinued, setLogicContinued] = useState(false);
   const [serverFlags, setServerFlags] = useState<ReadbackFlag[]>([]);
   const [serverIdeas, setServerIdeas] = useState<{ id: string; text: string; sectionKey: string }[] | null>(null);
   const milestoneHeading = useRef<HTMLHeadingElement>(null);
@@ -131,7 +160,16 @@ export function DraftingStage({
         .catch(() => undefined);
     }
     const raw = readScoped(storageName(paperId), storageKey(paperId));
+    const focusAt = focusSection
+      ? plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection)
+      : -1;
     if (!raw) {
+      if (focusAt >= 0) {
+        setIndex(focusAt);
+        setStep("read");
+        setScreen("zoomed_in");
+        return;
+      }
       const beat = draftBeatFromProgress(savedBeat);
       if (!beat) return;
       const found = plan.findIndex((row) => row.key === beat.sectionKey || row.sectionKey === beat.sectionKey);
@@ -148,20 +186,27 @@ export function DraftingStage({
         saved?: Saved;
         screen?: DraftScreen;
       };
-      if (parsed.index != null) setIndex(parsed.index);
-      if (parsed.step) setStep(parsed.step);
       if (parsed.choice) setChoice(parsed.choice);
       if (parsed.saved) setSaved(parsed.saved);
-      if (parsed.screen) setScreen(parsed.screen);
+      if (focusAt >= 0) {
+        setIndex(focusAt);
+        setStep("read");
+        setScreen("zoomed_in");
+      } else {
+        if (parsed.index != null) setIndex(parsed.index);
+        if (parsed.step) setStep(parsed.step);
+        if (parsed.screen) setScreen(parsed.screen);
+      }
     } catch {
       /* resume at the opener */
     }
-  }, [paperId, plan, savedBeat]);
+  }, [paperId, plan, savedBeat, focusSection]);
 
   useEffect(() => {
     writeScoped(storageName(paperId),
       JSON.stringify({ index, step, choice, saved, screen, draftingMode: "muscle" }),
     );
+    if (!persist || !persistProgress || keepReady) return;
     void fetch(`/api/papers/${paperId}/progress`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -175,7 +220,16 @@ export function DraftingStage({
         },
       }),
     });
-  }, [paperId, index, step, choice, saved, screen, plan]);
+  }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress, keepReady]);
+
+  useEffect(() => {
+    if (!persist || !focusSection || keepReady) return;
+    void persistField(paperId, {
+      fieldKey: "draft_status",
+      text: "drafting",
+      resume: { stage: paperStage, sectionKey: focusSection, screen: "drafting" },
+    });
+  }, [persist, focusSection, paperId, paperStage, keepReady]);
 
   useEffect(() => {
     if (screen !== "review_all") return;
@@ -199,9 +253,11 @@ export function DraftingStage({
   }));
   const noteKey = localIdeas.map((idea) => idea.text).join("|");
   const readback = shapeReadback({ ideas: localIdeas });
-  const flags = serverFlags.length ? serverFlags : readback.flags;
-  const shownIdeas = serverIdeas ?? readback.ideas;
-
+  const flags = flagsForSection(serverFlags.length ? serverFlags : readback.flags, {
+    key: current?.key ?? "",
+    sectionKey: current?.sectionKey,
+    title: current?.title ?? "",
+  });
   useEffect(() => {
     if (!current || localIdeas.length === 0) {
       setServerFlags([]);
@@ -252,10 +308,17 @@ export function DraftingStage({
 
   async function saveSentence() {
     if (!current || !draft.trim()) return;
-    if (/write it for me|give me an example sentence/i.test(draft)) {
+    if (wantsPaperWritten(draft)) {
       setDecline(true);
+      setExample(null);
       return;
     }
+    if (wantsLabeledExample(draft)) {
+      setExample(labeledExample(current.kind));
+      setDecline(false);
+      return;
+    }
+    const editingLocked = Boolean(paragraphs?.length);
     const statuses = plan.map((row) => ({
       key: row.key,
       sectionKey: row.sectionKey,
@@ -263,15 +326,15 @@ export function DraftingStage({
         | "locked"
         | "open"
         | "saved",
+      confirmed: editingLocked ? true : undefined,
     }));
     const res = await fetch(`/api/papers/${paperId}/draft/write`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paragraphs: statuses, targetKey: current.key, text: draft }),
     });
-    if (res.status === 409) {
-      const data = (await res.json()) as { error?: string };
-      setError(data.error ?? "Finish the earlier section first.");
+    if (!res.ok) {
+      setError("Couldn't save this sentence. It is still in the box.");
       return;
     }
     const nextSentences = commitSentence(saved[current.key] ?? [], draft.trim());
@@ -280,7 +343,7 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: nextSentences.join("\n"),
         submitted: true,
-        resume: { stage: 5, sectionKey: current.key, screen: "draft" },
+        resume: { stage: paperStage, sectionKey: current.key, screen: "drafting" },
       });
       if (!savedOk) {
         setError("Couldn't save this sentence. It is still in the box.");
@@ -294,12 +357,18 @@ export function DraftingStage({
   }
 
   async function finishParagraph() {
-    const words = wordCount((saved[current.key] ?? []).join(" "));
-    if (words < current.minWords) {
-      setError(`Write at least ${current.minWords} words in your own words before this part is done.`);
-      return;
-    }
+    const text = (saved[current.key] ?? []).join(" ");
+    const words = wordCount(text);
+    setLightNote(words < current.minWords ? "This section is still short. You can still mark it done." : null);
     if (!checked) {
+      const logic = logicCheckFromNotes({
+        notes: text || current.notes.join(" "),
+        thesis,
+        assignmentText: "",
+        rubricRef: "lesson_concept",
+        mode: "lesson",
+      });
+      setLogicTier(logic.tier);
       setChecked(true);
       setStep("tighten");
       return;
@@ -310,14 +379,18 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: (saved[current.key] ?? []).join("\n"),
         submitted: true,
-        resume: { stage: 5, sectionKey: current.key, screen: last ? "payoff" : "milestone" },
+        resume: { stage: paperStage, sectionKey: current.key, screen: last ? "ready" : "drafting" },
       });
       if (!savedOk) {
         setError("Couldn't save this section. It is still here.");
         return;
       }
     }
-    setScreen(nextDraftScreen("zoomed_in", last ? "conclusion_saved" : "section_saved"));
+    if (last) {
+      router.push(exitHref);
+      return;
+    }
+    setScreen(nextDraftScreen("zoomed_in", "section_saved"));
     requestHiddenDraftMilestone(paperId, {
       trigger: "draft_section_done",
       draftingComplete: last,
@@ -445,15 +518,32 @@ export function DraftingStage({
             </div>
           ) : null}
           {step !== "opener" ? (
-            <div className="text-sm text-rw-ink/80">
-              <p>Here are the ideas we captured, in your words.</p>
+            <div className="text-sm text-rw-ink/80" data-draft-idea>
+              {(() => {
+                const ideas = current.notes.filter(Boolean);
+                const at = Math.min(ideaCursor, Math.max(0, ideas.length - 1));
+                const idea = ideas[at] ?? "";
+                const meta = sections.find((item) => item.key === current.sectionKey);
+                const choice = [meta?.chosenLead, meta?.teachAspect].filter(Boolean).join(" · ");
+                return (
+                  <>
+                    {choice ? <p data-draft-choice>You chose {choice}.</p> : null}
+                    {idea ? <p>Idea {ORDINALS[at] ?? String(at + 1)}: {idea}</p> : null}
+                    <p data-draft-job>{shapeLine}</p>
+                    {ideas.length > 1 && at < ideas.length - 1 ? (
+                      <button type="button" className="mt-2 text-rw-teal" onClick={() => setIdeaCursor(at + 1)}>
+                        Next idea
+                      </button>
+                    ) : null}
+                  </>
+                );
+              })()}
               {storyAngle ? <p className="mt-2">Your story: {storyAngle}</p> : null}
-              {thesis ? <p>Your main point: {thesis}</p> : null}
-              <ol className="mt-2 list-decimal pl-5">
-                {shownIdeas.map((idea) => (
-                  <li key={idea.id}>{idea.text}</li>
-                ))}
-              </ol>
+              {(() => {
+                const own = current.notes.filter(Boolean).at(-1) ?? "";
+                const point = current.kind === "intro" || current.sectionKey === "intro" ? thesis : own;
+                return point ? <p>Your main point: {point}</p> : null;
+              })()}
               {flags.map((flag) => (
                 <p key={flag.ideaId} className="mt-2">{flag.text}</p>
               ))}
@@ -473,6 +563,7 @@ export function DraftingStage({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="Start here. It doesn't need to be perfect."
+                className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"
               />
               <SaveStatus status={draftStatus} />
               <p className="text-xs text-rw-ink/75">{wordCount([...sentences, draft].join(" "))} words</p>
@@ -488,9 +579,30 @@ export function DraftingStage({
                   </div>
                 </div>
               ) : null}
+              {example ? (
+                <aside className="rounded-md border border-rw-ink/15 bg-white px-3 py-2" data-labeled-example>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-rw-teal">{example.label}</p>
+                  <p className="mt-1">{example.example}</p>
+                </aside>
+              ) : null}
+              {lightNote ? <p className="text-sm text-rw-ink/70" data-draft-light>{lightNote}</p> : null}
+              {logicTier && logicTier !== "pass" && !logicContinued ? (
+                <div data-draft-logic>
+                  <p className="text-sm font-semibold">{logicTier === "strong" ? LOGIC_STRONG_HEADLINE : LOGIC_MODERATE_TITLE}</p>
+                  <Button type="button" variant="outline" data-continue-anyway onClick={() => { setLogicContinued(true); setChecked(true); setStep("tighten"); }}>
+                    {LOGIC_CONTINUE}
+                  </Button>
+                </div>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={() => void saveSentence()} disabled={!draft.trim()}>
                   Add sentence
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setExample(labeledExample(current.kind))}>
+                  Show an example
+                </Button>
+                <Button type="button" variant="outline" data-see-skeleton onClick={() => setScreen("review_all")}>
+                  See the whole paper
                 </Button>
                 <Button type="button" variant="outline" onClick={() => void finishParagraph()}>
                   {current.kind === "intro" ? "Check my intro" : "This paragraph is done"}
@@ -572,7 +684,7 @@ export function DraftingStage({
             </article>
           ))}
           <p className="text-sm">{plan.length} paragraphs · {wordCount(Object.values(saved).flat().join(" "))} words you wrote</p>
-          <Button type="button" onClick={() => router.push(`/app/papers/${paperId}/stage/6`)}>On to revision</Button>
+          <Button type="button" onClick={() => router.push(exitHref)} data-draft-exit>Back to your papers</Button>
         </section>
       ) : null}
     </div>

@@ -193,7 +193,7 @@ export function UploadPanel({
     <div className="space-y-6">
       <div
         className={cn(
-          "rounded-[12px] border-2 border-dashed px-6 py-8 text-center transition-colors duration-150",
+          "rounded-[10px] border-2 border-dashed px-6 py-8 text-center transition-colors duration-150",
           dragging
             ? "border-ds-accent bg-ds-surface"
             : "border-ds-border bg-ds-surface",
@@ -472,7 +472,7 @@ export function UploadPanel({
       <label className="flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
         <input
           type="checkbox"
-          className="mt-[6px] h-4 w-4 accent-[#c4785a]"
+          className="mt-[6px] h-4 w-4 accent-[#0B6909]"
           checked={rightsOk}
           onChange={(e) => onRightsOkChange(e.target.checked)}
         />

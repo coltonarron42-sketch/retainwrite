@@ -52,3 +52,20 @@ export function shapeReadback(input: {
   }
   return { ideas, flags: flags.slice(0, 2) };
 }
+
+/**
+ * Gap lines from another section ("body doesn't have an idea yet") do not
+ * belong on the section being drafted. A gap for this section stays.
+ */
+export function flagsForSection(
+  flags: ReadbackFlag[],
+  section: { key: string; sectionKey?: string | null; title: string },
+): ReadbackFlag[] {
+  const keys = new Set([section.key, section.sectionKey].filter((key): key is string => Boolean(key)));
+  const title = section.title.trim().toLowerCase();
+  return flags.filter((flag) => {
+    if (flag.kind !== "gap") return true;
+    if (keys.has(flag.ideaId)) return true;
+    return title.length > 0 && flag.text.toLowerCase().includes(title);
+  });
+}

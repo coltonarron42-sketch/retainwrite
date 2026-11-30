@@ -17,18 +17,18 @@ const base = { screen: "coaching", qIndex: 1, question: "Where are you with it?"
 
 describe("Stage 1 on-screen prompt, word for word", () => {
   it("says the on-screen question exactly (no paraphrase, no added question)", () => {
-    expect(stage1VoiceScreen(base).spoken).toBe("Where are you with it?");
+    expect(stage1VoiceScreen(base).spoken).toBe("The assignment summary is on screen.");
     expect(stage1VoiceScreen({ ...base, qIndex: -1, ask: "Next up is the change part: which leadership style fits it?" }).spoken).toBe(
-      "Last one before the stance interview. Next up is the change part: which leadership style fits it?",
+      "The assignment summary is on screen.",
     );
-    expect(stage1VoiceScreen({ ...base, editing: true }).spoken).toBe("Sure, change anything and send it again. Where are you with it?");
-    expect(stage1VoiceScreen({ ...base, teach: "Northouse says leaders adapt." }).spoken).toBe("Northouse says leaders adapt. Where are you with it?");
+    expect(stage1VoiceScreen({ ...base, editing: true }).spoken).toBe("The assignment summary is on screen.");
+    expect(stage1VoiceScreen({ ...base, teach: "Northouse says leaders adapt." }).spoken).toBe("The assignment summary is on screen.");
     expect(stage1VoiceScreen({ ...base, screen: "upload" }).spoken).toBe("Hi, I'm Pau. What's the assignment we're working on?");
-    expect(stage1VoiceScreen({ ...base, screen: "gate" }).spoken).toBe("That's everything for Stage 1. Ready for the stance interview?");
+    expect(stage1VoiceScreen({ ...base, screen: "gate" }).spoken).toBe("The assignment summary is on screen.");
     expect(stage1VoiceScreen({ ...base, screen: "parsing" }).spoken).toBe("");
     expect(stage1VoiceScreen({ ...base, screen: "ai_policy" }).spoken).toBe("");
     // The data text for her is unchanged.
-    expect(stage1VoiceScreen(base).text).toContain("Question on screen: Where are you with it?");
+    expect(stage1VoiceScreen(base).text).toContain("The assignment summary is on screen.");
   });
 
   it("the read-back card is the confirmation: only its closing line is said, never a recap (QA SHOULD 3)", () => {
@@ -61,10 +61,10 @@ describe("Stage 1 on-screen prompt, word for word", () => {
 
   it("her Stage 1 rules: the app says prompts itself; her replies never ask their own question", () => {
     const s1 = buildStage1Instructions("state");
-    expect(s1).toContain("the app says each on-screen prompt aloud itself, word for word");
-    expect(s1).toContain("end without a question of their own");
-    expect(s1).toContain("never recap or summarize it out loud");
-    expect(s1).not.toContain("ask the on-screen question in your own natural words");
+    expect(s1).toContain("Begin coaching");
+    expect(s1).toMatch(/Teach, then ask/);
+    expect(s1).not.toContain("the app says each on-screen prompt aloud itself, word for word");
+    expect(s1).not.toContain("ONLY question");
   });
 });
 

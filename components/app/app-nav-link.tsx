@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 type Props = { href: string; children: React.ReactNode; exact?: boolean };
 
-/** /app header link. The current section gets ink text and a terracotta underline (PLAN.md 8.1 active state). */
+/** /app header link. The current section gets an accent underline. */
 export function AppNavLink({ href, children, exact = false }: Props) {
   const pathname = usePathname() || "";
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
