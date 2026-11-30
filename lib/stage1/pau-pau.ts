@@ -449,7 +449,7 @@ function readBackParasRaw(
     const sectionsLine = listedAsSections
       ? `The paper's sections are ${joinList(sectionTitles)}.`
       : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
-    const formatLeftover = leftover;
+    const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
     const sourcesLine = sources ? `It calls for ${sources}.` : "";
     const strong = nonSectionMustInclude(p.mustInclude, sectionTitles).filter((item) => {
@@ -486,10 +486,22 @@ function readBackParasRaw(
 }
 
 
+/** Length, citation style, and bare "format" facts already have their own lines (QA #105). */
+export function isLengthOrCitationFact(item: string): boolean {
+  const t = item.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/\b(apa|mla|chicago|turabian|harvard|ieee|vancouver)(?:\s*\d+)?(?:\s*(?:format|style|citation))?\b/i.test(t) && !/\bsources?\b/i.test(t)) return true;
+  if (/\b(citation style|citation format|in-text citations?)\b/i.test(t)) return true;
+  if (/\b\d+\s*[–-]?\s*(page|pages|word|words)\b|\b\d+-page\b|\bpage length\b|\bword count\b/i.test(t)) return true;
+  if (/^(?:a\s+)?(?:\d+-)?(?:page|pages|word|words)\s+(?:response\s+)?(?:paper|essay|length)\b/i.test(t)) return true;
+  return false;
+}
+
 /** Success-criteria phrases that are not already listed as section titles. */
 export function nonSectionMustInclude(mustInclude: string[], sectionTitles: string[]): string[] {
   const said = sectionTitles.join(" ").toLowerCase();
   return mustInclude.filter((item) => {
+    if (isLengthOrCitationFact(item)) return false;
     const kind = kindOfSection(item);
     if (kind === "intro" || kind === "body" || kind === "counterargument" || kind === "conclusion") return false;
     const key = item.toLowerCase().replace(/^(?:a|an|the)\s+/, "").trim();

@@ -148,12 +148,16 @@ export function finalizeLogicCheck(
       result.basis === "contradicts_assignment" &&
       Boolean(result.citedTerm) &&
       isVerbatimSubstring(result.citedTerm!.quote, ctx.assignmentText);
+    // Off-prompt uses the confirmed question, which may not appear verbatim on the sheet (QA #103).
+    const offPromptHit =
+      result.basis === "contradicts_assignment" &&
+      (result.citedTerm?.rubricRef === "prompt" || /doesn't answer the question your prompt asks/i.test(result.reason));
     const logicHit =
       result.basis === "defies_logic" &&
       Boolean(result.logicFailure?.trim()) &&
       Boolean(result.studentClaimRef) &&
       isVerbatimSubstring(result.studentClaimRef!.quote, ctx.studentNotes);
-    const keep = result.confidence >= 0.8 && !opinionOnly && (assignmentHit || logicHit);
+    const keep = result.confidence >= 0.8 && !opinionOnly && (assignmentHit || logicHit || offPromptHit);
     if (!keep) {
       downgradedFrom = downgradedFrom ?? "strong";
       result = { ...result, tier: "moderate" };
@@ -162,7 +166,8 @@ export function finalizeLogicCheck(
 
   if (result.tier === "moderate") {
     const ref = result.citedTerm?.rubricRef;
-    const refOk = Boolean(ref) && ctx.validRubricRefs.includes(ref!);
+    const offPrompt = ref === "prompt" || /doesn't answer the question your prompt asks/i.test(result.reason);
+    const refOk = offPrompt || (Boolean(ref) && ctx.validRubricRefs.includes(ref!));
     if (result.confidence < 0.6 || !refOk || !result.reason.trim()) {
       return {
         result: passResult(),
