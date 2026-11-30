@@ -132,10 +132,11 @@ describe("E gate parity: transitions are the old ones", () => {
     expect(finish.indexOf("await persistField")).toBeLessThan(finish.indexOf("await continueProductStage()"));
     expect(finish).toMatch(/if \(!ok\) \{\s*setThinNote\("Couldn't save the outline."\);\s*return;/);
   });
-  it("logic choices route as before (keep/continued/pass continue; revise reopens the probe)", () => {
+  it("logic choices route as before (keep/pass continue; Continue anyway goes to confirm; revise reopens the probe)", () => {
     const body = loop.slice(loop.indexOf("function onLogicResult"), loop.indexOf("function onSkipSection"));
     expect(body).toContain('void continueAfterLogic("pass", more)');
-    expect(body).toContain('void continueAfterLogic("continued", more)');
+    expect(body).toContain("afterContinueAnyway()");
+    expect(body).not.toContain('void continueAfterLogic("continued", more)');
     expect(body).toContain('void continueAfterLogic("keep", more)');
     expect(body).toContain('updateSection(section.key, { loopStep: "probe", logicRevealed: false, logic: null }');
     const opener = loop.slice(loop.indexOf("function onLogicOpener"), loop.indexOf("function onLogicResult"));

@@ -12,6 +12,7 @@ import { summaryCardFacts } from "@/lib/stage1/summary-card";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import {
   plansFromStudentSections,
+  preferSessionOnReload,
   UNNAMED_SECTIONS_ASK,
   UNNAMED_SECTIONS_TEACH,
 } from "@/lib/coaching/namedSections";
@@ -21,8 +22,9 @@ import { RESEARCH_LEADS_MAX_PER_PAPER } from "@/lib/config";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { skeletonSummaryWordCountOk } from "@/lib/coaching/skeletonRow";
 import { afterProbe, stanceTurnFor } from "@/lib/stages/stance-turn";
+import { afterContinueAnyway, probeSubmitTransition } from "@/lib/coaching/probeLogic";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
-import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
+import { paperSectionsFromLoop, resolveSkeletonRows } from "@/lib/skeleton/sections";
 import { NEEDS_ATTENTION, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import { stage2IntroText } from "@/lib/stages/stage2-intro";
 import { namedSectionsAck } from "@/lib/coaching/namedSections";
@@ -446,5 +448,152 @@ describe("QA #109: Begin coaching stays on Starting… until Stage 2 opens", () 
     expect(intake).toContain("confirming={confirming || startingStance}");
     expect(read("lib/stage1/pendingStage2.ts")).toContain("rw:pending-stage2:");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
+  });
+});
+
+describe("QA #103: the probe-submit path shows the warning on that turn", () => {
+  const GREEN = "High schools should start later because the sky is green and that proves the bell is early.";
+  const CLEAN = "I think high schools should start later because teenagers' body clocks shift, so early bells fight sleep.";
+
+  function check(notes: string) {
+    const raw = logicCheckFromNotes({
+      notes,
+      thesis: "",
+      assignmentText: QA_TXT,
+      rubricRef: "prompt",
+      mode: "lesson",
+      confirmedPrompt: "Should high schools start later in the morning?",
+      confirmedTopic: "Should high schools start later in the morning?",
+      onPrompt: null,
+    });
+    return finalizeLogicCheck(raw, {
+      assignmentText: QA_TXT,
+      studentNotes: notes,
+      mode: "lesson",
+      rubricRequiresCounterargument: false,
+      validRubricRefs: ["prompt", "ethics", "lesson_concept"],
+    });
+  }
+
+  it("a green-sky idea on a body section opens logic_check, never search, and Continue anyway goes to confirm", () => {
+    const green = check(GREEN);
+    expect(["moderate", "strong"]).toContain(green.result.tier);
+    const step = probeSubmitTransition({ ideas: [], searchStatus: "required" }, GREEN, false, green);
+    expect(step.showWarning).toBe(true);
+    expect(step.loopStep).toBe("logic_check");
+    expect(step.logicRevealed).toBe(true);
+    expect(step.ideas).toContain(GREEN);
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: true, logicRevealed: step.logicRevealed },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("logic_result");
+    const next = afterContinueAnyway();
+    expect(next.loopStep).toBe("confirm");
+    expect(next.status).toBe("open");
+    expect(next.continued).toBe(true);
+  });
+
+  it("a clean on-assignment idea does not warn and still offers leads", () => {
+    const clean = check(CLEAN);
+    expect(clean.result.tier).toBe("pass");
+    const step = probeSubmitTransition({ ideas: [], searchStatus: "required" }, CLEAN, false, clean);
+    expect(step.showWarning).toBe(false);
+    expect(step.loopStep).toBe("search");
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: false, logicRevealed: false },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("pick_lead");
+  });
+
+  it("wires the live onProbeSave handler through applyProbeLogic, not only the lock path", () => {
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    expect(loop).toContain("applyProbeLogic");
+    expect(loop).toContain("afterContinueAnyway");
+    expect(loop).toContain("const logic = checkNotes");
+    expect(loop).toMatch(/applyProbeLogic\(probedStep, logic\)/);
+    expect(loop).not.toMatch(/if \(choice === "continued"\) \{\s*void continueAfterLogic\("continued"/);
+  });
+});
+
+describe("QA #109: pending is marked before the confirm fetch and resumes after a remount", () => {
+  it("marks pending at the start of Begin coaching and does not clear the flag before Stage 2 mounts", () => {
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    const markAt = intake.indexOf("markPendingStage2(paperId)");
+    const confirmAt = intake.indexOf("/api/papers/${paperId}/assignment/confirm");
+    expect(markAt).toBeGreaterThan(-1);
+    expect(confirmAt).toBeGreaterThan(-1);
+    expect(markAt).toBeLessThan(confirmAt);
+    expect(intake).toContain("A remount during Begin coaching");
+    expect(intake).toContain("setConfirming(isPendingStage2(paperId))");
+    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
+  });
+});
+
+describe("QA #110: named sections persist before the loop advances, and a reload keeps them", () => {
+  it("awaits the loop_session write before the ack and Section 1, and keeps exact student names", () => {
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    expect(loop).toContain("async function onNamedSections");
+    expect(loop).toContain('await saveLoop(next, "loop_session"');
+    expect(loop).toContain("if (!(await saveLoop(next, \"loop_session\"");
+    expect(read("components/stages/loop/unnamed-sections-chat.tsx")).toContain("Saving…");
+    const plans = plansFromStudentSections("Introduction, and a response to the chapter's main argument.");
+    expect(plans.map((p) => p.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
+    expect(namedSectionsAck(plans.map((p) => p.title))).toBe(
+      "Got it. We'll work through Introduction and a response to the chapter's main argument.",
+    );
+  });
+
+  it("names two sections, then immediately heals as if the page reloaded before any later debounce", () => {
+    const HISTORY = "History 201. Write a 2-page response paper in APA. Due December 8.";
+    const plans = plansFromStudentSections("Introduction, and a response to the chapter's main argument.");
+    const local = {
+      sections: plans.map((p) => ({
+        key: p.key,
+        kind: p.kind,
+        title: p.title,
+        status: "open",
+        ideas: [] as string[],
+        loopStep: "probe",
+      })),
+    };
+    const remote = { sections: [] as typeof local.sections };
+    // Server has not received the write yet: the just-named local list must win.
+    const loaded = preferSessionOnReload(remote, local);
+    expect(loaded).toBe(local);
+    const rows = paperSectionsFromLoop(loaded!.sections);
+    expect(rows.map((r) => r.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.needsAttention)).toBe(true);
+    const blob = JSON.stringify(rows);
+    expect(blob).not.toMatch(/Hook, context and your thesis/i);
+    expect(blob).not.toMatch(/BODY PARAGRAPH/i);
+    expect(blob).not.toMatch(/Bring it home/i);
+    expect(assignmentSections({ sheetText: HISTORY })).toEqual([]);
+    const resolved = resolveSkeletonRows({
+      loopRows: rows,
+      waiting: null,
+      paperStage: 2,
+      fallback: [
+        { id: "intro", kicker: "INTRODUCTION", title: "Hook, context and your thesis", group: "intro", sectionKey: "intro", completed: false, preview: [] },
+        { id: "body-1", kicker: "BODY PARAGRAPH 1", title: "Chapter's new deal argument", group: "body", sectionKey: "body", completed: false, preview: [] },
+        { id: "body-2", kicker: "BODY PARAGRAPH 2", title: "Counterargument and reply", group: "body", sectionKey: "body-2", completed: false, preview: [] },
+        { id: "conclusion", kicker: "CONCLUSION", title: "Bring it home and recap", group: "conclusion", sectionKey: "conclusion", completed: false, preview: [] },
+      ],
+    });
+    expect(resolved.sections.map((s) => s.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
+    const unnamed = resolveSkeletonRows({
+      loopRows: [],
+      waiting: "The assignment didn't name sections yet.",
+      paperStage: 2,
+      fallback: resolved.sections.length ? resolved.sections : [
+        { id: "intro", kicker: "INTRODUCTION", title: "Hook, context and your thesis", group: "intro", sectionKey: "intro", completed: false, preview: [] },
+      ],
+    });
+    expect(unnamed.sections).toEqual([]);
+    expect(unnamed.waiting).toMatch(/didn't name sections/i);
   });
 });
