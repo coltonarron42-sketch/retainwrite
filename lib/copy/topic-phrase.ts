@@ -39,6 +39,31 @@ export function asQuestion(text: string | null | undefined): string {
   return `${topic.charAt(0).toUpperCase()}${topic.slice(1)}?`;
 }
 
+const DERIVED_TITLE_SMALL = new Set(["a", "an", "the", "and", "or", "of", "in", "on", "at", "to", "for", "with", "from"]);
+const DERIVED_LEAD_VERB =
+  /^(?:arguing|argue|argues|explaining|explain|explains|analy[sz]ing|analy[sz]e|discussing|discuss|describing|describe|exploring|explore|examining|examine|evaluating|evaluate|writing about|reflecting on|showing|show|shows)\s+/i;
+
+/** A title taken from the assignment, not one the student typed. Title case, without a lead-in verb. */
+export function derivedPaperTitle(text: string | null | undefined): string {
+  let t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  let next = t.replace(DERIVED_LEAD_VERB, "");
+  while (next && next !== t) {
+    t = next;
+    next = t.replace(DERIVED_LEAD_VERB, "");
+  }
+  t = t.replace(/[\s.!,;:]+$/, "");
+  if (!t) return "";
+  return t
+    .split(/\s+/)
+    .map((word, index) => {
+      if (/^[A-Z]{2,}$/.test(word)) return word;
+      if (index > 0 && DERIVED_TITLE_SMALL.has(word.toLowerCase())) return word.toLowerCase();
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
+}
+
 /** The topic as a heading: capitalized, keeps a question mark only for questions. */
 export function asHeading(text: string | null | undefined): string {
   if (isQuestionTopic(text)) return asQuestion(text);

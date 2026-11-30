@@ -1,6 +1,6 @@
 "use client";
 
-import { lowerTitle } from "@/lib/copy/name-case";
+import { sectionInSentence } from "@/lib/copy/name-case";
 import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
@@ -267,8 +267,8 @@ export function quipSlotFor(index: number | undefined): "pick_lead" | "logic_ope
 
 /** The probe opener: a first-section start, a short hand-off for later sections. */
 export function probeLead(index: number | undefined, title: string): string {
-  const part = lowerTitle(title);
-  return index === undefined || index <= 0 ? `Let's start with your ${part}.` : `On to your ${part}.`;
+  const part = sectionInSentence(title);
+  return index === undefined || index <= 0 ? `Let's start with ${part}.` : `On to ${part}.`;
 }
 
 /** "<lead> <quip> <ask>" from the paper's opener pool (quip optional). */
@@ -294,13 +294,22 @@ function stanceTurnParasRaw(
       return card ? [dropBarePraise(card.affirm), quickLessonLine(card.concept, card.definition), card.ask].filter((p): p is string => Boolean(p)) : [];
     case "mirror":
       return [ctx.mirrorAsk];
-    case "probe":
-      // One-line teach for THIS section, then the locked probe (QA #106).
+    case "probe": {
+      // One-line teach for THIS section, then the ask (QA #106).
+      const stored = (section.needs ?? "").replace(/\s+/g, " ").trim();
+      const genericPurpose = sectionPurpose(section.title) === "Each section has one job in your paper; this is where you work out yours.";
+      const teach =
+        genericPurpose && stored && !stored.toLowerCase().includes(section.title.toLowerCase())
+          ? stored.endsWith(".")
+            ? stored
+            : `${stored}.`
+          : sectionTeachLine(section.title);
       return [
-        sectionTeachLine(section.title),
+        teach,
         section.mode === "memory" ? MEMORY_PROBE_OPENER : LESSON_PROBE_OPENER,
         ...(ctx.activeTrigger ? [SCRIPTED_MEMORY_FOLLOW_UP] : []),
       ];
+    }
     case "summarize":
       return ["Here's what I can say about this lead. It's a lead to check, not a source you can cite yet."];
     case "select":
@@ -310,7 +319,8 @@ function stanceTurnParasRaw(
     case "pick_lead":
     {
       const q = quipSlotFor(ctx.index) === "pick_lead" && !(ctx.lastNote && isVagueNote(ctx.lastNote)) ? quipFor(ctx.seed, ctx.index, "pick_lead") : null;
-      return [stockLine("pick_lead", ctx.seed, ctx.index).replace("{x}", lowerTitle(section.title)).replace("{q}", q ? ` ${q}` : "")];
+      const named = sectionInSentence(section.title);
+      return [stockLine("pick_lead", ctx.seed, ctx.index).replace("your {x}", named).replace("{x}", named).replace("{q}", q ? ` ${q}` : "")];
     }
     case "confirm": {
       const link = section.concept && !/^(the )?(assigned )?concept$/i.test(section.concept) ? `Lesson link: ${lessonLinkFor(section.concept)}` : null;
@@ -343,7 +353,7 @@ export function moderateConcern(r: { reason?: string; alternativeAngles?: { ques
   const reason = (r.reason ?? "").trim();
   const ask = r.alternativeAngles?.[0]?.question?.trim();
   if (reason) return /[.?!”"]$/.test(reason) ? reason : `${reason}.`;
-  const part = lowerTitle(title);
+  const part = sectionInSentence(title);
   if (note && isVagueNote(note)) return `Your ${part} note is still general, so a reader can't tell what it'll prove yet. Which specific example, person or idea would show it?`;
   return ask ?? `Your ${part} could use one more specific detail. What example would show it best in your ${part}?`;
 }

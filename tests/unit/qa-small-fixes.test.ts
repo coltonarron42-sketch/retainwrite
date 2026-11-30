@@ -39,8 +39,8 @@ describe("roadmap rename", () => {
     const next = resolveRoadmapEdit(current, "Introduction, Relief and the WPA, Conclusion");
     expect(next?.map((row) => row.title)).toEqual(["Introduction", "Relief and the WPA", "Conclusion"]);
     expect(next?.[0]?.job).toBe("Introduce the work");
-    expect(next?.[1]?.job).toContain("Relief and the WPA");
-    expect(next?.[1]?.job).not.toBe("Relief and the WPA");
+    expect(next?.[1]?.job.toLowerCase()).not.toContain("relief and the wpa");
+    expect(next?.[1]?.job).toMatch(/piece of the argument|supports the point/);
     expect(next?.[2]?.job).toBe("Close the paper");
     expect(resolveRoadmapEdit(current, "Introduction; Relief and the WPA; Conclusion")?.map((row) => row.title)).toEqual([
       "Introduction",
@@ -58,8 +58,8 @@ describe("roadmap rename", () => {
     const next = resolveRoadmapEdit(current, "Relief and the WPA");
     expect(next).toHaveLength(1);
     expect(next?.[0]?.title).toBe("Relief and the WPA");
-    expect(next?.[0]?.job).toContain("Relief and the WPA");
-    expect(next?.[0]?.job).not.toBe("Relief and the WPA");
+    expect(next?.[0]?.job.toLowerCase()).not.toContain("relief and the wpa");
+    expect(next?.[0]?.job).toMatch(/piece of the argument|supports the point/);
   });
 
   it("renames one section from Rename X to Y and keeps the others", () => {
@@ -70,8 +70,8 @@ describe("roadmap rename", () => {
       "Conclusion",
     ]);
     expect(next?.map((row) => row.key)).toEqual(["intro", "relief", "end"]);
-    expect(next?.[1]?.job).toContain("Relief Programs and Recovery");
-    expect(next?.[1]?.job).not.toBe("Relief Programs and Recovery");
+    expect(next?.[1]?.job.toLowerCase()).not.toContain("relief programs and recovery");
+    expect(next?.[1]?.job).toMatch(/piece of the argument|supports the point/);
     expect(next?.[0]?.job).toBe("Introduce the work");
     expect(next?.[2]?.job).toBe("Close the paper");
     const same = resolveRoadmapEdit(current, "Rename Introduction to introduction");
@@ -95,8 +95,8 @@ describe("section job line", () => {
     expect(sectionJobLine("Causes and effects of the New Deal", "")).toBe("");
     const row = adjustRoadmap("Causes and effects of the New Deal", [])?.[0];
     expect(row?.title).toBe("Causes and effects of the New Deal");
-    expect(row?.job).toContain("Causes and effects of the New Deal");
-    expect(row?.job).not.toBe(row?.title);
+    expect(row?.job.toLowerCase()).not.toContain("causes and effects of the new deal");
+    expect(row?.job).toMatch(/piece of the argument|supports the point/);
   });
 });
 

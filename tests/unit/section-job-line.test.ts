@@ -1,62 +1,65 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { sectionJob } from "@/lib/stage1/assignment-sections";
-import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
+import { acceptModelJob, sectionJob } from "@/lib/stage1/assignment-sections";
+import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
+import { probingQuestions } from "@/lib/stages/stance-intent";
+import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
+import { resolveRoadmapEdit, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 const TITLE = "Relief and the WPA";
-const THESIS = "Overall the New Deal reshaped what Americans expect from government.";
 
 describe("student-named section job", () => {
-  it("gives a real job from the title, and uses the assignment only when it already names those words", () => {
-    const job = sectionJob({ title: TITLE });
-    expect(job).toContain(TITLE);
-    expect(job).not.toBe(TITLE);
-    expect(job).not.toMatch(/Close the paper|Introduce the work/);
-    expect(sectionJob({ title: TITLE, assignmentText: "Write about the New Deal." })).toBe(job);
-    expect(sectionJob({ title: TITLE, assignmentText: "Discuss relief and the WPA." })).toMatch(/assignment brings it up/);
+  it("uses a model job when it does not repeat the title, and a role line when the model is missing", () => {
+    const grounded = "Show how relief programs like the WPA grew federal power";
+    expect(acceptModelJob(grounded, TITLE)).toBe(grounded);
+    expect(sectionJob({ title: TITLE, modelJob: grounded })).toBe(grounded);
+    expect(acceptModelJob(`Work out the one job of ${TITLE} in this paper`, TITLE)).toBeNull();
+    const fallback = sectionJob({ title: TITLE });
+    expect(fallback.toLowerCase()).not.toContain("relief and the wpa");
+    expect(fallback).toMatch(/piece of the argument|supports the point/);
   });
 
-  it("uses a thesis or plan without copying the student's sentence", () => {
-    const job = sectionJob({ title: TITLE, thesis: THESIS });
-    expect(job).toContain(TITLE);
-    expect(job).not.toContain("reshaped");
-    expect(job).not.toContain(THESIS);
-    expect(sectionJob({ title: TITLE, plan: "three programs, then what they changed" })).toBe(job);
+  it("keeps the closing or opening role when that section is renamed", () => {
+    const current: RoadmapRow[] = [
+      { key: "intro", title: "Introduction", job: "Introduce the work", estimate: null },
+      { key: "end", title: "Conclusion", job: "Close the paper", estimate: null },
+    ];
+    const next = resolveRoadmapEdit(current, "Rename Conclusion to Lasting Legacy");
+    expect(next?.[1]?.title).toBe("Lasting Legacy");
+    expect(next?.[1]?.job.toLowerCase()).toMatch(/clos/);
+    expect(next?.[1]?.job.toLowerCase()).not.toContain("lasting legacy");
+    expect(resolveRoadmapEdit(current, "Rename Introduction to introduction")?.[0]?.job).toBe("Introduce the work");
   });
 
-  it("keeps a default job when a rename does not change the meaning, and regenerates when it does", () => {
-    expect(
-      sectionJob({
-        title: "introduction",
-        previousTitle: "Introduction",
-        previousJob: "Introduce the work",
-      }),
-    ).toBe("Introduce the work");
-    const next = sectionJob({
-      title: "Relief Programs and Recovery",
-      previousTitle: TITLE,
-      previousJob: sectionJob({ title: TITLE }),
-    });
-    expect(next).toContain("Relief Programs and Recovery");
-    expect(next).not.toContain(TITLE);
-  });
-
-  it("drops the colon until a job exists, and the teach still names the section before the ask", () => {
+  it("teaches the role, then asks, and does not lowercase a student title", () => {
     expect(sectionStepLabel(1, 3, TITLE, "")).toBe(`Section 2 of 3 · ${TITLE}`);
-    expect(sectionStepLabel(1, 3, TITLE, "")).not.toContain(":");
-    const job = sectionJob({ title: TITLE });
-    expect(sectionStepLabel(1, 3, TITLE, job)).toBe(`Section 2 of 3 · ${TITLE}: ${job}`);
     const teach = sectionTeachLine(TITLE);
-    expect(teach).toContain(TITLE);
+    expect(teach.toLowerCase()).not.toContain("relief and the wpa");
     expect(teach).not.toBe("Each section has one job in your paper; this is where you work out yours.");
     const paras = stanceTurnParas("probe", {
-      section: { key: "relief", title: TITLE, needs: "", mode: "lesson", ideas: [], concept: null } as never,
+      section: { key: "relief", title: TITLE, needs: sectionJob({ title: TITLE }), mode: "lesson", ideas: [], concept: null } as never,
       card: null,
       mirrorAsk: "",
       activeTrigger: null,
+      index: 1,
     });
-    expect(paras[0]).toBe(teach);
+    expect(paras[0]?.endsWith(".")).toBe(true);
     expect(paras[1]).toBe(LESSON_PROBE_OPENER);
+    expect(probeLead(1, TITLE)).toBe(`On to ${TITLE}.`);
+    expect(probingQuestions({ title: TITLE }).join(" ")).toContain(TITLE);
+    expect(probingQuestions({ title: TITLE }).join(" ")).not.toMatch(/your relief/i);
+  });
+
+  it("does not add an article before a student title, and title-cases a derived paper title", () => {
+    expect(sectionLabel(TITLE)).toBe(TITLE);
+    expect(sectionLabel("Introduction")).toBe("the Introduction");
+    expect(derivedPaperTitle("arguing how the New Deal expanded federal power")).toBe(
+      "How the New Deal Expanded Federal Power",
+    );
+    expect(readFileSync("app/api/papers/[paperId]/section-job/route.ts", "utf8")).toContain("generateSectionJob");
+    expect(readFileSync("lib/coaching/section-job-model.ts", "utf8")).toContain("grokChatJson");
   });
 });

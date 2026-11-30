@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { sectionPurpose } from "@/lib/stage1/paper-context";
-import { sectionJob } from "@/lib/stage1/assignment-sections";
+import { roleJob, sectionJob } from "@/lib/stage1/assignment-sections";
 
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
@@ -56,6 +56,7 @@ export function sectionTeachLine(title: string): string {
   const purpose = sectionPurpose(t);
   if (purpose !== GENERIC_SECTION_JOB) return purpose;
   const job = sectionJob({ title: t });
-  if (job) return job.endsWith(".") ? job : `${job}.`;
-  return `${t} is one part of your paper, and it has one job.`;
+  if (job && !job.toLowerCase().includes(t.toLowerCase())) return job.endsWith(".") ? job : `${job}.`;
+  const fallback = roleJob("part");
+  return fallback.endsWith(".") ? fallback : `${fallback}.`;
 }

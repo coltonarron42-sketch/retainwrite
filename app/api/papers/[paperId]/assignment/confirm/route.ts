@@ -7,6 +7,7 @@ import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { resolveReaderMode } from "@/lib/auth/reader-mode";
 import { clearDemoSession, getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
+import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { coerceDueDate } from "@/lib/papers/funding";
 import { logSessionEvent } from "@/lib/session-events";
@@ -60,8 +61,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const paperPatch = {
     title:
-      requirements.topic.value ||
-      requirements.promptQuestion.value ||
+      derivedPaperTitle(requirements.topic.value || requirements.promptQuestion.value || "") ||
       null,
     course: requirements.course.value,
     due_date: coerceDueDate(requirements.dueDate.value),

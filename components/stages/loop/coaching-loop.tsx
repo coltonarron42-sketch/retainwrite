@@ -1353,7 +1353,8 @@ export function CoachingLoop({
     if (!session) return { ok: false };
     const plans = plansFromStudentSections(text);
     if (!plans.length) return { ok: false };
-    const sections = buildSections(session.extraction, session.assignmentText, plans.map((p) => p.title));
+    const built = buildSections(session.extraction, session.assignmentText, plans.map((p) => p.title));
+    const sections = await jobsFromModel(built, session.sections);
     const next: Session = {
       ...session,
       sections,
@@ -1374,20 +1375,56 @@ export function CoachingLoop({
     return { ok: true };
   }
 
-  async function onRoadmapRevise(rows: { title: string }[]) {
+  async function jobsFromModel(sections: RuntimeSection[], previous: RuntimeSection[] = []): Promise<RuntimeSection[]> {
+    try {
+      const res = await fetch(`/api/papers/${paperId}/section-job`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assignmentText: (sessionRef.current ?? session)?.assignmentText ?? "",
+          thesis: pctx?.decision?.answer ?? "",
+          sections: sections.map((section) => {
+            const prior = previous.find(
+              (item) => item.title.replace(/\s+/g, " ").trim().toLowerCase() === section.title.replace(/\s+/g, " ").trim().toLowerCase(),
+            );
+            return {
+              key: section.key,
+              title: section.title,
+              previousTitle: prior?.title,
+              previousJob: prior?.needs || section.needs,
+            };
+          }),
+        }),
+      });
+      if (!res.ok) return sections;
+      const data = (await res.json()) as { jobs?: { key: string; job: string }[] };
+      const byKey = new Map((data.jobs ?? []).map((job) => [job.key, job.job]));
+      return sections.map((section) => (byKey.get(section.key) ? { ...section, needs: byKey.get(section.key)! } : section));
+    } catch {
+      return sections;
+    }
+  }
+
+  async function onRoadmapRevise(rows: { title: string; job?: string }[]) {
     const base = sessionRef.current ?? session;
     if (!base || !rows.length || base.roadmapConfirmed) return;
-    const sections = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true);
+    const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
+      (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
+    );
+    const sections = await jobsFromModel(built, base.sections);
     const next: Session = { ...base, sections, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
     if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
     commit(next);
     setActive(0);
   }
 
-  async function onRoadmapConfirm(rows: { title: string }[]) {
+  async function onRoadmapConfirm(rows: { title: string; job?: string }[]) {
     const base = sessionRef.current ?? session;
     if (!base || !rows.length) return;
-    const sections = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true);
+    const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
+      (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
+    );
+    const sections = await jobsFromModel(built, base.sections);
     const next: Session = {
       ...base,
       sections,

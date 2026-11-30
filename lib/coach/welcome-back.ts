@@ -95,9 +95,11 @@ export function isWelcomeLine(text: string): boolean {
   return TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
 }
 
-/** Short labels for the fill: "the Introduction" style, never a sentence. */
+/** Short labels for the fill. A student-typed title is used as typed, with no added article. */
 export function sectionLabel(title: string | null | undefined): string {
   const t = (title ?? "").trim();
   if (!t) return "";
-  return /^(the|your)\b/i.test(t) ? t : `the ${t}`;
+  if (/^(the|your)\b/i.test(t)) return t;
+  if (/^(introduction|intro|conclusion|body|body paragraph(?: \d+)?|body \d+|counterargument)$/i.test(t)) return `the ${t}`;
+  return t;
 }
