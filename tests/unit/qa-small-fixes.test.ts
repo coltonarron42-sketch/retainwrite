@@ -31,18 +31,51 @@ describe("billing and My Papers share one credit balance", () => {
 describe("roadmap rename", () => {
   const current: RoadmapRow[] = [
     { key: "intro", title: "Introduction", job: "Introduce the work", estimate: null },
-    { key: "response", title: "a response", job: "", estimate: null },
+    { key: "relief", title: "Relief and the WPA", job: "", estimate: null },
+    { key: "end", title: "Conclusion", job: "Close the paper", estimate: null },
   ];
 
-  it("keeps one exact title, including and and commas", () => {
-    const typed = "Causes and effects, in that order";
-    const next = resolveRoadmapEdit(current, typed);
+  it("splits a comma list into sections and does not split on and", () => {
+    const next = resolveRoadmapEdit(current, "Introduction, Relief and the WPA, Conclusion");
+    expect(next?.map((row) => row.title)).toEqual(["Introduction", "Relief and the WPA", "Conclusion"]);
+    expect(next?.every((row) => row.job === "")).toBe(true);
+    expect(resolveRoadmapEdit(current, "Introduction; Relief and the WPA; Conclusion")?.map((row) => row.title)).toEqual([
+      "Introduction",
+      "Relief and the WPA",
+      "Conclusion",
+    ]);
+  });
+
+  it("splits a one-per-line list", () => {
+    const next = resolveRoadmapEdit(current, "Introduction\nRelief and the WPA\nConclusion");
+    expect(next?.map((row) => row.title)).toEqual(["Introduction", "Relief and the WPA", "Conclusion"]);
+  });
+
+  it("keeps a single title that contains and", () => {
+    const next = resolveRoadmapEdit(current, "Relief and the WPA");
     expect(next).toHaveLength(1);
-    expect(next?.[0]?.title).toBe(typed);
+    expect(next?.[0]?.title).toBe("Relief and the WPA");
     expect(next?.[0]?.job).toBe("");
-    expect(adjustRoadmap("  The New Deal and its legacy  ", current)?.[0]?.title).toBe(
-      "The New Deal and its legacy",
+  });
+
+  it("renames one section from Rename X to Y and keeps the others", () => {
+    const next = resolveRoadmapEdit(current, "Rename Relief and the WPA to Relief Programs and Recovery");
+    expect(next?.map((row) => row.title)).toEqual([
+      "Introduction",
+      "Relief Programs and Recovery",
+      "Conclusion",
+    ]);
+    expect(next?.map((row) => row.key)).toEqual(["intro", "relief", "end"]);
+    expect(next?.[1]?.job).toBe("");
+    expect(next?.[0]?.job).toBe("Introduce the work");
+    expect(resolveRoadmapEdit(current, "rename RELIEF AND THE WPA to Relief Programs and Recovery")?.[1]?.title).toBe(
+      "Relief Programs and Recovery",
     );
+  });
+
+  it("leaves the list unchanged when the box is empty", () => {
+    expect(resolveRoadmapEdit(current, "")?.map((row) => row.title)).toEqual(current.map((row) => row.title));
+    expect(resolveRoadmapEdit(current, "   \n  ")?.map((row) => row.title)).toEqual(current.map((row) => row.title));
   });
 });
 

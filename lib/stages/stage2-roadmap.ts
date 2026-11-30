@@ -129,23 +129,42 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
 }
 
 /**
- * The rename box is one title. Commas and "and" stay in that title.
- * Casing stays as typed. Empty or junk does not replace the list.
+ * Rename or reorder.
+ * A list splits on commas, semicolons, and new lines. The word "and" stays inside a title.
+ * "Rename <existing> to <new>" changes that one section and leaves the rest in order.
+ * Titles keep the typed casing. No job or guide line is added to them.
+ * Empty or junk does not replace the list.
  */
 export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[] | null {
-  const title = text.replace(/\s+/g, " ").trim();
-  if (!title || RENAME_JUNK.test(title)) return null;
-  const plan = coachingSectionsFromTitles([title], { exact: true })[0];
-  if (!plan) return null;
+  const raw = text.replace(/\r\n/g, "\n");
+  const flat = raw.replace(/[ \t]+/g, " ").trim();
+  if (!flat || RENAME_JUNK.test(flat.replace(/\s+/g, " "))) return null;
+
+  const command = flat.match(/^rename\s+(.+?)\s+to\s+(.+)$/i);
+  if (command) {
+    const from = command[1]!.replace(/\s+/g, " ").trim();
+    const to = command[2]!.replace(/\s+/g, " ").trim();
+    if (!from || !to) return null;
+    const index = current.findIndex(
+      (row) => row.title.replace(/\s+/g, " ").trim().toLowerCase() === from.toLowerCase(),
+    );
+    if (index < 0) return null;
+    return current.map((row, i) => (i === index ? { ...row, title: to, job: "" } : row));
+  }
+
+  const parts = raw
+    .split(/[,;\n]+/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  if (!parts.length) return null;
+  const plans = coachingSectionsFromTitles(parts, { exact: true });
   const estimate = current.find((row) => row.estimate)?.estimate ?? null;
-  return [
-    {
-      key: current.length === 1 ? current[0]!.key : plan.key,
-      title,
-      job: sectionJobLine(title, plan.needs),
-      estimate,
-    },
-  ];
+  return parts.map((title, i) => ({
+    key: plans.length === parts.length ? plans[i]!.key : `section-${i + 1}`,
+    title,
+    job: "",
+    estimate,
+  }));
 }
 
 /**
@@ -168,7 +187,6 @@ export function showStage2Roadmap(input: {
  * Junk text does not replace a saved list. No titles and no usable text stays put.
  */
 export function resolveRoadmapEdit(current: RoadmapRow[], draft: string): RoadmapRow[] | null {
-  const text = draft.replace(/\s+/g, " ").trim();
-  if (!text) return current.length ? current : null;
-  return adjustRoadmap(text, current) ?? (current.length ? current : null);
+  if (!draft.replace(/\s+/g, " ").trim()) return current.length ? current : null;
+  return adjustRoadmap(draft, current) ?? (current.length ? current : null);
 }
