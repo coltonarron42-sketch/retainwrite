@@ -2,12 +2,11 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * PLAN.md 8.4 buttons for pages on the Editorial-Warm system.
- * - primary: terracotta, one per screen (the main action)
- * - secondary: white with terracotta border
+ * Buttons on the approved green system.
+ * - primary: accent fill, white label, one main action per screen
+ * - secondary: white with an accent border
  * - ghost: text only
- * `size="sm"` is for small row actions. Terracotta text below 19px bold fails
- * AA (8.7), so small secondary/ghost buttons use ink text instead.
+ * `size="sm"` is for small row actions. Small secondary and ghost buttons use ink text.
  */
 type Variant = "primary" | "secondary" | "ghost";
 type Size = "default" | "sm";

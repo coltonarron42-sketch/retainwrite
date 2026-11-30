@@ -1,8 +1,7 @@
 /**
- * PLAN.md section 8 class recipes for pages moved to the Editorial-Warm system.
+ * Class recipes for the approved green system.
  * Values come from the `ds` tokens (tailwind.config.ts / globals.css).
- * Body links use ink + underline: terracotta text on the warm page is 3.2:1,
- * below AA for 16px text (8.7).
+ * Body links use ink plus an underline. Accent text is for links that are large enough.
  */
 export const dsInput =
   "h-12 rounded-[8px] border-ds-border bg-ds-surface px-4 text-[16px] text-ds-ink shadow-none placeholder:text-ds-faint focus-visible:ring-ds-accent focus-visible:ring-offset-2";

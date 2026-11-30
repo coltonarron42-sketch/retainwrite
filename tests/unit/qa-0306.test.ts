@@ -95,7 +95,7 @@ describe("QA 3:51", () => {
     expect(intake).not.toContain("readOnly: restoringDraft");
   });
   it("text typed mid-switch moves with the box (answer box <-> story box)", () => {
-    expect(intake).toContain("setOwnStory(draftAnswer);");
+    expect(intake).not.toContain("setOwnStory(draftAnswer);");
     expect(intake).not.toContain("Here are a few directions your paper could take");
   });
 });

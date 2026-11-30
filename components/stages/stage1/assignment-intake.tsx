@@ -44,7 +44,6 @@ import {
 } from "@/lib/stage1/paper-context";
 import {
   CONFIRM_CHAT_FIELD,
-  isQuickConfirm,
   parseConfirmTurns,
   replayTurns,
   trimTurns,
@@ -120,7 +119,6 @@ import { EARLY_STANCE_MIN_NOTE, earlyStanceQuestion } from "@/lib/stage1/early-s
 import { extractInterestTags } from "@/lib/stage1/interest-tags";
 import { preferLocalPosition, readLocalPosition, saveLocalPosition } from "@/lib/stage1/local-position";
 import { createLead, exampleLeadWhy, interestDisplay, LEADS_INTRO, leadLinks, leadSearchTerms, practitionerReason, practitionerSearchTerms, type ResearchLeadDraft } from "@/lib/stage1/leads";
-import { buildStoryAngleFallback, styleWordFrom } from "@/lib/stage1/story-angles";
 import { isContentQuestion } from "@/lib/coach/answer";
 import { isWriteRequest } from "@/lib/stages/stance-intent";
 import { reflectsSetAside, setAsideStyles } from "@/lib/stage1/style-negation";
@@ -165,7 +163,7 @@ import {
 import { setChatPref, useChatPrefs } from "@/lib/voice/prefs";
 import { SPARK_OFFER } from "@/lib/stage1/spark";
 import { asOnSheet, checklistLabel, longEnough, studentTurns, studentWordTotal, leaderAcross, yesWithMore } from "@/lib/stage1/lock-in";
-import { isRichStory, proposalReply, reflectParas, reflectStory, storyAngleText, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
+import { isRichStory, proposalReply, reflectParas, reflectStory, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { dsCaption, dsEyebrow, dsH1, dsInput, dsLink, dsSelect, dsTextarea } from "@/lib/ds/classes";
 
@@ -175,9 +173,7 @@ type Screen =
   | "card"
   | "followup"
   | "ai_policy"
-  | "coaching"
-  | "story"
-  | "gate";
+  | "coaching";
 
 type IntakeAnswer = {
   questionId: string;
@@ -472,7 +468,7 @@ function fieldNeedsAttention(field: Field<unknown>) {
 
 /** PC-28: what the Stage 1 welcome line names (the last thing finished, what's next). */
 export function stage1Fill(screen: string, qIndex: number): { done: string | null; next: string } {
-  if (screen === "card" || screen === "coaching" || screen === "story" || screen === "gate") {
+  if (screen === "card" || screen === "coaching") {
     return { done: "reading your assignment", next: "checking I got it right" };
   }
   return { done: null, next: "the next step" };
@@ -575,7 +571,6 @@ export function AssignmentIntake({
   // Moving to the next step after a reply: its saved answer / prefill goes in only if they haven't typed since.
   const setBoxUnlessTyped = (next: string, sent?: string) =>
     setDraftAnswer((d) => (d.trim() && d.trim() !== (sent ?? "").trim() ? d : next));
-  const dropSentStory = (sent?: string) => setOwnStory((d) => (!d.trim() || (sent !== undefined && d.trim() === sent.trim()) ? "" : d));
   const [gateSaid, setGateSaid] = useState<{ id: number; said: string }[]>([]);
   const latestSendNow = useRef<((text: string, fromBox: boolean) => boolean | void) | null>(null);
   // Colton 1:54 R1: what a lost student first said, kept while the summary offer is open.
@@ -739,16 +734,13 @@ export function AssignmentIntake({
   const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
   const storyAngles: StoryAngle[] = [];
   const storyAngle = null;
-  const [ownStory, setOwnStory] = useState("");
-  /** Which story is being saved: an angle id, "own", or null. Shown right away. */
-  const [pickingStory, setPickingStory] = useState<string | null>(null);
   /** True while a reload is still fetching the saved draft for the open question. */
   const [restoringDraft, setRestoringDraft] = useState(false);
   /**
    * Editing an earlier answer (tapped its bubble): where the student was, and
    * what they had typed there, so sending the edit takes them straight back.
    */
-  const [editReturn, setEditReturn] = useState<{ at: number | "story" | "gate" | "stance"; draft: string } | null>(null);
+  const [editReturn, setEditReturn] = useState<{ at: number | "stance"; draft: string } | null>(null);
   // Draft text for the resumed question, held until that question is open so
   // it is never shown (or autosaved) under a different question.
   const draftRestore = useRef<{ questionId: string; text: string; opened: boolean; serverDone: boolean } | null>(null);
@@ -1013,21 +1005,6 @@ export function AssignmentIntake({
   const recPending = useRef<Record<string, DecisionOption | null>>({});
   /** How many times they said no to her recommendation (QA 1:16: it only moves on after a no). */
   const recNos = useRef<Record<string, number>>({});
-  // QA 3:51: switching between the story box and the answer box never strands what they typed mid-reply.
-  const prevScreen = useRef(screen);
-  useEffect(() => {
-    const was = prevScreen.current;
-    prevScreen.current = screen;
-    if (was === screen) return;
-    if (screen === "story" && draftAnswer.trim() && !ownStory.trim()) {
-      setOwnStory(draftAnswer);
-      setDraftAnswer("");
-    } else if (was === "story" && screen === "coaching" && ownStory.trim() && !draftAnswer.trim()) {
-      setDraftAnswer(ownStory);
-      setOwnStory("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen]);
   const [catchUpOffer, setCatchUpOffer] = useState<string | null>(null);
   // QA 3:06 minor: after the catch-up offer, the transcript stays in order (their lost note, the offer, their yes, the summary).
   const [offerReply, setOfferReply] = useState<Record<string, string>>({});
@@ -1231,7 +1208,7 @@ export function AssignmentIntake({
   }, [checklistConfirmed]);
   useEffect(() => {
     if (!brief?.northstar || !checklistConfirmed) return;
-    if (screen === "coaching" || screen === "gate") setScreen("card");
+    if (screen === "coaching") setScreen("card");
   }, [brief?.northstar, checklistConfirmed, screen]);
 
   const northstarGate = brief?.northstar && !shortStage1
@@ -1298,27 +1275,10 @@ export function AssignmentIntake({
   // server's /intake/complete says the decision is missing.
   const [forceRecover, setForceRecover] = useState<string | null>(null);
   useEffect(() => {
-    if (screen !== "gate" || !northstarGate || !briefLoaded || startingStance) return;
-    if (northstarGate.decided && !forceRecover) return;
-    const open = (id: string) => !answers.some((a) => a.questionId === id && a.answerText.trim());
-    const ids = forceRecover ? [forceRecover, "decision_why", "decision_pick"] : ["decision_pick", "decision_why", "leader_pick"];
-    let target = coachingPlan.findIndex((x) => ids.includes(x.id) && open(x.id));
-    if (target < 0) for (const id of ids) { target = coachingPlan.findIndex((x) => x.id === id); if (target >= 0) break; }
+    // The old gate screen never opens. A missing decision does not re-ask it here.
+    if (!forceRecover) return;
     setForceRecover(null);
-    // An informed lock-in has no decision questions in its plan: add the "why" so Pau asks in the chat.
-    if (target < 0 && !needWhy) {
-      setNeedWhy(true);
-      return;
-    }
-    if (target < 0) return;
-    setEditReturn({ at: "gate", draft: "" });
-    setRecovering(true);
-    curQId.current = coachingPlan[target].id;
-    setDraftAnswer("");
-    setQIndex(target);
-    setScreen("card");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, northstarGate?.decided, briefLoaded, forceRecover, planKey]);
+  }, [forceRecover]);
 
   // Step 4: read-aloud and hesitation help (both optional, saved per user).
   useStopSpeechOnUnmount();
@@ -1368,7 +1328,6 @@ export function AssignmentIntake({
   const hideReadAloud = rtMode || (rtFlag !== false && !demoMode);
   const voiceRef = useRef<(text: string, kind?: string) => Promise<string>>(async () => "ignored");
   const draftRef = useRef(draftAnswer);
-  const storyRef = useRef(ownStory);
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const rt = useRealtimeCall({
     paperId,
@@ -1439,7 +1398,6 @@ export function AssignmentIntake({
   useEffect(() => {
     rtScreenRef.current = rtView;
     draftRef.current = draftAnswer;
-    storyRef.current = ownStory;
   });
   // Spoken words on each screen go through the same handlers as typing.
   useEffect(() => {
@@ -1467,12 +1425,6 @@ export function AssignmentIntake({
           }
           return moved();
         }
-        if (screen === "story") {
-          const box = storyRef.current.trim();
-          if (!box) return "empty";
-          setScreen("card");
-          return moved();
-        }
         // Read-back / checklist: their spoken reply is already on its way through the
         // typed path; report whether the app moved on rather than a stale "nothing".
         for (let i = 0; i < 15; i++) {
@@ -1481,7 +1433,7 @@ export function AssignmentIntake({
         }
         return "nothing_to_submit";
       }
-      if ((screen === "coaching" || screen === "story") && isControlPhrase(text)) return "move_on_words";
+      if (screen === "coaching" && isControlPhrase(text)) return "move_on_words";
       const qNow = screen === "coaching" ? coachingPlan[qIndex] : undefined;
       // "Have you read it?": whatever they say is their answer (lost or not), word for word.
       if (qNow?.id === "material_check") {
@@ -1499,7 +1451,7 @@ export function AssignmentIntake({
       // Her own summary heard back (echo or parroting) is never their answer.
       if (qNow && b && overlapsTeaching(text, { v: 1, readback: b.readback ?? undefined, summaries: b.summary ? [b.summary] : undefined })) return "echo_of_summary";
       // Requests to Pau are answered by her, never saved as their answer (or voice sample).
-      if ((screen === "coaching" || screen === "story") && isSaidToCoach(text)) return "said_to_coach";
+      if (screen === "coaching" && isSaidToCoach(text)) return "said_to_coach";
       if (screen === "coaching") {
         // The ref first: her move-on can arrive before the next render.
         draftRef.current = appendSpoken(draftRef.current, text);
@@ -1507,21 +1459,9 @@ export function AssignmentIntake({
         setError(null);
         return "in_box";
       }
-      if (screen === "story") {
-        storyRef.current = appendSpoken(storyRef.current, text);
-        setOwnStory(storyRef.current);
-        setError(null);
-        return "in_box";
-      }
       if (screen === "card" && confirmSendRef.current) {
         await confirmSendRef.current(text);
         return "sent_to_readback";
-      }
-      if (screen === "gate") {
-        // The same strict yes as typing; anything else is just talk.
-        if (!isQuickConfirm(text) || !cardGate.ok) return "aside";
-        await completeStage1();
-        return "starting_stage2";
       }
       return "ignored";
     };
@@ -2087,7 +2027,7 @@ export function AssignmentIntake({
       const chose = stylesIn(both);
       const aside = setAsideStyles(both);
       const styleNote = chose.length || aside.length ? `\nStyles they chose: ${chose.join(", ") || "none named"}.${aside.length ? ` Styles they set aside (never reflect these as theirs): ${aside.join(", ")}.` : ""}` : "";
-      const got = await pauTurn("story", `Their story: ${story}${said.trim() !== story.trim() ? `\nTheir latest message: ${said}` : ""}${styleNote}`, qn.text, 18_000);
+      const got = await pauTurn("answer", `Their story: ${story}${said.trim() !== story.trim() ? `\nTheir latest message: ${said}` : ""}${styleNote}`, qn.text, 18_000);
       const llm = got && !reflectsSetAside(got.join("\n"), both) ? got : null;
       setAsideBusy(null);
       setPendingSaid(null);
@@ -2833,19 +2773,14 @@ export function AssignmentIntake({
   }
 
   /** Tap an earlier answer's bubble: reopen that question with the answer in the box. */
-  function editAnswer(target: number | "story" | "stance") {
-    if (submitting || pickingStory) return;
+  function editAnswer(target: number | "stance") {
+    if (submitting) return;
     setEditSeq((n) => n + 1);
     if (!editReturn) {
       setEditReturn({
-        at: screen === "story" ? "story" : screen === "gate" ? "gate" : qIndex < 0 ? "stance" : qIndex,
-        draft: screen === "story" ? ownStory : screen === "coaching" ? draftAnswer : "",
+        at: qIndex < 0 ? "stance" : qIndex,
+        draft: screen === "coaching" ? draftAnswer : "",
       });
-    }
-    if (target === "story") {
-      setError(null);
-      setScreen("card");
-      return;
     }
     if (target === "stance") {
       setScreen("card");
@@ -2862,15 +2797,6 @@ export function AssignmentIntake({
     setError(null);
     pasteMeta.reset();
     if (!back) return;
-    if (back.at === "story") {
-      setOwnStory(back.draft);
-      setScreen("card");
-      return;
-    }
-    if (back.at === "gate") {
-      setScreen("card");
-      return;
-    }
     if (back.at === "stance") {
       setScreen("card");
       setDraftAnswer(back.draft || nextAnswers.find((a) => a.questionId === "stance_early")?.answerText || "");
@@ -3043,7 +2969,7 @@ export function AssignmentIntake({
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
                   <input
                     type="checkbox"
-                    className="mt-[6px] h-4 w-4 accent-[#c4785a]"
+                    className="mt-[6px] h-4 w-4 accent-[#0B6909]"
                     checked={rightsOk}
                     onChange={(e) => {
                       setRightsOk(e.target.checked);

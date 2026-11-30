@@ -472,7 +472,7 @@ export function UploadPanel({
       <label className="flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
         <input
           type="checkbox"
-          className="mt-[6px] h-4 w-4 accent-[#c4785a]"
+          className="mt-[6px] h-4 w-4 accent-[#0B6909]"
           checked={rightsOk}
           onChange={(e) => onRightsOkChange(e.target.checked)}
         />
