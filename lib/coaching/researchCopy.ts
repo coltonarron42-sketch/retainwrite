@@ -1,5 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
+import { sectionPurpose } from "@/lib/stage1/paper-context";
+
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
 export const LEAD_DROPPED = "We couldn't verify this lead, so we dropped it.";
@@ -33,4 +35,11 @@ export function confirmMovingForwardPrompt(leader: string | null | undefined, st
   if (who) return `Are you comfortable moving forward with ${who}?`;
   if (how) return `Are you comfortable moving forward with ${how}?`;
   return "Are you comfortable moving forward with this?";
+}
+
+/** One-line teach for this section (QA #106). Numbered body rows stay distinct. */
+export function sectionTeachLine(title: string): string {
+  const t = title.replace(/\s+/g, " ").trim() || "this section";
+  if (/^body\s*\d/i.test(t)) return `Your ${t} is where you develop one main example and the evidence that shows it.`;
+  return sectionPurpose(t);
 }

@@ -51,6 +51,7 @@ export function buildConfirmSnapshot(input: {
     style,
     verifiedSources: input.verifiedSources ?? (input.cards ?? []).filter((c) => /verified/i.test(c.verificationLabel)).length,
     wildcardLocked: leaders.some((l) => l.tier === "wildcard"),
+    idea: input.ideas,
   });
   return {
     ideas,
