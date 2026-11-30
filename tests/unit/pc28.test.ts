@@ -62,8 +62,8 @@ describe("PC-28: what the opener names", () => {
     expect(focusFill(secs, 0).done).toBeNull();
   });
   it("Stage 1: per screen", () => {
-    expect(stage1Fill("coaching", 2)).toEqual({ done: "question 2", next: "question 3" });
-    expect(stage1Fill("story", 0).next).toMatch(/angle/);
+    expect(stage1Fill("coaching", 2)).toEqual({ done: "reading your assignment", next: "checking I got it right" });
+    expect(stage1Fill("story", 0).next).toMatch(/checking I got it right/);
   });
   it("past chat keeps every line and heads each section once", () => {
     const lines = pastLines(

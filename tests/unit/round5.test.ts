@@ -91,7 +91,7 @@ describe("minor", () => {
   it("interview: the second question names them; no 'Interview me first' once it's done", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toContain("`What changed for you or the team after ${who ?? \"they\"} did that?`");
-    expect(src).toContain("{interviewDone.current ? null : (");
+    expect(src).not.toContain("{interviewDone.current ? null : (");
     expect(src).toContain("interviewDone.current = true;");
     expect(src).toContain('!q1.includes(who.replace(/^your\\s+/, ""))');
   });

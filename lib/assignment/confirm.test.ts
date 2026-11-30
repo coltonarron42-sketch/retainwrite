@@ -54,7 +54,8 @@ describe("assignment confirm gate", () => {
     const fn = source.slice(source.indexOf("async function confirmCard"), source.indexOf("function skipInterest"));
     expect(fn.indexOf("await fetch")).toBeGreaterThan(0);
     expect(fn.indexOf("await fetch")).toBeLessThan(fn.indexOf("setRequirements(confirmed)"));
-    expect(fn.indexOf("setRequirements(confirmed)")).toBeLessThan(fn.indexOf('setScreen("coaching")'));
-    expect(source).toContain(`{confirming ? "Saving…" : "Let's go"}`);
+    expect(fn).toContain('setScreen("card")');
+    expect(fn).not.toContain('setScreen("coaching")');
+    expect(source).toContain("BEGIN_COACHING");
   });
 });

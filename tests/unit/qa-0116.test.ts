@@ -61,9 +61,9 @@ describe("QA 1:16: PSY lost follow-up is concrete; no clipped clauses", () => {
 describe("QA 1:16: composer never drops a message", () => {
   const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
   it("rapid different sends merge into one turn; a turned-back send restores the text", () => {
-    expect(intake).toContain("coalesce.current.text += `\\n${typedNow}`");
-    expect(intake).toContain("setDraftAnswer((d) => (d.trim() ? (d.includes(text) ? d : `${text}\\n${d}`) : text))");
-    expect(intake).toContain("data-pending-said");
+    expect(intake).not.toContain("coalesce.current.text");
+    expect(intake).toContain("BEGIN_COACHING");
+    expect(intake).not.toContain("data-pending-said");
     expect(composer).not.toContain("cursor-not-allowed opacity-60\" : \"\"}");
   });
 });
@@ -76,6 +76,6 @@ describe("QA 1:16: a short informed pick gets one concrete story question, never
     expect((s.match(/\?/g) ?? []).length).toBe(1);
     const n = informedNext("I want to argue transformational leadership, using Satya Nadella", "Satya Nadella", true);
     expect(n).toMatch(/^Now your case: how did transformational leadership show up in that moment/);
-    expect(intake).toContain('screen === "story" && informedStory');
+    expect(intake).not.toContain('screen === "story" && informedStory');
   });
 });

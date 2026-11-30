@@ -30,16 +30,16 @@ describe("MUST-FIX 1: 'My high school soccer coach, Mr. Alvarez' then 'ok'", () 
     expect(namedPerson("Servant fits because Walton visited stores")).toBe("Walton");
   });
   it("the composer sends the substance, keeps each message its own bubble, and the no-leaders path starts on the named person", () => {
-    expect(intake).toContain("const merged = keepSubstance(partsOf(joined));");
-    expect(intake).toContain("saidParts.current.set(coalesce.current.text, parts)");
-    expect(intake).toContain("{saidBubbles(a.said)}");
-    expect(intake).toContain("{saidBubbles(pendingSaid)}");
+    expect(intake).not.toContain("const merged = keepSubstance(partsOf(joined));");
+    expect(intake).not.toContain("saidParts.current.set(coalesce.current.text, parts)");
+    expect(intake).not.toContain("{saidBubbles(a.said)}");
+    expect(intake).not.toContain("{saidBubbles(pendingSaid)}");
     expect(intake).toContain('slot: "leader", named });');
     expect(intake).toContain("works great. Let's dig in, one quick question at a time.");
     expect(intake).toMatch(/const said0Named = \(t: string\) => Boolean\(storyWho\(t\)\?\.named/);
   });
   it("style chips hide under the boss/coach/teacher ask", () => {
-    expect(intake).toContain('cn("flex flex-wrap gap-2", noLeaderAsked.current[q.id] && "hidden")} role="group" aria-label="Options"');
+    expect(intake).not.toContain('aria-label="Options"');
   });
 });
 

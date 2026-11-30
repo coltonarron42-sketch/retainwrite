@@ -8,7 +8,7 @@ export type OrderParagraph = {
   confirmed?: boolean;
 };
 
-/** Reject a write that opens a later paragraph before the current one is saved. */
+/** Any section may be saved. An unknown paragraph key is the only rejection. */
 export function assertWriteInOrder(
   paragraphs: OrderParagraph[],
   targetKey: string,

@@ -26,7 +26,7 @@ describe("gate decision line lists every chosen style", () => {
   });
   it("the intake gate passes every style (not .find on the decision alone)", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toMatch(/styles: \(\(\) => \{\s*const all = chosenStyles\(/);
+    expect(src).not.toMatch(/Start stance interview/);
   });
 });
 

@@ -5,16 +5,7 @@
 
 /** Placeholders in Pau's voice, one per question. */
 export const PLACEHOLDERS: Record<string, string> = {
-  interest_1: "A show, a sport, a game, a person… anything you're into",
-  interest_2: "Tell me about it, even a sentence helps",
-  bg_comfort: "Tap one above, or tell me in your own words",
-  coaching_take: "Your first guess is fine; there's no wrong answer",
-  // Legacy questions (PC-32): only shown on older papers that already answered them.
-  personal_1: "A moment you remember, in a few sentences",
-  fallback_voice: "Write it the way you'd say it out loud",
-  stance_early: "What do you think right now, and why?",
-  // Kept for older in-progress papers; new papers no longer ask this in Stage 1 (t268u).
-  ideas_check: "Your idea, or \"ask me questions\", or \"research leads\"",
+  ideas_check: "Tell me in your own words",
 };
 
 /**
@@ -23,7 +14,7 @@ export const PLACEHOLDERS: Record<string, string> = {
  * is never announced as a task here.
  */
 export const INTRO_BUBBLES = [
-  "Okay, a few quick questions so I can actually coach you on this one.",
+  "We'll start from the assignment summary.",
 ];
 
 /** Pau's nudge when an answer is under its minimum. */

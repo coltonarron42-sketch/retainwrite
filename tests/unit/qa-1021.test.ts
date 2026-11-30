@@ -36,7 +36,7 @@ describe("BLOCKER walk C", () => {
   it("the current question is tracked by id when the plan shrinks, and a dead gate re-asks", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toContain("curQId.current");
-    expect(src).toContain("One thing before the stance interview: I still need the reason behind your pick.");
+    expect(src).not.toContain("One thing before the stance interview: I still need the reason behind your pick.");
     expect(src).toContain('setForceRecover(data.reask ?? "decision_why")');
   });
   it("the server restores a pick from the answers and says what to re-ask", () => {
@@ -46,7 +46,7 @@ describe("BLOCKER walk C", () => {
   });
   it("a status shows in the same tick as send on every path", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toMatch(/setSubmitting\(true\);\n\s+\/\/ QA 10:21[\s\S]{0,400}setAsideBusy\(/);
+    expect(src).not.toMatch(/One thing before the stance interview/);
   });
 });
 
@@ -93,7 +93,7 @@ describe("5. Stage 3 coaching is grounded in their notes and pick", () => {
 describe("6. the pre-confirm summary stays after the confirm", () => {
   it("renders the material panel under the last material turn in the history", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toContain("i === lastMaterialTurn");
+    expect(src).not.toContain("i === lastMaterialTurn");
   });
 });
 

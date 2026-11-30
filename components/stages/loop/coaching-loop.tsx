@@ -436,7 +436,7 @@ export function CoachingLoop({
   );
   // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
   const stage1Past = useStage1Past(paperId, persist);
-  const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Stage 2 · Stance");
+  const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Earlier");
   const [idea, setIdea] = useState("");
   // Clear only the text that was sent: words typed while a reply was loading
   // stay in the box (QA 12:25 #4: a send was silently lost).
@@ -1617,31 +1617,6 @@ export function CoachingLoop({
     setActive(0);
   }
 
-  // ── Stage 3: one section at a time. The final step is the old Continue.
-  async function finishOutline(base: Session) {
-    const sections = outlineSectionsForContinue(base.sections, outlineDrafts.current);
-    const nextSession = { ...base, sections };
-    commit(nextSession);
-    if (persist) {
-      for (const item of sections) {
-        const outlineText = keptIdeas(item.ideas).join("\n");
-        if (!outlineText.trim()) continue;
-        const ok = await persistField(paperId, {
-          fieldKey: `outline:${item.key}`,
-          text: outlineText,
-          submitted: true,
-          resume: { stage: 3, sectionKey: item.key, screen: "outline" },
-          session: nextSession,
-        });
-        if (!ok) {
-          setThinNote("Couldn't save the outline.");
-          return;
-        }
-      }
-    }
-    await continueProductStage();
-  }
-
   async function onOutlineSend(key: string, text: string, more: LoopLine[]) {
     if (!session) return;
     setThinNote(null);
@@ -1759,16 +1734,6 @@ export function CoachingLoop({
           Opening the next stage…
         </p>
       ) : null}
-      {stage >= 4 && legacyStageBar ? (
-        <div className="mb-4 flex items-center gap-3">
-          {/* Sources already has a shell in PLAN.md; presence only, no Stage 4 logic. */}
-          {stage === 4 ? <PauFace alive className="h-10 w-10 shrink-0" /> : null}
-          <p className={dsEyebrow}>
-            Stage {stage} of {STAGE_LABELS.length} · {STAGE_LABELS[stage - 1]}
-          </p>
-        </div>
-      ) : null}
-
       {stage === 2 && session && introReady && (session.sections.length === 0 || roadmapIsOpen(session) || (entryRoadmap && session.sections.length > 0)) ? (
         <Stage2Roadmap
           doneTitles={session.sections.filter((item) => item.status === "confirmed" || item.status === "skipped").map((item) => item.title)}

@@ -35,9 +35,8 @@ import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
 import { fitPairFromContext } from "@/lib/stage2/fit-check";
 import { leaderAcross } from "@/lib/stage1/lock-in";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
-import { gateParas, reframeQuestion } from "@/lib/coach/prose-gate";
+import { gateParas } from "@/lib/coach/prose-gate";
 import { groundParas, refTokens } from "@/lib/coach/grounding";
-import { capOneAsk, countAsks } from "@/lib/coach/one-ask";
 import { checkLinks } from "@/lib/voice/realtime/links";
 import { signSpoken, spokenFrom } from "@/lib/coach/spoken-sign";
 import type { PaperContext } from "@/lib/stage1/paper-context";
@@ -487,7 +486,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ghostInfo.pruned = true;
     }
 
-    // Code gates: pasteable prose → reframe; then one ask per turn.
+    // An unlabeled submission after "write it for me" is set aside. Teaching and labeled examples stay.
     const names = [paperCtx?.leader?.pick, ...(body.message.match(/\b[A-Z][a-z]{2,}\b/g) ?? [])].filter((n): n is string => Boolean(n));
     // Grounding (side answers): requirement counts only from the assignment; reading claims labeled when we lack the text.
     let grounded = { fixedCounts: [] as string[], labeled: 0 };
@@ -507,17 +506,6 @@ export async function POST(request: Request, ctx: Ctx) {
       echo: body.message,
     });
     paras = gate.paras;
-    const capped = capOneAsk(paras);
-    paras = capped.paras;
-    // A write request always ends on the one question that hands it back (preview: a reframe came back as one line).
-    if (mode === "reframe" && paras.length && countAsks(paras) === 0)
-      paras = [
-        ...paras,
-        reframeQuestion({
-          context: `${body.message} ${body.section ?? ""}`,
-          seed: started,
-        }),
-      ];
     if (paras.some((p) => !assertCoachingOnly(p).ok)) paras = [];
 
     // t213u #4: no pirated copies; a reading reply always invites their own scan or PDF.
@@ -564,7 +552,7 @@ export async function POST(request: Request, ctx: Ctx) {
       regen: ghostInfo.regen,
       factsRetry: ghostInfo.factsRetry,
       grounded: grounded.fixedCounts.length || grounded.labeled ? { counts: grounded.fixedCounts.length, labeled: grounded.labeled } : "ok",
-      asksDropped: capped.dropped,
+      asksDropped: 0,
       stage: body.stage,
       ms: Date.now() - started,
       ok: paras.length > 0,

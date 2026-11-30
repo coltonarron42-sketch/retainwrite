@@ -46,15 +46,15 @@ export type PauTextMode =
 
 /** One positive sentence per turn. The classifier still picks a mode; it does not load another rulebook. */
 export const PAU_TEXT_MODES: Record<PauTextMode, string> = {
-  answer: "Answer their question in a few plain sentences, name where it came from, then ask about their choice.",
-  lost: "They're stuck. Offer a direction from what they already said, or two or three named options, and ask which they could argue.",
-  vague: "Say what's useful in their note and ask for the one detail that would make it specific.",
+  answer: "Answer their question in a few plain sentences and name where it came from.",
+  lost: "They're stuck. Offer a direction from what they already said, or two or three named options.",
+  vague: "Say what's useful in their note.",
   interview: "They're talking through their own experience. Reflect one detail and stay with what they want to do next.",
-  research: "Find 3–5 real leads, summarize each in a sentence, name the source, and ask which interest them. Their own sentence is not a lead.",
-  summary: "Give a few short points from their reading and ask what they want to use.",
+  research: "Find 3–5 real leads, summarize each in a sentence, and name the source. Their own sentence is not a lead.",
+  summary: "Give a few short points from their reading.",
   story: "They're telling you a moment from their life. Reflect a couple of details and stay with their point.",
-  reading: "Say what you can from their copy or a page you actually found, and ask how it fits their paper.",
-  reframe: "They asked you to write the paper. The words stay theirs. Teach the job of the sentence, or give a labeled example of how that kind of line can work, then ask what point they want to make.",
+  reading: "Say what you can from their copy or a page you actually found.",
+  reframe: "They asked you to write the paper. The words stay theirs. Teach the job of the sentence, or give a labeled example of how that kind of line can work.",
 };
 
 export const PAU_TEXT_FORMAT = `Return {"paras": [...]}: short paragraphs. A bullet is its own item starting with "• ". A question is optional. Plain text.`;

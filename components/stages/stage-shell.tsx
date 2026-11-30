@@ -75,8 +75,7 @@ export function StageShell({
     );
   }
 
-  // Past stages: read-only review. Later stages: soft gate (message + a look,
-  // nothing live, nothing written). The paper's own stage: live. (Colton, Nov 23)
+  // Outline and later stage URLs open the paper, not a six-stage gate.
   const view = stageView(stage, paper.current_stage);
   const here = paper.current_stage;
   // PC-30: The Skeleton's tab is on every stage page (outside the read-only fieldset).
@@ -93,23 +92,25 @@ export function StageShell({
       })}
     />
   );
-  const backHref = `/app/papers/${paperId}/stage/${here}`;
-  const backLabel = `Back to Stage ${here}: ${STAGE_LABELS[here - 1] ?? ""}`;
+  const backHref = `/app/papers/${paperId}`;
+  const backLabel = "Back to your paper";
   const progress = legacyBar ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6 pt-2" : "px-6 pt-2 md:px-16"}>
           <StageProgress paperId={paperId} current={stage} statuses={statuses} />
         </div>
       ) : null;
-  if (view === "ahead") {
+  if (stage >= 3) {
     return (
-      <div className="flex min-h-[70vh] flex-1 flex-col">
-        {progress}
-        <SoftGateView paperId={paperId} stage={stage} paperStage={here} />
+      <div className="mx-auto max-w-xl px-6 py-16 font-ds-sans text-ds-ink">
+        <p>Your sections are on the paper.</p>
+        <Link className="mt-4 inline-block underline" href={`/app/papers/${paperId}`}>
+          Open your paper
+        </Link>
         {dock}
       </div>
     );
   }
-  const review = view === "review";
+  const review = view === "review" && stage < here;
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col">
@@ -118,7 +119,7 @@ export function StageShell({
       {review ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6" : "px-6 md:px-16"} data-stage-view="review">
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
-            <span>Stage {stage} is done. You&apos;re looking back at your saved work (read-only).</span>
+            <span>You&apos;re looking back at saved work.</span>
             <Button asChild size="sm">
               <a href={backHref} data-stage-back>{backLabel}</a>
             </Button>

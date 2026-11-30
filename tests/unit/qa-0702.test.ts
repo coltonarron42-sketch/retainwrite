@@ -54,7 +54,7 @@ describe("1. prepared student stance (walk C)", () => {
     expect(intake).toContain("parseStance(text, bNow?.options?.options ?? [], people)");
     expect(intake).toContain('slot: "leader", named: said.leader');
     // No second "Which direction…?" after the decision on north-star papers.
-    expect(intake).toContain("!(brief.northstar && brief.decision)");
+    expect(intake).not.toContain("!(brief.northstar && brief.decision)");
   });
   it("a stance said before the confirm is saved too", () => {
     const confirm = src("components/stages/stage1/pau-pau-confirm.tsx");
@@ -204,7 +204,7 @@ describe("7. polish", () => {
     expect(lessonKindLabel("Summarize the reading.")).toBe("Lesson");
   });
   it("the leader chip says to finish the sentence", () => {
-    expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("Tap one, then finish the sentence with your reason.");
+    expect(src("components/stages/stage1/assignment-intake.tsx")).not.toContain("Tap one, then finish the sentence with your reason.");
   });
   it("no TO VERIFY labels, no JSTOR for the textbook", () => {
     for (const f of ["components/coaching/lead-batch.tsx", "components/stages/loop/stance-chat.tsx", "components/stages/loop/coaching-loop.tsx", "lib/coaching/highlightReel.ts"]) {

@@ -161,29 +161,32 @@ export function reframeQuestion(o: GateOpts = {}): string {
 
 export type GateResult = { blocked: boolean; paras: string[]; reason?: string; removedWords?: number };
 
+const LABELED_EXAMPLE = /\b(?:for example|example:|a line like|here(?:'|’)s how|labeled example|this kind of (?:line|sentence)|a transition like)\b/i;
+
 /**
- * Typed path: strip each pasteable run and end the reply on one reframe question
- * (any other question in the reply goes, so it stays one ask).
+ * Teaching, labeled examples, lead summaries, source digests, and the student's
+ * own ideas stay. Only an unlabeled submission after "write it for me" is set
+ * aside. No question is added.
  */
 export function gateParas(paras: string[], o: GateOpts = {}): GateResult {
-  const runs = findPasteableRuns(paras, o);
+  if (!o.afterWriteRequest) return { blocked: false, paras };
+  const runs = findPasteableRuns(paras, o).filter((run) => !LABELED_EXAMPLE.test(run.text));
   if (!runs.length) return { blocked: false, paras };
   const drop = new Set(runs.flatMap((r) => r.pieces.map((p) => `${p.item}|${p.text}`)));
   const kept: string[] = [];
   const ps = pieces(paras);
   const byItem = new Map<number, string[]>();
   for (const p of ps) {
-    if (drop.has(`${p.item}|${p.text}`) || p.kind === "question") continue;
+    if (drop.has(`${p.item}|${p.text}`)) continue;
     byItem.set(p.item, [...(byItem.get(p.item) ?? []), p.text]);
   }
   for (const [, texts] of [...byItem.entries()].sort((a, b) => a[0] - b[0])) {
     const t = texts.join(texts.some((x) => BULLET.test(x)) ? "\n" : " ").trim();
     if (t) kept.push(t);
   }
-  // A lone acknowledgement left over is fine; a leftover chunk of the essay is not (it was in a run).
   return {
     blocked: true,
-    paras: [...kept.slice(0, 4), reframeQuestion(o)],
+    paras: kept.length ? kept : ["That part stays yours to write."],
     reason: runs.map((r) => `run:${r.sentences}s/${r.words}w/score${r.score}(${r.reasons.join(",")})`).join(" "),
     removedWords: runs.reduce((n, r) => n + r.words, 0),
   };

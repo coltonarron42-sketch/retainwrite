@@ -17,9 +17,9 @@ describe("intake resume", () => {
   it("does not replay get-to-know-you after later answers, and returns to the gate after stance", () => {
     const plan = ["interest_1", "interest_2", "bg_comfort", "coaching_take", "personal_1"];
     expect(resumeIntake(plan, ["bg_comfort", "coaching_take"])).toMatchObject({
-      skipInterest: true,
-      screen: "coaching",
-      index: 2,
+      skipInterest: false,
+      screen: "stay",
+      index: plan.length,
     });
     expect(resumeIntake(plan, ["interest_1", "stance_early"]).screen).toBe("stay");
   });

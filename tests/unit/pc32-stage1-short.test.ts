@@ -328,7 +328,7 @@ describe("QA Nov 25 (main): read-back facts only", () => {
     expect(src("lib/stage1/confirm-reply.ts")).not.toContain("withYear(");
   });
   it("(c) a second style chip replaces an untouched chip prefill", () => {
-    expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("/^I'd pick [^.]{1,60} because\\s*$/.test(d) ? `I'd pick ${o.label} because ` : d");
+    expect(src("components/stages/stage1/assignment-intake.tsx")).not.toContain("I'd pick ${o.label} because");
   });
 });
 

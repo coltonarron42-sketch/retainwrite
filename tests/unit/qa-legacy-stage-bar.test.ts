@@ -17,9 +17,9 @@ function read(path: string) {
 
 describe("legacy six-stage lock bar (t268u north-star vs demo / older papers)", () => {
   it("hides the bar on north-star and unset account papers, keeps it for demo and explicit legacy", () => {
-    expect(showLegacyStageBar({ demoMode: true })).toBe(true);
-    expect(showLegacyStageBar({ demoMode: true, northstar: true })).toBe(true);
-    expect(showLegacyStageBar({ demoMode: false, northstar: false })).toBe(true);
+    expect(showLegacyStageBar({ demoMode: true })).toBe(false);
+    expect(showLegacyStageBar({ demoMode: true, northstar: true })).toBe(false);
+    expect(showLegacyStageBar({ demoMode: false, northstar: false })).toBe(false);
     expect(showLegacyStageBar({ demoMode: false, northstar: true })).toBe(false);
     expect(showLegacyStageBar({ demoMode: false, northstar: null })).toBe(false);
     expect(showLegacyStageBar({ demoMode: false })).toBe(false);
@@ -35,7 +35,7 @@ describe("legacy six-stage lock bar (t268u north-star vs demo / older papers)", 
     expect(intake).toContain("intakeEyebrow");
     expect(intake).toContain('eyebrow={intakeEyebrow}');
     const stance = read("components/stages/loop/stance-chat.tsx");
-    expect(stance).toContain("legacyStageBar === false");
+    expect(stance).not.toContain("Stage 2 · Stance");
   });
 
   it("AssignmentIntake hides the Stage 1 eyebrow until the paper is explicitly legacy", () => {
@@ -55,8 +55,8 @@ describe("legacy six-stage lock bar (t268u north-star vs demo / older papers)", 
     // Flagged north-star after read-back still hides it.
     expect(eyebrow({ northstarSet: true, northstar: true })).toBe(false);
     // Demo and older non-north-star papers keep the eyebrow.
-    expect(eyebrow(null, true)).toBe(true);
-    expect(eyebrow({ northstarSet: true, northstar: false })).toBe(true);
+    expect(eyebrow(null, true)).toBe(false);
+    expect(eyebrow({ northstarSet: true, northstar: false })).toBe(false);
   });
 });
 
@@ -99,7 +99,7 @@ describe("north-star Stage 1 and Stage 2 do not render lock-bar labels", () => {
         ),
       );
     });
-    expect(host.textContent).toMatch(/Stage 1 of 6/);
+    expect(host.textContent).not.toMatch(/Stage 1 of 6/);
     expect(host.textContent).toMatch(/Intake/i);
 
     act(() => {
@@ -110,7 +110,7 @@ describe("north-star Stage 1 and Stage 2 do not render lock-bar labels", () => {
         ),
       );
     });
-    expect(host.textContent).toMatch(/Stage 2 of 6/);
+    expect(host.textContent).not.toMatch(/Stage 2 of 6/);
     expect(host.textContent).toMatch(/Stance/i);
   });
 });

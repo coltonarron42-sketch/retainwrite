@@ -189,25 +189,17 @@ export function shapeContentAnswer(input: { paras: string[]; background?: unknow
     }
     if (out.length) kept.push(out.join(" "));
   }
-  const bgQuestion = [...background].reverse().find(isQuestion) ?? null;
+  const asked = background.filter(isQuestion);
   const bg = background
     .map((x) => x.replace(/^(?:also,?\s+)/i, ""))
     .map((x) => x.replace(/^from general background[^:]*:\s*/i, "").replace(/^from general background,?\s*/i, ""))
     .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
     .filter((x) => !isQuestion(x));
-  // The question goes last, after the labelled background part.
-  const flat = oneQuestion(kept);
-  const tailQ = flat.length && isQuestion(sentencesOf(flat[flat.length - 1]!).pop() ?? "") ? sentencesOf(flat[flat.length - 1]!).pop()! : null;
-  // R1: a content answer always ends on exactly one ask about THEIR choice (the model sometimes drops it).
-  const lastQ =
-    tailQ ??
-    (bgQuestion ? oneQuestion([bgQuestion])[0] ?? null : null) ??
-    (aboutLeader ? "Which of those do you want to build on in your paper?" : "Which part of that do you want to use in your paper?");
-  const body = tailQ ? [...flat.slice(0, -1), sentencesOf(flat[flat.length - 1]!).slice(0, -1).join(" ")].filter(Boolean) : flat;
-  const result = [...body];
+  // A question the model wrote can stay. Do not invent one.
+  const result = [...kept];
   if (bg.length) result.push(`${BACKGROUND_LABEL} ${bg.join(" ")}`);
-  if (lastQ) result.push(lastQ);
-  return result.slice(0, 4);
+  result.push(...asked);
+  return result.slice(0, 6);
 }
 
 /* ---------------- QA 6:15 PM: structured content answers ---------------- */
@@ -217,7 +209,7 @@ export const COACH_ANSWER_STRUCTURED = `Mode "answer" output (QA 6:15 PM). Retur
 - readingPoints: what the student's assigned readings say that answers the question. ONLY readings listed in "readings" (use its id), and ONLY what that reading's key_points support. Never credit a reading with a claim it doesn't make; never tie the student's leader to a reading or author unless that reading's key_points name the leader. The assigned readings are READINGS, never background: anything you say about them goes here, never in leaderFacts. Empty when no reading is relevant (for a question about how their own leader acted, usually empty). Plain sentences without "From your…" (the app adds the reading's name).
 - leaderFacts: ONLY when the question is about a person (usually their leader) or asks for real examples; for a concept question ("What are the main leadership styles?") leave it EMPTY and use readingPoints and explain. General-background facts about real people, companies or events (for a question about a leader: 2-3 concrete things that person actually did: actions, decisions, habits, with names and specifics). Pick the 2-3 best-known, widely documented behaviors that show the student's style (student_style; e.g. for servant leadership: listening to associates, regular store visits, profit sharing), not side trivia or cost-cutting unless they asked about it. Leave out precise numbers, dates, distances and anecdotes unless they're famous; anything you're not sure is widely reported, leave out. Each item one or two complete, plain, grammatical sentences, standing alone. Never mention a reading or its author here, never connect the leader to a reading, never invent events, numbers or quotes; if you're not sure of a detail, leave it out. No label (the app adds "From general background (check before citing):").
 - explain: 0-2 plain sentences of how-to or concept explanation in your own words (how a good intro works, what a term means). No facts about real people or events here and no claims about the readings; empty string when not needed.
-- question: exactly ONE short question about THEIR choice that fits what you just gave. Start with "Which of those…" only when you gave two or more items; otherwise ask something that fits. Never two asks, never "…, and which…".
+- question: optional. Leave it empty when the teaching, the labeled example, or the lead summary already stands. Do not invent a question just to end the turn.
 - Never state their thesis for them ("Your paper will argue…"); say "You picked…" instead.`;
 
 export type ReadingRef = { id: string; title: string; author: string | null; noun: "article" | "chapter" | "book" | "reading"; points: string };

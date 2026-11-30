@@ -1,4 +1,4 @@
-// SOP: coaching only. Soft look-ahead: a later section can be seen, not worked, until the current idea is locked.
+// SOP: coaching only. A later section can be worked. The default path is still one section at a time.
 
 /** A later section can be worked, not only viewed. The default path is still one section at a time. */
 export function sectionLookAhead(

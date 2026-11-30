@@ -14,17 +14,12 @@ type Props = {
  * input down. Done and open stages are links (48px tall hit areas).
  */
 export function StageProgress({ paperId, current, statuses }: Props) {
-  const total = STAGE_LABELS.length;
   const label = STAGE_LABELS[current - 1] ?? "";
   return (
     <nav aria-label="Stages" className="font-ds-sans" data-stage-progress>
       <div className="flex items-center gap-3">
         <p className="shrink-0 text-[13px] leading-[1.2] text-ds-muted">
           <span className="font-semibold text-ds-ink">{label}</span>
-          <span aria-hidden> · </span>
-          <span>
-            Stage {current} of {total}
-          </span>
         </p>
         <ol className="flex min-w-0 flex-1 items-center gap-1">
           {STAGE_LABELS.map((name, idx) => {

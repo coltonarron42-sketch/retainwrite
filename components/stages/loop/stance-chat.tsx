@@ -779,7 +779,7 @@ export function StanceChat(props: Props) {
   if (props.lookAhead) {
     return (
       <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2" data-look-ahead>
-        <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 2 · Stance"} eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
+        <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
         <button type="button" className="mt-4 text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => props.onGoBack?.()}>
           Go back
         </button>
@@ -804,7 +804,7 @@ export function StanceChat(props: Props) {
   return (
     <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2">
       <SpeakNew scope={`${paperId}:stage2`} items={speak} />
-      <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 2 · Stance"} eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
+      <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
       <FocusBar
         onPast={() => setPanel("past")}
         hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
@@ -823,7 +823,7 @@ export function StanceChat(props: Props) {
           Skip for now
         </button>
       </div>
-      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 2 · Stance")} onClose={() => setPanel(null)} /> : null}
+      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">
         {/* PC-28: the return's one opener comes first, then the exact turn they were on. */}
         <FocusOpener line={welcomeLine} scope={`${paperId}:stage2`} signal={`${transcript.length}:${kind}:${active}`} silent={rtMode} onProgress={openSkeleton} onOpen={setOpenerOpen} />

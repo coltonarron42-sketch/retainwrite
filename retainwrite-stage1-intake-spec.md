@@ -1,6 +1,6 @@
 # RetainWrite — Stage 1 Intake (assignment first)
 
-> **Superseded (Colton t268u, t297u, t299u):** this spec's early take (including any 25-word minimum), voice sample, story angle, and Start stance interview gate are not current. Stage 1 is the assignment, a clear summary, and Begin coaching. A resume never reopens story, gate, checklist, interview, early take, or a writing-sample question, including older papers. PLAN.md wins over every rule below.
+> **Not current (Colton t268u, t297u, t299u, t301u).** Everything below that specifies a 25-word early take, a voice sample, a story angle, get-to-know-you questions, or Start stance interview is historical. The current Stage 1 is the assignment, a clear summary, and Begin coaching. A resume never reopens those screens, including older papers. PLAN.md wins.
 
 Companion to `retainwrite-cursor-build-prompt.md` and `retainwrite-stage-specs.md`. Paste this into Cursor with those docs. **This doc wins on Stage 1 behavior.** Stages 2–6 and cross-stage rules still follow the stage specs (that doc wins there). Table names, prices, and existing env var names are unchanged except for the additive migration `supabase/migrations/0005_stage1_assignment_first.sql` (0003 is the AI checker, 0004 is access codes). The Nov 20, 2026 revision (read-the-upload-first, no paste gate, single follow-up question, story pick, INTD600 mapping) adds `supabase/migrations/0006_stage1_extract_first.sql` (additive; fold it into 0005 only if 0005 has never been applied in any environment).
 

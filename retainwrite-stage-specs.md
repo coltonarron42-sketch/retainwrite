@@ -1,6 +1,6 @@
 # RetainWrite — Stage Specs & Cross-Stage Decisions (companion to `retainwrite-cursor-build-prompt.md`)
 
-> **Superseded in part (Colton t219u, Nov 25, 2026; PC-32):** the Stage 1 voice sample is no longer a step, question, minimum, gate, checklist item or note. Voice, tone and language are captured in the background from every answer in every stage. Stage 1 is only assignment capture, the summary and an initial direction. PLAN.md §9 ("Voice capture runs in the background") wins over every voice-minimum / voice-question rule below.
+> **Not current (t268u, t297u, t299u, t301u).** The six-stage path, the stance interview, Outline as a required stage, forced samples, and hard gates in this file are historical. The current path is the assignment and a clear summary, a section roadmap, one section at a time, then drafting from locked ideas. PLAN.md wins.
 
 Paste this into Cursor **after** the build prompt. Where this doc conflicts with the build prompt, **this doc wins** (see "Overrides to the build prompt") for Stages 2–6 and cross-stage rules. **Stage 1 intake is specified in `retainwrite-stage1-intake-spec.md`; that doc wins on Stage 1 behavior.** The six-stage structure is unchanged (intake, stance interview, outline, sources and audio beats, draft, revise and feedback); only Stage 1's internals change. Table names, stage order, price constants and existing env var names are unchanged.
 

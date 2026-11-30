@@ -40,7 +40,8 @@ describe("Stage 1 chat-style assignment input", () => {
   });
 
   it("the later Stage 1 questions use the same bubble and input", () => {
-    expect(intake).toContain('labelledBy={screen === "story" ? "story-ask" : "coach-question"}');
+    expect(intake).not.toContain('labelledBy={screen === "story" ? "story-ask" : "coach-question"}');
+    expect(intake).toContain("BEGIN_COACHING");
     expect(intake).toContain('sendLabel="Send"');
     expect(intake).not.toContain('sendLabel="Continue"');
   });

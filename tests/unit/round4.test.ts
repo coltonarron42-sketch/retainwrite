@@ -174,8 +174,8 @@ describe("QA 11:21: in-between plan items are never rendered or spoken", () => {
   it("hides the style question while an informed answer's decision is saving", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toContain('{q && !(decisionSaving && q.id === "decision_pick") && !storyAsk && !asideQ ? (');
-    expect(src).toContain('const currentTurnTexts: string[] = storyTurnText ? [storyTurnText] : q && !(decisionSaving && q.id === "decision_pick")');
+    expect(src).not.toContain('setScreen("story")');
+    expect(src).not.toContain("storyTurnText");
     expect(src).toMatch(/setDecisionSaving\(true\)[\s\S]{0,400}setDecisionSaving\(false\)/);
   });
 });
@@ -208,7 +208,7 @@ describe("QA 11:26: an in-between Pau bubble is never a Past chat line", () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toMatch(/setStoryAngle\(\{ text: decided, source: "student" \}\);\s*setStoryFromDecision\(true\)/);
-    expect(src).toContain("{storyAngle && screen !== \"story\" && !storyFromDecision && brief && brief.northstarSet !== false &&");
+    expect(src).not.toContain("Which direction do you want to take your paper?");
   });
 });
 
@@ -286,7 +286,7 @@ describe("QA 11:51 (b): a full-sentence early take", () => {
     // Each short send and its nudge are their own turns; the spark offer never interrupts a take in progress; voice says only the nudge.
     expect(src).toContain("setStanceTries((prev) => [...prev, { id: Date.now(), said: fresh || joined, nudge }]");
     expect(src).toContain('!(hesitationKey === "stance_early" && (shortEcho || stanceTries.length))');
-    expect(src).toContain('voiceLineRef.current = (screen === "coaching" && error) ? error : [');
+    expect(src).not.toContain("voiceLineRef.current = (screen === \"coaching\" && error)");
   });
 });
 

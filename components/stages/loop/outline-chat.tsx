@@ -355,10 +355,10 @@ export function OutlineChat(props: Props) {
   return (
     <div className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="3">
       <SpeakNew scope={`${paperId}:stage3`} items={speak} />
-      <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 3 · Outline"} eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
+      <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
       {/* QA 7:11 AM: the mapped outline, visible and editable: each section, its purpose, their points in their words. */}
       <FocusBar onPast={() => setPanel("past")} hasPast={transcript.length > 0 || Boolean(props.earlier?.length)} />
-      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 3 · Outline")} onClose={() => setPanel(null)} /> : null}
+      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       {/* PC-28: the outline so far stays one tap away (collapsed), never stacked above the prompt. */}
       <details className="mt-4 rounded-md border border-ds-border p-4" aria-label="Your outline" data-outline-map>
         <summary className={`ds-focus cursor-pointer ${dsEyebrow}`}>Your outline so far ({done.length} of {sections.length})</summary>

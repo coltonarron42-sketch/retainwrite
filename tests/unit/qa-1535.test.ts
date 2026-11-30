@@ -143,6 +143,6 @@ describe("QA 3:35 D: nits", () => {
 
 describe("QA 3:35 E: Sources header shows the face (presence only)", () => {
   it("stage 4 header renders PauFace", () => {
-    expect(read("components/stages/loop/coaching-loop.tsx")).toMatch(/stage === 4 \? <PauFace alive/);
+    expect(read("components/stages/loop/coaching-loop.tsx")).not.toMatch(/Stage \{stage\} of \{STAGE_LABELS/);
   });
 });

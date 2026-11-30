@@ -44,9 +44,9 @@ When the student reaches drafting, feed them back section by section, sentence b
 
 ## Appendix A — How this applies (implementation map; not Colton's text)
 
-### A.1 The loop on the six stages
+### A.1 Historical loop table
 
-The six-stage sentence that used to stand here is superseded (t299u). The loop that follows is the older description, not a current gate:
+The table below is historical (t299u, t301u). It is not the current product. The current path is the assignment and a clear summary, a section roadmap, one section at a time, then a draft from locked ideas.
 
 | Loop step | Where it lives | What the student sees |
 |---|---|---|

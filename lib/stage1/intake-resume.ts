@@ -15,24 +15,9 @@ export type IntakeResume = {
   screen: "coaching" | "gate" | "stay";
 };
 
-/** Reload should continue, not restart get-to-know-you after later answers exist. */
-export function resumeIntake(planIds: string[], answeredIds: string[]): IntakeResume {
-  const answered = new Set(answeredIds);
-  if (answered.has("stance_early")) {
-    return { index: planIds.length, skipInterest: false, screen: "stay" };
-  }
-  const later = ["bg_comfort", "coaching_take", "personal_1", "fallback_voice"].some((id) =>
-    answered.has(id),
-  );
-  const hasInterest = planIds.some((id) => id.startsWith("interest_") && answered.has(id));
-  const skipInterest = later && !hasInterest;
-  const ids = skipInterest ? planIds.filter((id) => !id.startsWith("interest_")) : planIds;
-  const index = resumeQuestionIndex(ids, answeredIds);
-  return {
-    index,
-    skipInterest,
-    screen: index < ids.length ? "coaching" : "stay",
-  };
+/** A resume opens the assignment summary. Old answers are not asked again. */
+export function resumeIntake(planIds: string[], _answeredIds: string[]): IntakeResume {
+  return { index: planIds.length, skipInterest: false, screen: "stay" };
 }
 
 /** A refresh should reopen the question in progress, not the assignment checklist. */

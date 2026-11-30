@@ -8,9 +8,9 @@ describe("ready for stance copy", () => {
     // PC-32: no voice readiness line at all.
     expect(voice).not.toContain("enough of your voice");
     expect(source).not.toContain("readyVoiceLine");
-    expect(source).toContain("Starting Stage 2…");
+    expect(source).not.toContain("Starting Stage 2…");
     expect(source).not.toContain("Starting the stance interview…");
-    expect(source).toContain("Somewhat comfortable");
+    expect(source).not.toContain("Somewhat comfortable");
     expect(source).not.toContain("grade-level");
     expect(source).not.toContain("words per sentence");
     expect(source).not.toContain("words that sound like you");

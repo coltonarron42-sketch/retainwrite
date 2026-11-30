@@ -126,12 +126,8 @@ describe("E gate parity: transitions are the old ones", () => {
     expect(loop).toContain("const target = sectionContinueTarget(sections, active);");
     expect(loop).toContain("data-stage3-skeleton");
     expect(loop).not.toContain("<OutlineChat");
-    // Stage 3 ends exactly like the old Continue: save every outline, then advance.
-    const finish = loop.slice(loop.indexOf("async function finishOutline"), loop.indexOf("async function onOutlineSend"));
-    expect(finish).toContain("outlineSectionsForContinue(base.sections, outlineDrafts.current)");
-    expect(finish).toContain("fieldKey: `outline:${item.key}`");
-    expect(finish.indexOf("await persistField")).toBeLessThan(finish.indexOf("await continueProductStage()"));
-    expect(finish).toMatch(/if \(!ok\) \{\s*setThinNote\("Couldn't save the outline."\);\s*return;/);
+    expect(loop).not.toContain("async function finishOutline");
+    expect(loop).toContain("data-stage3-skeleton");
   });
   it("logic choices route as before (keep/pass continue; Continue anyway goes to confirm; revise reopens the probe)", () => {
     const body = loop.slice(loop.indexOf("function onLogicResult"), loop.indexOf("function onSkipSection"));

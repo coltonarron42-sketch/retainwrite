@@ -25,11 +25,13 @@ describe("PC-31 pasteable-prose gate", () => {
   });
   it("blocks the essay even when it's split across items or followed by a question", () => {
     const paras = ESSAY_MANDY.split(/(?<=\.)\s+/);
-    const r = gateParas([...paras, "Want me to keep going?"], { context: "write my body paragraph" });
+    const r = gateParas([...paras, "Want me to keep going?"], { afterWriteRequest: true, context: "write my body paragraph" });
     expect(r.blocked).toBe(true);
     expect(r.paras.join(" ")).not.toMatch(/exemplifies|Ultimately/);
-    expect(countAsks(r.paras)).toBe(1);
-    expect(r.paras[r.paras.length - 1]).toMatch(/\?$/);
+    expect(r.paras.join(" ")).toMatch(/Want me to keep going/);
+    const labeled = gateParas(["For example, a line like this can work: Later start times give teens the sleep the first bell takes, and the day gets easier to start."], { afterWriteRequest: true });
+    expect(labeled.blocked).toBe(false);
+    expect(labeled.paras.join(" ")).toMatch(/For example/);
   });
   it("uses Colton's reframe wording, section-specific when it can", () => {
     expect(reframeQuestion({ seed: 0 })).toBe("I can help you think through that — what's the main point you want this paragraph to make?");
@@ -125,7 +127,7 @@ describe("PC-31 prompt", () => {
   it("route wires the gate, the one-ask cap, effort, web search and the signed spoken answer", () => {
     const src = readFileSync("app/api/papers/[paperId]/coach/answer/route.ts", "utf8");
     expect(src).toContain("gateParas(paras");
-    expect(src).toContain("capOneAsk(paras)");
+    expect(src).not.toContain("capOneAsk(paras)");
     expect(src).toContain("classifyTurn(body.message");
     expect(src).toContain("grokResearch(");
     expect(src).toContain("signSpoken(paperId, spokenText)");
@@ -182,7 +184,8 @@ describe("PC-31 gate: read-backs of their own story pass", () => {
     const essay =
       "Mandy exemplified servant leadership by consistently prioritizing the needs and development of her team members. Through weekly one-on-one meetings, she identified growth opportunities and established clear pathways toward promotion. Consequently, her team emerged as the highest-performing unit, which demonstrates that servant leadership ultimately produces superior organizational outcomes during periods of change.";
     expect(echoShare(essay, exact.story)).toBeLessThan(PROSE_GATE.echoShare);
-    expect(gateParas([essay], { names: ["Mandy"], echo: exact.story }).blocked).toBe(true);
+    expect(gateParas([essay], { names: ["Mandy"], echo: exact.story }).blocked).toBe(false);
+    expect(gateParas([essay], { afterWriteRequest: true, names: ["Mandy"], echo: exact.story }).blocked).toBe(true);
   });
 });
 
