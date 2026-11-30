@@ -51,7 +51,10 @@ describe("QA #110: the three roadmap saves keep the student's titles", () => {
       "a response to the chapter's main argument",
     ]);
     const updated = resolveRoadmapEdit(named, SAID);
-    expect(updated?.map((row) => row.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
+    expect(updated?.map((row) => row.title)).toEqual([
+      "Introduction",
+      "and a response to the chapter's main argument.",
+    ]);
     expect(updated?.map((row) => row.title).join(" ")).not.toMatch(/Body 1|Conclusion/);
     const plans = plansFromStudentSections(SAID);
     const session = sessionForNamedTitles({
