@@ -6,7 +6,7 @@
  * The model decides when it can; these rules are the fallback and the fast path.
  * // SOP: coaching only, never generate submission text
  */
-import { lowerTitle } from "@/lib/copy/name-case";
+import { sectionInSentence } from "@/lib/copy/name-case";
 import { wordCount } from "@/lib/utils";
 import { isContentQuestion } from "@/lib/coach/answer";
 
@@ -57,7 +57,7 @@ function askedPart(text: string, sectionTitle: string): string {
   if (/topic sentence/.test(t)) return "topic sentence";
   if (/paragraph/.test(t)) return "paragraph";
   if (/sentence/.test(t)) return "sentence";
-  return lowerTitle(sectionTitle || "this section");
+  return sectionInSentence(sectionTitle || "this section");
 }
 
 /** "…about Walton" / "…on Sam Walton's profit sharing": the subject they named, if any. */
@@ -148,7 +148,8 @@ export type IntentTurn = "teach_card" | "mirror" | "probe" | "name_lead" | "pick
 
 /** Coaching questions for the section (never sentences for the paper). */
 export function probingQuestions(section: { title: string; needs?: string | null }): string[] {
-  const part = lowerTitle(section.title);
+  const part = sectionInSentence(section.title);
+  const yours = part.startsWith("your ");
   if (/intro/.test(part)) {
     return [
       "What's the one thing a reader should know before your argument starts?",
@@ -164,7 +165,7 @@ export function probingQuestions(section: { title: string; needs?: string | null
     ];
   }
   return [
-    `What's the main point your ${part} has to prove?`,
+    yours ? `What's the main point ${part} has to prove?` : `What's the main point of ${part}?`,
     "What example, source or moment shows it best?",
     "What would someone who disagrees say, and how would you answer?",
   ];
@@ -179,7 +180,7 @@ export const OUTLINE_FOLLOW_UP = "When you're ready, put your notes into short o
 /** Her next ask after any aside, so the opener question is never repeated. */
 export function asideFollowUp(intent: StanceIntent | undefined, sectionTitle: string): string {
   if (intent === "request_probe" || intent === "request_help") return ASIDE_FOLLOW_UP;
-  return `When you're ready, tell me your idea for your ${lowerTitle(sectionTitle)} in your own words.`;
+  return `When you're ready, tell me your idea for ${sectionInSentence(sectionTitle)} in your own words.`;
 }
 
 /** Pau's reply to a request or question. It rides inside her current turn. */
@@ -190,7 +191,7 @@ export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; secti
   const one = qs[0] ?? "What's the one thing this part needs to say?";
   switch (intent) {
     case "request_probe":
-      return [`Sure. Let's start with one for your ${lowerTitle(ctx.section.title)}: ${one}`];
+      return [`Sure. Let's start with one for ${sectionInSentence(ctx.section.title)}: ${one}`];
     case "request_help":
       return [`Happy to help. Start small: you don't need the whole section, just one idea. ${one}`];
     case "question": {
@@ -198,10 +199,10 @@ export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; secti
         ctx.turn === "name_lead" || ctx.turn === "pick_lead"
           ? "I'm asking which source, person or example you want to look into for this section. You'll check it yourself later."
           : ctx.turn === "choice"
-            ? `I'm checking that you're happy with this idea for your ${lowerTitle(ctx.section.title)}. Tap one of the choices in my message to keep going; you can change it later.`
+            ? `I'm checking that you're happy with this idea for ${sectionInSentence(ctx.section.title)}. Tap one of the choices in my message to keep going; you can change it later.`
           : ctx.turn === "outline"
             ? "I'm asking you to put your notes for this section into short outline lines, one point per line, in your own words."
-            : `I'm asking what you want your ${lowerTitle(ctx.section.title)} to say. One or two sentences in your own words is plenty.`;
+            : `I'm asking what you want ${sectionInSentence(ctx.section.title)} to say. One or two sentences in your own words is plenty.`;
       return [`${what} If you'd like, say "ask me questions" and I'll walk you through it.`];
     }
     case "content_question":

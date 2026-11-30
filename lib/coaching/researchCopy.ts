@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { sectionPurpose } from "@/lib/stage1/paper-context";
+import { roleJob, sectionJob } from "@/lib/stage1/assignment-sections";
 
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
@@ -37,9 +38,25 @@ export function confirmMovingForwardPrompt(leader: string | null | undefined, st
   return "Are you comfortable moving forward with this?";
 }
 
+const GENERIC_SECTION_JOB = "Each section has one job in your paper; this is where you work out yours.";
+
+/** "Section 2 of 3 · Title" and, only when a job exists, ": job". No dangling colon. */
+export function sectionStepLabel(index: number, count: number, title: string, job: string | null | undefined): string {
+  const name = title.replace(/\s+/g, " ").trim() || "This section";
+  const line = (job ?? "").replace(/\s+/g, " ").trim();
+  const head = `Section ${index + 1} of ${count} · ${name}`;
+  if (!line || line.toLowerCase() === name.toLowerCase()) return head;
+  return `${head}: ${line}`;
+}
+
 /** One-line teach for this section (QA #106). Numbered body rows stay distinct. */
 export function sectionTeachLine(title: string): string {
   const t = title.replace(/\s+/g, " ").trim() || "this section";
   if (/^body\s*\d/i.test(t)) return `Your ${t} is where you develop one main example and the evidence that shows it.`;
-  return sectionPurpose(t);
+  const purpose = sectionPurpose(t);
+  if (purpose !== GENERIC_SECTION_JOB) return purpose;
+  const job = sectionJob({ title: t });
+  if (job && !job.toLowerCase().includes(t.toLowerCase())) return job.endsWith(".") ? job : `${job}.`;
+  const fallback = roleJob("part");
+  return fallback.endsWith(".") ? fallback : `${fallback}.`;
 }

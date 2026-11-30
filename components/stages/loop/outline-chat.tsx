@@ -1,6 +1,6 @@
 "use client";
 
-import { lowerTitle } from "@/lib/copy/name-case";
+import { sectionInSentence } from "@/lib/copy/name-case";
 import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
@@ -93,7 +93,7 @@ export function outlineIntroLine(pick: string | null = null, leader: string | nu
 
 /** The section intro line (once per section in the conversation). */
 export function sectionIntroLine(section: OutlineSectionView): string {
-  return `Let's shape your ${lowerTitle(section.title)} (${lowerTitle(section.needs)}).`;
+  return `Let's shape ${sectionInSentence(section.title)} (${section.needs.replace(/\s+/g, " ").trim() || "its one job"}).`;
 }
 
 /** What this section is for, taught before she asks (north star E; QA 11/23 #4). */

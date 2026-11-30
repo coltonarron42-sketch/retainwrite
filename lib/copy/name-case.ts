@@ -44,6 +44,19 @@ export function restoreNames(s: string, names: string[]): string {
  * lowercased; names kept (acronyms, possessives, a capital after a lowercase word, a run of two or
  * more capitalized words that isn't "Body Paragraph").
  */
+/**
+ * A section title inside a sentence. Generic roles can take "your".
+ * A student-typed title stays exactly as typed, with no extra "your" or "the".
+ */
+export function sectionInSentence(title: string | null | undefined): string {
+  const t = String(title ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "this section";
+  if (/^(introduction|intro|conclusion|body|body paragraph(?: \d+)?|body \d+|counterargument)$/i.test(t)) {
+    return `your ${t.toLowerCase()}`;
+  }
+  return t;
+}
+
 export function lowerTitle(title: string | null | undefined): string {
   const ws = String(title ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   const keep = ws.map(() => false);

@@ -81,7 +81,7 @@ describe("QA: reading names keep their capitals in Body hints and skeleton lines
     expect(lowerTitle("Sam Walton, servant")).toBe("Sam Walton, servant");
     expect(lowerTitle("Introduction")).toBe("introduction");
     expect(lowerTitle("Goleman's emotional intelligence link")).toBe("Goleman's emotional intelligence link");
-    expect(sourceHintLead(2, "Tie it to Northouse's styles")).toBe("Here's the source if you want to refresh before writing your tie it to Northouse's styles. This is the section to reference it in.");
+    expect(sourceHintLead(2, "Tie it to Northouse's styles")).toBe("Here's the source if you want to refresh before writing Tie it to Northouse's styles. This is the section to reference it in.");
     expect(restoreNames("goleman and northouse", names)).toBe("Goleman and Northouse");
   });
 });

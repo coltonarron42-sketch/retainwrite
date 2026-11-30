@@ -34,12 +34,112 @@ export function kindOfSection(title: string): SectionKind | "format" {
   return "other";
 }
 
-function needsFor(kind: SectionKind, title: string): string {
+function defaultJob(kind: SectionKind, title: string): string {
   if (kind === "intro") return /thesis/i.test(title) ? "Introduce the work and state your thesis" : "Introduce the work";
   if (kind === "counterargument") return "Address a counterargument and rebuttal";
   if (kind === "conclusion") return "Close the paper";
   if (kind === "body") return "Develop the main examples";
   return "";
+}
+
+export type SectionRole = "opening" | "closing" | "counter" | "body" | "part";
+
+/** A role line. It never repeats the section title. */
+export function roleJob(role: SectionRole): string {
+  if (role === "opening") return "The opening hooks the reader and says what the paper will argue.";
+  if (role === "closing") return "The closing pulls the paper together and says why the point matters.";
+  if (role === "counter") return "This part takes on the other side so the argument holds up.";
+  if (role === "body") return "This part develops one main example and the evidence that shows it.";
+  return "This part takes one piece of the argument and shows how it supports the point.";
+}
+
+function sectionRole(input: {
+  title: string;
+  previousTitle?: string | null;
+  previousJob?: string | null;
+}): SectionRole {
+  const kind = kindOfSection(input.title);
+  if (kind === "intro") return "opening";
+  if (kind === "conclusion") return "closing";
+  if (kind === "counterargument") return "counter";
+  if (kind === "body") return "body";
+  const prevKind = input.previousTitle ? kindOfSection(input.previousTitle) : "other";
+  const prevJob = (input.previousJob ?? "").toLowerCase();
+  if (prevKind === "intro" || /hook the reader|introduce the work|opening/.test(prevJob)) return "opening";
+  if (prevKind === "conclusion" || /pulls the paper together|close the paper|closing/.test(prevJob)) return "closing";
+  if (prevKind === "counterargument" || /other side|counterargument/.test(prevJob)) return "counter";
+  if (prevKind === "body" || /main example|develop the main/.test(prevJob)) return "body";
+  return "part";
+}
+
+export function echoesTitle(job: string, title: string): boolean {
+  const name = title.replace(/\s+/g, " ").trim().toLowerCase();
+  if (name.length < 3) return false;
+  return job.toLowerCase().includes(name);
+}
+
+/** A model line is kept only when it is a real job and does not repeat the title. */
+export function acceptModelJob(job: string | null | undefined, title: string): string | null {
+  const line = (job ?? "").replace(/\s+/g, " ").trim().replace(/[.]+$/g, "");
+  const words = line.split(/\s+/).filter(Boolean);
+  if (words.length < 4 || words.length > 24) return null;
+  if (echoesTitle(line, title)) return null;
+  return line;
+}
+
+function normJobTitle(title: string): string {
+  return title.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function sameSectionMeaning(oldTitle: string, newTitle: string): boolean {
+  const a = normJobTitle(oldTitle);
+  const b = normJobTitle(newTitle);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const ka = kindOfSection(oldTitle);
+  const kb = kindOfSection(newTitle);
+  if (ka === "other" || kb === "other" || ka === "format" || kb === "format") return false;
+  return ka === kb && defaultJob(ka, oldTitle) === defaultJob(kb, newTitle);
+}
+
+/**
+ * The one-line job for a section. Default kinds use the same lines as the sheet.
+ * A rename keeps that job when the meaning did not change.
+ */
+export function sectionJob(input: {
+  title: string;
+  assignmentText?: string | null;
+  thesis?: string | null;
+  plan?: string | null;
+  previousTitle?: string | null;
+  previousJob?: string | null;
+  /** A line from the model. Rejected when it repeats the title or is empty. */
+  modelJob?: string | null;
+}): string {
+  const title = input.title.replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  const previous = (input.previousJob ?? "").replace(/\s+/g, " ").trim();
+  if (
+    previous &&
+    input.previousTitle &&
+    previous.toLowerCase() !== title.toLowerCase() &&
+    !echoesTitle(previous, title) &&
+    sameSectionMeaning(input.previousTitle, title)
+  ) {
+    return previous;
+  }
+  const kind = kindOfSection(title);
+  const model = acceptModelJob(input.modelJob, title);
+  if (kind === "intro" || kind === "conclusion" || kind === "counterargument" || kind === "body") {
+    return model ?? defaultJob(kind, title);
+  }
+  const role = sectionRole(input);
+  if (model && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(model))) return model;
+  return roleJob(role);
+}
+
+function needsFor(kind: SectionKind, title: string): string {
+  return sectionJob({ title });
 }
 
 function uniqueKey(kind: SectionKind, title: string, used: Set<string>): string {

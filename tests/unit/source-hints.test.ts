@@ -76,7 +76,7 @@ describe("stored sources", () => {
     expect(sourceHintsFor(SECTIONS[1]!, SECTIONS, [])).toEqual([]);
   });
   it("the lead says when and where, with no question", () => {
-    expect(sourceHintLead(2, "Body 2: Empathy during change")).toMatch(/^Here's the source if you want to refresh before writing your body 2: empathy during change\. This is the section to reference it in\.$/);
+    expect(sourceHintLead(2, "Body 2: Empathy during change")).toBe("Here's the source if you want to refresh before writing Body 2: Empathy during change. This is the section to reference it in.");
     expect(sourceHintLead(3, "Body 1")).toMatch(/cite in your body 1/);
     expect(sourceHintLead(2, "x")).not.toContain("?");
   });
