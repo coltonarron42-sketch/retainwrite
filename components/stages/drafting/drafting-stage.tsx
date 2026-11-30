@@ -15,6 +15,7 @@ import {
   type IntroVariant,
 } from "@/lib/coaching/introFormats";
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
@@ -114,7 +115,12 @@ export function DraftingStage({
   const [step, setStep] = useState<"opener" | "read" | "draft" | "tighten">(focusSection ? "read" : "opener");
   const [choice, setChoice] = useState<"shot" | "breakdown" | null>(null);
   const [showShape, setShowShape] = useState(false);
-  const [draft, setDraft] = useState("");
+  const lockedSeed = (() => {
+    if (!focusSection) return "";
+    const row = (paragraphs ?? []).find((item) => item.key === focusSection || item.sectionKey === focusSection);
+    return confirmedNotes(row?.notes)[0] ?? "";
+  })();
+  const [draft, setDraft] = useState(lockedSeed);
   const draftStatus = useDraftSave({
     paperId,
     fieldKey: `draft:${plan[index]?.key ?? "section"}:wip`,
@@ -257,7 +263,7 @@ export function DraftingStage({
     key: current?.key ?? "",
     sectionKey: current?.sectionKey,
     title: current?.title ?? "",
-  });
+  }).filter((flag) => !(lockedSeed && flag.kind === "gap"));
   useEffect(() => {
     if (!current || localIdeas.length === 0) {
       setServerFlags([]);
@@ -481,7 +487,7 @@ export function DraftingStage({
           {step !== "opener" && (choice === "shot" || showShape) ? (
             <p className="text-sm text-rw-ink/70">{shapeLine}</p>
           ) : null}
-          {step !== "opener" && !showShape ? (
+          {step !== "opener" && !showShape && !lockedSeed ? (
             <Button type="button" variant="outline" onClick={() => { setChoice("breakdown"); setShowShape(true); }}>
               Break it down for me
             </Button>

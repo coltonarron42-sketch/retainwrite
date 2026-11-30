@@ -445,8 +445,8 @@ describe("QA #109: Begin coaching stays on Starting… until Stage 2 opens", () 
     expect(intake).toContain("isPendingStage2(paperId)");
     expect(intake).toMatch(/const left = await completeStage1\(\)/);
     expect(intake).not.toMatch(/await completeStage1\(\);\s*setConfirming\(false\)/);
-    expect(intake).toContain("if (!left)");
-    expect(intake).toContain("confirming={confirming || startingStance}");
+    expect(intake).toContain("if (!left && !isStage2Leaving(paperId))");
+    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
     expect(read("lib/stage1/pendingStage2.ts")).toContain("rw:pending-stage2:");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
   });

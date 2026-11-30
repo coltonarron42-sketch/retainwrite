@@ -1,0 +1,97 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { sessionForNamedTitles } from "@/lib/coaching/named-session";
+import { plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { portalSections } from "@/lib/papers/load";
+import { beginCoachingBusy } from "@/lib/stage1/pendingStage2";
+import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
+import { resolveRoadmapEdit, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+
+const read = (path: string) => readFileSync(path, "utf8");
+const SAID = "Introduction, and a response to the chapter's main argument.";
+
+function rowsFrom(titles: string[]): RoadmapRow[] {
+  return titles.map((title, index) => ({
+    key: index === 0 ? "intro" : `section-${index + 1}`,
+    title,
+    job: title,
+    estimate: null,
+  }));
+}
+
+describe("QA #113: editing a locked section continues from that sentence", () => {
+  it("keeps only the locked sentence, not an earlier rejected one", () => {
+    const notes = ["The sky is green and that proves the point.", "Tired students learn less in the first hour."];
+    expect(confirmedNotes(notes)).toEqual(["Tired students learn less in the first hour."]);
+    const src = read("components/stages/drafting/drafting-stage.tsx");
+    expect(src).toContain("confirmedNotes(row?.notes)");
+    expect(src).toContain("useState(lockedSeed)");
+    expect(src).toContain('!(lockedSeed && flag.kind === "gap")');
+    expect(src).toContain("!lockedSeed");
+  });
+});
+
+describe("QA #110: the three roadmap saves keep the student's titles", () => {
+  const named = rowsFrom(["Introduction", "a response to the chapter's main argument"]);
+
+  it("This looks right, Update, and an empty rename keep those titles and do not invent a default list", () => {
+    expect(resolveRoadmapEdit(named, "")?.map((row) => row.title)).toEqual([
+      "Introduction",
+      "a response to the chapter's main argument",
+    ]);
+    expect(resolveRoadmapEdit([], "")).toBeNull();
+    expect(resolveRoadmapEdit([], "I don't know")).toBeNull();
+    expect(resolveRoadmapEdit(named, "I don't know")?.map((row) => row.title)).toEqual([
+      "Introduction",
+      "a response to the chapter's main argument",
+    ]);
+    const updated = resolveRoadmapEdit(named, SAID);
+    expect(updated?.map((row) => row.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
+    expect(updated?.map((row) => row.title).join(" ")).not.toMatch(/Body 1|Conclusion/);
+    const plans = plansFromStudentSections(SAID);
+    const session = sessionForNamedTitles({
+      assignmentText: "History 201. Write a 2-page response paper in APA. Due December 8.",
+      titles: plans.map((plan) => plan.title),
+      utterance: SAID,
+    });
+    const loaded = portalSections(JSON.parse(JSON.stringify(session)));
+    const open = paperSectionsFromLoop(
+      loaded.sections.map((section) => ({
+        key: section.key,
+        kind: section.kind,
+        status: "open",
+        ideas: section.ideas,
+        title: section.title,
+      })),
+    );
+    expect(open.every((row) => row.needsAttention && !row.completed)).toBe(true);
+    const done = paperSectionsFromLoop(
+      loaded.sections.map((section) => ({
+        key: section.key,
+        kind: section.kind,
+        status: "confirmed",
+        ideas: ["Tired students learn less in the first hour."],
+        title: section.title,
+      })),
+    );
+    expect(done.every((row) => row.completed && !row.needsAttention)).toBe(true);
+  });
+});
+
+describe("QA #109 and the outline skip", () => {
+  it("Begin coaching stays in a starting state until Stage 2, and Skip for now is not a student control", () => {
+    expect(beginCoachingBusy("paper", false)).toBe(false);
+    expect(beginCoachingBusy("paper", true)).toBe(true);
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
+    expect(intake).toContain("markStage2Leaving(paperId)");
+    const pushAt = intake.indexOf("router.push(`/app/papers/${paperId}/stage/2`)");
+    expect(intake.lastIndexOf("markStage2Leaving(paperId)", pushAt)).toBeGreaterThan(-1);
+    expect(intake.lastIndexOf("markStage2Leaving(paperId)", pushAt)).toBeLessThan(pushAt);
+    expect(read("components/stages/loop/outline-chat.tsx")).not.toContain("Skip for now");
+    expect(read("components/stages/loop/stance-chat.tsx")).not.toContain("Skip for now");
+    expect(read("components/stages/loop/coaching-loop.tsx")).toContain('router.push("/app")');
+    expect(read("components/stages/loop/coaching-loop.tsx")).not.toContain("<OutlineChat");
+  });
+});

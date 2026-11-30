@@ -2,8 +2,8 @@
 
 // SOP: coaching only. The first Stage 2 frame: the roadmap, then one confirm.
 
-import { useState } from "react";
-import { adjustRoadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+import { useEffect, useState } from "react";
+import { resolveRoadmapEdit, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 type Props = {
   proposed: boolean;
@@ -18,10 +18,15 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
   const [list, setList] = useState(rows);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const rowKey = rows.map((row) => `${row.key}:${row.title}`).join("|");
+  useEffect(() => {
+    setList(rows);
+    // Same titles in a new array must not wipe a rename that has not been saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKey]);
 
-  function adjust() {
-    const next = adjustRoadmap(draft, list);
-    if (!next) {
+  function commit(next: RoadmapRow[] | null) {
+    if (!next?.length) {
       setNote("Name the sections in the order you want, and I'll update the roadmap.");
       return;
     }
@@ -29,6 +34,10 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
     setDraft("");
     setNote(null);
     void onConfirm(next);
+  }
+
+  function adjust() {
+    commit(resolveRoadmapEdit(list, draft));
   }
 
   return (
@@ -58,7 +67,7 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
             className="ds-btn-primary"
             data-roadmap-confirm
             disabled={busy}
-            onClick={() => void onConfirm(list)}
+            onClick={() => commit(resolveRoadmapEdit(list, ""))}
           >
             This looks right
           </button>

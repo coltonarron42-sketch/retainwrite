@@ -84,7 +84,7 @@ import {
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
-import { clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, markPendingStage2, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
+import { beginCoachingBusy, clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, isStage2Leaving, markPendingStage2, markStage2Leaving, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import {
   assertAssignmentConfirmGate,
@@ -1550,7 +1550,7 @@ export function AssignmentIntake({
       if (!start) return;
       const left = await start();
       if (cancelled) return;
-      if (!left) {
+      if (!left && !isStage2Leaving(paperId)) {
         confirmingRef.current = isPendingStage2(paperId);
         setConfirming(isPendingStage2(paperId));
       }
@@ -1559,6 +1559,13 @@ export function AssignmentIntake({
       cancelled = true;
     };
   }, [paperId, paper, requirements, confirmReady, resumePending]);
+
+  // A remount or a late state clear must not put Begin coaching back while Stage 2 is still opening.
+  useEffect(() => {
+    if (!beginCoachingBusy(paperId, false) || confirming) return;
+    confirmingRef.current = true;
+    setConfirming(true);
+  }, [paperId, confirming]);
 
   useEffect(() => {
     if (demoMode) {
@@ -1863,7 +1870,7 @@ export function AssignmentIntake({
       markPendingStage2(paperId);
       const left = await completeStage1();
       // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
-      if (!left) {
+      if (!left && !isStage2Leaving(paperId)) {
         clearPendingStage2(paperId);
         releaseBeginCoaching(confirmingRef);
         setConfirming(false);
@@ -2825,7 +2832,9 @@ export function AssignmentIntake({
   async function completeStage1Work(): Promise<boolean> {
     if (!requirements || !paper) return false;
     setStartingStance(true);
-    markPendingStage2(paperId);
+    setConfirming(true);
+    confirmingRef.current = true;
+    markStage2Leaving(paperId);
 
     try {
       // PC-29 QA round 3: the last answer's decision save lands first, so Stage 2 opens with it.
@@ -2903,6 +2912,7 @@ export function AssignmentIntake({
       style_profile: { ...metrics, raw_sample: sample },
     };
     upsertDemoPaper(next);
+    markStage2Leaving(paperId);
     router.push(`/app/papers/${paperId}/stage/2`);
     return true;
   }
@@ -3083,7 +3093,7 @@ export function AssignmentIntake({
                 setConfirmTurns([]);
                 setScreen("upload");
               }}
-              confirming={confirming || startingStance}
+              confirming={beginCoachingBusy(paperId, confirming || startingStance)}
               error={error}
               turns={confirmTurns}
               onTurns={setConfirmTurns}
