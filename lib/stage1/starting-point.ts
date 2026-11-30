@@ -14,10 +14,50 @@ export const IDEAS_FOLLOW_ID = "ideas_follow";
 /** QA prod smoke 6:50 PM: the one guiding nudge after "I have no ideas yet" (reassure, teach, guide). */
 export const IDEAS_NUDGE_ID = "ideas_nudge";
 
+/**
+ * Colton t265u (Nov 28, 2026): Stage 1 begins the research conversation. One question: do they
+ * already have ideas for the first section, or would they rather get a few probing questions or
+ * some research leads? Any answer is fine; nothing advances without their reply.
+ */
 export const IDEAS_CHECK_ASK =
-  "Have you already thought about what you want to write about? Even a rough idea counts, and if you've got nothing yet, that's totally fine.";
+  "Have you already thought about what you want to write, even for just the first section? A rough idea counts. If you've got nothing yet, that's totally fine. I can ask you a few questions to get you thinking, or line up some research leads. Your call.";
 
 export type StartingKind = "has_ideas" | "read_material" | "no_clue";
+
+/** What they asked for instead of sharing an idea (t265u): probing questions or research leads. */
+export type ResearchWant = "probe" | "leads";
+
+const WANT_LEADS =
+  /\b(?:research\s+leads?|leads?|(?:some|a few|real)\s+(?:sources|articles|links|examples|options)|show me (?:some|a few)?\s*(?:options|ideas|leaders|people|sources|examples)|give me (?:some|a few)?\s*(?:options|ideas|leaders|people|sources|examples)|find me (?:some|a few)?|look (?:some things|it|them) up)\b/i;
+const WANT_PROBE =
+  /\b(?:(?:probing|some|a few)\s+questions|questions|ask me|quiz me|help me (?:think|brainstorm|figure)|get me thinking|walk me through|brainstorm)\b/i;
+/** Lead-ins that introduce an idea of theirs ("I'd write about…", "my old coach…"). */
+const IDEA_LEAD_IN = /\b(?:write about|writing about|thinking (?:about|of)|focus(?:ing)? on|argue|my (?:old |former )?(?:boss|manager|coach|teacher|mom|dad|job|team))\b/i;
+
+/**
+ * "Research leads please", "ask me some questions", "the second one": what they want from Pau
+ * instead of an idea, or null when the answer is an idea (or a plain no / skip).
+ * Only short replies count, so an idea that mentions "questions" stays an idea.
+ */
+export function researchWant(text: string | null | undefined): ResearchWant | null {
+  const t = String(text ?? "").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+  const words = t ? t.split(" ").length : 0;
+  if (!t || words > 14) return null;
+  // An idea that names a person or a style, or says what they'd write about, is an idea.
+  if (CONCRETE_IDEA.test(t) || IDEA_LEAD_IN.test(t)) return null;
+  const leads = t.search(WANT_LEADS);
+  const probe = t.search(WANT_PROBE);
+  if (leads >= 0 && probe < 0) return "leads";
+  if (probe >= 0 && leads < 0) return "probe";
+  // "Ask me questions, then show me leads": the first one they named goes first.
+  if (leads >= 0 && probe >= 0) return probe <= leads ? "probe" : "leads";
+  // Picking from the offer by position ("the first one", "option 2"): questions come first.
+  if (words <= 4) {
+    if (/^(?:the\s+)?(?:first|1st|option\s*1)(?:\s+one)?[.!]*$/i.test(t)) return "probe";
+    if (/^(?:the\s+)?(?:second|2nd|last|option\s*2)(?:\s+one)?[.!]*$/i.test(t)) return "leads";
+  }
+  return null;
+}
 
 export type StartingPoint = {
   kind: StartingKind;
@@ -26,6 +66,8 @@ export type StartingPoint = {
   /** Their answer to the one light follow-up (verbatim). */
   followUp?: string;
   readMaterial: boolean;
+  /** t265u: they asked for probing questions or research leads instead of sharing an idea. */
+  wants?: ResearchWant;
   at: number;
 };
 
@@ -51,6 +93,8 @@ const NOT_READ = /\b(haven'?t|have not|didn'?t|did not|not yet|never) (?:read|lo
 export function hasIdea(text: string): boolean {
   const t = text.trim();
   if (!t || NOTHING.test(t) || isConfirmOnly(t)) return false;
+  // "Ask me some questions" / "research leads please" is a request to Pau, not an idea (t265u).
+  if (researchWant(t)) return false;
   if (NO_IDEAS.test(t) && t.split(/\s+/).length < 14) return false;
   const words = t.split(/\s+/).filter(Boolean).length;
   if (words < 2) return false;
@@ -64,10 +108,12 @@ export function classifyStartingPoint(input: { ideas?: string | null; followUp?:
   const said = [ideas, input.followUp ?? "", input.materialAnswer ?? ""].join(" ");
   const readMaterial = !input.lostAtStart && READ.test(said) && !NOT_READ.test(said);
   const idea = hasIdea(ideas);
+  const wants = idea ? null : researchWant(ideas);
   return {
     kind: idea ? "has_ideas" : readMaterial ? "read_material" : "no_clue",
     ...(idea ? { ideas: ideas.slice(0, 2000) } : {}),
     ...(idea && input.followUp?.trim() && !isConfirmOnly(input.followUp) ? { followUp: input.followUp.trim().slice(0, 2000) } : {}),
+    ...(wants ? { wants } : {}),
     readMaterial,
     at: Date.now(),
   };
@@ -98,8 +144,11 @@ export function ideaGist(text: string): string {
 }
 
 /** Pau's acknowledgment after the ideas step (no question). */
-export function ideasAck(point: Pick<StartingPoint, "kind">): string {
+export function ideasAck(point: Pick<StartingPoint, "kind"> & { wants?: ResearchWant }): string {
   if (point.kind === "has_ideas") return "Love it. I saved that, and we'll build on it in Stage 2.";
+  // t265u: they asked for leads or questions; say plainly where that happens (Stage 2's section loop).
+  if (point.wants === "leads") return "Got it, research leads. I saved that: in Stage 2 we go section by section, and each one comes with real leads you can pick from.";
+  if (point.wants === "probe") return "Got it, I saved that. In Stage 2 we go section by section, and I'll start each one with a few questions to get you thinking.";
   if (point.kind === "read_material") return "Nice, you've done the reading, so we'll start from what stuck with you in Stage 2.";
   // QA 4:57 PM: no ideas yet gets no reflection and no praise.
   return "That's totally fine, we'll find one together in Stage 2.";
@@ -181,6 +230,9 @@ export function isUnclearIdea(text: string): boolean {
   return words < 5 || /\b(something (about|like|with)|kind of|sort of|not sure (how|exactly))\b/i.test(text) && words < 12;
 }
 
+/** A named person or a leadership style: their reply carries an idea (used by researchWant). */
+const CONCRETE_IDEA = /\b(?:servant|transformational|situational|transactional|democratic|autocratic|authentic|charismatic|laissez-faire|participative|adaptive|visionary)\b|\b[A-Z][a-z'’-]+\s+[A-Z][a-z'’-]{2,}\b/;
+
 const CONCRETE = /\b(servant|transformational|situational|transactional|democratic|autocratic|authentic|charismatic|laissez-faire|participative|adaptive|visionary|coaching)\b/i;
 
 export function ideasClarify(ideas: string): string {
@@ -233,6 +285,9 @@ export function ideasPlan(answers: Said[], ctx: NudgeContext = {}): IdeaStep[] {
   if (!hasIdea(first)) {
     // QA 6:50 PM: "I have no ideas yet" gets ONE guiding nudge (the box stays open); "skip" doesn't.
     if (isSkipSaying(first)) return steps;
+    // t265u: "research leads" is their choice: noted, no nudge (Stage 2 brings the leads).
+    // "Ask me questions" gets the one guiding question below, which is exactly that.
+    if (researchWant(first) === "leads") return steps;
     steps.push({ id: IDEAS_NUDGE_ID, kind: "ask", text: asked(IDEAS_NUDGE_ID, ideasNudge(ctx)) });
     const after = answer(IDEAS_NUDGE_ID);
     // Still nothing after the one nudge (or "skip"): on to Stage 2 with the usual reassurance.

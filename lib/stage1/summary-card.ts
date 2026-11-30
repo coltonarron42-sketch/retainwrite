@@ -1,0 +1,90 @@
+/**
+ * Pattern 1 facts for the Stage 1 summary card: Sections / Length / Citation
+ * style, built only from stored requirements. Never invents a missing length
+ * or citation style.
+ * SOP: coaching only, never generate submission text.
+ */
+import type { AssignmentRequirements, CitationStyle, LengthValue } from "@/lib/assignment/schema";
+import { assignmentSectionsFromRequirements, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+
+export const SUMMARY_CARD_EYEBROW = "Here's what we found";
+export const NOT_STATED = "Not stated in your assignment";
+
+export type SummaryCardFacts = {
+  title: string | null;
+  sections: PaperSectionPlan[];
+  length: string | null;
+  lengthCaption: string | null;
+  citation: string | null;
+  citationNote: string | null;
+  due: string | null;
+  titlePage: "required" | "not required" | null;
+  rubricCount: number | null;
+  lengthMissing: boolean;
+  citationMissing: boolean;
+};
+
+function pagesLabel(length: LengthValue): string | null {
+  const a = length.pagesMin;
+  const b = length.pagesMax ?? length.pagesMin;
+  if (!a && !b) return null;
+  if (a && b && a !== b) return `${a}–${b} pages`;
+  const n = a || b!;
+  return `${n} page${n === 1 ? "" : "s"}`;
+}
+
+function wordsLabel(length: LengthValue): string | null {
+  const a = length.wordsMin;
+  const b = length.wordsMax ?? length.wordsMin;
+  if (!a && !b) return null;
+  if (a && b && a !== b) return `${a.toLocaleString("en-US")}–${b.toLocaleString("en-US")} words`;
+  const n = a || b!;
+  return `${n.toLocaleString("en-US")} words`;
+}
+
+/** Length as the sheet stated it. Never derives a word range from a page count. */
+export function lengthCardValue(length: LengthValue | null | undefined): { value: string; caption: string | null } | null {
+  if (!length) return null;
+  const pages = pagesLabel(length);
+  const words = wordsLabel(length);
+  if (pages) return { value: pages, caption: words ? `About ${words}` : null };
+  if (words) return { value: words, caption: null };
+  const raw = length.raw?.replace(/\s+/g, " ").trim();
+  return raw ? { value: raw, caption: null } : null;
+}
+
+export function citationCardValue(style: CitationStyle | string | null | undefined): string | null {
+  const t = (style ?? "").toString().replace(/\s+/g, " ").trim();
+  return t || null;
+}
+
+function knowsTitlePage(req: AssignmentRequirements): "required" | "not required" | null {
+  const items = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])].join(" ");
+  if (!items) return null;
+  if (/(?:title|cover) page/i.test(items)) return "required";
+  return null;
+}
+
+export function summaryCardFacts(req: AssignmentRequirements, sheetText = ""): SummaryCardFacts {
+  const title = (req.promptQuestion.value ?? req.topic.value ?? "").replace(/\s+/g, " ").trim() || null;
+  const sections = assignmentSectionsFromRequirements(req, { sheetText });
+  const length = lengthCardValue(req.length.value);
+  const citation = citationCardValue(req.citationStyle.value);
+  const due = req.dueDate.value?.replace(/\s+/g, " ").trim() || null;
+  const rubricCount = req.rubricCriteria.value?.length ?? 0;
+  const citeNote = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])]
+    .find((x) => /works cited|references(?: page| list)?|bibliography/i.test(x));
+  return {
+    title,
+    sections,
+    length: length?.value ?? null,
+    lengthCaption: length?.caption ?? null,
+    citation,
+    citationNote: citeNote ? citeNote.replace(/\s+/g, " ").trim() : null,
+    due: due ? due.replace(/^due:?\s*/i, "") : null,
+    titlePage: knowsTitlePage(req),
+    rubricCount: rubricCount || null,
+    lengthMissing: !length,
+    citationMissing: !citation,
+  };
+}

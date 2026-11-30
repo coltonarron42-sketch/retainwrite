@@ -140,10 +140,12 @@ export function stage2IntroText(readback: ReadbackPlain | null | undefined, fall
   // PC-29b: the list skips what the sentence above it already names (its sources, "one real leader").
   // QA #84: the assigned readings are always listed, with the checklist's pinned label; the
   // other points still skip what the sentence above already names.
+  // QA #95: every confirmed section stays in the restatement (never sliced off).
   const items = (readback?.mustInclude ?? []).filter(Boolean);
   const readings = items.filter(isReadingItem).map((x) => checklistLabel(x, "")).slice(0, 3);
   const others = notAlreadyNamed(items.filter((x) => !isReadingItem(x)), ask);
-  const must = [...readings, ...others].slice(0, Math.max(3, readings.length + 1));
+  const sections = (readback?.sections ?? []).filter(Boolean);
+  const must = [...sections, ...readings, ...others.filter((item) => !sections.some((s) => s.toLowerCase() === item.toLowerCase() || s.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(s.toLowerCase())))];
   return {
     heading: "Your assignment, in plain words",
     body: must.length ? `${ask} It has to include: ${must.join("; ")}.` : ask,

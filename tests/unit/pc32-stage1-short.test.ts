@@ -214,7 +214,7 @@ describe("PC-32 short Stage 1: starting point (Colton t221u)", () => {
       "In Stage 1 you said you're thinking about your manager. We'll start there.",
     );
     expect(stage2StartingLine({ kind: "no_clue", readMaterial: false, at: 1 })).toMatch(/fine place to start/);
-    expect(src("components/stages/loop/coaching-loop.tsx")).toContain("?? stage2StartingLine(pctx?.startingPoint)");
+    expect(src("components/stages/loop/coaching-loop.tsx")).toContain("?? (pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint))");
     const block = paperContextBlock({ v: 1, startingPoint: { kind: "has_ideas", ideas: "my coach", readMaterial: false, at: 1 } });
     expect(block).toContain('they already have an idea, in their words: "my coach"');
   });
@@ -224,7 +224,8 @@ describe("PC-32 short Stage 1: starting point (Colton t221u)", () => {
     expect(route).toContain("startingPoint: point");
     const intake = src("components/stages/stage1/assignment-intake.tsx");
     for (const id of ["material_check", "decision_pick", "decision_why", "leader_pick"]) expect(intake).not.toContain(`id: "${id}",`);
-    expect(intake).toContain("for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push(");
+    expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push(");
+    expect(intake).toContain("BEGIN_COACHING");
     expect(intake).toContain("Boolean(hesitationKey) && !shortStage1"); // no spark offer in the short Stage 1
   });
 });
@@ -319,7 +320,7 @@ describe("QA Nov 25 (main): read-back facts only", () => {
     expect(groundedGraded(["length", "how well it argues"], sheet, false)).toEqual([]);
     const rubric = "Rubric: Thesis clarity (20 pts); Use of evidence (30 pts); Organization (20 pts).";
     expect(groundedGraded(["thesis clarity", "use of evidence", "creativity and voice"], rubric, true)).toEqual(["thesis clarity", "use of evidence"]);
-    expect(src("lib/server/paper-context/brief.ts")).toContain("graded: groundedGraded(");
+    expect(src("lib/server/paper-context/brief.ts")).toContain("groundedGraded(");
   });
   it("(b) never assumes the due-date year", () => {
     expect(src("lib/stage1/pau-pau.ts")).not.toContain("withYear(");

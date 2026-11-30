@@ -18,6 +18,7 @@ import { DsButton } from "@/components/ui/ds-button";
 import { clipWords } from "@/lib/copy/clip";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
+import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { fitKey, fitPairForNote, fitPairFromContext, type FitPair } from "@/lib/stage2/fit-check";
 import { isQuestionTopic } from "@/lib/copy/topic-phrase";
 import { dsBody, dsCaption, dsCard, dsEyebrow, dsH1, dsLabel, dsTextarea } from "@/lib/ds/classes";
@@ -136,6 +137,7 @@ type PaperBrief = {
   leader?: PaperContext["leader"] | null;
   readback?: ReadbackPlain | null;
   missingAsk?: string | null;
+  northstar?: boolean;
   /** PC-32: where they start after the short Stage 1 (has ideas / read the material / no clue). */
   startingPoint?: PaperContext["startingPoint"] | null;
 };
@@ -217,22 +219,19 @@ function storageKey(paperId: string) {
   return `rw_loop_${paperId}`;
 }
 
-function buildSections(extraction: LessonExtraction): RuntimeSection[] {
+function buildSections(extraction: LessonExtraction, assignmentText = "", sectionTitles?: string[] | null): RuntimeSection[] {
   const concept = extraction.lesson.concepts[0]?.term ?? null;
-  const seeds = [
-    { key: "intro", title: "Introduction", needs: "Introduce the work", kind: "intro", concept: null },
-    {
-      key: "body",
-      title: "Body",
-      needs:
-        extraction.promptType === "mixed"
-          ? "A time you used the idea"
-          : "Develop the main examples",
-      kind: "body",
-      concept,
-    },
-    { key: "conclusion", title: "Conclusion", needs: "Close the paper", kind: "conclusion", concept: null },
-  ];
+  const plan = assignmentSections({ sheetText: assignmentText, mustInclude: sectionTitles ?? [] });
+  const seeds = plan.map((s) => ({
+    key: s.key,
+    title: s.title,
+    needs:
+      s.kind === "body" && extraction.promptType === "mixed"
+        ? "A time you used the idea"
+        : s.needs,
+    kind: s.kind,
+    concept: s.kind === "intro" || s.kind === "conclusion" ? null : concept,
+  }));
   return assignSectionModes(extraction.promptType, seeds).map((section) => {
     const memory = section.mode === "memory";
     const teachStatus: TeachStatus | null =
@@ -259,7 +258,7 @@ function freshSession(assignmentText: string): Session {
   return {
     assignmentText,
     extraction,
-    sections: buildSections(extraction),
+    sections: buildSections(extraction, assignmentText),
     activeIndex: 0,
     hiddenTriggers: [],
     triggerRefresh: 0,
@@ -473,6 +472,20 @@ export function CoachingLoop({
         const extraction = extractLesson(incoming);
         base.assignmentText = incoming;
         base.extraction = extraction;
+      }
+      // QA #95: if Stance was built from the old Intro/Body/Conclusion trio and
+      // no section is locked, rebuild from the sheet's section list.
+      if (incoming) {
+        const planned = assignmentSections({ sheetText: incoming });
+        const untouched = base.sections.every((s) => s.status === "open" && !(s.ideas ?? []).length && s.loopStep !== "confirmed");
+        const keys = base.sections.map((s) => s.key).join(",");
+        const want = planned.map((s) => s.key).join(",");
+        if (untouched && planned.length && keys !== want) {
+          const extraction = base.extraction ?? extractLesson(incoming);
+          base.sections = buildSections(extraction, incoming);
+          base.extraction = extraction;
+          base.activeIndex = 0;
+        }
       }
       base.sections = applyOutlineDrafts(base.sections, drafts).map((section) => {
         if (section.loopStep !== "logic_check" || section.ideas.length === 0) return section;
@@ -1324,7 +1337,7 @@ export function CoachingLoop({
     commit({
       ...session,
       extraction: { ...extraction, promptType, source: "ai" },
-      sections: buildSections({ ...extraction, promptType }),
+      sections: buildSections({ ...extraction, promptType }, session.assignmentText),
       events: [...session.events, "prompt_type_changed"],
       activeIndex: 0,
     });
@@ -1491,7 +1504,7 @@ export function CoachingLoop({
           earlier={stage1Past}
           paperId={paperId}
           intro={{
-            ...stage2IntroText(pctx?.readback, {
+            ...stage2IntroText(pctx?.readback ? { ...pctx.readback, sections: pctx.readback.sections?.length ? pctx.readback.sections : assignmentSections({ sheetText: session.assignmentText }).map((s) => s.title) } : pctx?.readback, {
               heading: stageLessonHeader(subject, lesson.statement),
               body:
                 session.extraction.promptType === "personal_experience"
@@ -1503,7 +1516,7 @@ export function CoachingLoop({
                       : assignmentPurposeLine(subject),
             }),
             purpose: STAGE_PURPOSE[2],
-            earlier: stage2Earlier(pctx?.decision, pctx?.leader, pctx?.options?.options ?? [], pctx ? (fitPairFromContext(pctx, sessionRef.current?.assignmentText ?? "")?.leader ?? null) : null) ?? stage2StartingLine(pctx?.startingPoint),
+            earlier: stage2Earlier(pctx?.decision, pctx?.leader, pctx?.options?.options ?? [], pctx ? (fitPairFromContext(pctx, sessionRef.current?.assignmentText ?? "")?.leader ?? null) : null) ?? (pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint)),
             fit: entryFit,
             material: materialList(pctx),
           }}

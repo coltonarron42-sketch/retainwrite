@@ -16,7 +16,9 @@ import { isPlaceholderTopic } from "@/lib/assignment/parse-fallback";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
+import { assignmentSectionsFromRequirements, kindOfSection } from "@/lib/stage1/assignment-sections";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
+import { NOT_STATED } from "@/lib/stage1/summary-card";
 
 export const COACH_NAME = "Pau";
 /** For speech synthesis, which otherwise says "paw paw". */
@@ -65,8 +67,8 @@ function lengthPhrase(req: AssignmentRequirements): string | null {
   const words = range(length.wordsMin, length.wordsMax);
   const pages = range(length.pagesMin, length.pagesMax);
   const type = paperNoun(req);
-  if (pages) return `${indefiniteArticle(pages)} ${pages} page ${type}`;
-  if (words) return `${indefiniteArticle(words)} ${words} word ${type}`;
+  if (pages) return `${indefiniteArticle(pages)} ${pages}-page ${type}`;
+  if (words) return `${indefiniteArticle(words)} ${words}-word ${type}`;
   return null;
 }
 
@@ -196,18 +198,28 @@ function sourcesPhrase(req: AssignmentRequirements): string | null {
   const named = namedSource(req);
   const n = sources.countMin;
   let base: string | null = null;
-  if (n) {
-    const kind = /peer/i.test(`${sources.types ?? ""} ${sources.notes ?? ""}`)
+  const types = (sources.types ?? "").replace(/\s+/g, " ").trim();
+  const notes = (sources.notes ?? "").replace(/\s+/g, " ").trim();
+  const typed = types && types.length <= 120 ? types : "";
+  // Prefer the sheet's own wording when it already names the mix (QA #98: don't upgrade
+  // "credible sources, including one peer-reviewed" into all peer-reviewed, and don't
+  // re-append a generic "including" fragment as a named work).
+  if (typed && (/including/i.test(typed) || (!n && !named))) {
+    base = typed.replace(/^use\s+/i, "").replace(/\.$/, "");
+    base = base.replace(/\b(\d{1,2})\b/g, (m, d) => (Number(d) <= 10 ? count(Number(d)) : m));
+    base = base.charAt(0).toLowerCase() + base.slice(1);
+  } else if (n) {
+    const blob = `${types} ${notes}`;
+    // Only call them all peer-reviewed when the sheet didn't just require one among credible/scholarly sources (QA #98).
+    const includingOnePeer = /including\s+(?:one|a|1)\s+peer/i.test(blob);
+    const kind = /peer/i.test(blob) && !includingOnePeer && !/credible|scholarly/i.test(blob)
       ? "peer-reviewed sources"
-      : /scholarly/i.test(sources.types ?? "") || sources.scholarlyRequired
+      : /scholarly/i.test(types) || (sources.scholarlyRequired && !/credible/i.test(blob))
         ? "scholarly sources"
         : "sources";
     base = `at least ${count(n)} ${n === 1 ? kind.replace(/s$/, "") : kind}`;
-  } else if (sources.types?.trim() && sources.types.length <= 80 && !named) {
-    base = sources.types.trim().replace(/^use\s+/i, "").replace(/\.$/, "");
-    base = base.charAt(0).toLowerCase() + base.slice(1);
   }
-  if (named) return base ? `${base}, including ${named}` : `${named} as a source`;
+  if (named && !(typed && /including/i.test(typed))) return base ? `${base}, including ${named}` : `${named} as a source`;
   return base;
 }
 
@@ -376,7 +388,7 @@ export const RECONFIRM_ASK = "Look right now? If so, we're ready to roll.";
  */
 export function readBackParas(
   full: AssignmentRequirements,
-  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string } = {},
+  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string; reconfirm?: boolean } = {},
 ): string[] {
   const works = namedWorksFrom(full, opts.sheetText ?? "");
   const raw = readBackParasRaw(full, opts);
@@ -391,7 +403,7 @@ export function readBackParas(
 
 function readBackParasRaw(
   full: AssignmentRequirements,
-  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null } = {},
+  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string; reconfirm?: boolean } = {},
 ): string[] {
   const items = pauPauSummaryBubbles(full, opts);
   const close = items.pop() ?? "";
@@ -405,27 +417,190 @@ function readBackParasRaw(
     // QA #84: a reading reads with the checklist's pinned label, here too.
     const list = (xs: string[]) => joinList(xs.map(tidy).map((x) => (isReadingItem(x) ? inlineLabel(x) : lower(x))).filter(Boolean));
     const facts = body[0] ?? "";
+    // t265u: the read-back always names the sections, length and citation style the sheet gives,
+    // plus what success looks like. The parts list used to drop out whenever "must include" was set.
+    const { view } = trustedView(full);
+    const plan = assignmentSectionsFromRequirements(view, { mustInclude: p.mustInclude, sheetText: opts.sheetText ?? "" });
+    const sectionTitles = plan.map((s) => s.title);
+    const listedAsSections = sectionTitles.length > 0;
+    const leftover = listedAsSections
+      ? readbackSections(view, [...p.mustInclude, ...sectionTitles])
+      : readbackSections(view, p.mustInclude);
+    const sectionsLine = listedAsSections
+      ? `The paper's sections are ${joinList(sectionTitles)}.`
+      : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
+    const formatLeftover = leftover;
+    const sources = sourcesPhrase(view);
+    const sourcesLine = sources ? `It calls for ${sources}.` : "";
+    const strong = nonSectionMustInclude(p.mustInclude, sectionTitles).filter((item) => {
+      if (!sourcesLine) return true;
+      const key = item.toLowerCase().replace(/^(?:a|an|the|one)\s+/, "").trim();
+      return !key || !sourcesLine.toLowerCase().includes(key);
+    });
+    const gradedItems = mergeGradedLines(view, p.graded);
     const plainParas = [
-      facts,
+      [facts, citationGapLine(view, opts.pendingAsk ?? null)].filter(Boolean).join(" "),
       `In plain words, here's what it's asking: ${p.ask.replace(/\s+/g, " ").trim()}`,
-      [p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "", p.graded.length ? gradedSentence(p.graded) : ""]
+      [
+        sectionsLine,
+        formatLeftover.length ? `You'll also need ${joinList(formatLeftover)}.` : "",
+        sourcesLine,
+        strong.length ? `A strong answer needs ${list(strong)}.` : !sectionsLine ? (p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "") : "",
+        gradedItems.length ? gradedSentence(gradedItems) : "",
+      ]
         .filter(Boolean)
         .join(" "),
     ].filter(Boolean);
     const due = body.slice(1).join(" ").match(/It's due [^.]+\./)?.[0];
     const askLine = opts.pendingAsk ? PAU_PAU_ASK_TEXT[opts.pendingAsk] : CONFIRM_INVITE;
-    return [...plainParas, `${due ? `${due} ` : ""}${close} ${askLine}`.replace(/\s+/g, " ").trim()];
+    // After a correction: no new closing question (QA #98). Begin coaching stays the only CTA.
+    const tail = opts.reconfirm
+      ? `${due ? `${due} ` : ""}${askLine}`
+      : `${due ? `${due} ` : ""}${close} ${askLine}`;
+    return [...plainParas, tail.replace(/\s+/g, " ").trim()];
   }
   const paras = body.length > 2 ? [body.slice(0, 2).join(" "), body.slice(2).join(" ")] : body.length ? [body.join(" ")] : [];
   const ask = opts.pendingAsk ? PAU_PAU_ASK_TEXT[opts.pendingAsk] : CONFIRM_INVITE;
-  paras.push(`${close} ${ask}`.trim());
+  paras.push(opts.reconfirm ? ask : `${close} ${ask}`.trim());
   return paras;
 }
 
-/** After a correction: the updated facts, then "does that look right now?" (or the next missing thing). */
-export function reconfirmParas(full: AssignmentRequirements, pendingAsk: PauPauAsk | null): string[] {
-  const facts = pauPauSummaryBubbles(full, { bare: true }).join(" ").trim();
-  return [facts ? `Here's what I have now. ${facts}` : "", pendingAsk ? PAU_PAU_ASK_TEXT[pendingAsk] : RECONFIRM_ASK].filter(Boolean);
+
+/** Success-criteria phrases that are not already listed as section titles. */
+export function nonSectionMustInclude(mustInclude: string[], sectionTitles: string[]): string[] {
+  const said = sectionTitles.join(" ").toLowerCase();
+  return mustInclude.filter((item) => {
+    const kind = kindOfSection(item);
+    if (kind === "intro" || kind === "body" || kind === "counterargument" || kind === "conclusion") return false;
+    const key = item.toLowerCase().replace(/^(?:a|an|the)\s+/, "").trim();
+    return !key || !said.includes(key);
+  });
+}
+
+/** Every stored rubric line, including points, plus any extra graded phrases. */
+export function mergeGradedLines(req: AssignmentRequirements, graded: string[] = []): string[] {
+  const fromCard = (req.rubricCriteria.value ?? []).map((c) => {
+    const name = c.name.replace(/\s+/g, " ").trim();
+    if (!name) return "";
+    if (c.weight != null && !/\d+\s*(?:pts?|points|%)/i.test(name)) return `${name} (${c.weight} pts)`;
+    return name;
+  }).filter(Boolean);
+  const out: string[] = [...fromCard];
+  for (const g of graded) {
+    const t = g.replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    if (out.some((h) => h.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(h.toLowerCase().replace(/\s*\(\d+\s*pts\)$/i, "")))) continue;
+    out.push(t);
+  }
+  return out;
+}
+
+/**
+ * The required parts the sheet lists (structurePhrases), minus any the plain "must include" list
+ * already names, so the read-back never says the same part twice.
+ */
+export function readbackSections(req: AssignmentRequirements, mustInclude: string[] = []): string[] {
+  const said = mustInclude.join(" ").toLowerCase();
+  const key = (phrase: string) =>
+    phrase
+      .toLowerCase()
+      .replace(/^(?:a|an|the)\s+/, "")
+      .replace(/\b(?:clear|page|you answer|in your introduction)\b/g, "")
+      .trim();
+  return structurePhrases(req).filter((phrase) => {
+    const k = key(phrase);
+    return !k || !said.includes(k);
+  });
+}
+
+/**
+ * When the sheet asks for sources but names no citation style, say so once and let them tell us
+ * (never guess one). Null when a style is set, nothing calls for sources, or Pau is already asking
+ * for something else.
+ */
+export function citationGapLine(req: AssignmentRequirements, pendingAsk: PauPauAsk | null): string | null {
+  if (pendingAsk || req.citationStyle.value) return null;
+  const s = req.requiredSources.value;
+  const wantsSources = Boolean(s && (s.countMin || s.types?.trim() || s.notes?.trim() || s.scholarlyRequired));
+  if (!wantsSources) return null;
+  return "I didn't see a citation style on the sheet, so if your professor wants APA, MLA or another one, just tell me.";
+}
+
+/**
+ * A short acknowledgement of the student's correction. Drops a model
+ * restatement, a new question, or any invented source/rubric language (QA #98).
+ */
+type CorrectionDelta = {
+  pagesMin?: number | null;
+  pagesMax?: number | null;
+  wordsMin?: number | null;
+  wordsMax?: number | null;
+  citationStyle?: string | null;
+  dueDate?: string | null;
+};
+
+export function correctionAck(reply: string, updates?: CorrectionDelta | null): string {
+  const brief = (reply ?? "").replace(/\s+/g, " ").trim();
+  const looksLikeRewrite =
+    /you'll need|in plain words|the paper's sections|look right now|peer-reviewed sources|you'll be graded|ready to (?:get )?roll/i.test(
+      brief,
+    );
+  const tooLong = brief.split(/\s+/).filter(Boolean).length > 28;
+  const hasQuestion = /\?/.test(brief);
+  if (brief && !tooLong && !looksLikeRewrite && !hasQuestion) {
+    return /[.!]$/.test(brief) ? brief : `${brief}.`;
+  }
+  return ackFromUpdates(updates) || "Got it.";
+}
+
+function ackFromUpdates(updates?: CorrectionDelta | null): string | null {
+  if (!updates) return null;
+  const bits: string[] = [];
+  const pages = updates.pagesMin ?? updates.pagesMax;
+  const words = updates.wordsMin ?? updates.wordsMax;
+  if (pages) bits.push(pages === (updates.pagesMax ?? pages) ? `${pages} pages` : `${pages}–${updates.pagesMax} pages`);
+  else if (words) {
+    const max = updates.wordsMax ?? words;
+    bits.push(words === max ? `${Number(words).toLocaleString("en-US")} words` : `${Number(words).toLocaleString("en-US")}–${Number(max).toLocaleString("en-US")} words`);
+  }
+  if (updates.citationStyle?.trim()) bits.push(updates.citationStyle.trim());
+  if (updates.dueDate?.trim()) bits.push(`due ${updates.dueDate.trim()}`);
+  if (!bits.length) return null;
+  return `Got it, ${bits.join(", ")}.`;
+}
+
+/** Rebuild a plain read-back object from stored card facts only. */
+export function plainFromStoredFacts(full: AssignmentRequirements, sheetText = "", prior?: ReadbackPlain | null): ReadbackPlain {
+  const { view } = trustedView(full);
+  const plan = assignmentSectionsFromRequirements(view, { mustInclude: prior?.mustInclude, sheetText });
+  const ask = (prior?.ask || view.promptQuestion.value || view.topic.value || "").replace(/\s+/g, " ").trim();
+  return {
+    ask,
+    mustInclude: prior?.mustInclude?.length ? prior.mustInclude : [],
+    graded: mergeGradedLines(view, prior?.graded ?? []),
+    sections: plan.map((s) => s.title),
+  };
+}
+
+/**
+ * After a correction: a short ack, then the same deterministic read-back
+ * rebuilt from stored facts plus the student's delta. Never a free rewrite,
+ * never a new closing question (QA #98). Begin coaching stays the only CTA.
+ */
+export function reconfirmParas(
+  full: AssignmentRequirements,
+  pendingAsk: PauPauAsk | null,
+  opts: { plain?: ReadbackPlain | null; sheetText?: string; ack?: string; updates?: CorrectionDelta | null } = {},
+): string[] {
+  const ack = opts.ack ? correctionAck(opts.ack, opts.updates) : "";
+  const plain = opts.plain?.ask ? opts.plain : plainFromStoredFacts(full, opts.sheetText ?? "", opts.plain);
+  const paras = readBackParas(full, {
+    pendingAsk,
+    plain: plain.ask ? plain : null,
+    sheetText: opts.sheetText,
+    reconfirm: true,
+  });
+  return [ack, ...paras].filter(Boolean);
 }
 
 /** The same read-back as one paragraph (read aloud, tests). */
@@ -448,10 +623,11 @@ export function pauPauNextAsk(full: AssignmentRequirements, dismissed: ReadonlyS
   const req = trustedView(full).view;
   const topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
   if (!topic || isPlaceholderTopic(topic)) return "topic";
-  // Colton 1:54 R2: a named chapter or reading they haven't given us is asked for right away.
-  // A title read off the sheet isn't the material itself; a link or something they added is.
+  // Named course readings only (a chapter, article, or textbook). A generic
+  // "cite N sources / one peer-reviewed study" requirement is summary text, not an upload ask (QA #94).
   const haveMaterial = [...(req.providedReadings.value ?? []), ...(req.providedSources?.value ?? [])].some((r) => Boolean((r as { url?: string }).url) || (r as { origin?: string }).origin === "manual");
-  if (!dismissed.has("sources") && (sourcesMissing(req) || (!haveMaterial && namedWorksFrom(req, sheetText).length > 0))) return "sources";
+  const named = namedWorksFrom(req, sheetText);
+  if (!dismissed.has("sources") && !haveMaterial && named.length > 0) return "sources";
   if (!dismissed.has("length") && !req.length.value) return "length";
   return null;
 }

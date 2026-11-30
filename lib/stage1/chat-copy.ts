@@ -13,6 +13,8 @@ export const PLACEHOLDERS: Record<string, string> = {
   personal_1: "A moment you remember, in a few sentences",
   fallback_voice: "Write it the way you'd say it out loud",
   stance_early: "What do you think right now, and why?",
+  // Kept for older in-progress papers; new papers no longer ask this in Stage 1 (t268u).
+  ideas_check: "Your idea, or \"ask me questions\", or \"research leads\"",
 };
 
 /**
@@ -98,3 +100,13 @@ export const ASSIGNMENT_GREETING = "Hi, I'm Pau.";
 
 /** Pau's first question, in the same reply as the greeting. */
 export const ASSIGNMENT_ASK = "What's the assignment we're working on?";
+
+/**
+ * t265u: under the box on the upload screen. Uploading beats typing: photos, screenshots, PDFs and
+ * Word files all work, several at once, and a paste is fine too. Never a long typed answer.
+ */
+export const ASSIGNMENT_UPLOAD_HINT =
+  "Photos, screenshots, PDFs and Word files all work, and you can add more than one with +. Pasting the text is fine too. No need to type it all out.";
+
+/** t268u: the single Stage 1 CTA after the assignment summary. Starts Stage 2 coaching. */
+export const BEGIN_COACHING = "Begin coaching";

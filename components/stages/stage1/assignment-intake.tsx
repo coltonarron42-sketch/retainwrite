@@ -84,7 +84,7 @@ import {
   type SentMessage,
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
-import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -130,7 +130,8 @@ import { displayWork, namedWorksFrom } from "@/lib/stage1/readings";
 import { usePasteMeta } from "@/lib/hooks/use-paste-meta";
 import { persistField } from "@/lib/papers/persist";
 import { useTurnRecorder } from "@/lib/chat/turn-recorder";
-import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
+import { clearLocalDraft, newerDraftText, readLocalDraft, writeLocalDraft } from "@/lib/papers/local-draft";
+import { ASSIGNMENT_DRAFT_FIELD, reattachNote, restoreAssignmentDraft, serializeAssignmentDraft } from "@/lib/stage1/assignment-draft";
 import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
@@ -508,6 +509,9 @@ export function AssignmentIntake({
   const [links] = useState("");
   const [rightsOk, setRightsOk] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<StagedAssignmentFile[]>([]);
+  /** t265u: the assignment box autosaves before Send; files attached before a reload need re-adding. */
+  const [reattach, setReattach] = useState<string | null>(null);
+  const assignmentDraftReady = useRef(false);
   /** What the student sent in the chat box, shown as their bubble above Pau's reply. */
   const [sentMessage, setSentMessage] = useState<SentMessage | null>(null);
   // The conversation about the read-back (PLAN.md 9), saved per paper.
@@ -597,6 +601,7 @@ export function AssignmentIntake({
   const [aiPolicyAck, setAiPolicyAck] = useState(false);
   const [followupAsked, setFollowupAsked] = useState(false);
   const [checklistConfirmed, setChecklistConfirmed] = useState(false);
+  const cardOkRef = useRef(false);
   // North star (Colton t161u): the paper context — plain read-back, the material
   // summary (Pau's teaching content, never paper text), the options and their decision.
   type BriefView = {
@@ -762,6 +767,50 @@ export function AssignmentIntake({
     label: string;
     excerpt: string;
   } | null>(null);
+
+  // t265u: restore what they'd typed, pasted or attached in the assignment box before a reload.
+  useEffect(() => {
+    assignmentDraftReady.current = false;
+    if (initialRequirements) {
+      assignmentDraftReady.current = true;
+      return;
+    }
+    let cancelled = false;
+    const apply = (server: { text: string; updatedAt?: string | null } | null) => {
+      if (cancelled) return;
+      const draft = restoreAssignmentDraft(readLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD), server);
+      if (draft) {
+        if (draft.text.trim()) setPaste((current) => (current.trim() ? current : draft.text));
+        setReattach(reattachNote(draft.files, Boolean(draft.text.trim())));
+      }
+      assignmentDraftReady.current = true;
+    };
+    if (demoMode) {
+      apply(null);
+      return;
+    }
+    void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[] } | null) =>
+        apply(data?.drafts?.find((row) => row.fieldKey === ASSIGNMENT_DRAFT_FIELD) ?? null),
+      )
+      .catch(() => apply(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, demoMode, initialRequirements]);
+
+  // t265u: autosave the assignment box (text + attached file names) while it's open, on a short debounce.
+  const stagedNames = stagedFiles.map((f) => f.filename).join("\u0000");
+  useEffect(() => {
+    if (screen !== "upload" || !assignmentDraftReady.current) return;
+    const timer = window.setTimeout(() => {
+      const text = serializeAssignmentDraft({ text: paste, files: stagedNames ? stagedNames.split("\u0000") : [] });
+      writeLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD, text);
+      if (!demoMode) void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [paste, stagedNames, screen, paperId, demoMode]);
 
   useEffect(() => {
     setConfirmReady(false);
@@ -1037,11 +1086,8 @@ export function AssignmentIntake({
     const northstar = Boolean(brief?.northstar);
     const has = (id: string) => answers.some((a) => a.questionId === id && a.answerText.trim());
     if (northstar) {
-      // PC-32 (Colton t221u/t222u): Stage 1 is short and sweet. After the confirmed read-back, one
-      // light "have you thought about what to write?" and, only if they share an idea, a reflect-back
-      // to confirm (at most one light clarifying question). No material quiz, pick, leader, story or
-      // early take here any more: those live in Stage 2's stance interview.
-      for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push({ id: step.id, kind: "coaching", text: step.text });
+      // t268u: Stage 1 ends at the confirmed summary plus a single Begin coaching button.
+      // The research conversation starts in Stage 2. No ideas / starting-point question here.
       return plan;
     }
     const prepared = false;
@@ -1290,6 +1336,17 @@ export function AssignmentIntake({
       : null;
   // Short Stage 1 (PC-32): the only gate is the confirmed assignment; their idea is optional.
   const shortStage1 = Boolean(brief?.northstar);
+  // New papers: the summary CTA is "Begin coaching". Demo and older papers keep the legacy label.
+  const beginCoachingCta = !demoMode && brief?.northstar !== false;
+  // A refresh after the card was confirmed used to reopen the ideas question; send them back to the summary.
+  useEffect(() => {
+    if (checklistConfirmed) cardOkRef.current = true;
+  }, [checklistConfirmed]);
+  useEffect(() => {
+    if (!brief?.northstar || !checklistConfirmed) return;
+    if (screen === "coaching" || screen === "gate") setScreen("card");
+  }, [brief?.northstar, checklistConfirmed, screen]);
+
   const northstarGate = brief?.northstar && !shortStage1
     ? northstarGateFrom({
         answers,
@@ -1738,6 +1795,10 @@ export function AssignmentIntake({
     setSentMessage(message);
     saveSentMessage(paperId, message);
     if (!demoMode) void persistField(paperId, { fieldKey: SENT_FIELD_KEY, text: JSON.stringify(trimSent(message)) });
+    // Sent: the unsent-box autosave is done with (the sent message and parse now hold it).
+    clearLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD);
+    if (!demoMode) void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text: "" });
+    setReattach(null);
     // Sent: the text is in the student's bubble, so the box clears (as in any chat).
     setPaste("");
     setParseStartedAt(Date.now());
@@ -1927,9 +1988,18 @@ export function AssignmentIntake({
     upsertDemoPaper(nextPaper);
     setPaper(nextPaper);
     setChecklistConfirmed(true);
+    cardOkRef.current = true;
     // The confirmed read-back joins the paper context; the summary and options start loading now.
-    // Options load right away too (QA 7:02 AM walk: with the catch-up already shown, nothing else asked for them).
-    void briefCall({ action: "confirm_readback" }).then((v) => (v && !v.options ? briefCall({ action: "options" }) : null));
+    const view = await briefCall({ action: "confirm_readback" });
+    if (view && !view.options) void briefCall({ action: "options" });
+    // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
+    if (view?.northstar || briefRef.current?.northstar) {
+      setConfirming(false);
+      await completeStage1();
+      dropSent();
+      pasteMeta.reset();
+      return;
+    }
     setScreen("coaching");
     setQIndex(0);
     dropSent();
@@ -1954,9 +2024,9 @@ export function AssignmentIntake({
   }
 
   function finishCoaching(nextAnswers: IntakeAnswer[]) {
-    // Short Stage 1 (north star, PC-32): no story screen, no early take; straight to the wrap-up.
+    // t268u: short Stage 1 has no wrap-up questions; send them back to the summary + Begin coaching.
     if (shortStage1) {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     // North star: their decision (their words, with their reason) IS the direction; no second angle picker.
@@ -3201,7 +3271,7 @@ export function AssignmentIntake({
 
   async function completeStage1() {
     if (!requirements || !paper || startingStance) return;
-    if (!cardGate.ok) {
+    if (!cardGate.ok && !cardOkRef.current) {
       setError("Confirm the assignment card first.");
       return;
     }
@@ -3339,6 +3409,16 @@ export function AssignmentIntake({
               sendLabel="Send"
               sendBlocked={hasFiles && !rightsOk}
             />
+            {reattach && !hasFiles ? (
+              <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" role="note" data-reattach-note>
+                {reattach}
+              </p>
+            ) : null}
+            {!hasFiles && !paste.trim() && !reattach ? (
+              <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-upload-hint>
+                {ASSIGNMENT_UPLOAD_HINT}
+              </p>
+            ) : null}
             {hasFiles ? (
               <>
                 <label className="mt-4 flex items-start gap-2 text-[16px] leading-[1.6] text-ds-ink">
@@ -3451,6 +3531,7 @@ export function AssignmentIntake({
               requirements={requirements}
               onChange={setRequirements}
               onConfirm={() => void confirmCard()}
+              confirmLabel={beginCoachingCta ? BEGIN_COACHING : "Looks right, let's start"}
               onBrief={(view) => setBrief(view as unknown as BriefView)}
               materialSlot={brief && (brief.summary || brief.summaries?.length) ? <MaterialBubbles brief={brief} paperId={paperId} darkWebOk={false} lead="" /> : null}
               onStartOver={() => {
