@@ -23,6 +23,28 @@ export type RoadmapInput = {
   alreadyNamed?: Array<string | { title: string; job?: string | null; key?: string | null }> | null;
 };
 
+/** Shown while the final section jobs are still on their way. */
+export const ROADMAP_JOBS_WAITING = "Writing each section's job…";
+
+/** Titles stay. Job lines stay blank until the final jobs arrive. */
+export function roadmapRowsWhileJobsLoad(rows: RoadmapRow[]): RoadmapRow[] {
+  return rows.map((row) => ({ ...row, job: "" }));
+}
+
+/** A failed or timed-out job call keeps the role-line jobs already on the sections. */
+export function sectionsAfterJobCall<T extends { key: string; needs: string }>(
+  roleSections: T[],
+  modelJobs: { key: string; job: string }[] | null,
+  failed: boolean,
+): T[] {
+  if (failed || !modelJobs?.length) return roleSections;
+  const byKey = new Map(modelJobs.map((job) => [job.key, job.job.trim()]));
+  return roleSections.map((section) => {
+    const job = byKey.get(section.key);
+    return job ? { ...section, needs: job } : section;
+  });
+}
+
 /** The job stored on the section. Roadmap and coaching both read this. */
 export function storedSectionJob(section: { needs?: string | null; job?: string | null }): string {
   return (section.needs ?? section.job ?? "").replace(/\s+/g, " ").trim();

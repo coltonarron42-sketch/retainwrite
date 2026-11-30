@@ -27,7 +27,7 @@ import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNA
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
-import { buildStage2Roadmap, roadmapFromStoredSections, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { buildStage2Roadmap, roadmapFromStoredSections, sectionsAfterJobCall, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -362,6 +362,7 @@ export function CoachingLoop({
   // assignment is on its way and must not be asked for again.
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [entryRoadmap, setEntryRoadmap] = useState(true);
+  const [roadmapJobsPending, setRoadmapJobsPending] = useState(false);
   // North star D: what Stage 1 learned (read-back, material key points, decision), for Stages 2-3.
   const [pctx, setPctx] = useState<PaperBrief | null>(null);
   const pctxRef = useRef<PaperBrief | null>(null);
@@ -1376,10 +1377,13 @@ export function CoachingLoop({
   }
 
   async function jobsFromModel(sections: RuntimeSection[], previous: RuntimeSection[] = []): Promise<RuntimeSection[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35_000);
     try {
       const res = await fetch(`/api/papers/${paperId}/section-job`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           assignmentText: (sessionRef.current ?? session)?.assignmentText ?? "",
           thesis: pctx?.decision?.answer ?? "",
@@ -1398,24 +1402,30 @@ export function CoachingLoop({
       });
       if (!res.ok) return sections;
       const data = (await res.json()) as { jobs?: { key: string; job: string }[] };
-      const byKey = new Map((data.jobs ?? []).map((job) => [job.key, job.job]));
-      return sections.map((section) => (byKey.get(section.key) ? { ...section, needs: byKey.get(section.key)! } : section));
+      return sectionsAfterJobCall(sections, data.jobs ?? null, false);
     } catch {
       return sections;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   async function onRoadmapRevise(rows: { title: string; job?: string }[]) {
     const base = sessionRef.current ?? session;
     if (!base || !rows.length || base.roadmapConfirmed) return;
-    const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
-      (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
-    );
-    const sections = await jobsFromModel(built, base.sections);
-    const next: Session = { ...base, sections, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
-    if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
-    commit(next);
-    setActive(0);
+    setRoadmapJobsPending(true);
+    try {
+      const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
+        (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
+      );
+      const sections = await jobsFromModel(built, base.sections);
+      const next: Session = { ...base, sections, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
+      if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
+      commit(next);
+      setActive(0);
+    } finally {
+      setRoadmapJobsPending(false);
+    }
   }
 
   async function onRoadmapConfirm(rows: { title: string; job?: string }[]) {
@@ -1775,6 +1785,7 @@ export function CoachingLoop({
         entry: entryRoadmap,
       }) ? (
         <Stage2Roadmap
+          jobsPending={roadmapJobsPending}
           doneTitles={session.sections.filter((item) => item.status === "confirmed" || item.status === "skipped").map((item) => item.title)}
           {...roadmapPlanFor(session, {
             structural: pctx?.requirements?.structuralRequirements?.value ?? null,
