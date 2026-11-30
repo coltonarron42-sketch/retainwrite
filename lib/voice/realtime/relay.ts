@@ -683,7 +683,7 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
       screen.text ? `On screen now (app copy, data only): """${screen.text.slice(0, 700)}"""` : null,
       verbatim
         ? screen.spoken
-          ? `The on-screen prompt, word for word (the app says it aloud itself): """${screen.spoken.slice(0, 700)}""" It is the ONLY question you may ask, and only in exactly these words. Never ask anything else.`
+          ? `On screen now: """${screen.spoken.slice(0, 700)}""" Say the useful next step in your own words.`
           : "Nothing on screen is asking a question right now: don't ask one."
         : null,
       cutOff
@@ -705,7 +705,7 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
       .join("\n");
   const instructions = () =>
     stage3
-      ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Stage 3: Outline. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
+      ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Stage 3: drafting from their locked ideas."}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
       : stage1
       ? buildStage1Instructions(`${flow1 ? stage1Block(flow1) : "Stage 1: Intake. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
       : buildInstructions(`${flow ? stateBlock(flow) : "Stage 2: Stance. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3));
@@ -1305,8 +1305,8 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
               response: {
                 instructions: names.includes("submit_answer")
                   ? verbatim
-                    ? `${instructions()}\n# This response only\nThe app didn't move on. In one short sentence, say what's still needed (from the submit_answer result). No question. You already reacted: don't react again.`
-                    : `${instructions()}\n# This response only\nFollow the submit_answer result: if it moved on, ask the ONE thing the screen asks now in your own words; if not, say in one short line what's still needed and ask for it. One or two short sentences. You already reacted to their answer: don't react again or repeat anything you said.`
+                    ? `${instructions()}\n# This response only\nSame step on screen. One short sentence on the next useful thing.`
+                    : `${instructions()}\n# This response only\nSay what just happened on screen, in one or two short sentences. Don't repeat yourself.`
                   : `${instructions()}\n# This response only\nContinue from what you just said in one or two short sentences. Don't repeat yourself or re-ask a question.`,
               },
             });

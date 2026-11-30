@@ -57,7 +57,7 @@ describe("upload first, never a long typed answer", () => {
     const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else if (pctx.northstar === false && stance?.answerText.trim()) {"));
     expect(north).toContain("Confirm the summary of the assignment first.");
     expect(north).not.toMatch(/wordCount\(|words\s*</);
-    expect(read("lib/voice/realtime/persona.ts")).toMatch(/never ask for a writing sample/);
+    expect(read("lib/voice/realtime/persona.ts")).toMatch(/never ask for a writing sample/i);
   });
 });
 

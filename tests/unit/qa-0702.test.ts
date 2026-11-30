@@ -115,8 +115,8 @@ describe("3. chapter accuracy", () => {
   });
   it("the coach, the voice persona and the confirm reply carry the chapter rule", () => {
     // PC-31: positive wording (chapter contents only from text in the paper context).
-    expect(COACH_ANSWER_SYSTEM).toMatch(/Page numbers, chapter contents and quotes come only from text in the paper context/);
-    expect(src("lib/voice/realtime/persona.ts")).toMatch(/say what a numbered chapter contains only when the paper context has that chapter's actual content/i);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Don't invent quotes, sources, page numbers/);
+    expect(src("lib/voice/realtime/persona.ts")).not.toMatch(/say what a numbered chapter contains only when/i);
     expect(src("lib/stage1/confirm-reply.ts")).toMatch(/never say what a numbered chapter/i);
   });
 });
@@ -297,7 +297,7 @@ describe("preview walk follow-ups (a85a5e1)", () => {
     expect(src("components/stages/loop/stance-chat.tsx")).toContain("lookupNote && (checking || props.busy)");
   });
   it("no 'from your assignment' attribution for options she knows herself", () => {
-    expect(COACH_ANSWER_SYSTEM).toMatch(/say options, styles or ideas come from the assignment or a reading only when its text lists them/);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Don't invent quotes, sources, page numbers, or assignment requirements/);
   });
 });
 

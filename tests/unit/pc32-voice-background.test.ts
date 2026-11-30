@@ -73,12 +73,11 @@ describe("Stage 1 has no voice step, gate, progress item or copy", () => {
   });
   it("Pau's intro and the Grok Voice Stage 1 role are assignment, summary and direction only", () => {
     expect(INTRO_BUBBLES.join(" ")).not.toMatch(/how you write|voice/i);
-    expect(STAGE1_RULES).toMatch(/it's short and sweet: get the assignment in/);
-    expect(STAGE1_RULES).toMatch(/this is never an interview/);
+    expect(STAGE1_RULES).toMatch(/Stage 1/);
+    expect(STAGE1_RULES).toMatch(/Begin coaching/);
     expect(STAGE1_RULES).not.toMatch(/voice sample|what they're into|their background/);
-    expect(STAGE1_RULES).toMatch(/never ask for a writing sample/);
-    // Coaching-only rules stay.
-    expect(STAGE1_RULES).toMatch(/You never write any part of their paper/);
+    expect(STAGE1_RULES).toMatch(/never ask for a writing sample/i);
+    expect(STAGE1_RULES).toMatch(/Never write their sentences/);
   });
 });
 

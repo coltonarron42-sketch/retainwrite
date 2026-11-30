@@ -110,17 +110,17 @@ describe("PC-31 reasoning effort per turn", () => {
 });
 
 describe("PC-31 prompt", () => {
-  it("uses Colton's structure and wording verbatim, text and voice", () => {
-    for (const h of ["## Role & Persona", "## Objective", "## Conversation Flow", "## Guardrails & Escalation", "## Voice & Communication Style"]) expect(PAU_CORE_PROMPT).toContain(h);
-    expect(PAU_CORE_PROMPT).toContain("I can help you think through that — what's the main point you want this paragraph to make?");
+  it("uses one light goal for text and voice", () => {
+    expect(PAU_CORE_PROMPT).toMatch(/Keep the student focused on their paper/);
+    expect(PAU_CORE_PROMPT).toMatch(/Teach, then ask/);
+    expect(PAU_CORE_PROMPT).toMatch(/Never write their sentences/);
+    expect(PAU_CORE_PROMPT).not.toMatch(/## Role & Persona|## House rules|R1,/);
     expect(pauTextSystem("research")).toContain(PAU_CORE_PROMPT);
-    expect(buildStage1Instructions("state")).toContain(PAU_CORE_PROMPT);
-    expect(buildInstructions("state")).toContain(PAU_CORE_PROMPT);
-  });
-  it("keeps Colton's locked rules R1-R5 and the general-background label", () => {
-    const s = pauTextSystem("summary");
-    for (const r of ["R1", "R2", "R3", "R4", "R5"]) expect(s).toContain(`- ${r},`);
-    expect(s).toContain('label it "general background"');
+    expect(pauTextSystem("research")).not.toMatch(/Never use content farms|essay mills/);
+    expect(buildStage1Instructions("state")).toContain("Keep the student focused on their paper");
+    expect(buildInstructions("state")).toContain("Keep the student focused on their paper");
+    expect(buildStage1Instructions("state")).not.toMatch(/six stages|Intake, Stance, Outline/);
+    expect(buildInstructions("state")).not.toMatch(/Non-negotiable rules|school lunch/);
   });
   it("route wires the gate, the one-ask cap, effort, web search and the signed spoken answer", () => {
     const src = readFileSync("app/api/papers/[paperId]/coach/answer/route.ts", "utf8");

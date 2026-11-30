@@ -171,10 +171,10 @@ describe("one input channel at a time", () => {
 describe("persona: variety and conversation flow", () => {
   it("every stage carries the Variety rule and her last lines", () => {
     const s1 = buildStage1Instructions("state", [], ["Got it. What's the one thing your teacher wants most?"]);
-    expect(s1).toMatch(/Variety: never say the same sentence/);
-    expect(s1).toContain("Your last lines this call");
-    expect(s1).toContain("What's the one thing your teacher wants most?");
-    expect(buildInstructions("state")).toMatch(/isn't a turn/);
+    expect(s1).toMatch(/Don't repeat yourself as a habit/);
+    expect(s1).not.toContain("Your last lines this call");
+    expect(s1).not.toContain("What's the one thing your teacher wants most?");
+    expect(buildInstructions("state")).toMatch(/Don't repeat yourself as a habit/);
     expect(buildInstructions("state")).not.toContain("Your last lines this call");
   });
 });

@@ -82,7 +82,8 @@ describe("MUST-FIX 1: readings and general background stay apart (no invented li
     expect(COACH_ANSWER_STRUCTURED).toMatch(/readingPoints/);
     expect(COACH_ANSWER_STRUCTURED).toMatch(/never tie the student's leader to a reading or author unless/);
     expect(COACH_ANSWER_STRUCTURED).toMatch(/leaderFacts/);
-    expect(COACH_ANSWER_SYSTEM).toMatch(/Your paper will argue/);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/Never write their sentences/);
+    expect(COACH_ANSWER_SYSTEM).not.toMatch(/Your paper will argue/);
   });
 });
 

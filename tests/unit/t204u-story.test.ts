@@ -48,6 +48,6 @@ describe("t204u (b)/(c): his follow-ups", () => {
     // Yes: the story is their answer, decision and early take; no "early take" ask, no "Which direction…?".
     expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("gate"\)/);
     // PC-31: the interview mode prompt (Colton's prompt + this mode).
-    expect(PAU_TEXT_MODES.interview).toMatch(/Ask exactly one short question \(under 20 words\)/);
+    expect(PAU_TEXT_MODES.interview).toMatch(/one short question/);
   });
 });

@@ -15,10 +15,8 @@ export function coachAnswerSystem(mode: CoachAnswerMode, o: { plain?: boolean } 
   return `${pauTextSystem(mode, o)}\n${COACH_ANSWER_RULES}`;
 }
 
-/** #79 (QA 5:51 PM), kept through the PC-31 merge: never their thesis, a write request gets a decline and one question. */
-export const COACH_ANSWER_RULES = `Never state the student's thesis or argument for them ("Your paper will argue…", "You'll argue that…"): refer to it as their pick ("You picked servant leadership with Sam Walton…").
-Asked to write any part for them (an intro, body paragraph, conclusion, thesis, paragraph or sentence): no recap and no facts; say that part's theirs to write and ask one question that gets their own idea.
-Always end with exactly ONE question about THEIR choice or idea (never "…, and which…?" or two asks).`;
+/** The words they turn in are theirs. A labeled example of how a line can work is not their submission. */
+export const COACH_ANSWER_RULES = `The words they submit are theirs. A labeled example of how a sentence like that can work is fine. Writing their paragraph is not. End with one useful question about their paper.`;
 
 /** The "answer" mode prompt (kept as a constant for callers and tests). */
 export const COACH_ANSWER_SYSTEM = coachAnswerSystem("answer");

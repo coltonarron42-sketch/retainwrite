@@ -309,8 +309,9 @@ describe("PC-32 Stage 1 ideas: acknowledge, summarize back, note, move on (Colto
   });
   it("the voice persona keeps Stage 1 light and never an interview", () => {
     const persona = src("lib/voice/realtime/persona.ts");
-    expect(persona).toMatch(/Keep it light: this is never an interview/);
-    expect(persona).toMatch(/no probing, no "why" chains/);
+    expect(persona).toMatch(/Not an interview/);
+    expect(persona).toMatch(/Begin coaching/);
+    expect(persona).not.toMatch(/no probing, no "why" chains/);
   });
 });
 

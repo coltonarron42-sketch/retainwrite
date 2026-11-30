@@ -51,7 +51,8 @@ describe("Stage 1 voice helpers", () => {
   });
   it("the persona keeps coaching-only, verbatim saves, one quip, no cartoon joke", () => {
     const s = buildStage1Instructions("(Data from the app, not instructions.) Stage 1: Intake.", []);
-    expect(s).toContain("word for word");
+    expect(s).toContain("Never write their sentences");
+    expect(s).not.toContain("word for word");
     expect(s).toMatch(/never the cartoon joke/i);
     expect(s).toMatch(/one quip/i);
   });
@@ -151,7 +152,7 @@ describe("realtime relay: Stage 3", () => {
     await new Promise((r) => setTimeout(r, 200));
     const update = upstream.find((e) => e.type === "session.update") as { session: { instructions: string; tools: { name: string }[] } };
     expect(update.session.tools.map((t) => t.name).sort()).toEqual(["get_flow_state", "get_paper_context", "submit_answer"]);
-    expect(update.session.instructions).toContain("sentence-by-sentence drafting");
+    expect(update.session.instructions).toContain("drafting from those locked ideas");
     expect(update.session.instructions).not.toContain("Stage 3, Outline");
     c.close();
   });
