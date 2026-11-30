@@ -1,61 +1,157 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { DsButton } from "@/components/ui/ds-button";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
+import {
+  LEAD_GRADE_NOTE,
+  OUTSIDE_THE_BOX,
+  PICK_ANYWAY,
+  PICK_THIS_LEAD,
+  SHOW_MORE_LEADS,
+  TO_VERIFY,
+} from "@/lib/coaching/researchCopy";
+import { leadSearchLinks, leadSearchQuery } from "@/lib/coaching/searchLinks";
+
+type PersonalExample = { id?: string; text: string };
 
 type Props = {
   ranked: PreparedLead[];
   wildcard: PreparedLead | null;
   capReached: boolean;
   searchPrompt: string | null;
+  personalExample?: PersonalExample | null;
+  searchTerms?: { term: string; why: string }[];
   onPick: (lead: PreparedLead) => void;
+  onShowMore?: () => void;
+  onOwnExample?: () => void;
+  onNameSomeone?: () => void;
 };
 
-export function LeadBatchView({ ranked, wildcard, capReached, searchPrompt, onPick }: Props) {
+function badgeLabel(lead: PreparedLead): string {
+  if (lead.status === "to_verify" || !("verifyBadge" in lead)) return TO_VERIFY;
+  return TO_VERIFY;
+}
+
+function SearchLinks({ lead }: { lead: PreparedLead }) {
+  const links = leadSearchLinks(leadSearchQuery({ name: lead.name, concept: lead.lessonLink || lead.whyFits }));
+  const items = [
+    { href: links.articles, label: "Articles" },
+    { href: links.news, label: "News" },
+    { href: links.videos, label: "Videos" },
+  ];
   return (
-    <div className="space-y-4">
-      <ul className="space-y-2">
+    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-ds-muted">
+      <span>Search it:</span>
+      {items.map((item) => (
+        <a
+          key={item.label}
+          href={item.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-ds-ink underline decoration-2 decoration-ds-accent underline-offset-4"
+        >
+          {item.label}
+        </a>
+      ))}
+    </p>
+  );
+}
+
+export function LeadBatchView({
+  ranked,
+  wildcard,
+  capReached,
+  searchPrompt,
+  personalExample,
+  searchTerms,
+  onPick,
+  onShowMore,
+  onOwnExample,
+  onNameSomeone,
+}: Props) {
+  return (
+    <div className="space-y-4" data-lead-batch>
+      {searchTerms?.length ? (
+        <div className="rounded-[12px] border border-ds-border bg-ds-surface p-4" data-search-terms>
+          <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">Search terms</p>
+          <ul className="mt-2 space-y-2">
+            {searchTerms.map((row) => (
+              <li key={row.term}>
+                <p className="font-medium text-ds-ink">{row.term}</p>
+                <p className="text-[15px] text-ds-muted">{row.why}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {personalExample?.text ? (
+        <div className="rounded-full border border-ds-border bg-ds-sage-wash px-4 py-2 text-[15px] text-ds-ink" data-your-example>
+          <span className="mr-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">Your example</span>
+          {personalExample.text}
+        </div>
+      ) : null}
+      <ul className="space-y-3" aria-label="Directions to check">
         {ranked.map((lead) => (
-          <li key={lead.name} className="rounded-xl border border-rw-ink/15 bg-white p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="font-medium text-rw-ink">
-                {lead.rank === 1 ? <span className="mr-2 text-xs uppercase text-rw-teal">Best fit</span> : null}
+          <li key={lead.name} className="rounded-[12px] border border-ds-border bg-ds-surface p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="font-medium text-ds-ink">
+                {lead.rank ? <span className="mr-2 text-[13px] text-ds-muted">#{lead.rank}</span> : null}
                 {lead.name}
               </p>
-              {" "}<span className="text-xs font-semibold uppercase text-rw-ink/75">Check it yourself</span>
+              <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{badgeLabel(lead)}</span>
             </div>
-            <p className="mt-1 text-sm text-rw-ink/70">{lead.whyFits}</p>
-            <Button type="button" size="sm" className="mt-3" variant="outline" onClick={() => onPick(lead)}>
-              Try this direction
-            </Button>
+            <p className="mt-1 text-[15px] text-ds-muted">Fits your rubric: {lead.whyFits}</p>
+            {lead.highlightMoves?.length ? (
+              <p className="mt-1 text-[15px] text-ds-muted">
+                General background, check before citing: {lead.highlightMoves.slice(0, 2).join(" ")}
+              </p>
+            ) : null}
+            <SearchLinks lead={lead} />
+            <DsButton type="button" size="sm" variant="secondary" className="mt-3" onClick={() => onPick(lead)}>
+              {PICK_THIS_LEAD}
+            </DsButton>
           </li>
         ))}
       </ul>
       {wildcard ? (
-        <div className="rounded-xl border border-dashed border-rw-ink/25 bg-rw-paper p-4">
-          <p className="text-sm text-rw-ink/70">
-            The ones above are usually cited. Here&apos;s one outside the box that shows the same pattern.
-          </p>
-          <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-rw-ink/75">Outside the box</p>
-          <p className="mt-1 font-medium text-rw-ink">{wildcard.name}</p>
-          <p className="mt-1 text-sm text-rw-ink/75">{wildcard.wildcardWhy}</p>
-          {wildcard.controversyNote ? (
-            <p className="mt-1 text-sm text-rw-ink/75">{wildcard.controversyNote}</p>
-          ) : null}
-          <p className="mt-2 text-xs text-rw-ink/75">
-            A stretch pick. The ones above are the safer fit for your rubric.
-          </p>
-          <Button type="button" size="sm" className="mt-3" variant="outline" onClick={() => onPick(wildcard)}>
-            Try this stretch
-          </Button>
+        <div className="rounded-[12px] border border-dashed border-ds-border bg-ds-page p-4" data-wildcard-lead>
+          <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{OUTSIDE_THE_BOX}</p>
+          <div className="mt-1 flex flex-wrap items-start justify-between gap-2">
+            <p className="font-medium text-ds-ink">{wildcard.name}</p>
+            <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{badgeLabel(wildcard)}</span>
+          </div>
+          <p className="mt-1 text-[15px] text-ds-muted">{wildcard.wildcardWhy ?? wildcard.whyOutsideBox}</p>
+          {wildcard.gradeRiskNote ? <p className="mt-1 text-[15px] text-ds-muted">{wildcard.gradeRiskNote}</p> : <p className="mt-1 text-[15px] text-ds-muted">{LEAD_GRADE_NOTE}</p>}
+          {wildcard.controversyNote ? <p className="mt-1 text-[15px] text-ds-muted">{wildcard.controversyNote}</p> : null}
+          <SearchLinks lead={wildcard} />
+          <DsButton type="button" size="sm" variant="secondary" className="mt-3" onClick={() => onPick(wildcard)}>
+            {PICK_ANYWAY}
+          </DsButton>
         </div>
       ) : null}
       {capReached && searchPrompt ? (
-        <div className="rounded-xl bg-white p-4 text-sm">
-          <p className="font-medium text-rw-ink">Search it yourself</p>
-          <p className="mt-2 text-rw-ink/75">{searchPrompt}</p>
+        <div className="rounded-[12px] bg-ds-surface p-4 text-[15px]">
+          <p className="font-medium text-ds-ink">Search it yourself</p>
+          <p className="mt-2 text-ds-muted">{searchPrompt}</p>
         </div>
       ) : null}
+      <div className="flex flex-wrap gap-2">
+        {onShowMore && !capReached ? (
+          <DsButton type="button" size="sm" variant="ghost" onClick={onShowMore}>
+            {SHOW_MORE_LEADS}
+          </DsButton>
+        ) : null}
+        {onNameSomeone ? (
+          <DsButton type="button" size="sm" variant="ghost" onClick={onNameSomeone}>
+            I have someone specific to look into
+          </DsButton>
+        ) : null}
+        {onOwnExample ? (
+          <DsButton type="button" size="sm" variant="ghost" onClick={onOwnExample}>
+            I&apos;ll use my own example
+          </DsButton>
+        ) : null}
+      </div>
     </div>
   );
 }

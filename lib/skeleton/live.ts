@@ -5,7 +5,7 @@
 // exactly the same thing. This is a view of the live state, not a copy that's saved anywhere.
 import { useEffect, useSyncExternalStore } from "react";
 import type { SkeletonView } from "@/lib/skeleton/shape";
-import type { SkeletonWords } from "@/lib/skeleton/sections";
+import type { PaperSection, SkeletonWords } from "@/lib/skeleton/sections";
 
 export type LiveSkeleton = {
   view: SkeletonView | null;
@@ -15,6 +15,8 @@ export type LiveSkeleton = {
   waiting?: string | null;
   /** The loop session's section keys (intro, body, conclusion). */
   sessionKeys?: string[] | null;
+  /** Pattern 2 vertical outline, in the confirmed section order. */
+  rows?: PaperSection[] | null;
 };
 
 const store = new Map<string, LiveSkeleton>();
