@@ -15,11 +15,41 @@ export function markPendingStage2(paperId: string): void {
   }
 }
 
+function stage2LeavingKey(paperId: string): string {
+  return `rw:stage2-leaving:${paperId}`;
+}
+
+/** Set once the start has committed to opening Stage 2. Cleared only on a failed start, or when Stage 2 mounts. */
+export function markStage2Leaving(paperId: string): void {
+  if (!paperId) return;
+  markPendingStage2(paperId);
+  try {
+    sessionStorage.setItem(stage2LeavingKey(paperId), "1");
+  } catch {
+    /* private mode or prerender */
+  }
+}
+
+export function isStage2Leaving(paperId: string): boolean {
+  if (!paperId) return false;
+  try {
+    return sessionStorage.getItem(stage2LeavingKey(paperId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Starting… stays up for the whole wait, including after a remount (QA #109). */
+export function beginCoachingBusy(paperId: string, confirming: boolean): boolean {
+  return confirming || isPendingStage2(paperId) || isStage2Leaving(paperId);
+}
+
 export function clearPendingStage2(paperId: string): void {
   if (!paperId) return;
   releaseStage2Start(paperId);
   try {
     sessionStorage.removeItem(pendingStage2Key(paperId));
+    sessionStorage.removeItem(stage2LeavingKey(paperId));
   } catch {
     /* ignore */
   }

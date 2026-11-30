@@ -2,8 +2,8 @@
 
 // SOP: coaching only. The first Stage 2 frame: the roadmap, then one confirm.
 
-import { useState } from "react";
-import { adjustRoadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+import { useEffect, useState } from "react";
+import { resolveRoadmapEdit, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 type Props = {
   proposed: boolean;
@@ -12,23 +12,35 @@ type Props = {
   busy?: boolean;
   doneTitles?: string[];
   onConfirm: (rows: RoadmapRow[]) => void | Promise<void>;
+  /** Save a rename without leaving the roadmap. This looks right is the only confirm. */
+  onRevise?: (rows: RoadmapRow[]) => void | Promise<void>;
 };
 
-export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], onConfirm }: Props) {
+export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], onConfirm, onRevise }: Props) {
   const [list, setList] = useState(rows);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const rowKey = rows.map((row) => `${row.key}:${row.title}`).join("|");
+  useEffect(() => {
+    setList(rows);
+    // Same titles in a new array must not wipe a rename that has not been saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKey]);
 
-  function adjust() {
-    const next = adjustRoadmap(draft, list);
-    if (!next) {
+  function applyEdit(next: RoadmapRow[] | null, confirm: boolean) {
+    if (!next?.length) {
       setNote("Name the sections in the order you want, and I'll update the roadmap.");
       return;
     }
     setList(next);
     setDraft("");
     setNote(null);
-    void onConfirm(next);
+    if (confirm) void onConfirm(next);
+    else void onRevise?.(next);
+  }
+
+  function adjust() {
+    applyEdit(resolveRoadmapEdit(list, draft), false);
   }
 
   return (
@@ -58,7 +70,7 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
             className="ds-btn-primary"
             data-roadmap-confirm
             disabled={busy}
-            onClick={() => void onConfirm(list)}
+            onClick={() => applyEdit(resolveRoadmapEdit(list, ""), true)}
           >
             This looks right
           </button>

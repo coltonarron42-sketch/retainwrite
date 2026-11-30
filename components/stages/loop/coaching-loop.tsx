@@ -27,7 +27,7 @@ import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNA
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
-import { buildStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { buildStage2Roadmap, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -1159,12 +1159,7 @@ export function CoachingLoop({
     const note = text ?? idea;
     if (!session || !section || !note.trim()) return;
     const mirrorProbe = probeForThinNote(note);
-    if (mirrorProbe) {
-      setThinNote(mirrorProbe);
-      restore(note);
-      return;
-    }
-    setThinNote(null);
+    setThinNote(mirrorProbe);
     const step = afterMirror(section, note);
     const transcript = withLines(more);
     const nextSession: Session = {
@@ -1213,12 +1208,7 @@ export function CoachingLoop({
     if (!session || !section) return;
     if (!note.trim()) return;
     const probe = probeForThinNote(note);
-    if (probe) {
-      setThinNote(probe);
-      restore(note);
-      return;
-    }
-    setThinNote(null);
+    setThinNote(probe);
     if (opts?.replace) replacingClaim.current = true;
     // A new reply over the confirm is added to their note, never swapped in silently (QA 8:31 AM).
     if (opts?.append) replacingClaim.current = false;
@@ -1382,6 +1372,16 @@ export function CoachingLoop({
     commit(next);
     setActive(0);
     return { ok: true };
+  }
+
+  async function onRoadmapRevise(rows: { title: string }[]) {
+    const base = sessionRef.current ?? session;
+    if (!base || !rows.length || base.roadmapConfirmed) return;
+    const sections = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true);
+    const next: Session = { ...base, sections, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
+    if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
+    commit(next);
+    setActive(0);
   }
 
   async function onRoadmapConfirm(rows: { title: string }[]) {
@@ -1731,7 +1731,12 @@ export function CoachingLoop({
           Opening the next stage…
         </p>
       ) : null}
-      {stage === 2 && session && introReady && (session.sections.length === 0 || roadmapIsOpen(session) || (entryRoadmap && session.sections.length > 0)) ? (
+      {stage === 2 && session && introReady && showStage2Roadmap({
+        roadmapConfirmed: Boolean(session.roadmapConfirmed),
+        sectionCount: session.sections.length,
+        roadmapOpen: roadmapIsOpen(session),
+        entry: entryRoadmap,
+      }) ? (
         <Stage2Roadmap
           doneTitles={session.sections.filter((item) => item.status === "confirmed" || item.status === "skipped").map((item) => item.title)}
           {...roadmapPlanFor(session, {
@@ -1741,6 +1746,9 @@ export function CoachingLoop({
             wordsMax: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMax ?? null : null,
             ghostBodies: (skeletonView?.blocks ?? []).filter((block) => block.group === "body").map((block) => ({ title: block.title || block.sub, job: block.sub })),
           })}
+          onRevise={(rows) => {
+            void onRoadmapRevise(rows);
+          }}
           onConfirm={async (rows) => {
             if (!rows.length) return;
             await onRoadmapConfirm(rows);
@@ -1759,7 +1767,7 @@ export function CoachingLoop({
           Opening Stance…
         </p>
       ) : null}
-      {stage === 2 && section && introReady && !roadmapIsOpen(session) && !entryRoadmap && stanceReady ? (
+      {stage === 2 && section && introReady && stanceReady && (Boolean(session.roadmapConfirmed) || (!roadmapIsOpen(session) && !entryRoadmap)) ? (
         <StanceChat
           afterRoadmap
           onGoBack={() => {

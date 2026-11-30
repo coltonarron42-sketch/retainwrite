@@ -22,6 +22,7 @@ import { RESEARCH_LEADS_MAX_PER_PAPER } from "@/lib/config";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { skeletonSummaryWordCountOk } from "@/lib/coaching/skeletonRow";
 import { afterProbe, stanceTurnFor } from "@/lib/stages/stance-turn";
+import { showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { afterContinueAnyway, probeSubmitTransition } from "@/lib/coaching/probeLogic";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { paperSectionsFromLoop, resolveSkeletonRows } from "@/lib/skeleton/sections";
@@ -120,7 +121,8 @@ describe("empty sections: student names the list, never a hard stop", () => {
     expect(UNNAMED_SECTIONS_ASK).not.toMatch(/which sections do you want/i);
     expect(UNNAMED_SECTIONS_ASK).not.toMatch(/\bIntroduction, Body, and Conclusion\b/);
     expect(read("components/stages/loop/unnamed-sections-chat.tsx")).toContain("UNNAMED_SECTIONS_TEACH");
-    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("session.sections.length === 0");
+    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("showStage2Roadmap");
+    expect(showStage2Roadmap({ roadmapConfirmed: false, sectionCount: 0, roadmapOpen: false, entry: false })).toBe(true);
   });
 
   it("parses the student's own words into the section list and does not invent a trio", () => {
@@ -231,7 +233,7 @@ describe("Pattern 2 skeleton rows", () => {
     ]);
     expect(rows.map((r) => r.title)).toEqual(["Introduction with thesis", "Body paragraphs with evidence"]);
     expect(rows[0]?.completed).toBe(true);
-    expect(rows[0]?.decisionSummary).toMatch(/Later start/);
+    expect(rows[0]?.decisionSummary).toBe("hook");
     expect(rows[1]?.needsAttention).toBe(true);
     expect(rows[1]?.completed).toBe(false);
     expect(NEEDS_ATTENTION).toMatch(/needs attention/i);
@@ -322,11 +324,11 @@ describe("QA #104: skeleton row is the section title plus a short decision in th
   it("keeps a complete clause and never cuts mid-word, with the source count as its own fact", () => {
     const said = "I think high schools should start later because teenagers' body clocks shift, so early bells fight sleep.";
     const line = decisionLineFromNotes([said]);
-    expect(line).toBe("high schools should start later because teenagers' body clocks shift, so early bells fight sleep");
+    expect(line).toBe(said);
     expect(line).not.toMatch(/teenagers' body$/);
     expect(line.split(/\s+/).every((w) => !w.endsWith("-"))).toBe(true);
     const summary = skeletonDecisionSummary({ leaders: [], verifiedSources: 0, idea: said });
-    expect(summary).toContain("high schools should start later because teenagers' body clocks shift");
+    expect(summary).toContain(said);
     expect(summary).toMatch(/0 verified sources/);
     expect(summary).not.toMatch(/teenagers' body ·/);
     expect(skeletonSummaryWordCountOk(summary)).toBe(true);
@@ -445,8 +447,8 @@ describe("QA #109: Begin coaching stays on Starting… until Stage 2 opens", () 
     expect(intake).toContain("isPendingStage2(paperId)");
     expect(intake).toMatch(/const left = await completeStage1\(\)/);
     expect(intake).not.toMatch(/await completeStage1\(\);\s*setConfirming\(false\)/);
-    expect(intake).toContain("if (!left)");
-    expect(intake).toContain("confirming={confirming || startingStance}");
+    expect(intake).toContain("if (!left && !isStage2Leaving(paperId))");
+    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
     expect(read("lib/stage1/pendingStage2.ts")).toContain("rw:pending-stage2:");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
   });

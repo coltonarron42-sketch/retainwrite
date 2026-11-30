@@ -101,7 +101,7 @@ describe("QA #109: second Begin coaching tap is a no-op; remount keeps Startingâ
     expect(intake).toContain("shouldResumePendingStage2");
     expect(intake).toContain("inFlightStage2Start(paperId)");
     expect(intake).toContain("shareStage2Start(paperId, completeStage1Work)");
-    expect(intake).toContain("confirming={confirming || startingStance}");
+    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
     expect(intake).toContain("This effect must live above");
   });
 });

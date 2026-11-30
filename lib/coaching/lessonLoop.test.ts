@@ -279,25 +279,23 @@ describe("highlight reel and leads", () => {
 });
 
 describe("memory path and logic checkpoint", () => {
-  it("does not call a thin or empty note solid", () => {
+  it("a short paper note can pass, and an off-topic note does not", () => {
     const assignment = "Explain how social media affects teen mental health.";
-    for (const notes of ["idk", "yes", "Social media is bad."]) {
-      const raw = logicCheckFromNotes({
-        notes,
-        assignmentText: assignment,
-        rubricRef: "lesson_concept",
-        mode: "lesson",
-      });
-      const finalized = finalizeLogicCheck(raw, {
-        assignmentText: assignment,
-        studentNotes: notes,
-        mode: "lesson",
-        rubricRequiresCounterargument: false,
-        validRubricRefs: ["lesson_concept"],
-      });
-      expect(finalized.result.tier).not.toBe("pass");
-      expect(finalized.blocks).toBe(false);
-    }
+    const short = logicCheckFromNotes({
+      notes: "Social media is bad.",
+      assignmentText: assignment,
+      rubricRef: "lesson_concept",
+      mode: "lesson",
+    });
+    const shortFinal = finalizeLogicCheck(short, {
+      assignmentText: assignment,
+      studentNotes: "Social media is bad.",
+      mode: "lesson",
+      rubricRequiresCounterargument: false,
+      validRubricRefs: ["lesson_concept"],
+    });
+    expect(shortFinal.result.tier).toBe("pass");
+    expect(shortFinal.blocks).toBe(false);
 
     const offPrompt = logicCheckFromNotes({
       notes: "I will write a careful paper about my weekend plans and my friends at school.",

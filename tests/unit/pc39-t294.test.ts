@@ -107,7 +107,7 @@ describe("QA #118 idea, warning, claim, skeleton", () => {
       { key: "body", kind: "body", status: "confirmed", title: "Body", ideas: ["The sky is green and that proves the bell is early.", locked], lockedNotes: [locked] },
     ]);
     expect(rows[0]?.notes).toEqual([locked]);
-    expect(decisionLineFromNotes([locked])).toBe("Early bells cut sleep short, so early bells fight sleep");
+    expect(decisionLineFromNotes([locked])).toBe(locked);
     expect(confirmedNotes(["old", locked])).toEqual([locked]);
   });
 

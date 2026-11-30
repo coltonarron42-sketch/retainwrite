@@ -5,7 +5,6 @@ import { assignmentQuestion, balanceQuotes, questionOf } from "@/lib/copy/senten
 
 import { z } from "zod";
 import { isVerbatimSubstring } from "@/lib/coaching/lesson";
-import { isThinAnswer } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
 
 export const LOGIC_OPENER = "Quick logic check. You feel good about this?";
@@ -428,31 +427,22 @@ export function logicCheckFromNotes(input: {
       reframeAvailable: false,
     };
   }
-  const thin = isThinAnswer(notes, 12).thin;
-  // The relevance verdict (model, or the rules above) already said on-topic:
-  // don't second-guess it with a cruder word match (QA 12:25 #1).
+  // A short paper-related sentence is not a gate. Word count never blocks a lock.
   const addressed = onPrompt || notesAddressAssignment(notes, input.assignmentText);
-  if (thin || !addressed) {
+  if (!addressed) {
     const quote = assignmentQuote;
     return {
       tier: "moderate",
       basis: "weak_support",
       confidence: 0.74,
-      reason: thin
-        ? "This note is too thin to call solid. Add a concrete claim in your own words."
-        : "This doesn't yet speak to what the assignment asks.",
+      reason: "This doesn't yet speak to what the assignment asks.",
       citedTerm: { rubricRef: input.rubricRef, quote },
       studentClaimRef: notes.trim()
         ? { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) }
         : null,
       logicFailure: null,
       alternativeAngles: [
-        {
-          question: thin
-            ? "What is one specific point you want this section to make?"
-            : "Which part of the assignment is this section answering?",
-          rubricRef: input.rubricRef,
-        },
+        { question: "Which part of the assignment is this section answering?", rubricRef: input.rubricRef },
       ],
       reframeAvailable: false,
     };

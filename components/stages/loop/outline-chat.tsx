@@ -229,7 +229,7 @@ export function OutlineChat(props: Props) {
         return;
       }
     }
-    props.onSend(current.key, value, [pau(current.key, askText), tapped ? pick(current.key, notes ? "Keep my notes" : "Skip for now") : you(current.key, value.trim() || "Keep my notes")]);
+    props.onSend(current.key, value, [pau(current.key, askText), tapped ? pick(current.key, "Keep my notes") : you(current.key, value.trim() || "Keep my notes")]);
   }
 
   const [panel, setPanel] = useState<"skeleton" | "past" | null>(null);
@@ -259,10 +259,10 @@ export function OutlineChat(props: Props) {
       text: welcomeLine,
     }),
   });
-  const choice = current ? (notes ? "Keep my notes" : "Skip for now") : "Continue to sources";
+  const choice = current ? (notes ? "Keep my notes" : "") : "Continue to sources";
   // Their own lines (typed or spoken) are in the box: Keep my notes / Skip would replace them, so Pau isn't told to offer it.
   const ownLines = Boolean(current && text.trim() && text.trim() !== notes.trim());
-  const rtChoices = current && ownLines ? [] : [choice];
+  const rtChoices = current && (ownLines || !choice) ? [] : [choice];
   const screenText = [
     current ? `Section ${index + 1} of ${sections.length}: ${current.title}.` : null,
     ...turnParas,
@@ -450,11 +450,13 @@ export function OutlineChat(props: Props) {
                   Flagged in Stance: {flag} You chose to keep going, so give this section another look as you outline it.
                 </p>
               ) : null}
-              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Outline choices">
-                <DsButton type="button" size="sm" variant="secondary" disabled={props.saving} onClick={() => void submit(notes, true)}>
-                  {notes ? "Keep my notes" : "Skip for now"}
-                </DsButton>
-              </div>
+              {notes ? (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Outline choices">
+                  <DsButton type="button" size="sm" variant="secondary" disabled={props.saving} onClick={() => void submit(notes, true)}>
+                    Keep my notes
+                  </DsButton>
+                </div>
+              ) : null}
             </>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
