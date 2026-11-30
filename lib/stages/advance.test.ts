@@ -134,7 +134,8 @@ describe("logic-check continue from stage 2", () => {
     const confirm = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(confirm.indexOf("await persistField")).toBeGreaterThan(-1);
     expect(confirm.indexOf("await persistField")).toBeLessThan(confirm.indexOf("persistAndGo"));
-    expect(confirm).toContain('screen: "outline"');
+    expect(confirm).toContain("resumeAfterStanceLock");
+    expect(readFileSync("lib/stages/advance.ts", "utf8")).toContain('screen: "outline"');
     expect(loop).toContain("healStuckOutlineSession");
   });
 });

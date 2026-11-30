@@ -78,6 +78,7 @@ import {
   healStuckOutlineSession,
   productStageBounce,
   progressAfterLogicContinue,
+  resumeAfterStanceLock,
   sectionContinueTarget,
 } from "@/lib/stages/advance";
 import type { StageProgressRow } from "@/lib/stages/assert";
@@ -329,6 +330,8 @@ export function CoachingLoop({
   const [sessionLoaded, setSessionLoaded] = useState(false);
   // North star D: what Stage 1 learned (read-back, material key points, decision), for Stages 2-3.
   const [pctx, setPctx] = useState<PaperBrief | null>(null);
+  const pctxRef = useRef<PaperBrief | null>(null);
+  pctxRef.current = pctx;
   // PC-29 QA round 3: the Stage 2 opener (the plain-words assignment, "Earlier you picked …") waits
   // for the paper context instead of showing (and saying) the parsed-topic fallback first.
   const [pctxSettled, setPctxSettled] = useState(false);
@@ -545,6 +548,8 @@ export function CoachingLoop({
         progress: stageProgressRef.current,
         sections: base.sections,
         resume,
+        // North-star Stance does not get repaired into Outline. Legacy and demo still do.
+        stayInStance: persist && pctxRef.current?.northstar !== false,
       });
       if (healed.healed && healed.resume) {
         base.sections = healed.sections;
@@ -801,10 +806,18 @@ export function CoachingLoop({
         : item,
     );
     const target = sectionContinueTarget(sections, active);
-    const result = progressAfterLogicContinue(
-      stageProgress,
-      target.kind === "section" ? "section" : "outline",
-    );
+    const legacyOutline = showLegacyStageBar({
+      demoMode: !persist,
+      northstar: pctxRef.current?.northstar ?? null,
+    });
+    const exit = resumeAfterStanceLock({
+      legacyOutline,
+      target: target.kind,
+      sectionKey: target.kind === "section" ? sections[target.index]?.key ?? null : section.key,
+    });
+    const result = exit.leaveToPapers
+      ? { blocked: false as const, nextStage: 2, progress: stageProgress }
+      : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
     const ack =
@@ -833,12 +846,13 @@ export function CoachingLoop({
         fieldKey: "loop_session",
         text: JSON.stringify(savedSession),
         submitted: true,
-        resume:
-          target.kind === "outline"
-            ? { stage: 3, screen: "outline" }
-            : { stage: 2, sectionKey: sections[nextIndex]?.key ?? null, screen: "stance" },
+        resume: exit.resume,
         session: savedSession,
       });
+    }
+    if (exit.leaveToPapers) {
+      router.push("/app");
+      return;
     }
     persistAndGo(result.progress, result.nextStage);
     if (stage >= 2 && stage <= 4) {
@@ -1214,9 +1228,7 @@ export function CoachingLoop({
         loopStep: step.loopStep,
         ...(step.showWarning
           ? { logic, logicRevealed: true, continued: false }
-          : opts?.replace
-            ? { logic: null, logicRevealed: false }
-            : {}),
+          : { logic: null, logicRevealed: false, continued: false }),
       },
       {
         transcript,
@@ -1832,15 +1844,24 @@ export function CoachingLoop({
             skipSection: onSkipSection,
             discuss: onDiscuss,
             jumpTo: (index) => {
-              if (index < 0) return;
+              const base = sessionRef.current ?? session;
+              if (!base) return;
+              if (index < 0) {
+                const legacy = showLegacyStageBar({
+                  demoMode: !persist,
+                  northstar: pctxRef.current?.northstar ?? null,
+                });
+                if (!legacy) router.push("/app");
+                return;
+              }
               const next = {
-                ...session,
+                ...base,
                 activeIndex: index,
-                events: [...session.events, "section_skip_reminder_clicked"],
+                events: [...base.events, "section_skip_reminder_clicked"],
               };
               setActive(index);
               commit(next);
-              syncSession(next, session.sections[index]?.key ?? "");
+              syncSession(next, base.sections[index]?.key ?? "");
             },
             promptType: onPromptType,
           }}

@@ -23,6 +23,40 @@ export function sectionContinueTarget(
   return { kind: "outline" };
 }
 
+/**
+ * North-star papers finish Stance on My Papers. Demo and explicit legacy
+ * papers still open Outline. `legacyOutline` is showLegacyStageBar.
+ */
+export function resumeAfterStanceLock(input: {
+  legacyOutline: boolean;
+  target: "section" | "outline";
+  sectionKey: string | null;
+}): {
+  nextStage: number;
+  resume: { stage: number; sectionKey: string | null; screen: "ready" | "outline" | "stance" };
+  leaveToPapers: boolean;
+} {
+  if (input.target === "outline" && !input.legacyOutline) {
+    return {
+      nextStage: 2,
+      resume: { stage: 2, sectionKey: input.sectionKey, screen: "ready" },
+      leaveToPapers: true,
+    };
+  }
+  if (input.target === "outline") {
+    return {
+      nextStage: 3,
+      resume: { stage: 3, sectionKey: null, screen: "outline" },
+      leaveToPapers: false,
+    };
+  }
+  return {
+    nextStage: 2,
+    resume: { stage: 2, sectionKey: input.sectionKey, screen: "stance" },
+    leaveToPapers: false,
+  };
+}
+
 export type StageAdvance = {
   progress: StageProgressRow[];
   nextStage: number;
@@ -70,11 +104,16 @@ export function healStuckOutlineSession<T extends HealSection>(input: {
   progress: { stage: number; status: string }[];
   sections: T[];
   resume?: { stage?: number; screen?: string | null } | null;
+  /** North-star Stance stays put. Ready is not an outline repair. */
+  stayInStance?: boolean;
 }): {
   healed: boolean;
   sections: T[];
   resume: { stage: number; screen: "outline" | "sources" | "draft" } | null;
 } {
+  if (input.stayInStance || input.resume?.screen === "ready") {
+    return { healed: false, sections: input.sections, resume: null };
+  }
   const outlineUnlocked =
     input.currentStage >= 3 ||
     input.progress.some((row) => row.stage === 2 && row.status === "complete");

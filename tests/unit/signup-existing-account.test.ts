@@ -24,6 +24,7 @@ describe("stance loop does not reload over live progress", () => {
     expect(loop).toContain("progress: stageProgressRef.current");
     const confirm = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(confirm).toContain("if (persist) {");
-    expect(confirm).toContain('screen: "stance"');
+    expect(confirm).toContain("resume: exit.resume");
+    expect(readFileSync("lib/stages/advance.ts", "utf8")).toContain('screen: "stance"');
   });
 });

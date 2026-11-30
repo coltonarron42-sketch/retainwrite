@@ -45,6 +45,7 @@ import { lessonLinkFor } from "@/lib/coaching/sourceCard";
 import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, type TeachCard } from "@/lib/coaching/teach";
 import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
 import { nextOpenSection } from "@/lib/stages/resume-section";
+import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
 import { asideFollowUp, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
@@ -86,6 +87,7 @@ export type StanceSectionView = {
   concept: string | null;
   teachAspect: string | null;
   chosenLead: string | null;
+  ideas?: string[];
   continued?: boolean;
   logic: {
     result: {
@@ -511,13 +513,20 @@ export function StanceChat(props: Props) {
       if (!cur || cur === text.trim()) props.onIdea("");
     };
     setHint(null);
+    // A locked section has no choices. Any note opens the next unfinished section
+    // before classify can answer it in place (QA #112).
+    if (kind === "locked_in") {
+      clearSent();
+      h.jumpTo(nextOpenSection(sections, active));
+      return "saved";
+    }
     // A clear spoken yes ("Yes, lock it in") is the same as typing yes: same handler, same gate.
     const yes = isPlainYes(text) || (fromVoice && isSpokenYes(text));
-    const choiceTurn = kind === "confirm" || kind === "logic_opener" || kind === "logic_result" || kind === "locked_in" || kind === "none";
+    const choiceTurn = kind === "confirm" || kind === "logic_opener" || kind === "logic_result" || kind === "none";
     // Over a waiting choice (Colton 11:45 PM): new ideas are discussion; a clear
     // replacement is saved only after "Want me to swap that in?" gets a yes.
     // Typed and spoken words take the same path (same gate).
-    const noteTurn = choiceTurn && kind !== "none" && kind !== "locked_in";
+    const noteTurn = choiceTurn && kind !== "none";
     const swapKey = `${section.key}:${kind}`;
     const pending = swapRef.current?.key === swapKey ? swapRef.current : null;
     if (noteTurn && pending) {
@@ -627,15 +636,6 @@ export function StanceChat(props: Props) {
       clearSent();
       if (!fromVoice) h.discuss([you(text), pau(discussionLine(transcript.length))]);
       return "discussion";
-    }
-    // A locked section has no choices. "Move on" (or any note) opens the next unfinished section.
-    if (kind === "locked_in") {
-      const next = nextOpenSection(sections, active);
-      if (next >= 0) {
-        clearSent();
-        h.jumpTo(next);
-        return "saved";
-      }
     }
     // Spoken words after a lock-in never land in the box as a stale note, and no
     // tap hint covers the next turn: on a call she points to the choices herself.
@@ -921,7 +921,7 @@ export function StanceChat(props: Props) {
                   <LogicCheckpoint
                     phase={r.tier === "strong" ? "strong" : "moderate"}
                     reason={r.reason}
-                    claimQuote={r.studentClaimRef?.quote}
+                    claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
                     assignmentQuote={r.citedTerm?.quote}
                     questions={r.alternativeAngles.map((a) => a.question)}
                     settled
@@ -979,7 +979,7 @@ export function StanceChat(props: Props) {
               <LogicCheckpoint
                 phase={r.tier}
                 reason={r.reason}
-                claimQuote={r.studentClaimRef?.quote}
+                claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
                 assignmentQuote={r.citedTerm?.quote}
                 questions={r.alternativeAngles.map((a) => a.question)}
                 onContinue={() => h.logicResult("pass", [pau(logicPassText(paperId, active)), pick(LOGIC_CONTINUE)])}

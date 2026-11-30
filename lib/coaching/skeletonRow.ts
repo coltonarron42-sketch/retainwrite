@@ -42,7 +42,7 @@ export function skeletonDecisionSummary(input: {
   const notes = Array.isArray(input.idea) ? input.idea : input.idea ? [input.idea] : [];
   const idea = decisionLineFromNotes(notes);
   const named = input.leaders.map((l) => l.trim()).filter((l) => l && visibleLeadName(l));
-  const style = input.style?.trim() || "";
+  const style = lockedStyleName(input.style) ?? "";
   const n = Math.max(0, input.verifiedSources);
   const tail: string[] = [];
   if (style && !(idea && idea.toLowerCase().includes(style.toLowerCase()))) tail.push(style);
@@ -61,13 +61,31 @@ function visibleLeadName(name: string): boolean {
   return true;
 }
 
-/** Prefer a complete clause at or under 12 words. Never cut mid-word (QA #104). */
+const DANGLING_WORD = /^(and|or|but|that|the|a|an|because|so|to|of|with|for|as|if|then)$/i;
+
+/** A placeholder, not a style the student locked. */
+export function lockedStyleName(style: string | null | undefined): string | null {
+  const t = (style ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  if (/^(the\s+)?(assigned\s+)?concept$/i.test(t)) return null;
+  if (/^something else$/i.test(t)) return null;
+  return t;
+}
+
+/** Drop a tail that would end the line on "and" / "and that" / "that". */
+function withoutDanglingTail(words: string[]): string[] {
+  let end = words.length;
+  while (end > 4 && DANGLING_WORD.test(words[end - 1] ?? "")) end -= 1;
+  return words.slice(0, end);
+}
+
+/** Prefer a complete clause at or under 12 words. Never cut mid-word or mid-phrase (QA #104, #115). */
 export function completeClause(text: string, max = SKELETON_SUMMARY_MAX_WORDS): string {
   const cleaned = text.replace(/\s+/g, " ").trim().replace(/[.!?]+$/g, "").trim();
   if (!cleaned) return "";
   const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length <= max) return words.join(" ");
-  const clauses = cleaned.split(/\s*[,;:]\s+|\s+(?:so|but|and then|and so)\s+/i).map((c) => c.trim()).filter(Boolean);
+  if (words.length <= max) return withoutDanglingTail(words).join(" ");
+  const clauses = cleaned.split(/\s*[,;:]\s+|\s+(?:so|but|and then|and so|and that)\s+/i).map((c) => c.trim()).filter(Boolean);
   const acc: string[] = [];
   for (const c of clauses) {
     const next = [...acc, c].join(" ").split(/\s+/).filter(Boolean);
@@ -75,8 +93,8 @@ export function completeClause(text: string, max = SKELETON_SUMMARY_MAX_WORDS): 
     else break;
   }
   const joined = acc.join(" ").replace(/\s+/g, " ").trim();
-  if (joined.split(/\s+/).filter(Boolean).length >= 4) return joined;
-  return words.slice(0, max).join(" ");
+  if (joined.split(/\s+/).filter(Boolean).length >= 4) return withoutDanglingTail(joined.split(/\s+/)).join(" ");
+  return withoutDanglingTail(words.slice(0, max)).join(" ");
 }
 
 /** The student's confirmed idea, not clipped first-N-words of every message (QA #104). */
@@ -93,8 +111,22 @@ export function decisionLineFromNotes(notes: string[]): string {
     .map((n) => n.replace(/[.!?]+$/g, "").trim())
     .filter((n) => n.split(/\s+/).length >= 4)
     .filter((n) => !/^(i think|my idea is that)$/i.test(n));
-  const best = [...cleaned].sort((a, b) => b.split(/\s+/).length - a.split(/\s+/).length)[0] ?? "";
+  // The lock is the latest idea, not the longest earlier note (QA #115).
+  const best = cleaned[cleaned.length - 1] ?? "";
   return best ? completeClause(best, SKELETON_SUMMARY_MAX_WORDS) : "";
+}
+
+/** YOUR CLAIM follows the idea being confirmed. A quote from a replaced note does not. */
+export function alertClaimQuote(stored: string | null | undefined, currentIdea: string | null | undefined): string | null {
+  const idea = (currentIdea ?? "").replace(/\s+/g, " ").trim();
+  const quote = (stored ?? "").replace(/\s+/g, " ").trim();
+  if (!idea && !quote) return null;
+  if (!quote) return idea || null;
+  if (!idea) return quote;
+  const ideaKey = idea.toLowerCase();
+  const quoteKey = quote.toLowerCase();
+  if (ideaKey.includes(quoteKey) || quoteKey.includes(ideaKey)) return quote;
+  return idea;
 }
 
 /** The decision segment only; source count is a separate fact. */
