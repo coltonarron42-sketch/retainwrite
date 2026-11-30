@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { acceptModelJob, sectionJob } from "@/lib/stage1/assignment-sections";
+import { acceptModelJob, capitalizeJobLead, sectionJob } from "@/lib/stage1/assignment-sections";
+import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { probingQuestions } from "@/lib/stages/stance-intent";
 import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
@@ -61,5 +62,24 @@ describe("student-named section job", () => {
     );
     expect(readFileSync("app/api/papers/[paperId]/section-job/route.ts", "utf8")).toContain("generateSectionJob");
     expect(readFileSync("lib/coaching/section-job-model.ts", "utf8")).toContain("grokChatJson");
+  });
+
+  it("capitalizes a stored job line and leaves the student title alone", () => {
+    const raw = "closes by summarizing why the programs lasted";
+    expect(capitalizeJobLead(raw)).toBe("Closes by summarizing why the programs lasted");
+    expect(capitalizeJobLead("Introduce the work")).toBe("Introduce the work");
+    const stored = sectionJob({
+      title: "Lasting Legacy",
+      previousTitle: "Conclusion",
+      previousJob: "Close the paper",
+      modelJob: raw,
+    });
+    expect(stored.charAt(0)).toBe("C");
+    expect(stored.toLowerCase()).not.toContain("lasting legacy");
+    expect(storedSectionJob({ needs: raw })).toBe("Closes by summarizing why the programs lasted");
+    const footer = sectionStepLabel(2, 3, "Lasting Legacy", raw);
+    expect(footer).toContain("Lasting Legacy");
+    expect(footer).toContain("Closes by summarizing why the programs lasted");
+    expect(footer).not.toContain("closes by");
   });
 });

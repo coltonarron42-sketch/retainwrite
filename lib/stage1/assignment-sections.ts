@@ -78,6 +78,15 @@ export function echoesTitle(job: string, title: string): boolean {
   return job.toLowerCase().includes(name);
 }
 
+/** Capitalize a job line's first letter. Titles are never passed through this. */
+export function capitalizeJobLead(job: string): string {
+  const line = job.replace(/\s+/g, " ").trim();
+  if (!line) return "";
+  const first = line.charAt(0);
+  if (first.toLowerCase() === first.toUpperCase()) return line;
+  return first.toUpperCase() + line.slice(1);
+}
+
 /** A model line is kept only when it is a real job and does not repeat the title. */
 export function acceptModelJob(job: string | null | undefined, title: string): string | null {
   const line = (job ?? "").replace(/\s+/g, " ").trim().replace(/[.]+$/g, "");
@@ -126,16 +135,18 @@ export function sectionJob(input: {
     !echoesTitle(previous, title) &&
     sameSectionMeaning(input.previousTitle, title)
   ) {
-    return previous;
+    return capitalizeJobLead(previous);
   }
   const kind = kindOfSection(title);
   const model = acceptModelJob(input.modelJob, title);
   if (kind === "intro" || kind === "conclusion" || kind === "counterargument" || kind === "body") {
-    return model ?? defaultJob(kind, title);
+    return capitalizeJobLead(model ?? defaultJob(kind, title));
   }
   const role = sectionRole(input);
-  if (model && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(model))) return model;
-  return roleJob(role);
+  if (model && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(model))) {
+    return capitalizeJobLead(model);
+  }
+  return capitalizeJobLead(roleJob(role));
 }
 
 function needsFor(kind: SectionKind, title: string): string {
