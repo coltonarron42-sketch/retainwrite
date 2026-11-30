@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { HOLD_MS, IDLE, pressReduce, type PressEvent, type PressState } from "@/lib/skeleton/long-press";
 import { OPEN_EVENT, requestSection, revealSection, useLiveSkeleton } from "@/lib/skeleton/live";
-import { paperSections, paperSectionsFromLoop, previewText, sectionHref, sectionTarget, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
+import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows, sectionHref, sectionTarget, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 
 type Props = {
@@ -98,11 +98,19 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
   const words = useMemo<SkeletonWords>(() => (liveWords && Object.keys(liveWords).length ? liveWords : (fetchedWords ?? {})), [liveWords, fetchedWords]);
   const sessionKeys = live?.sessionKeys ?? fetched?.sessionKeys ?? null;
   const loopRows = live?.rows ?? fetched?.rows ?? null;
-  const sections = useMemo(
-    () => (loopRows?.length ? loopRows : paperSections({ view, words, titlePage, sessionKeys })),
-    [loopRows, view, words, titlePage, sessionKeys],
+  const resolved = useMemo(
+    () =>
+      resolveSkeletonRows({
+        loopRows,
+        waiting: live?.waiting ?? null,
+        paperStage,
+        fallback: paperSections({ view, words, titlePage, sessionKeys }),
+        fallbackWaiting: view ? null : (live?.waiting ?? (fetched?.building ? BUILDING : paperStage >= 2 ? BUILDING : "Share your assignment and I'll sketch your skeleton right away.")),
+      }),
+    [loopRows, live?.waiting, paperStage, view, words, titlePage, sessionKeys, fetched?.building],
   );
-  const waiting = view ? null : (live?.waiting ?? (fetched?.building ? BUILDING : paperStage >= 2 ? BUILDING : "Share your assignment and I'll sketch your skeleton right away."));
+  const sections = resolved.sections;
+  const waiting = resolved.waiting;
 
   const openSection = (s: PaperSection) => {
     const target = sectionTarget(paperStage, s);

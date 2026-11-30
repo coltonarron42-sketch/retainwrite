@@ -22,7 +22,8 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { namedSectionsAck, plansFromStudentSections, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
 import { placeholderCardFromLead, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { UnnamedSectionsChat } from "@/components/stages/loop/unnamed-sections-chat";
@@ -380,7 +381,7 @@ export function CoachingLoop({
   usePublishSkeleton(
     paperId,
     sessionLoaded
-      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), rows: paperSectionsFromLoop(skelSections), waiting: skeletonView ? null : (skelSections.length ? null : "The assignment didn't name sections yet.") }
+      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), rows: paperSectionsFromLoop(skelSections), waiting: skelSections.length ? null : "The assignment didn't name sections yet." }
       : null,
   );
   // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
@@ -507,6 +508,8 @@ export function CoachingLoop({
         const untouched = base.sections.every((s) => s.status === "open" && !(s.ideas ?? []).length && s.loopStep !== "confirmed");
         const keys = base.sections.map((s) => s.key).join(",");
         const want = planned.map((s) => s.key).join(",");
+        // Keep a saved named list. If the sheet named none and the student has
+        // not named any (planned empty / sections empty), do not invent a default outline.
         if (untouched && planned.length && keys !== want) {
           const extraction = base.extraction ?? extractLesson(incoming);
           base.sections = buildSections(extraction, incoming);
@@ -574,8 +577,8 @@ export function CoachingLoop({
     void fetch(`/api/papers/${paperId}/autosave`)
       .then(async (res) => (res.ok ? res.json() : null))
       .then((data: { session?: Session; drafts?: { fieldKey: string; text: string }[]; resume?: { stage?: number; screen?: string | null; sectionKey?: string } } | null) => {
-        const remote = data?.session?.sections ? data.session : null;
-        finish(remote ?? saved, data?.drafts ?? [], data?.resume?.sectionKey, data?.resume);
+        const remote = data?.session?.sections ? data.session : data?.session ?? null;
+        finish(preferSessionOnReload(remote, saved), data?.drafts ?? [], data?.resume?.sectionKey, data?.resume);
       })
       .catch(() => finish(saved, []));
     return () => {
@@ -1164,14 +1167,17 @@ export function CoachingLoop({
     const live = (sessionRef.current ?? session)?.sections.find((item) => item.key === section.key) ?? section;
     const probed = afterProbe(live, note, replacingClaim.current);
     // An added reply over the confirm goes back to the confirm with both notes, not to new directions.
-    const step = opts?.append ? { ...probed, loopStep: "confirm" as const } : probed;
+    const probedStep = opts?.append ? { ...probed, loopStep: "confirm" as const } : probed;
+    const logic = checkNotes({ ...live, ...teach }, note, null);
+    const step = applyProbeLogic(probedStep, logic);
     replacingClaim.current = false;
     const transcript = withLines(more);
+    const logicPatch = step.showWarning ? { logic, logicRevealed: true as const } : {};
     const nextSession: Session = {
       ...session,
       transcript,
       sections: session.sections.map((item) =>
-        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep: step.loopStep } : item,
+        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep: step.loopStep, ...logicPatch } : item,
       ),
     };
     if (!(await saveLoop(nextSession, `stance:${section.key}`, note, { stage: 2, sectionKey: section.key }))) {
@@ -1179,7 +1185,7 @@ export function CoachingLoop({
       return;
     }
     const reel =
-      section.mode === "lesson" && section.concept
+      !step.showWarning && section.mode === "lesson" && section.concept
         ? highlightReelFor({ answer: note, concept: section.concept })
         : null;
     const seeded = reel ? seedLeadFromHighlight(reel) : null;
@@ -1191,7 +1197,11 @@ export function CoachingLoop({
         ideas: step.ideas,
         chosenLead: seeded?.name ?? live.chosenLead,
         loopStep: step.loopStep,
-        ...(opts?.replace ? { logic: null, logicRevealed: false } : {}),
+        ...(step.showWarning
+          ? { logic, logicRevealed: true, continued: false }
+          : opts?.replace
+            ? { logic: null, logicRevealed: false }
+            : {}),
       },
       {
         transcript,
@@ -1288,12 +1298,12 @@ export function CoachingLoop({
     log("section_not_yet");
   }
 
-  function onNamedSections(text: string): { ok: true } | { ok: false } {
+  async function onNamedSections(text: string): Promise<{ ok: true } | { ok: false }> {
     if (!session) return { ok: false };
     const plans = plansFromStudentSections(text);
     if (!plans.length) return { ok: false };
     const sections = buildSections(session.extraction, session.assignmentText, plans.map((p) => p.title));
-    commit({
+    const next: Session = {
       ...session,
       sections,
       activeIndex: 0,
@@ -1303,7 +1313,12 @@ export function CoachingLoop({
         // Tag the ack with section 1 so it appears before that section's teach + probe (QA #107).
         { k: sections[0]?.key ?? "plan", who: "pau", text: namedSectionsAck(plans.map((p) => p.title)) },
       ]),
-    });
+    };
+    // Persist and confirm the write before the ack + Section 1 teach/probe (QA #110).
+    if (!(await saveLoop(next, "loop_session", text, { stage: 2, sectionKey: sections[0]?.key }))) {
+      return { ok: false };
+    }
+    commit(next);
     setActive(0);
     return { ok: true };
   }
@@ -1373,8 +1388,9 @@ export function CoachingLoop({
       style: [current.teachAspect, current.concept].find((item) => item && item !== SOMETHING_ELSE) ?? null,
       verifiedSources: current.sourceCard?.isCitable ? 1 : 0,
     });
-    // QA #103: Yes, lock it in locks a clean idea. A warning still never hard-stops.
-    if (logic.result.tier === "pass") {
+    // QA #103: Yes, lock it in locks a clean idea, or an idea they already continued anyway.
+    // A warning still never hard-stops, and does not replace the lock choices.
+    if (logic.result.tier === "pass" || current.continued) {
       updateSection(
         section.key,
         {
@@ -1456,7 +1472,9 @@ export function CoachingLoop({
       return;
     }
     if (choice === "continued") {
-      void continueAfterLogic("continued", more);
+      // Continue anyway is the warning's secondary, not a lock. They can still Yes, lock it in / Not yet.
+      updateSection(section.key, afterContinueAnyway(), { transcript: withLines(more) });
+      log("logic_strong_continued");
       return;
     }
     if (choice === "keep") {
@@ -1602,7 +1620,10 @@ export function CoachingLoop({
       ? exampleLeadBatch({
           concept: subject === "your topic" ? section.concept : subject,
           assignmentText: subject === "your topic" ? session.assignmentText : subject,
-          studentIdea: keptIdeas(section.ideas).join(" "),
+          studentIdea:
+            section.logic && section.logic.result.tier !== "pass"
+              ? ""
+              : keptIdeas(section.ideas).join(" "),
           rubricRef: section.rubricRef,
           section: { key: section.key, title: section.title },
           searchTerm: searchTerms.key === termCacheKey ? searchTerms.map[section.key] ?? null : null,

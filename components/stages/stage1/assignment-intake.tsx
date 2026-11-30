@@ -1943,6 +1943,8 @@ export function AssignmentIntake({
     const ack = Boolean(opts?.aiPolicyAck || aiPolicyAck);
     if (ack) setAiPolicyAck(true);
     setConfirming(true);
+    // Keep Starting… across a remount during this save, before Stage 2 opens (QA #109).
+    markPendingStage2(paperId);
 
     try {
       const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
@@ -1957,6 +1959,7 @@ export function AssignmentIntake({
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         if (!demoMode) {
           setError(data.error ?? "We couldn't save this assignment. Please try again.");
+          clearPendingStage2(paperId);
           setConfirming(false);
           return;
         }
@@ -1964,6 +1967,7 @@ export function AssignmentIntake({
     } catch {
       if (!demoMode) {
         setError("We couldn't save this assignment. Please try again.");
+        clearPendingStage2(paperId);
         setConfirming(false);
         return;
       }
@@ -2006,6 +2010,7 @@ export function AssignmentIntake({
       pasteMeta.reset();
       return;
     }
+    clearPendingStage2(paperId);
     setConfirming(false);
     setScreen("coaching");
     setQIndex(0);
@@ -3376,6 +3381,23 @@ export function AssignmentIntake({
     router.push(`/app/papers/${paperId}/stage/2`);
     return true;
   }
+
+  // A remount during Begin coaching must keep Starting… and finish the jump (QA #109).
+  useEffect(() => {
+    if (!isPendingStage2(paperId)) return;
+    setConfirming(true);
+    if (!requirements || !paper) return;
+    let cancelled = false;
+    void (async () => {
+      const left = await completeStage1();
+      if (cancelled) return;
+      if (!left) setConfirming(isPendingStage2(paperId));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paperId, requirements, paper]);
 
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;

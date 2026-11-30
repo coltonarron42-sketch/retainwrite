@@ -7,28 +7,37 @@ import { ComposerDock, PauPauGroup, StudentBubble } from "@/components/stages/st
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { UNNAMED_SECTIONS_ASK, UNNAMED_SECTIONS_RETRY, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 
+type NamedResult = { ok: true } | { ok: false };
+
 type Props = {
   paperId: string;
   busy?: boolean;
-  onNamed: (text: string) => { ok: true } | { ok: false };
+  onNamed: (text: string) => NamedResult | Promise<NamedResult>;
 };
 
 export function UnnamedSectionsChat({ paperId, busy, onNamed }: Props) {
   const [draft, setDraft] = useState("");
   const [said, setSaid] = useState<string[]>([]);
   const [retry, setRetry] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  function send() {
+  async function send() {
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy || saving) return;
+    setSaving(true);
     setDraft("");
-    const result = onNamed(text);
-    if (result.ok) {
-      setSaid((prev) => [...prev, text]);
-      return;
+    try {
+      const result = await onNamed(text);
+      if (result.ok) {
+        setSaid((prev) => [...prev, text]);
+        setRetry(false);
+        return;
+      }
+      setDraft(text);
+      setRetry(true);
+    } finally {
+      setSaving(false);
     }
-    setSaid((prev) => [...prev, text]);
-    setRetry(true);
   }
 
   return (
@@ -37,14 +46,19 @@ export function UnnamedSectionsChat({ paperId, busy, onNamed }: Props) {
       {said.map((text, i) => (
         <StudentBubble key={`${i}:${text}`} message={{ text, files: [], at: 0 }} />
       ))}
+      {saving ? (
+        <p className="mt-3 text-sm text-rw-ink" role="status">
+          Saving…
+        </p>
+      ) : null}
       <ComposerDock>
         <ChatComposer
           paperId={paperId}
           labelledBy="unnamed-sections-label"
           value={draft}
           onChange={setDraft}
-          onSend={send}
-          sending={Boolean(busy)}
+          onSend={() => void send()}
+          sending={Boolean(busy) || saving}
           minRows={1}
           placeholder="Name the sections, in your own words"
         />
