@@ -796,14 +796,6 @@ export function StanceChat(props: Props) {
         <button type="button" className="text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
           Go back
         </button>
-        <button
-          type="button"
-          className="text-[16px] font-semibold text-ds-ink-soft"
-          data-skip-section
-          onClick={() => h.skipSection([pick("Skip for now")])}
-        >
-          Skip for now
-        </button>
       </div>
       {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">

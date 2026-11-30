@@ -96,6 +96,36 @@ describe("student export", () => {
     expect(exportFilename(paper.title, "pdf")).toBe("later-start.pdf");
   });
 
+  it("includes each locked sentence when that section has no drafted paragraph", () => {
+    const locked = studentPaperFromSaved({
+      title: "Later start",
+      course: "English 101",
+      citationStyle: "MLA",
+      assignmentText: "Write an essay. No title page.",
+      sections: [
+        { key: "intro", title: "Introduction", status: "confirmed", ideas: ["The sky is green.", "Schools should start later."] },
+        { key: "body", title: "Body", status: "confirmed", ideas: ["Tired students learn less in the first hour."] },
+        { key: "counterargument", title: "Counterargument", status: "open", ideas: ["This one is not locked yet."] },
+      ],
+      drafts: {},
+    });
+    expect(locked.titlePage).toBe(false);
+    expect(locked.studentName).toBeNull();
+    expect(locked.sections).toEqual([
+      { title: "Introduction", text: "Schools should start later." },
+      { title: "Body", text: "Tired students learn less in the first hour." },
+    ]);
+    const xml = new TextDecoder().decode(unzipSync(studentDocx(locked))["word/document.xml"]!);
+    expect(xml).toContain("Introduction");
+    expect(xml).toContain("Schools should start later.");
+    expect(xml).toContain("Tired students learn less in the first hour.");
+    expect(xml).not.toContain("The sky is green.");
+    expect(xml).not.toContain("This one is not locked yet.");
+    const pdf = new TextDecoder().decode(studentPdf(locked));
+    expect(pdf).toContain("Schools should start later.");
+    expect(pdf).toContain("Tired students learn less in the first hour.");
+  });
+
   it("does not invent a title page when the assignment says not to", () => {
     const plain = studentPaperFromSaved({
       title: "Notes",
@@ -184,6 +214,24 @@ describe("read-only section", () => {
     expect(document.querySelector("[data-edit-section]")?.getAttribute("href")).toBe("/app/papers/p/draft?section=intro");
     expect(document.body.textContent).toContain("Your notes");
     expect(document.body.textContent).not.toContain("On to revision");
+  });
+
+  it("a locked section with no paragraph does not say it is unwritten", () => {
+    act(() => {
+      root.render(
+        createElement(SectionRead, {
+          title: "Body",
+          notes: ["Tired students learn less in the first hour."],
+          decision: "Tired students learn less in the first hour.",
+          written: "",
+          editHref: "/app/papers/p/draft?section=body",
+          onBack: () => undefined,
+        }),
+      );
+    });
+    expect(document.querySelector("[data-section-unwritten]")).toBeNull();
+    expect(document.querySelector("[data-section-decision]")?.textContent).toContain("Tired students learn less");
+    expect(document.body.textContent).not.toContain("You haven't written this section yet.");
   });
 
   it("an unfinished skeleton row is not a button", () => {

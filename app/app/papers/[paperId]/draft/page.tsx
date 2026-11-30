@@ -52,6 +52,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           paperStage={portal.paper.current_stage}
           exitHref="/app"
           persistProgress={false}
+          keepReady={portal.paper.resume?.screen === "ready"}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),

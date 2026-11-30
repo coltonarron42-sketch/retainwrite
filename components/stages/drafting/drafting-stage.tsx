@@ -56,6 +56,8 @@ type Props = {
   exitHref?: string;
   /** Legacy stage 5 still records progress. The skeleton path must not move current_stage. */
   persistProgress?: boolean;
+  /** A finished paper stays Ready until the student saves a new sentence. */
+  keepReady?: boolean;
 };
 
 type Saved = Record<string, string[]>;
@@ -86,6 +88,7 @@ export function DraftingStage({
   paperStage = 5,
   exitHref = "/app",
   persistProgress = true,
+  keepReady = false,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -117,7 +120,7 @@ export function DraftingStage({
     fieldKey: `draft:${plan[index]?.key ?? "section"}:wip`,
     text: draft,
     enabled: persist,
-    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: "drafting" },
+    resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: keepReady ? "ready" : "drafting" },
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -203,7 +206,7 @@ export function DraftingStage({
     writeScoped(storageName(paperId),
       JSON.stringify({ index, step, choice, saved, screen, draftingMode: "muscle" }),
     );
-    if (!persist || !persistProgress) return;
+    if (!persist || !persistProgress || keepReady) return;
     void fetch(`/api/papers/${paperId}/progress`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -217,16 +220,16 @@ export function DraftingStage({
         },
       }),
     });
-  }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress]);
+  }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress, keepReady]);
 
   useEffect(() => {
-    if (!persist || !focusSection) return;
+    if (!persist || !focusSection || keepReady) return;
     void persistField(paperId, {
       fieldKey: "draft_status",
       text: "drafting",
       resume: { stage: paperStage, sectionKey: focusSection, screen: "drafting" },
     });
-  }, [persist, focusSection, paperId, paperStage]);
+  }, [persist, focusSection, paperId, paperStage, keepReady]);
 
   useEffect(() => {
     if (screen !== "review_all") return;
@@ -536,7 +539,11 @@ export function DraftingStage({
                 );
               })()}
               {storyAngle ? <p className="mt-2">Your story: {storyAngle}</p> : null}
-              {thesis ? <p>Your main point: {thesis}</p> : null}
+              {(() => {
+                const own = current.notes.filter(Boolean).at(-1) ?? "";
+                const point = current.kind === "intro" || current.sectionKey === "intro" ? thesis : own;
+                return point ? <p>Your main point: {point}</p> : null;
+              })()}
               {flags.map((flag) => (
                 <p key={flag.ideaId} className="mt-2">{flag.text}</p>
               ))}

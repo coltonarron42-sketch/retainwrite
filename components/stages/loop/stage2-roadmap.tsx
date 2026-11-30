@@ -28,6 +28,7 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
     setList(next);
     setDraft("");
     setNote(null);
+    void onConfirm(next);
   }
 
   return (
@@ -50,20 +51,19 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
         Does this order work? You can rename or reorder anything the assignment allows.
       </p>
       {note ? <p className="mt-2 text-[14px] text-ds-muted">{note}</p> : null}
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button
-          type="button"
-          className="ds-btn-primary"
-          data-roadmap-confirm
-          disabled={busy}
-          onClick={() => void onConfirm(list)}
-        >
-          This looks right
-        </button>
-        <button type="button" className="text-[16px] font-semibold text-ds-ink" data-roadmap-skip disabled={busy} onClick={() => void onConfirm(list)}>
-          Skip
-        </button>
-      </div>
+      {list.length ? (
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="ds-btn-primary"
+            data-roadmap-confirm
+            disabled={busy}
+            onClick={() => void onConfirm(list)}
+          >
+            This looks right
+          </button>
+        </div>
+      ) : null}
       <label className="mt-4 block text-[14px] text-ds-muted">
         Rename or reorder
         <textarea

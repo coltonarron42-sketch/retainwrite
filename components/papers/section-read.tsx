@@ -44,7 +44,7 @@ export function SectionRead({
             </p>
           ))}
         </div>
-      ) : (
+      ) : decision || notes.length ? null : (
         <p className={`mt-6 text-[16px] leading-[1.6] ${muted}`} data-section-unwritten>
           You haven&apos;t written this section yet.
         </p>

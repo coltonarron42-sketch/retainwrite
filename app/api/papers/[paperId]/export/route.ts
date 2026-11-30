@@ -48,7 +48,9 @@ export async function GET(request: Request, ctx: Ctx) {
     assignmentText: [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n"),
     sections: portal.sections.map((section) => ({
       key: section.key,
-      title: (section.skeletonTitle || section.title).replace(/\s+/g, " ").trim(),
+      title: section.title.replace(/\s+/g, " ").trim(),
+      ideas: section.ideas,
+      status: section.status,
     })),
     drafts: portal.drafts,
   });

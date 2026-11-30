@@ -1457,7 +1457,8 @@ export function CoachingLoop({
     const current = base.sections.find((item) => item.key === section.key) ?? section;
     const kept = keptIdeas(current.ideas);
     const lockedNotes = confirmedNotes(kept);
-    const notes = kept.join(" ");
+    // Check the sentence being locked. An earlier note they already replaced must not fail this lock.
+    const notes = lockedNotes.join(" ") || kept.join(" ");
     relevance.current = { key: `${section.key}:${notes}`, verdict: fetchRelevance(notes, section.title) };
     const logic = checkNotes(current, notes, null);
     const snap = buildConfirmSnapshot({

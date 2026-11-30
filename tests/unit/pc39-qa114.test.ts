@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { unsupportedProof } from "@/lib/coaching/logicCheck";
 import { alertClaimQuote, completeClause, decisionLineFromNotes, skeletonDecisionSummary } from "@/lib/coaching/skeletonRow";
 import { healStuckOutlineSession, resumeAfterStanceLock, sectionContinueTarget } from "@/lib/stages/advance";
 import { nextOpenSection } from "@/lib/stages/resume-section";
@@ -103,5 +105,19 @@ describe("QA #115: the skeleton row is the locked idea", () => {
     expect(alertClaimQuote(GREEN, GREEN)).toBe(GREEN);
     const chat = read("components/stages/loop/stance-chat.tsx");
     expect(chat).toContain("alertClaimQuote");
+  });
+
+  it("the lock checks the sentence being locked, not a claim they already replaced", () => {
+    const latest = confirmedNotes([GREEN, LOCKED]).join(" ");
+    expect(unsupportedProof([GREEN, LOCKED].join(" "), "later start", "schools should start later")).toMatch(/sky is green/i);
+    expect(unsupportedProof(latest, "later start", "schools should start later")).toBeNull();
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const onConfirm = loop.slice(loop.indexOf("function onConfirm("), loop.indexOf("async function onLogicOpener("));
+    expect(onConfirm).toContain("lockedNotes.join");
+    expect(onConfirm).toContain("ideas: kept");
+    const result = loop.slice(loop.indexOf("function onLogicResult("), loop.indexOf("function onLogicResult(") + 900);
+    expect(result).toContain('choice === "continued"');
+    expect(result).toContain("afterContinueAnyway()");
+    expect(result).not.toContain("continueAfterLogic(\"continued\"");
   });
 });

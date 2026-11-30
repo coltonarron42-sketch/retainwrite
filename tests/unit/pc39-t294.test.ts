@@ -31,9 +31,10 @@ describe("t294 Stage 2 roadmap", () => {
       assignmentText: "History 201. Write a 2-page response paper in APA. Due December 8.",
     });
     expect(open.proposed).toBe(true);
-    expect(open.lines[0]).toMatch(/proposal/i);
+    expect(open.rows).toEqual([]);
+    expect(open.lines.join(" ")).toMatch(/name them in the order you want/i);
+    expect(open.lines.join(" ")).not.toMatch(/Introduction|Body 1|Conclusion|proposal/i);
     expect(open.lines.join(" ")).not.toMatch(/Which sections do you want/i);
-    expect(open.rows.map((row) => row.title)).toContain("Introduction");
   });
 
   it("keeps names the student already typed", () => {

@@ -101,22 +101,15 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
   } else if ((input.alreadyNamed ?? []).some((t) => t.trim())) {
     plans = coachingSectionsFromTitles(input.alreadyNamed ?? [], { exact: true });
   } else {
+    // The assignment named nothing. Do not invent Introduction, Body, or Conclusion.
     proposed = true;
-    const titles = ghost.length
-      ? ["Introduction", ...ghost.map((b, i) => b.title?.trim() || b.job?.trim() || `Body ${i + 1}`), "Conclusion"]
-      : ["Introduction", ...Array.from({ length: bodyTarget }, (_, i) => `Body ${i + 1}`), "Conclusion"];
-    if (wantsCounter && !titles.some((t) => /counter|rebut/i.test(t))) titles.splice(titles.length - 1, 0, "Counterargument");
-    plans = coachingSectionsFromTitles(titles, { exact: true });
-    ghost.forEach((b, i) => {
-      const body = plans.filter((p) => p.kind === "body")[i];
-      if (body && b.job?.trim()) body.needs = b.job.trim();
-    });
+    plans = [];
   }
 
   const estimate = estimateFor(plans.length, range);
   const rows = plans.map((p) => row(p, graded, estimate));
   const opener = proposed
-    ? "The assignment didn't name the sections, so this is a proposal from the prompt, the required parts, and the rubric. Confirm it, or tell me what to change."
+    ? "The assignment didn't name the sections. Name them in the order you want, and I'll use those exact names."
     : "Here's the paper, section by section. Each line is that section's job.";
   const lines = [
     opener,

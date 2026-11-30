@@ -2,6 +2,7 @@
 // Word and PDF are built only from sentences the student saved.
 
 import { strToU8, zipSync } from "fflate";
+import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string };
@@ -17,7 +18,13 @@ export type StudentPaper = {
   sections: StudentSection[];
 };
 
-export type SavedDraftSection = { key: string; title: string };
+export type SavedDraftSection = {
+  key: string;
+  title: string;
+  ideas?: string[] | null;
+  /** When set, only a confirmed section may fall back to its locked sentence. */
+  status?: string | null;
+};
 
 /** Sentences the student saved for one section. Blank lines dropped. Nothing invented. */
 export function savedSectionText(raw: string | null | undefined): string {
@@ -29,8 +36,8 @@ export function savedSectionText(raw: string | null | undefined): string {
 }
 
 /**
- * The paper they wrote. A section with no saved sentences is omitted.
- * Research notes and model prose are not accepted here; callers pass drafts only.
+ * The paper they wrote. A drafted paragraph wins. Otherwise the locked sentence
+ * for that section is included. A section with neither is omitted. Nothing is invented.
  */
 export function studentPaperFromSaved(input: {
   title?: string | null;
@@ -45,7 +52,12 @@ export function studentPaperFromSaved(input: {
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
-    const text = savedSectionText(input.drafts[section.key]);
+    const drafted = savedSectionText(input.drafts[section.key]);
+    const locked =
+      section.status && section.status !== "confirmed"
+        ? ""
+        : savedSectionText(confirmedNotes(section.ideas).join("\n"));
+    const text = drafted || locked;
     if (!text) continue;
     const title = section.title.replace(/\s+/g, " ").trim() || section.key;
     sections.push({ title, text });

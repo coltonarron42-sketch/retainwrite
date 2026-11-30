@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseAssignmentCorpus } from "@/lib/assignment/parse";
+import { isFormatOrLengthLine } from "@/lib/assignment/parse";
 import { isPlaceholderTopic, parseAssignmentFallback } from "@/lib/assignment/parse-fallback";
+import { pauPauNextAsk } from "@/lib/stage1/pau-pau";
 
 const QA_TXT = `English 101 - Argument Essay
 Prompt: Should high schools start later in the morning? Write a 3-page argumentative essay (MLA format, 12 pt Times New Roman, double-spaced) taking a clear position on this question. Use at least three credible sources, including one peer-reviewed study. Address at least one counterargument.
@@ -63,6 +65,16 @@ describe("fallback list headings", () => {
     const r = parseAssignmentFallback(sheet, {});
     expect(r.requiredSources.value?.countMin).toBe(4);
     expect(r.requiredSources.value?.types).not.toMatch(/\n/);
+  });
+});
+
+describe("a pasted write-a-paper line is the assignment", () => {
+  it("keeps the sentence as the prompt and does not ask them to paste it again", () => {
+    const sheet = "History 201. Write a 2-page response paper in APA. Due December 8.";
+    const req = parseAssignmentFallback(sheet);
+    expect(req.promptQuestion.value).toMatch(/Write a 2-page response paper in APA/i);
+    expect(isFormatOrLengthLine(req.promptQuestion.value)).toBe(false);
+    expect(pauPauNextAsk(req, new Set(), sheet)).not.toBe("topic");
   });
 });
 
