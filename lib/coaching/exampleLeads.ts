@@ -4,6 +4,7 @@ import { clipWords } from "@/lib/copy/clip";
 // SOP: coaching only, never generate submission text
 
 import type { LeadCandidate } from "@/lib/coaching/leadBatch";
+import { sourcePlace, sourcePlaceRank } from "@/lib/coach/source-quality";
 import { keptIdeas } from "@/lib/coaching/thin";
 
 const GENERIC_TITLES = [
@@ -148,6 +149,8 @@ function exampleLeadBatchRaw(input: {
   section?: { key: string; title: string } | null;
   /** The model's natural library query for this section (QA 2:31 #3c); keywords are the fallback. */
   searchTerm?: string | null;
+  /** Stored pages and uploads. Real titles and summaries only. */
+  materials?: { title: string; points: string[]; url?: string | null; fromStudent?: boolean }[];
 }): {
   personalized: boolean;
   candidates: LeadCandidate[];
@@ -164,56 +167,45 @@ function exampleLeadBatchRaw(input: {
   const search = topicSearchTerms(rawSubject) || subject;
 
   const ref = input.rubricRef;
-  if (input.section) {
-    // A clipped "how did…" prompt reads badly mid-sentence; call it "your question".
-    return sectionLeadBatch({ section: input.section, subject, question: question || isClauseTopic(rawSubject), search, idea, ref, searchTerm: input.searchTerm ?? null });
+  const real = realSourceLeads(input.materials ?? [], ref, input.section?.title ?? "");
+  if (!rawSubject && real.length === 0) {
+    return { personalized: false, candidates: [], wildcard: null };
   }
-  const candidates: LeadCandidate[] = [
-    {
-      name: `What should you look up first about ${subject}?`,
-      rubricMatch: 0.9,
-      rubricRef: ref,
-      lessonLink: `About ${subject}`,
-      whyFits: `Try searching ${searchWhere(searchPhrase(search)).replace(/^JSTOR, Google Scholar,/, "JSTOR")} for “${searchPhrase(search)}”, then narrow it with a word or two of your own. Open a study and notice what it measured. This is a question to pursue, not a sentence to paste.`,
-    },
-    {
-      name: question
-        ? "What kind of source could show your question playing out in a real case?"
-        : `What kind of source could show ${subject} in a real case?`,
-      rubricMatch: 0.78,
-      rubricRef: ref,
-      lessonLink: question ? "Shows your question in a real case" : `Shows ${subject}`,
-      whyFits: `${question ? "Look for a report or article that speaks to your question." : `Look for a report or article about ${subject}.`} Check the author and the date yourself before you rely on it.`,
-    },
-    {
-      name: idea
-        ? `Which part of your thinking about ${subject} still needs a source you can open?`
-        : `What would a reader expect you to verify about ${subject}?`,
-      rubricMatch: idea ? 0.7 : 0.66,
-      rubricRef: ref,
-      lessonLink: question ? "Fits your question" : `Fits ${subject}`,
-      whyFits: idea
-        ? `You already have a note. Find one source that speaks to the claim you are least sure about, then explain that connection in your own words.`
-        : `Something this assignment would recognize as about ${subject}. Verify it before you cite it.`,
-      ...(idea ? { studentNamed: true } : {}),
-    },
-  ];
+  return { personalized: true, candidates: real, wildcard: null };
+}
 
-  return {
-    personalized: true,
-    candidates,
-    wildcard: {
-      name: question ? "Outside this class: where else a question like yours comes up" : `Outside this class: where else ${subject} shows up`,
-      rubricMatch: 0.22,
+function realSourceLeads(
+  materials: { title: string; points: string[]; url?: string | null; fromStudent?: boolean }[],
+  ref: string,
+  sectionTitle: string,
+): LeadCandidate[] {
+  const sectionWords = new Set(sectionTitle.toLowerCase().split(/\W+/).filter((w) => w.length > 3));
+  const rows = materials.flatMap((item) => {
+    const title = item.title.replace(/\s+/g, " ").trim();
+    const summary = item.points.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+    if (!title || summary.length < 20 || /\?\s*$/.test(title)) return [];
+    if (isOwnIdeaLead(title, [])) return [];
+    const url = item.url?.trim() || "";
+    const place = item.fromStudent ? "student" : url ? sourcePlace(url) : "skip";
+    if (place === "skip") return [];
+    if (!item.fromStudent && !/^https?:\/\//i.test(url)) return [];
+    const overlap = title.toLowerCase().split(/\W+/).some((w) => sectionWords.has(w)) ? 1 : 0;
+    return [{ title, summary, url, place, overlap }];
+  });
+  rows.sort((a, b) => sourcePlaceRank(b.place) - sourcePlaceRank(a.place) || b.overlap - a.overlap);
+  return rows.slice(0, 5).map((row) => {
+    const label = row.place === "student" ? "From your materials." : row.place === "scholarly" ? "Scholarly page." : "Open web.";
+    return {
+      name: row.title,
+      rubricMatch: row.place === "student" ? 1 : row.place === "scholarly" ? 0.8 : 0.4,
       rubricRef: ref,
-      lessonLink: question ? "Same pattern as your question" : `Same pattern as ${subject}`,
-      whyFits: "A stretch. The directions above stay closer to the assignment.",
-      isWildcard: true,
-      wildcardWhy: `Same pattern as ${question ? "your question" : subject}, in a field this assignment does not name.`,
-      familyFriendly: true,
-      controversyNote: null,
-    },
-  };
+      lessonLink: label.replace(/\.$/, ""),
+      whyFits: `${label} ${row.summary}${row.url ? ` ${row.url}` : ""}`,
+      materialGrounded: row.place === "student" ? 1 : 0.3,
+      documentation: 1,
+      verification: row.url ? 1 : 0.6,
+    };
+  });
 }
 
 const NOTE_LEAD_IN = /^(i think( that)?|i believe( that)?|my point is( that)?|in my opinion,?|i feel( like)?|honestly,?|so,?|basically,?)\s+/i;

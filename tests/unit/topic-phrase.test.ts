@@ -53,16 +53,15 @@ describe("question topics in Stage 2 templates", () => {
     const batch = exampleLeadBatch({ concept: q, assignmentText: "", studentIdea: "", rubricRef: "r" });
     const all = [
       ...batch.candidates.flatMap((c) => [c.name, c.lessonLink, c.whyFits]),
-      batch.wildcard!.name,
-      batch.wildcard!.wildcardWhy ?? "",
       askForConcept(q),
       defaultTeachCard(q, "r").definition,
       lessonLinkFor(q),
       sourceSearchDirections(q),
     ].join(" | ");
+    expect(batch.candidates).toEqual([]);
+    expect(batch.wildcard).toBeNull();
     expect(all).not.toMatch(/\?”\?|\?\.|about Should|of Should|part of Should|with What/);
-    expect(all).toContain("What should you look up first about your question?");
-    expect(all).toContain("for “high schools start later”, then narrow it with a word or two of your own");
+    expect(sourceSearchDirections(q)).toContain("high schools start later");
     expect(all).not.toMatch(/later, morning/);
     expect(all).not.toMatch(/about high schools start later/);
     expect(askForConcept(q)).toBe("Which part of this question interests you most: “Should high schools start later in the morning?”");

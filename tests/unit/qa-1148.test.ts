@@ -148,15 +148,14 @@ describe("#5 lead search terms, variety, punctuation", () => {
   it("search terms are keywords, never the raw sentence", () => {
     expect(noteKeywords(idea, "high schools start later")).toEqual(["tired", "morning", "bell"]);
     const b = exampleLeadBatch({ ...base, studentIdea: idea, section: { key: "intro", title: "Introduction" } });
-    const why = b.candidates[0]!.whyFits;
-    expect(why).not.toMatch(/My sister|so I think/i);
-    // 2-6 clean words (QA 2:08 #7c).
-    expect(why).toContain("“high schools start later tired morning”");
+    expect(b.candidates).toEqual([]);
+    expect(JSON.stringify(b)).not.toMatch(/My sister|so I think/i);
   });
   it("the third direction differs by section", () => {
-    const third = (key: string, title: string) => exampleLeadBatch({ ...base, studentIdea: idea, section: { key, title } }).candidates[2]!.name;
-    const all = [third("intro", "Introduction"), third("body", "Body"), third("conclusion", "Conclusion")];
-    expect(new Set(all.map((n) => n.split(" ").slice(0, 3).join(" "))).size).toBe(3);
+    const third = (key: string, title: string) => exampleLeadBatch({ ...base, studentIdea: idea, section: { key, title } }).candidates;
+    expect(third("intro", "Introduction")).toEqual([]);
+    expect(third("body", "Body")).toEqual([]);
+    expect(third("conclusion", "Conclusion")).toEqual([]);
   });
   it("a quoted question keeps its '?'", () => {
     expect(exampleLeadWhy("soccer", "Should schools start later?")).toContain("“Should schools start later?”");

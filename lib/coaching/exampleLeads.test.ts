@@ -21,8 +21,8 @@ describe("exampleLeadBatch", () => {
     const names = [...batch.candidates.map((lead) => lead.name), batch.wildcard?.name ?? ""];
     expect(names.every((name) => !/^Research on /i.test(name))).toBe(true);
     expect(names.every((name) => !leadCopyIsTemplate(name))).toBe(true);
-    expect(batch.candidates.some((lead) => lead.name.includes("?"))).toBe(true);
-    expect(batch.candidates.some((lead) => /JSTOR|school library/i.test(lead.whyFits))).toBe(true);
+    expect(batch.candidates.every((lead) => !lead.name.includes("?"))).toBe(true);
+    expect(sourceSearchDirections("teen mental health")).toMatch(/JSTOR/);
     const garbled = exampleLeadBatch({
       concept: "teen sleep and social media",
       assignmentText: "Explain how social media affects teen sleep.",
@@ -31,7 +31,7 @@ describe("exampleLeadBatch", () => {
     });
     const garbledText = JSON.stringify(garbled);
     expect(garbledText).not.toMatch(/will restating|heavy hurt/i);
-    expect(garbledText).toMatch(/teen sleep|social media/i);
+    expect(sourceSearchDirections("teen sleep and social media")).toMatch(/teen sleep|social media/i);
     expect(sourceSearchDirections("teen sleep and social media", "I will restating heavy hurt")).not.toMatch(/heavy hurt/);
     expect(stageLessonHeader("how social media affects teen mental health", "How the assigned concept shows up in the examples you choose")).toMatch(/social media/);
     expect(stageLessonHeader("how social media affects teen mental health", "How the assigned concept shows up in the examples you choose")).not.toMatch(/assigned concept/);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
 import { grokResearch, RESEARCH_SEARCH_CALLS, READING_SEARCH_CALLS, type ResearchSource } from "@/lib/ai/grok-research";
 import { sourceHost } from "@/lib/coach/sources-line";
-import { applySourceQuality, bestExcerpt, lineUrls, noGoodSourcesParas, offTopicPages, topicTerms, sourceTier, type QualityResult } from "@/lib/coach/source-quality";
+import { applySourceQuality, bestExcerpt, lineUrls, noGoodSourcesParas, offTopicPages, topicTerms, sourcePlace, sourcePlaceRank, sourceTier, type QualityResult } from "@/lib/coach/source-quality";
 import { fetchEvidence } from "@/lib/coach/page-evidence";
 import { addPaperSearches, paperSearchesUsed, turnSearchCap } from "@/lib/ai/search-budget";
 import { getCachedResearch, putCachedResearch, researchCacheKey, searchCacheOn } from "@/lib/ai/research-cache";
@@ -294,7 +294,7 @@ export async function POST(request: Request, ctx: Ctx) {
           const pages = [...fetched.values()]
             .filter((f) => f.text.length > 200 && sourceTier(f.url) >= 2 && !offTopic?.has(f.url))
             .map((f) => ({ url: f.url, site: sourceHost(f.url), title: f.title, excerpt: bestExcerpt(f.text, EXAMPLE_WORDS, 1800) }))
-            .sort((x, y) => sourceTier(y.url) - sourceTier(x.url))
+            .sort((x, y) => sourcePlaceRank(sourcePlace(y.url)) - sourcePlaceRank(sourcePlace(x.url)))
             .slice(0, 4);
           console.info("[coach-answer] grounded pages", JSON.stringify({ fetched: fetched.size, usable: pages.map((x) => `${x.site} (${x.excerpt.length})`) }));
           if (!pages.length) return null;

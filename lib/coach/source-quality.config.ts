@@ -2,10 +2,10 @@
  * PC-31 QA 3:46: which sites Pau may cite. Students cite what Pau gives them, so this list is the
  * feature's core. Maintain it here (suffix match on the host: "sagepub.com" covers journals.sagepub.com).
  *
- * Tier 3 (preferred): peer-reviewed journals and academic publishers, HBR and business-school
- *   research outlets, major news.
- * Tier 2 (fine): .gov, accredited university course or library pages (not .edu marketing blogs or
- *   PDF dumps), recognized research orgs, a company's own site (only for a bullet about that company).
+ * Tier 3 (scholarly): peer-reviewed journals, academic publishers, preprint and open-academic
+ *   hosts, .edu/.gov course and library pages (not marketing blogs or random PDF dumps).
+ * Tier 2 (open web, after scholarly): major news, business and tech news, a company's own site
+ *   (only for a bullet about that company).
  * Tier 1 (not cited): anything else (blogs, SaaS marketing, listicles).
  * Tier 0 (blocked, never used): content farms, summary services, essay mills, study-help sites,
  *   pirated-PDF and document-dump hosts.
@@ -20,15 +20,16 @@ export const SOURCE_QUALITY = {
     // business research outlets
     "hbr.org", "hbs.edu", "sloanreview.mit.edu", "mitsloan.mit.edu", "knowledge.wharton.upenn.edu", "gsb.stanford.edu",
     "kellogg.northwestern.edu", "insead.edu", "ccl.org", "mckinsey.com", "gallup.com", "bcg.com", "deloitte.com", "pewresearch.org",
-    // major news
-    "nytimes.com", "wsj.com", "ft.com", "economist.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "npr.org",
-    "theguardian.com", "washingtonpost.com", "bloomberg.com", "cnbc.com", "fortune.com", "forbes.com", "theatlantic.com",
-    "time.com", "latimes.com", "usatoday.com", "businessinsider.com", "axios.com", "pbs.org", "cbsnews.com", "nbcnews.com", "abcnews.go.com",
+    // open academic and preprint hosts (cite the paper page, not an aggregator home)
+    "arxiv.org", "doaj.org", "core.ac.uk", "unpaywall.org", "ncbi.nlm.nih.gov", "eric.ed.gov", "ssrn.com",
   ],
   fine: [
     // recognized research and professional orgs
     "greenleaf.org", "shrm.org", "brookings.edu", "rand.org", "oecd.org", "worldbank.org", "who.int", "un.org", "britannica.com",
-    // QA 5:32: established business and tech news, and case publishers (real reporting on named leaders)
+    // open web after scholarly: news, then business and tech reporting
+    "nytimes.com", "wsj.com", "ft.com", "economist.com", "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "npr.org",
+    "theguardian.com", "washingtonpost.com", "bloomberg.com", "cnbc.com", "fortune.com", "forbes.com", "theatlantic.com",
+    "time.com", "latimes.com", "usatoday.com", "businessinsider.com", "axios.com", "pbs.org", "cbsnews.com", "nbcnews.com", "abcnews.go.com",
     "geekwire.com", "fastcompany.com", "inc.com", "cnn.com", "wired.com", "techcrunch.com", "theverge.com", "qz.com",
     "marketwatch.com", "barrons.com", "seattletimes.com", "chicagotribune.com", "iveypublishing.ca", "thecasecentre.org", "imd.org",
   ],
@@ -37,7 +38,8 @@ export const SOURCE_QUALITY = {
     "corejournals.org", "omicsonline.org", "scirp.org", "iiste.org", "ijsr.net", "ijert.org", "ijsrp.org", "ijrar.org", "jetir.org",
     "ijcrt.org", "ijariie.com", "ijtsrd.com", "iosrjournals.org", "eajournals.org", "academicjournals.org", "sciencepublishinggroup.com",
     "ijmra.us", "granthaalayahpublication.org", "gssrr.org", "researchleap.com", "ijbmi.org", "ijhssi.org", "researchgate.net",
-    "semanticscholar.org", "ssrn.com",
+    // discovery homes, not the page to cite
+    "semanticscholar.org", "openalex.org", "scholar.google.com",
   ],
   /** Unlisted journal-style hosts ("ijbm.org", "xyzjournals.org", "journalofleadership.com") are weak too. */
   weakJournalLabel: /^(?:ij[a-z]{2,8}|[a-z]*journals?[a-z]*|[a-z]*publish(?:ing|ers?)?[a-z]*)$/i,

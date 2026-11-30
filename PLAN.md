@@ -36,6 +36,8 @@ Pau is smart, not a kind reader: if we know something, share it; if we don't, fi
 6. **Tighten and deliver.**
 Today (Colton t268u, t297u, t299u, t301u) Stage 1 is the assignment and a clear summary, then Begin coaching. Stage 2 is a section roadmap, then one section at a time. Drafting is from the locked ideas. There is no stance interview, no six-stage bar, and no writing sample. The shared paper memory carries the confirmed summary and the locked ideas.
 
+**Source order (t302u).** Leads and researched pages use the student's own materials first, then scholarly pages (journals, PMC, arXiv, ERIC, DOAJ, DOI, university or government reports), then the open web. News stays allowed and ranks after scholarly pages. A lead is a real page or their uploaded text, with a short summary. Search directions stay a soft aside, not a fake source card. Aggregator homepages are not the cited page.
+
 ## 1. Product Goal
 Help students write better papers by coaching them through a structured process so they learn and retain the material. The AI never writes the paper for them.
 

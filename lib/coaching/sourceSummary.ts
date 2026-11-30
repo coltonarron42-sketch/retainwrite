@@ -266,19 +266,23 @@ export function cardFromLeadResearch(input: {
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned || cleaned.length < 40 || searchHint) return placeholderCardFromLead(input);
-  const digest = cleaned.split(/\s+/).slice(0, 55).join(" ");
+  const digest = cleaned.split(/\s+/).slice(0, 40).join(" ");
   const name = input.name.replace(/\s+/g, " ").trim() || "this lead";
+  const url = (input.research ?? "").match(/https?:\/\/\S+/)?.[0] ?? "";
+  const theirs = /from your materials/i.test(input.research ?? "");
+  const label = theirs ? "From your materials." : "From a page we opened.";
   const card = placeholderCardFromLead(input);
+  const written = `${label} ${name}. ${digest}`.replace(/\s+/g, " ").trim();
   return {
     ...card,
-    claim: `${name} is a lead to check.`,
+    claim: name,
     excerpt: "",
-    location: "",
-    summaryWritten: `${name}. ${digest} This is a short summary to check, not a source you can cite yet. Paste a quote or a link when you want to verify it.`,
-    spokenScript: `${name} is a lead to check. ${digest} Paste a quote or a link when you want to verify it.`,
-    isCitable: false,
-    heldText: false,
-    origin: "none",
+    location: url,
+    summaryWritten: written,
+    spokenScript: written,
+    isCitable: Boolean(url || theirs),
+    heldText: Boolean(url || theirs),
+    origin: theirs ? "uploaded" : "fetched",
   };
 }
 

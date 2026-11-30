@@ -1704,6 +1704,12 @@ export function CoachingLoop({
           rubricRef: section.rubricRef,
           section: { key: section.key, title: section.title },
           searchTerm: searchTerms.key === termCacheKey ? searchTerms.map[section.key] ?? null : null,
+          materials: (pctx?.summaries ?? []).map((item) => ({
+            title: item.title,
+            points: item.points,
+            url: item.sources?.[0]?.url ?? null,
+            fromStudent: item.kind === "reading" || item.kind === "assignment",
+          })),
         })
       : null;
   const shownNames = new Set(session.shownAiLeads ?? []);

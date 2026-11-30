@@ -78,7 +78,8 @@ describe("#7c search terms are clean keywords", () => {
   }
   it("leads use them (body section)", () => {
     const b = exampleLeadBatch({ concept: null, assignmentText: "Prompt: Do high schools should start later? Later start times improve teen sleep.", studentIdea: "Later start times improve teen sleep and grades.", rubricRef: "prompt", section: { key: "body", title: "Body" } });
-    const term = b.candidates[0]!.whyFits.match(/for “([^”]+)”/)?.[1] ?? "";
+    expect(b.candidates).toEqual([]);
+    const term = cleanSearchTerm("high schools start later about sleep", "school start times");
     expect(term.split(" ").length).toBeGreaterThanOrEqual(2);
     expect(term.split(" ").length).toBeLessThanOrEqual(6);
     expect(term).not.toMatch(/\b(should|improve)\b/);

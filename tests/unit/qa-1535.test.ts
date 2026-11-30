@@ -111,8 +111,8 @@ describe("QA 3:35 D: nits", () => {
   const sheet = "Write a 1,500-word argumentative essay on whether schools should start later.";
   it("adds no '.' inside the student's quote", () => {
     const b = exampleLeadBatch({ concept: null, assignmentText: sheet, studentIdea: "pizza is good", rubricRef: "prompt", section: { key: "body", title: "Body" } });
-    expect(b.candidates[0]!.name).not.toMatch(/pizza is good/i);
-    expect(b.candidates[0]!.name).not.toMatch(/^You wrote /);
+    expect(b.candidates).toEqual([]);
+    expect(JSON.stringify(b)).not.toMatch(/pizza is good/i);
     expect(b.candidates.map((c) => c.name).join(" ")).not.toMatch(/”\./);
   });
   it("one framing rule: only the first title quotes, later ones say 'your point'", () => {
