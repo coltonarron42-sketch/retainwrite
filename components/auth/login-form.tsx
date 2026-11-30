@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type KeyboardEvent } from "react";
+import { useActionState, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   signInAction,
@@ -38,8 +38,14 @@ type Props = {
 };
 
 export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
+  const [email, setEmail] = useState(defaultEmail);
+  const [passwordAttempt, setPasswordAttempt] = useState(0);
   const [signInState, signIn, signInPending] = useActionState(
-    signInAction,
+    async (prev: AuthActionState, formData: FormData) => {
+      const result = await signInAction(prev, formData);
+      if (result.error) setPasswordAttempt((attempt) => attempt + 1);
+      return result;
+    },
     initialState,
   );
   const [demoState, startDemo, demoPending] = useActionState(
@@ -65,7 +71,8 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
             name="email"
             type="email"
             autoComplete="username"
-            defaultValue={defaultEmail}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
           />
         </div>
@@ -74,6 +81,7 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
             Password
           </Label>
           <Input
+            key={passwordAttempt}
             className={dsInput}
             id="password"
             name="password"
