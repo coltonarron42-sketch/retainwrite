@@ -116,7 +116,8 @@ describe("4: openers are full sentences with specific citation styles", () => {
   });
   it("the recap is full sentences too", () => {
     const recap = reconfirmParas(sheet(), null).join(" ");
-    expect(recap).toMatch(/^Here's what I have now\. This is for ENG 101/);
+    expect(recap).toMatch(/This is for ENG 101/);
+    expect(recap).not.toMatch(/Look right now/i);
   });
   it("length isn't repeated in the formatting line", () => {
     expect(pauPauSummaryBubbles(sheet(), { seed: 0 }).join(" ")).toContain("Formatting: double-spaced.");

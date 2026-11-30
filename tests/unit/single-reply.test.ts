@@ -114,7 +114,8 @@ describe("C: natural replies instead of Fix something", () => {
     expect(next.dueDate.value).toBe("Dec 3");
     const paras = reconfirmParas(next, null);
     expect(paras.join(" ")).toMatch(/1,500/);
-    expect(paras.at(-1)).toMatch(/look right now/i);
+    expect(paras.join(" ")).not.toMatch(/look right now/i);
+    expect(paras.at(-1)).toMatch(/If anything's off/i);
   });
   it("extra info keeps the student's words verbatim", () => {
     const next = appendStudentNote(card(), "My teacher said first person is fine.");
@@ -245,10 +246,12 @@ describe("D: mobile voice", () => {
 });
 
 describe("C: Pau doesn't nag", () => {
-  it("an ask (sources/length) is made once; after that the re-confirm asks 'does that look right now?'", () => {
+  it("an ask (sources/length) is made once; a correction rebuilds the read-back without a new question", () => {
     const src = read("components/stages/stage1/pau-pau-confirm.tsx");
     expect(src).toContain("function askedBefore()");
-    expect(src).toContain("reconfirmParas(next, nextNewAsk(next, after))");
+    expect(src).toContain("reconfirmParas(next, nextNewAsk(next, after)");
+    expect(src).toMatch(/ack:\s*result\.reply/);
+    expect(read("lib/stage1/pau-pau.ts")).toContain("reconfirm: true");
     expect(read("lib/stage1/confirm-reply.ts")).toMatch(/Do not end with a question/);
   });
 });
