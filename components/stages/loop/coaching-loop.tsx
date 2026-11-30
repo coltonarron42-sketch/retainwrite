@@ -19,6 +19,12 @@ import { clipWords } from "@/lib/copy/clip";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
+import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
+import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
+import { plansFromStudentSections, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { placeholderCardFromLead, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
+import { UnnamedSectionsChat } from "@/components/stages/loop/unnamed-sections-chat";
+import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { fitKey, fitPairForNote, fitPairFromContext, type FitPair } from "@/lib/stage2/fit-check";
 import { isQuestionTopic } from "@/lib/copy/topic-phrase";
 import { dsBody, dsCaption, dsCard, dsEyebrow, dsH1, dsLabel, dsTextarea } from "@/lib/ds/classes";
@@ -157,6 +163,12 @@ type RuntimeSection = {
   status: SectionLockState["status"];
   searchStatus: "required" | "not_needed";
   chosenLead: string | null;
+  leadTier?: "safe" | "wildcard";
+  sourceCard?: SourceSummaryCard | null;
+  studentUse?: string;
+  confirmSnapshot?: ReturnType<typeof buildConfirmSnapshot> | null;
+  skeletonTitle?: string;
+  skeletonSummary?: string;
   logic: FinalizedLogic | null;
   logicRevealed: boolean;
   continued: boolean;
@@ -188,6 +200,8 @@ type Session = {
    */
   aside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
   outlineAside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
+  /** AI leads already shown, counting toward the 20-lead cap (spec §3.3). */
+  shownAiLeads?: string[];
 };
 
 type Props = {
@@ -244,7 +258,13 @@ function buildSections(extraction: LessonExtraction, assignmentText = "", sectio
       ideas: [],
       loopStep: teachStatus === "not_applicable" ? "probe" : "teach",
       status: "open",
-      searchStatus: memory ? "not_needed" : "required",
+      searchStatus: offersLeadsByDefault({
+        kind: section.kind,
+        mode: section.mode,
+        rubricRequiresSources: rubricTextRequiresSources(assignmentText),
+      })
+        ? "required"
+        : "not_needed",
       chosenLead: null,
       logic: null,
       logicRevealed: false,
@@ -269,6 +289,7 @@ function freshSession(assignmentText: string): Session {
     nudgeKept: false,
     nudgeRework: false,
     events: [`prompt_type_classified:${extraction.promptType}`],
+    shownAiLeads: [],
   };
 }
 
@@ -353,7 +374,7 @@ export function CoachingLoop({
   usePublishSkeleton(
     paperId,
     sessionLoaded
-      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), waiting: skeletonView ? null : "Building your skeleton…" }
+      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), rows: paperSectionsFromLoop(skelSections), waiting: skeletonView ? null : (skelSections.length ? null : "The assignment didn't name sections yet.") }
       : null,
   );
   // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
@@ -1120,7 +1141,7 @@ export function CoachingLoop({
     const live = (sessionRef.current ?? session)?.sections.find((item) => item.key === section.key) ?? section;
     const probed = afterProbe(live, note, replacingClaim.current);
     // An added reply over the confirm goes back to the confirm with both notes, not to new directions.
-    const step = opts?.append ? { ...probed, loopStep: "summarize" as const } : probed;
+    const step = opts?.append ? { ...probed, loopStep: "confirm" as const } : probed;
     replacingClaim.current = false;
     const transcript = withLines(more);
     const nextSession: Session = {
@@ -1169,17 +1190,97 @@ export function CoachingLoop({
     void fitCheck(note, section.key);
   }
 
+  function rememberShownLeads(names: string[], extra?: Partial<Session>): string[] {
+    const prev = sessionRef.current?.shownAiLeads ?? session?.shownAiLeads ?? [];
+    const next = [...prev];
+    for (const name of names) {
+      const n = name.trim();
+      if (n && !next.includes(n)) next.push(n);
+    }
+    return next;
+  }
+
   function onNameLead(text: string, more: LoopLine[]) {
     if (!section || !text.trim()) return;
-    updateSection(section.key, { chosenLead: text.trim(), loopStep: "summarize" }, { transcript: withLines(more) });
+    const name = text.trim();
+    updateSection(
+      section.key,
+      {
+        chosenLead: name,
+        leadTier: "safe",
+        loopStep: "summarize",
+        sourceCard: placeholderCardFromLead({ name, idea: keptIdeas(section.ideas).join(" "), concept: section.concept, rubricRef: section.rubricRef }),
+        studentUse: "",
+      },
+      { transcript: withLines(more), shownAiLeads: rememberShownLeads([name]) },
+    );
     log("section_lead_picked");
     clearSent(idea);
   }
 
   function onPickLead(lead: PreparedLead, more: LoopLine[]) {
     if (!section) return;
-    updateSection(section.key, { chosenLead: lead.name, loopStep: "summarize" }, { transcript: withLines(more) });
+    updateSection(
+      section.key,
+      {
+        chosenLead: lead.name,
+        leadTier: lead.isWildcard ? "wildcard" : "safe",
+        loopStep: "summarize",
+        sourceCard: placeholderCardFromLead({ name: lead.name, idea: keptIdeas(section.ideas).join(" "), concept: section.concept, rubricRef: section.rubricRef }),
+        studentUse: "",
+      },
+      { transcript: withLines(more), shownAiLeads: rememberShownLeads([lead.name]) },
+    );
     log(lead.isWildcard ? "lead_wildcard_picked" : "section_lead_picked");
+  }
+
+  function onShowMoreLeads(more: LoopLine[]) {
+    if (!session || !section) return;
+    const visible = [
+      ...(examples?.candidates ?? []).map((c) => c.name),
+    ];
+    updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more), shownAiLeads: rememberShownLeads(visible) });
+    log("lead_batch_shown");
+  }
+
+  function onUseSource(more: LoopLine[], studentUse: string) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "select", studentUse }, { transcript: withLines(more) });
+  }
+
+  function onSkipSource(more: LoopLine[]) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "search", sourceCard: null, studentUse: "" }, { transcript: withLines(more) });
+  }
+
+  function onSelectIdea(more: LoopLine[], text: string) {
+    if (!section) return;
+    const ideas = text.trim() ? [...keptIdeas(section.ideas), text.trim()] : section.ideas;
+    updateSection(section.key, { ideas, loopStep: "confirm", studentUse: text.trim() || section.studentUse }, { transcript: withLines(more) });
+  }
+
+  function onNotYet(more: LoopLine[]) {
+    if (!section) return;
+    updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more) });
+    log("section_not_yet");
+  }
+
+  function onNamedSections(text: string): { ok: true } | { ok: false } {
+    if (!session) return { ok: false };
+    const plans = plansFromStudentSections(text);
+    if (!plans.length) return { ok: false };
+    const sections = buildSections(session.extraction, session.assignmentText, plans.map((p) => p.title));
+    commit({
+      ...session,
+      sections,
+      activeIndex: 0,
+      transcript: withLines([
+        { k: "plan", who: "pau", text: UNNAMED_SECTIONS_TEACH },
+        { k: "plan", who: "you", text },
+      ]),
+    });
+    setActive(0);
+    return { ok: true };
   }
 
   /** The model's relevance verdict for a note (null: it didn't answer, rules decide). */
@@ -1240,6 +1341,14 @@ export function CoachingLoop({
     // Relevance first, on every section: ask the model now, use it at "Yes, check it".
     relevance.current = { key: `${section.key}:${notes}`, verdict: fetchRelevance(notes, section.title) };
     const logic = checkNotes(current, notes, null);
+    const snap = buildConfirmSnapshot({
+      sectionTitle: current.title,
+      ideas: kept,
+      leaderName: current.chosenLead,
+      leaderTier: current.leadTier,
+      style: [current.teachAspect, current.concept].find((item) => item && item !== SOMETHING_ELSE) ?? null,
+      verifiedSources: current.sourceCard?.isCitable ? 1 : 0,
+    });
     updateSection(
       section.key,
       {
@@ -1247,6 +1356,9 @@ export function CoachingLoop({
         logic,
         logicRevealed: false,
         ideas: kept,
+        confirmSnapshot: snap,
+        skeletonTitle: snap.skeletonTitle,
+        skeletonSummary: snap.skeletonSummary,
       },
       { transcript: withLines(more) },
     );
@@ -1455,12 +1567,13 @@ export function CoachingLoop({
           searchTerm: searchTerms.key === termCacheKey ? searchTerms.map[section.key] ?? null : null,
         })
       : null;
+  const shownNames = new Set(session.shownAiLeads ?? []);
   const batch =
     examples?.personalized
       ? assembleLeadBatch({
-          candidates: examples.candidates,
-          wildcard: examples.wildcard,
-          aiSuggestedSoFar: session.answers.filter((answer) => answer.kind === "probe").length > 8 ? 20 : 0,
+          candidates: examples.candidates.filter((c) => !shownNames.has(c.name)),
+          wildcard: examples.wildcard && !shownNames.has(examples.wildcard.name) ? examples.wildcard : null,
+          aiSuggestedSoFar: (session.shownAiLeads ?? []).length,
           under18: false,
         })
       : null;
@@ -1492,6 +1605,14 @@ export function CoachingLoop({
         </div>
       ) : null}
 
+      {stage === 2 && session && session.sections.length === 0 && introReady ? (
+        <UnnamedSectionsChat paperId={paperId} onNamed={onNamedSections} />
+      ) : null}
+      {stage === 2 && !session?.sections.length && !introReady ? (
+        <p className="text-sm text-rw-ink" role="status">
+          Opening Stance…
+        </p>
+      ) : null}
       {stage === 2 && section && !introReady ? (
         <p className="text-sm text-rw-ink" role="status">
           Opening Stance…
@@ -1566,6 +1687,15 @@ export function CoachingLoop({
                 }
               : null
           }
+          searchTerms={
+            searchTerms.key === termCacheKey && searchTerms.map[section.key]
+              ? [{ term: searchTerms.map[section.key]!, why: "Built from your note and the assignment." }]
+              : undefined
+          }
+          sourceCard={section.sourceCard ?? null}
+          studentUse={section.studentUse ?? ""}
+          onStudentUse={(text) => updateSection(section.key, { studentUse: text })}
+          voiceOn={false}
           transcript={session.transcript ?? []}
           aside={session.aside ?? null}
           asideChips={asideChips}
@@ -1608,7 +1738,17 @@ export function CoachingLoop({
             triggersSkip: () => log("memory_triggers_skipped"),
             nameLead: onNameLead,
             pickLead: onPickLead,
+            showMoreLeads: (more) => {
+              const names = [...(batch?.ranked ?? []).map((l) => l.name), batch?.wildcard?.name ?? ""];
+              if (!session || !section) return;
+              updateSection(section.key, { loopStep: "search" }, { transcript: withLines(more), shownAiLeads: rememberShownLeads(names) });
+              log("lead_batch_shown");
+            },
+            useSource: onUseSource,
+            skipSource: onSkipSource,
+            selectIdea: onSelectIdea,
             confirm: onConfirm,
+            notYet: onNotYet,
             logicOpener: onLogicOpener,
             logicResult: onLogicResult,
             skipSection: onSkipSection,

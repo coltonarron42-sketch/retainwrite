@@ -16,8 +16,13 @@ import type { SkeletonView } from "@/lib/skeleton/shape";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { ChatHeader, ReplayButton, SpeakNew, useStopSpeechOnUnmount } from "@/components/stages/stage1/voice";
 import { asHeading } from "@/lib/copy/topic-phrase";
-import { dsCaption, dsEyebrow, dsLink, dsSelect } from "@/lib/ds/classes";
+import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
+import { LeadBatchView } from "@/components/coaching/lead-batch";
+import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
+import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
+import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS } from "@/lib/coaching/researchCopy";
+import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
   LOGIC_MODERATE_TITLE,
@@ -103,7 +108,12 @@ export type StanceHandlers = {
   triggersSkip: () => void;
   nameLead: (text: string, lines: LoopLine[]) => void;
   pickLead: (lead: PreparedLead, lines: LoopLine[]) => void;
+  showMoreLeads?: (lines: LoopLine[]) => void;
+  useSource?: (lines: LoopLine[], studentUse: string) => void;
+  skipSource?: (lines: LoopLine[]) => void;
+  selectIdea?: (lines: LoopLine[], text: string) => void;
   confirm: (lines: LoopLine[]) => void;
+  notYet?: (lines: LoopLine[]) => void;
   logicOpener: (choice: "yes" | "tweak", lines: LoopLine[]) => void;
   logicResult: (choice: LogicChoice | "pass", lines: LoopLine[]) => void;
   skipSection: (lines: LoopLine[]) => void;
@@ -144,6 +154,12 @@ type Props = {
   /** Model search terms still on the way: show a placeholder, not keyword leads. */
   leadsPending?: boolean;
   batch: { ranked: PreparedLead[]; wildcard: PreparedLead | null; capReached: boolean; searchPrompt: string | null } | null;
+  searchTerms?: { term: string; why: string }[];
+  sourceCard?: SourceSummaryCard | null;
+  sourceDropped?: boolean;
+  studentUse?: string;
+  onStudentUse?: (text: string) => void;
+  voiceOn?: boolean;
   transcript: LoopLine[];
   /** Her answer to a request/question; shown inside the current turn only. */
   aside: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
@@ -266,10 +282,15 @@ function stanceTurnParasRaw(
     case "mirror":
       return [ctx.mirrorAsk];
     case "probe":
+      // Teach already ran. One locked probe, never stacked with "What's your idea?" (t268u).
       return [
-        `${probeLead(ctx.index, section.title)} ${ctx.purpose ? `${ctx.purpose} ` : ""}${stockLine(section.mode === "memory" ? "memory_probe" : "lesson_probe", ctx.seed, ctx.index)}`,
+        section.mode === "memory" ? MEMORY_PROBE_OPENER : LESSON_PROBE_OPENER,
         ...(ctx.activeTrigger ? [SCRIPTED_MEMORY_FOLLOW_UP] : []),
       ];
+    case "summarize":
+      return ["Here's what I can say about this lead. It's a lead to check, not a source you can cite yet."];
+    case "select":
+      return ["Which idea and source do you want to use in this section, and why? Say it in your own words."];
     case "name_lead":
       return ["I couldn't tie research directions to this assignment yet. Name a source or example you want to check, in your own words."];
     case "pick_lead":
@@ -280,7 +301,9 @@ function stanceTurnParasRaw(
     case "confirm": {
       const link = section.concept && !/^(the )?(assigned )?concept$/i.test(section.concept) ? `Lesson link: ${lessonLinkFor(section.concept)}` : null;
       const vague = Boolean(ctx.lastNote && isVagueNote(ctx.lastNote));
-      return [vague ? VAGUE_CONFIRM : stockLine(section.mode === "memory" ? "memory_confirm" : "confirm", ctx.seed, ctx.index), ...(link ? [link] : [])];
+      const style = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
+      const ask = confirmMovingForwardPrompt(null, style);
+      return [vague ? VAGUE_CONFIRM : ask, ...(link ? [link] : [])];
     }
     case "logic_opener":
       return [logicOpenerText(ctx.seed, ctx.index)];
@@ -540,10 +563,27 @@ export function StanceChat(props: Props) {
       case "pick_lead":
         h.nameLead(text, [pau(paras[0] ?? ""), you(text)]);
         return "saved";
+      case "summarize":
+        if (h.useSource) {
+          h.useSource([pau(paras[0] ?? ""), you(text)], text);
+          return "saved";
+        }
+        break;
+      case "select":
+        if (h.selectIdea) {
+          h.selectIdea([pau(paras[0] ?? ""), you(text)], text);
+          return "saved";
+        }
+        break;
       case "confirm":
         if (yes) {
           clearSent();
           h.confirm([pau(paras[0] ?? ""), you(text)]);
+          return "saved";
+        }
+        if (h.notYet && /\b(not yet|not ready|go back|more leads|show me more)\b/i.test(text)) {
+          clearSent();
+          h.notYet([pau(paras[0] ?? ""), you(text)]);
           return "saved";
         }
         break;
@@ -594,12 +634,15 @@ export function StanceChat(props: Props) {
           ? "A source, person, or example to verify"
           : kind === "pick_lead"
             ? "Or name your own source or example"
+            : kind === "select"
+              ? "Which idea and source, and why, in your words"
+              : kind === "summarize"
+                ? "How you'll use this, in your words"
             : kind === "teach_card"
               ? "Or tell me in your own words"
               : "Reply to Pau, or tap a choice";
 
-  // The opener: question, "one section at a time", edit link, prompt type and
-  // section chips. It is the top of Pau's FIRST reply, never its own bubble.
+  // The opener: heading, edit link, and section chips. It is the top of Pau's FIRST reply, never its own bubble.
   const introControls = (
     <div key="intro-controls" className="space-y-3">
           {intro.material?.length ? (
@@ -622,18 +665,6 @@ export function StanceChat(props: Props) {
               Edit assignment
             </a>
           </p>
-          <label className={`block ${dsCaption}`}>
-            Prompt type
-            <select
-              className={`mt-1 max-w-[240px] ${dsSelect}`}
-              value={props.promptType}
-              onChange={(event) => h.promptType(event.target.value as Props["promptType"])}
-            >
-              <option value="lesson">{props.lessonLabel ?? "Lesson"}</option>
-              <option value="personal_experience">Personal experience</option>
-              <option value="mixed">Mixed</option>
-            </select>
-          </label>
           <nav aria-label="Sections">
             <ol className="flex flex-wrap gap-2">
               {sections.map((item, index) => (
@@ -835,44 +866,30 @@ export function StanceChat(props: Props) {
               Finding search ideas…
             </p>
           ) : kind === "pick_lead" && props.batch ? (
-            <ul className="space-y-3" aria-label="Directions to check" data-lead-batch>
-              {props.batch.ranked.map((lead) => (
-                <li key={lead.name} className="rounded-[8px] border border-ds-border bg-ds-page p-3 text-[16px]">
-                  <p className="font-semibold">
-                    {lead.rank === 1 ? <span className="mr-2 text-[13px] uppercase text-ds-accent">Best fit</span> : null}
-                    {lead.name}
-                    {" "}<span className="ml-2 text-[13px] font-semibold uppercase text-ds-muted">Check it yourself</span>
-                  </p>
-                  <p className="text-ds-muted">{lead.whyFits}</p>
-                  <DsButton type="button" size="sm" variant="secondary" className="mt-1" onClick={() => h.pickLead(lead, [pau(paras[0] ?? ""), pick(lead.name)])}>
-                    Try this direction
-                  </DsButton>
-                </li>
-              ))}
-              {props.batch.wildcard ? (
-                <li className="rounded-[8px] border border-dashed border-ds-border p-3 text-[16px]">
-                  <p className="text-ds-muted">The ones above are usually cited. Here&apos;s one outside the box that shows the same pattern.</p>
-                  <p className="font-semibold">{props.batch.wildcard.name}</p>
-                  <p className="text-ds-muted">{props.batch.wildcard.wildcardWhy}</p>
-                  {props.batch.wildcard.controversyNote ? <p className="text-ds-muted">{props.batch.wildcard.controversyNote}</p> : null}
-                  <DsButton
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="mt-1"
-                    onClick={() => h.pickLead(props.batch!.wildcard!, [pau(paras[0] ?? ""), pick(props.batch!.wildcard!.name)])}
-                  >
-                    Try this stretch
-                  </DsButton>
-                </li>
-              ) : null}
-              {props.batch.capReached && props.batch.searchPrompt ? (
-                <li className="text-[16px]">
-                  <p className="font-semibold">Search it yourself</p>
-                  <p className="text-ds-muted">{props.batch.searchPrompt}</p>
-                </li>
-              ) : null}
-            </ul>
+            <LeadBatchView
+              ranked={props.batch.ranked}
+              wildcard={props.batch.wildcard}
+              capReached={props.batch.capReached}
+              searchPrompt={props.batch.searchPrompt}
+              searchTerms={props.searchTerms}
+              onPick={(lead) => h.pickLead(lead, [pau(paras[0] ?? ""), pick(lead.name)])}
+              onShowMore={h.showMoreLeads ? () => h.showMoreLeads!([pau(paras[0] ?? ""), pick(SHOW_MORE_LEADS)]) : undefined}
+              onNameSomeone={() => {}}
+              onOwnExample={() => {}}
+            />
+          ) : null}
+
+          {kind === "summarize" ? (
+            <SourceSummaryCardView
+              card={props.sourceCard ?? null}
+              dropped={props.sourceDropped}
+              voiceOn={props.voiceOn}
+              studentUse={props.studentUse ?? ""}
+              onStudentUse={props.onStudentUse ?? (() => {})}
+              onUseSource={h.useSource ? () => h.useSource!([pau(paras[0] ?? ""), pick("Use this source")], props.studentUse ?? "") : undefined}
+              onNotForMe={h.skipSource ? () => h.skipSource!([pau(paras[0] ?? ""), pick("Not for me")]) : undefined}
+              onShowMore={h.showMoreLeads ? () => h.showMoreLeads!([pau(paras[0] ?? ""), pick(SHOW_MORE_LEADS)]) : undefined}
+            />
           ) : null}
 
           {kind === "confirm" ? (
@@ -896,9 +913,14 @@ export function StanceChat(props: Props) {
                 </dl>
               ) : null}
               <Choices label="Lock it in">
-                <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick("Yes, lock it in")])}>
-                  Yes, lock it in
+                <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
+                  {CONFIRM_LOCK}
                 </DsButton>
+                {h.notYet ? (
+                  <DsButton type="button" size="sm" variant="secondary" onClick={() => h.notYet!([pau(paras[0] ?? ""), pick(CONFIRM_NOT_YET)])}>
+                    {CONFIRM_NOT_YET}
+                  </DsButton>
+                ) : null}
               </Choices>
             </>
           ) : null}
@@ -915,61 +937,26 @@ export function StanceChat(props: Props) {
           ) : null}
 
           {kind === "logic_result" && r ? (
-            <div
-              data-logic-tier={r.tier}
-              className={r.tier === "strong" ? "space-y-2 border-l-4 border-ds-error pl-3" : r.tier === "moderate" ? "space-y-2 border-l-4 border-ds-amber pl-3" : "space-y-2"}
-              {...(r.tier !== "pass" ? { role: "region", "aria-label": LOGIC_ALERT_LABEL } : {})}
-            >
-              {/* QA 8:31 AM: the alert is visibly flagged (Design System amber for a soft flag, error red for a strong one). */}
-              {r.tier !== "pass" ? (
-                <p
-                  data-logic-flag={r.tier}
-                  className={`inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-wider ${r.tier === "strong" ? "text-ds-error" : "text-ds-ink"}`}
-                >
-                  <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-full ${r.tier === "strong" ? "bg-ds-error" : "bg-ds-amber"}`} />
-                  {r.tier === "strong" ? LOGIC_ALERT_LABEL : "Worth a second look"}
-                </p>
-              ) : null}
-              {r.tier === "strong" && r.studentClaimRef?.quote ? <p className="text-ds-muted">Your claim: “{r.studentClaimRef.quote}”</p> : null}
-              {r.tier === "strong" && r.citedTerm?.quote ? <p className="text-ds-muted">Your assignment asks: “{r.citedTerm.quote}”</p> : null}
-              {r.tier !== "pass" && r.alternativeAngles.length ? (
-                <ul className="list-disc space-y-1 pl-5">
-                  {r.alternativeAngles.map((a) => (
-                    <li key={a.question}>{a.question}</li>
-                  ))}
-                </ul>
-              ) : null}
-              <Choices label="What next">
-                {r.tier === "pass" ? (
-                  <DsButton type="button" size="sm" onClick={() => h.logicResult("pass", [pau(logicPassText(paperId, active)), pick("Continue")])}>
-                    Continue
-                  </DsButton>
-                ) : r.tier === "moderate" ? (
-                  <>
-                    <DsButton type="button" size="sm" onClick={() => h.logicResult("keep", [pau(paras.join(" ")), pick("Keep my angle")])}>
-                      Keep my angle
-                    </DsButton>
-                    <DsButton type="button" size="sm" variant="secondary" onClick={() => h.logicResult("adjust", [pau(paras.join(" ")), pick("Adjust it")])}>
-                      Adjust it
-                    </DsButton>
-                  </>
-                ) : (
-                  <>
-                    <DsButton type="button" size="sm" variant="secondary" onClick={() => h.logicResult("new_angle", [pau(paras.join(" ")), pick("Pick a new angle")])}>
-                      Pick a new angle
-                    </DsButton>
-                    <DsButton type="button" size="sm" variant="secondary" onClick={() => h.logicResult("revise", [pau(paras.join(" ")), pick("Revise my claim")])}>
-                      Revise my claim
-                    </DsButton>
-                    <DsButton type="button" size="sm" variant="secondary" onClick={() => h.logicResult("reframe", [pau(paras.join(" ")), pick("Reframe it")])}>
-                      Reframe it
-                    </DsButton>
-                    <DsButton type="button" size="sm" onClick={() => h.logicResult("continued", [pau(paras.join(" ")), pick(LOGIC_CONTINUE)])}>
-                      {LOGIC_CONTINUE}
-                    </DsButton>
-                  </>
-                )}
-              </Choices>
+            <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined}>
+              <LogicCheckpoint
+                phase={r.tier}
+                reason={r.reason}
+                claimQuote={r.studentClaimRef?.quote}
+                assignmentQuote={r.citedTerm?.quote}
+                questions={r.alternativeAngles.map((a) => a.question)}
+                onContinue={() => h.logicResult("pass", [pau(logicPassText(paperId, active)), pick(LOGIC_CONTINUE)])}
+                onChoice={(choice) => {
+                  const label =
+                    choice === "keep" ? "Keep my angle"
+                    : choice === "adjust" ? "Adjust it"
+                    : choice === "new_angle" ? "Pick a new angle"
+                    : choice === "revise" ? "Revise my claim"
+                    : choice === "reframe" ? "Reframe it"
+                    : choice === "continued" ? LOGIC_CONTINUE
+                    : "Continue";
+                  h.logicResult(choice === "yes" || choice === "tweak" ? "pass" : choice, [pau(paras.join(" ")), pick(choice === "continued" ? LOGIC_CONTINUE : label)]);
+                }}
+              />
             </div>
           ) : null}
 
@@ -1002,15 +989,6 @@ export function StanceChat(props: Props) {
           ) : null}
           <div className="flex flex-wrap items-center gap-1">
             <ReplayButton texts={[ask]} className="-ml-2" />
-            {section.status !== "confirmed" ? (
-              <button
-                type="button"
-                className="ds-focus min-h-[48px] px-2 text-[13px] text-ds-muted underline-offset-4 hover:underline"
-                onClick={() => h.skipSection([pick("Skip this section for now")])}
-              >
-                Skip this section for now
-              </button>
-            ) : null}
           </div>
         </PauPauGroup>
         {rtMode ? <LiveTurns rows={rt.live} /> : null}

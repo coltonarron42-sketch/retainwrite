@@ -10,7 +10,8 @@ import { useRouter } from "next/navigation";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { HOLD_MS, IDLE, pressReduce, type PressEvent, type PressState } from "@/lib/skeleton/long-press";
 import { OPEN_EVENT, requestSection, revealSection, useLiveSkeleton } from "@/lib/skeleton/live";
-import { paperSections, previewText, sectionHref, sectionTarget, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
+import { paperSections, paperSectionsFromLoop, previewText, sectionHref, sectionTarget, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
+import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 
 type Props = {
   paperId: string;
@@ -24,7 +25,7 @@ type Props = {
   titlePage?: boolean;
 };
 
-type Fetched = { view: SkeletonView | null; building: boolean; words: SkeletonWords | null; sessionKeys: string[] | null };
+type Fetched = { view: SkeletonView | null; building: boolean; words: SkeletonWords | null; sessionKeys: string[] | null; rows: PaperSection[] | null };
 
 const BUILDING = "Building your skeleton…";
 
@@ -73,6 +74,7 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
           building,
           words: sections ? skeletonWordsFromSession(sections, saved?.session?.outlineDone ?? []) : null,
           sessionKeys: sections ? sections.map((s) => s.key) : null,
+          rows: sections?.length ? paperSectionsFromLoop(sections) : null,
         });
         // The real shape is on its way: keep asking (like the chat does), for up to a minute.
         if (building && skel?.reason !== "not_ready" && Date.now() - started < 60_000) timer = setTimeout(() => void load(), 2000);
@@ -95,7 +97,11 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
   const fetchedWords = fetched?.words;
   const words = useMemo<SkeletonWords>(() => (liveWords && Object.keys(liveWords).length ? liveWords : (fetchedWords ?? {})), [liveWords, fetchedWords]);
   const sessionKeys = live?.sessionKeys ?? fetched?.sessionKeys ?? null;
-  const sections = useMemo(() => paperSections({ view, words, titlePage, sessionKeys }), [view, words, titlePage, sessionKeys]);
+  const loopRows = live?.rows ?? fetched?.rows ?? null;
+  const sections = useMemo(
+    () => (loopRows?.length ? loopRows : paperSections({ view, words, titlePage, sessionKeys })),
+    [loopRows, view, words, titlePage, sessionKeys],
+  );
   const waiting = view ? null : (live?.waiting ?? (fetched?.building ? BUILDING : paperStage >= 2 ? BUILDING : "Share your assignment and I'll sketch your skeleton right away."));
 
   const openSection = (s: PaperSection) => {
@@ -123,7 +129,7 @@ export function SkeletonDock({ paperId, stage, paperStage, demoMode = false, tit
         title="The Skeleton"
         data-skeleton-open
         data-skeleton-tab
-        className="ds-focus fixed right-0 top-[38%] z-30 flex h-14 w-7 items-center justify-center rounded-l-[10px] border border-r-0 border-white/10 bg-[#17181b] text-[#c9cacd] shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-[width,background-color] duration-150 hover:w-9 hover:bg-[#222327] md:h-16 md:w-9 md:hover:w-11"
+        className="ds-focus fixed right-0 top-[38%] z-30 flex h-14 w-7 items-center justify-center rounded-l-[10px] border border-r-0 border-white/10 bg-ds-ink text-ds-on-ink-muted shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-[width,background-color] duration-150 hover:w-9 hover:bg-ds-ink md:h-16 md:w-9 md:hover:w-11"
         style={{ marginRight: "env(safe-area-inset-right)" }}
       >
         <SpineIcon />
@@ -261,7 +267,7 @@ export function SkeletonOverlay({
       data-skeleton-panel
       data-skeleton-overlay
       onKeyDown={onKeyDown}
-      className={`skel-overlay fixed inset-0 z-[70] flex flex-col bg-[#111214] text-[#e7e7e9] ${shown ? "skel-overlay-in" : ""}`}
+      className={`skel-overlay fixed inset-0 z-[70] flex flex-col bg-ds-ink text-ds-on-ink ${shown ? "skel-overlay-in" : ""}`}
       style={{ height: "100dvh", paddingTop: "env(safe-area-inset-top)", paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 md:px-8 md:py-5">
@@ -269,7 +275,7 @@ export function SkeletonOverlay({
           ref={closeRef}
           type="button"
           onClick={onClose}
-          className="skel-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-[15px] font-semibold text-[#e7e7e9] hover:bg-white/10"
+          className="skel-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-[15px] font-semibold text-ds-on-ink hover:bg-white/10"
           data-skeleton-close
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -278,14 +284,14 @@ export function SkeletonOverlay({
           <span className="md:hidden">Back</span>
           <span className="hidden md:inline">Back to your work</span>
         </button>
-        <h2 id="skeleton-title" className="whitespace-nowrap font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-[#8e8f94] md:text-[15px]">
+        <h2 id="skeleton-title" className="whitespace-nowrap font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-on-ink-muted md:text-[15px]">
           The Skeleton
         </h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close The Skeleton"
-          className="skel-focus inline-flex h-11 w-11 items-center justify-center rounded-full text-[#e7e7e9] hover:bg-white/10"
+          className="skel-focus inline-flex h-11 w-11 items-center justify-center rounded-full text-ds-on-ink hover:bg-white/10"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -295,12 +301,12 @@ export function SkeletonOverlay({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: "max(40px, env(safe-area-inset-bottom))" }}>
         <div className="mx-auto w-full max-w-[600px] px-5 pb-10 pt-4 md:pt-8">
           {direction ? (
-            <p className="mx-auto mb-10 max-w-[480px] text-center text-[14px] leading-[1.6] text-[#8e8f94]" data-skeleton-direction>
+            <p className="mx-auto mb-10 max-w-[480px] text-center text-[14px] leading-[1.6] text-ds-on-ink-muted" data-skeleton-direction>
               {direction}
             </p>
           ) : null}
           {!sections.length ? (
-            <p className="mt-[20vh] text-center text-[16px] text-[#a3a4a9]" role="status" data-skeleton-waiting>
+            <p className="mt-[20vh] text-center text-[16px] text-ds-on-ink-muted" role="status" data-skeleton-waiting>
               <span className="skel-pulse">{waiting ?? BUILDING}</span>
             </p>
           ) : (
@@ -365,25 +371,34 @@ function SectionList({ sections, interactive, onOpen }: { sections: PaperSection
   return (
     <ol className="flex flex-col items-stretch gap-9" aria-label="Your paper, in order">
       {sections.map((s) => {
-        const can = interactive(s);
+        // Pattern 2: only completed rows are clickable; unfinished show "needs attention".
+        const can = interactive(s) && s.completed;
         const lifted = press.phase === "lifted" && press.id === s.id;
+        const summary = s.decisionSummary || (s.completed ? previewText(s.preview) : "");
         const content = (
           <>
             {s.kicker ? (
-              <span className="mb-1 block text-center text-[11px] font-medium uppercase tracking-[0.14em] text-[#6f7076]" data-skeleton-kicker>
+              <span className="mb-1 block text-center text-[11px] font-medium uppercase tracking-[0.14em] text-ds-on-ink-muted" data-skeleton-kicker>
                 {s.kicker}
                 <span className="sr-only">: </span>
               </span>
             ) : null}
-            <span className="block text-center font-display text-[15px] font-medium tracking-[0.02em] text-[#a3a4a9] md:text-[16px]" data-skeleton-title>
+            <span className="block text-center font-display text-[15px] font-medium tracking-[0.02em] text-ds-on-ink md:text-[16px]" data-skeleton-title>
               {s.title}
               {s.completed ? null : <span className="sr-only"> (not started yet)</span>}
             </span>
             {s.completed ? (
-              <span className="skel-card mt-3 block rounded-[4px] bg-white px-5 py-4 text-left text-[15px] leading-[1.65] text-black md:px-6 md:py-5" data-skeleton-words={s.id}>
-                <span className="skel-clamp block">{previewText(s.preview)}</span>
+              <span className="skel-card skel-card-done mt-3 block rounded-[4px] bg-white px-5 py-4 text-left text-[15px] leading-[1.65] text-ds-ink md:px-6 md:py-5" data-skeleton-words={s.id}>
+                <span className="mb-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-ds-sage-wash text-ds-sage-ink" aria-hidden="true" data-skeleton-check>
+                  <svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </span>
+                <span className="skel-summary-clamp block">{summary}</span>
               </span>
-            ) : null}
+            ) : (
+              <span className="mt-2 block text-center text-[13px] font-medium capitalize text-ds-attention-on-ink" data-skeleton-attention>
+                {NEEDS_ATTENTION}
+              </span>
+            )}
           </>
         );
         return (
