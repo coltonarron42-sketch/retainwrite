@@ -1,4 +1,5 @@
 import { decidePaperFunding } from "@/lib/papers/funding";
+import { unlimitedAccessActive } from "@/lib/papers/unlimited";
 import type { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -31,11 +32,12 @@ export async function ensureUserPaper(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("free_paper_used, paper_credits")
+    .select("free_paper_used, paper_credits, unlimited_access, unlimited_until")
     .eq("user_id", userId)
     .maybeSingle();
 
-  const decision = options?.skipCredits
+  const skipCredits = Boolean(options?.skipCredits) || unlimitedAccessActive(profile);
+  const decision = skipCredits
     ? { ok: true as const, isFree: false, fundedBy: null, creditsAfter: Number(profile?.paper_credits ?? 0), freePaperUsed: Boolean(profile?.free_paper_used) }
     : decidePaperFunding({
         free_paper_used: Boolean(profile?.free_paper_used),
@@ -59,7 +61,7 @@ export async function ensureUserPaper(
     return { ok: false, status: 500, error: "Could not start the paper. Please try again." };
   }
 
-  if (profile && !options?.skipCredits) {
+  if (profile && !skipCredits) {
     const { error: profileError } = await supabase
       .from("profiles")
       .update({
