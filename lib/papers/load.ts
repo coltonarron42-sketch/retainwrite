@@ -1,4 +1,5 @@
 import { assignmentRequirementsSchema, type AssignmentRequirements } from "@/lib/assignment/schema";
+import { sectionDraftsFromSaves } from "@/lib/papers/draft-box";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { DemoPaper } from "@/lib/demo/store";
 import { initialStageProgress } from "@/lib/stages/assert";
@@ -149,6 +150,8 @@ export type PaperPortal = {
   rawText: string;
   sections: PortalSection[];
   drafts: Record<string, string>;
+  /** Open writing box, keyed by section. Absent until the student changes the box. */
+  wip: Record<string, string>;
   promptType: "lesson" | "personal_experience" | "mixed";
   storyAngle: string;
   thesis: string;
@@ -200,22 +203,16 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
       .eq("user_id", userId),
   ]);
   let session: unknown = null;
-  const drafts: Record<string, string> = {};
   for (const row of saves ?? []) {
     const key = String(row.field_key ?? "");
-    if (key === "loop_session") {
-      try {
-        session = row.draft_text ? JSON.parse(row.draft_text) : null;
-      } catch {
-        session = null;
-      }
-      continue;
-    }
-    if (key.startsWith("draft:") && !key.endsWith(":wip")) {
-      const sectionKey = key.slice("draft:".length);
-      if (sectionKey && String(row.draft_text ?? "").trim()) drafts[sectionKey] = String(row.draft_text);
+    if (key !== "loop_session") continue;
+    try {
+      session = row.draft_text ? JSON.parse(row.draft_text) : null;
+    } catch {
+      session = null;
     }
   }
+  const { committed: drafts, wip } = sectionDraftsFromSaves(saves ?? []);
   const parsed = portalSections(session);
   const intro = parsed.sections.find((section) => section.kind === "intro");
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
@@ -228,6 +225,7 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
     rawText: loaded.rawText,
     sections: parsed.sections,
     drafts,
+    wip,
     promptType: parsed.promptType,
     storyAngle: loaded.storyAnswer ?? "",
     thesis,

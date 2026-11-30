@@ -8,6 +8,18 @@ import { DRAFT_SAVE_DELAY_MS, type ResumePointer } from "@/lib/papers/resume";
 
 export type SaveStatusValue = "idle" | "saving" | "saved";
 
+/** A page hide saves typed text that has not been stored yet. An unchanged box writes nothing. */
+export function draftFlushNeeded(
+  current: { enabled: boolean; fieldKey: string; text: string },
+  baseline: { fieldKey: string; text: string },
+  isSignedOut: boolean,
+): boolean {
+  if (!current.enabled || isSignedOut) return false;
+  if (!current.text.trim()) return false;
+  if (baseline.fieldKey === current.fieldKey && baseline.text === current.text) return false;
+  return true;
+}
+
 /** Save in-progress text after typing pauses. Does not block the field. */
 export function useDraftSave(input: {
   paperId: string;
@@ -73,7 +85,7 @@ export function useDraftSave(input: {
   useEffect(() => {
     function flush() {
       const current = latest.current;
-      if (!current.enabled || !current.text.trim() || signedOut()) return;
+      if (!draftFlushNeeded(current, baseline.current, signedOut())) return;
       setStatus("saving");
       void persistField(current.paperId, {
         fieldKey: current.fieldKey,
