@@ -397,6 +397,20 @@ export function logicCheckFromNotes(input: {
       reframeAvailable: true,
     };
   }
+  const badProof = unsupportedProof(notes, promptText, input.assignmentText);
+  if (badProof) {
+    return {
+      tier: "strong",
+      basis: "defies_logic",
+      confidence: 0.86,
+      reason: `“${quoteOnWordBoundary(badProof, 120)}” doesn't prove your point. The reason needs to actually support the claim.`,
+      citedTerm: { rubricRef: input.rubricRef, quote: assignmentQuote },
+      studentClaimRef: { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) },
+      logicFailure: "The reason doesn't follow from the evidence given.",
+      alternativeAngles: [{ question: "What evidence would actually support this claim?", rubricRef: input.rubricRef }],
+      reframeAvailable: true,
+    };
+  }
   const universal = UNIVERSAL.test(notes);
   const anecdotal = ANECDOTE.test(notes) && !EVIDENCE_WORDS.test(notes);
   if (universal || anecdotal) {
@@ -513,6 +527,23 @@ const UNIVERSAL = /\b(everyone|everybody|no one|nobody|all (people|students|teen
 const ANECDOTE =
   /\b(my (little |older |big |younger )?(sister|brother|mom|mother|dad|father|friend|friends|cousin|family|parents|aunt|uncle|grandma|grandpa|grandmother|grandfather|neighbor|teacher|coach)|someone i know|i know someone|i (noticed|saw|remember)|in my (school|town|class|family)|my own)\b/i;
 const EVIDENCE_WORDS = /\b(stud(y|ies)|research|data|survey|report|statistic|percent|%|scientists?|experts?|according to)\b/i;
+
+
+/**
+ * "because [premise] and that proves [claim]": the premise must actually speak
+ * to the prompt. A disconnected reason (the sky is green, and that proves the
+ * bell is early) is a logic failure, even when the claim itself is on-topic.
+ */
+export function unsupportedProof(notes: string, promptText: string, assignmentText: string): string | null {
+  const m = notes.match(/\bbecause\s+(.+?)\s+(?:and\s+)?(?:that|this|which)\s+proves\b/i);
+  if (!m?.[1]) return null;
+  const premise = m[1].replace(/[.,;:]+$/, "").trim();
+  if (premise.length < 4) return null;
+  if (notesOnPrompt(premise, promptText, assignmentText) || notesAddressAssignment(premise, promptText || assignmentText)) {
+    return null;
+  }
+  return premise;
+}
 
 /** "X should Y … X should not Y" (same verb after both), "is good … is not good". */
 export function selfContradicts(notes: string): boolean {
