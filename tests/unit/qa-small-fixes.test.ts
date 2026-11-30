@@ -38,10 +38,10 @@ describe("roadmap rename", () => {
   it("splits a comma list into sections and does not split on and", () => {
     const next = resolveRoadmapEdit(current, "Introduction, Relief and the WPA, Conclusion");
     expect(next?.map((row) => row.title)).toEqual(["Introduction", "Relief and the WPA", "Conclusion"]);
-    expect(next?.[0]?.job).toBe("Introduce the work");
+    expect(next?.[0]?.job).toBe("This section opens the paper and says what it will argue.");
     expect(next?.[1]?.job.toLowerCase()).not.toContain("relief and the wpa");
     expect(next?.[1]?.job).toMatch(/piece of the argument|supports the point/);
-    expect(next?.[2]?.job).toBe("Close the paper");
+    expect(next?.[2]?.job).toBe("This section closes the paper by pulling the argument together and saying why it matters.");
     expect(resolveRoadmapEdit(current, "Introduction; Relief and the WPA; Conclusion")?.map((row) => row.title)).toEqual([
       "Introduction",
       "Relief and the WPA",

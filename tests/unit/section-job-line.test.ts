@@ -83,6 +83,27 @@ describe("student-named section job", () => {
     expect(footer).not.toContain("closes by");
   });
 
+  it("keeps a closer that names Conclusion, and does not fall back to a bare imperative", () => {
+    const closer = "The conclusion ties the New Deal's expansion of federal power to its lasting impact";
+    expect(acceptModelJob(closer, "Conclusion")).toBe(closer);
+    expect(acceptModelJob(`Work out the one job of ${TITLE} in this paper`, TITLE)).toBeNull();
+    const fallback = sectionJob({ title: "Conclusion", place: "last" });
+    expect(fallback).toBe("This section closes the paper by pulling the argument together and saying why it matters.");
+    expect(fallback).not.toBe("Close the paper");
+    expect(fallback.endsWith(".")).toBe(true);
+    const renamed = sectionJob({
+      title: "Lasting Legacy",
+      previousTitle: "Conclusion",
+      modelJob: closer,
+      place: "last",
+    });
+    expect(renamed).toBe(closer);
+    expect(renamed).not.toContain("Lasting Legacy");
+    expect(sectionJob({ title: "Introduction", place: "first" })).toBe(
+      "This section opens the paper and says what it will argue.",
+    );
+  });
+
   it("lets only the first section open and only the last section close", () => {
     const opener = "Opens the paper by showing how relief programs like the WPA demonstrated federal growth";
     const middle = sectionJob({ title: "Relief and the WPA", modelJob: opener, place: "middle" });
