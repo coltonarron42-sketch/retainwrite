@@ -23,6 +23,7 @@ import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { namedSectionsAck, plansFromStudentSections, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
+import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
 import { placeholderCardFromLead, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { UnnamedSectionsChat } from "@/components/stages/loop/unnamed-sections-chat";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
@@ -331,6 +332,9 @@ export function CoachingLoop({
   /** The style + leader known so far (entry, then each checked note), so a note can change one half. */
   const fitPair = useRef<FitPair | null>(null);
   const [asideChips, setAsideChips] = useState<string[]>([]);
+  useEffect(() => {
+    clearPendingStage2(paperId);
+  }, [paperId]);
   useEffect(() => {
     if (!persist || stage < 2 || stage > 3) return;
     let live = true;
@@ -1296,7 +1300,8 @@ export function CoachingLoop({
       transcript: withLines([
         { k: "plan", who: "pau", text: UNNAMED_SECTIONS_TEACH },
         { k: "plan", who: "you", text },
-        { k: "plan", who: "pau", text: namedSectionsAck(plans.map((p) => p.title)) },
+        // Tag the ack with section 1 so it appears before that section's teach + probe (QA #107).
+        { k: sections[0]?.key ?? "plan", who: "pau", text: namedSectionsAck(plans.map((p) => p.title)) },
       ]),
     });
     setActive(0);

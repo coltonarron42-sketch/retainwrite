@@ -85,6 +85,7 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { clearPendingStage2, isPendingStage2, markPendingStage2 } from "@/lib/stage1/pendingStage2";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -743,7 +744,7 @@ export function AssignmentIntake({
   }, [northstarPending, briefCall]);
   /** The field-by-field editor behind Pau's "Fix something". */
   const [editingDetails, setEditingDetails] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(() => isPendingStage2(paperId));
   const [startingStance, setStartingStance] = useState(false);
   const [storyAngles, setStoryAngles] = useState<StoryAngle[]>([]);
   const [storyAngle, setStoryAngle] = useState<{
@@ -1994,12 +1995,18 @@ export function AssignmentIntake({
     if (view && !view.options) void briefCall({ action: "options" });
     // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
     if (view?.northstar || briefRef.current?.northstar) {
-      await completeStage1();
-      setConfirming(false);
+      markPendingStage2(paperId);
+      const left = await completeStage1();
+      // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
+      if (!left) {
+        clearPendingStage2(paperId);
+        setConfirming(false);
+      }
       dropSent();
       pasteMeta.reset();
       return;
     }
+    setConfirming(false);
     setScreen("coaching");
     setQIndex(0);
     dropSent();
@@ -3269,17 +3276,18 @@ export function AssignmentIntake({
     if (back?.at === "stance" && back.draft) setDraftAnswer(back.draft);
   }
 
-  async function completeStage1() {
-    if (!requirements || !paper || startingStance) return;
+  async function completeStage1(): Promise<boolean> {
+    if (!requirements || !paper || startingStance) return false;
     if (!cardGate.ok && !cardOkRef.current) {
       setError("Confirm the assignment card first.");
-      return;
+      return false;
     }
     if (!shortStage1 && !stanceOk) {
       setError("Add a couple more sentences to your early take.");
-      return;
+      return false;
     }
     setStartingStance(true);
+    markPendingStage2(paperId);
 
     try {
       // PC-29 QA round 3: the last answer's decision save lands first, so Stage 2 opens with it.
@@ -3309,14 +3317,15 @@ export function AssignmentIntake({
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string; reasons?: string[]; reask?: string };
         setStartingStance(false);
+        clearPendingStage2(paperId);
         // The server says the decision is missing: re-ask it right here (never a dead end).
         if (data.reasons?.includes("decision")) {
           setError(null);
           setForceRecover(data.reask ?? "decision_why");
-          return;
+          return false;
         }
         setError(data.error ?? "Could not finish Stage 1.");
-        return;
+        return false;
       }
     } catch {
       /* fall through to local demo complete */
@@ -3325,7 +3334,9 @@ export function AssignmentIntake({
     if (!storyAngle && !shortStage1) {
       setError("Pick a story angle before continuing.");
       setScreen("story");
-      return;
+      setStartingStance(false);
+      clearPendingStage2(paperId);
+      return false;
     }
     // PC-29 QA minor: Stage 1 is finished; the voice call ends cleanly (after her short "Let's go.").
     if (rt.on) window.setTimeout(() => rt.stop(), 1_500);
@@ -3363,6 +3374,7 @@ export function AssignmentIntake({
     };
     upsertDemoPaper(next);
     router.push(`/app/papers/${paperId}/stage/2`);
+    return true;
   }
 
   if (screen === "upload") {
@@ -3538,7 +3550,7 @@ export function AssignmentIntake({
                 setConfirmTurns([]);
                 setScreen("upload");
               }}
-              confirming={confirming}
+              confirming={confirming || startingStance}
               error={error}
               turns={confirmTurns}
               onTurns={setConfirmTurns}

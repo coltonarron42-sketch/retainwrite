@@ -29,6 +29,7 @@ import { namedSectionsAck } from "@/lib/coaching/namedSections";
 import { decisionLineFromNotes, skeletonDecisionSummary, skeletonDecisionTitle } from "@/lib/coaching/skeletonRow";
 import { sourcesPhrase } from "@/lib/stage1/pau-pau";
 import { SIGNATURE_QUIP, quipFor } from "@/lib/coach/quips";
+import { finalizeLogicCheck, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -312,7 +313,20 @@ describe("QA #104: skeleton row is the section title plus a short decision in th
     expect(summary).toMatch(/high schools should start later/i);
     expect(summary).not.toMatch(/What would surprise/);
     expect(summary).toMatch(/0 verified sources/);
-    expect(summary.split(/\s+/).length).toBeLessThanOrEqual(12);
+    expect(skeletonSummaryWordCountOk(summary)).toBe(true);
+  });
+
+  it("keeps a complete clause and never cuts mid-word, with the source count as its own fact", () => {
+    const said = "I think high schools should start later because teenagers' body clocks shift, so early bells fight sleep.";
+    const line = decisionLineFromNotes([said]);
+    expect(line).toBe("high schools should start later because teenagers' body clocks shift");
+    expect(line).not.toMatch(/teenagers' body$/);
+    expect(line.split(/\s+/).every((w) => !w.endsWith("-"))).toBe(true);
+    const summary = skeletonDecisionSummary({ leaders: [], verifiedSources: 0, idea: said });
+    expect(summary).toContain("high schools should start later because teenagers' body clocks shift");
+    expect(summary).toMatch(/0 verified sources/);
+    expect(summary).not.toMatch(/teenagers' body ·/);
+    expect(skeletonSummaryWordCountOk(summary)).toBe(true);
   });
 });
 
@@ -336,6 +350,8 @@ describe("QA #105: unnamed sections stay not stated, not length and citation", (
     }).join(" ");
     expect(text).toMatch(/The paper's sections are not stated in your assignment/);
     expect(text).not.toMatch(/sections are 2-page length and APA format/);
+    expect(text).not.toMatch(/A strong answer needs [^.]*(2-page|APA format)/i);
+    expect(text).not.toMatch(/You'll also need [^.]*(2-page|APA format)/i);
     expect(summaryCardFacts(req, "History 201. Write a 2-page response paper in APA. Due December 8.").sections).toEqual([]);
     expect(assignmentSections({ sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.", mustInclude: ["2-page length", "APA format"] })).toEqual([]);
   });
@@ -367,5 +383,68 @@ describe("QA #107: after naming sections, copy does not say locked", () => {
     expect(line).not.toMatch(/locked|Yo\.|loaded/i);
     const src = read("components/stages/loop/stance-chat.tsx");
     expect(src).toContain('s.status === "confirmed"');
+  });
+});
+
+describe("QA #105 residual: unnamed sections are not a strong-answer stand-in for length or citation", () => {
+  it("does not say a strong answer needs 2-page response paper and APA format", () => {
+    const req = emptyRequirements();
+    req.course = extractedField("History 201", 0.9);
+    req.paperType = extractedField("response paper", 0.9);
+    req.length = extractedField({ pagesMin: 2, pagesMax: 2, raw: "2-page" }, 0.9);
+    req.citationStyle = extractedField("APA 7" as const, 0.9);
+    req.dueDate = extractedField("December 8", 0.9);
+    req.promptQuestion = extractedField("Write a response to the assigned chapter on the New Deal.", 0.9);
+    const text = readBackParas(req, {
+      plain: {
+        ask: "You are to write a 2-page response paper in APA format for History 201, due December 8.",
+        mustInclude: ["2-page response paper", "APA format"],
+        graded: [],
+      },
+      sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.",
+      seed: "h2",
+    }).join(" ");
+    expect(text).toMatch(/The paper's sections are not stated in your assignment/);
+    expect(text).not.toMatch(/A strong answer needs/);
+    expect(text).not.toMatch(/You'll also need/);
+  });
+});
+
+describe("QA #107: the named-section ack is on section 1 so it shows before the teach", () => {
+  it("writes the ack on the first section key, not only into Past chat", () => {
+    const src = read("components/stages/loop/coaching-loop.tsx");
+    expect(src).toContain("namedSectionsAck");
+    expect(src).toMatch(/k: sections\[0\]\?\.key \?\? "plan"/);
+    expect(src).not.toMatch(/k: "plan", who: "pau", text: namedSectionsAck/);
+  });
+});
+
+describe("QA #108: confirm choices stay above the composer dock", () => {
+  it("reserves the dock height at every breakpoint, scrolls the choice row into view, and does not steal clicks", () => {
+    const dock = read("components/stages/stage1/chat-bubbles.tsx");
+    expect(dock).toContain("data-composer-spacer");
+    expect(dock).not.toMatch(/data-composer-spacer className="sm:hidden"/);
+    expect(dock).toContain('root.style.setProperty("--rw-dock-h", `${dockH}px`)');
+    expect(dock).not.toMatch(/phone \? dockH : 0/);
+    expect(dock).toContain("pointer-events-none");
+    expect(dock).toContain("pointer-events-auto");
+    expect(dock).toContain("[data-choice-row]");
+    expect(read("components/stages/loop/stance-chat.tsx")).toContain("data-choice-row");
+    expect(read("components/coaching/lead-batch.tsx")).toContain("data-choice-row");
+    expect(read("components/coaching/logic-checkpoint.tsx")).toContain("data-choice-row");
+  });
+});
+
+describe("QA #109: Begin coaching stays on Starting… until Stage 2 opens", () => {
+  it("does not clear confirming after a successful completeStage1, and the pending flag survives a remount", () => {
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    expect(intake).toContain("markPendingStage2(paperId)");
+    expect(intake).toContain("isPendingStage2(paperId)");
+    expect(intake).toMatch(/const left = await completeStage1\(\)/);
+    expect(intake).not.toMatch(/await completeStage1\(\);\s*setConfirming\(false\)/);
+    expect(intake).toContain("if (!left)");
+    expect(intake).toContain("confirming={confirming || startingStance}");
+    expect(read("lib/stage1/pendingStage2.ts")).toContain("rw:pending-stage2:");
+    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
   });
 });
