@@ -3438,7 +3438,7 @@ export function AssignmentIntake({
   }
   completeStage1Ref.current = completeStage1;
 
-  const intakeEyebrow = showLegacyStageBar({ demoMode, northstar: brief?.northstar }) ? "Stage 1 · Intake" : "";
+  const intakeEyebrow = showLegacyStageBar({ demoMode, northstar: brief?.northstarSet ? brief.northstar : null }) ? "Stage 1 · Intake" : "";
 
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;

@@ -37,6 +37,27 @@ describe("legacy six-stage lock bar (t268u north-star vs demo / older papers)", 
     const stance = read("components/stages/loop/stance-chat.tsx");
     expect(stance).toContain("legacyStageBar === false");
   });
+
+  it("AssignmentIntake hides the Stage 1 eyebrow until the paper is explicitly legacy", () => {
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    // Must not pass the brief's coerced Boolean(ctx.northstar) (false before read-back).
+    expect(intake).not.toContain("showLegacyStageBar({ demoMode, northstar: brief?.northstar })");
+    expect(intake).toContain("showLegacyStageBar({ demoMode, northstar: brief?.northstarSet ? brief.northstar : null })");
+
+    const eyebrow = (brief: { northstar?: boolean; northstarSet?: boolean } | null, demoMode = false) =>
+      showLegacyStageBar({ demoMode, northstar: brief?.northstarSet ? brief.northstar : null });
+
+    // Unset: northstarSet false, Boolean(undefined) false — new paper before read-back.
+    expect(eyebrow(null)).toBe(false);
+    expect(eyebrow({ northstarSet: false, northstar: Boolean(undefined) })).toBe(false);
+    expect(eyebrow({ northstarSet: false, northstar: false })).toBe(false);
+    expect(eyebrow({ northstar: true })).toBe(false);
+    // Flagged north-star after read-back still hides it.
+    expect(eyebrow({ northstarSet: true, northstar: true })).toBe(false);
+    // Demo and older non-north-star papers keep the eyebrow.
+    expect(eyebrow(null, true)).toBe(true);
+    expect(eyebrow({ northstarSet: true, northstar: false })).toBe(true);
+  });
 });
 
 describe("north-star Stage 1 and Stage 2 do not render lock-bar labels", () => {
