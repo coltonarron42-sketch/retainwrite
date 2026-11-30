@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
 import { applyConfirmUpdates, rulesClassify } from "@/lib/stage1/confirm-reply";
-import { assignmentSections } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, displaySectionLabel } from "@/lib/stage1/assignment-sections";
 import { readBackParas, reconfirmParas } from "@/lib/stage1/pau-pau";
 import { summaryCardFacts } from "@/lib/stage1/summary-card";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -549,6 +549,19 @@ describe("QA #110: named sections persist before the loop advances, and a reload
     expect(namedSectionsAck(plans.map((p) => p.title))).toBe(
       "Got it. We'll work through Introduction and a response to the chapter's main argument.",
     );
+    const exact = "a response to the chapter's main argument";
+    expect(displaySectionLabel(exact)).toBe(exact);
+    const fromStudent = assignmentSections({
+      sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.",
+      namedByStudent: ["Introduction", exact],
+    });
+    expect(fromStudent.map((s) => s.title)).toEqual(["Introduction", exact]);
+    const rows = paperSectionsFromLoop(
+      fromStudent.map((s) => ({ key: s.key, kind: s.kind, title: s.title, status: "open", ideas: [] })),
+    );
+    expect(rows.map((r) => r.title)).toEqual(["Introduction", exact]);
+    expect(namedSectionsAck(fromStudent.map((s) => s.title))).toContain(exact);
+    expect(rows[1]!.title).not.toBe("A response to the chapter's main argument");
   });
 
   it("names two sections, then immediately heals as if the page reloaded before any later debounce", () => {
