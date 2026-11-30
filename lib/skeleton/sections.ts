@@ -3,6 +3,7 @@
 // where each one is worked on now. Pure functions over the existing data (the ghost shape view
 // and the student's saved section notes); nothing here stores or invents content.
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 
 export type SkeletonGroup = "intro" | "body" | "conclusion";
@@ -198,6 +199,7 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
           ? (s.lockedNotes ?? []).map((n) => n.trim()).filter(Boolean)
           : confirmedNotes(s.ideas))
       : [];
+    const own = decisionLineFromNotes(notes);
     return {
       id: s.key,
       kicker: null,
@@ -205,9 +207,9 @@ export function paperSectionsFromLoop(sections: SessionSectionLike[]): PaperSect
       group,
       sectionKey: s.key,
       completed,
-      preview: completed ? (summary ? [summary] : notes) : [],
+      preview: completed ? (own ? [own] : summary ? [summary] : notes) : [],
       needsAttention: !completed,
-      decisionSummary: completed && summary ? summary : null,
+      decisionSummary: completed ? (own || summary || null) : null,
       notes,
     };
   });

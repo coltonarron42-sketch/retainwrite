@@ -97,24 +97,19 @@ export function completeClause(text: string, max = SKELETON_SUMMARY_MAX_WORDS): 
   return withoutDanglingTail(words.slice(0, max)).join(" ");
 }
 
-/** The student's confirmed idea, not clipped first-N-words of every message (QA #104). */
-export function decisionLineFromNotes(notes: string[]): string {
-  const parts = notes.flatMap((n) =>
-    n
-      .replace(/\s+/g, " ")
-      .trim()
-      .split(/(?<=[.!?])\s+|(?=\b(?:I think|I believe|My idea is that|I would say)\b)/i),
-  );
-  const cleaned = parts
-    .map((n) => n.replace(/^(um+|uh+|so|well|like|okay|ok),?\s+/i, "").trim())
-    .map((n) => n.replace(/^(i think|i believe|my idea is that|i would say that|i feel like)\s+/i, "").trim())
-    .map((n) => n.replace(/[.!?]+$/g, "").trim())
-    .filter((n) => n.split(/\s+/).length >= 4)
-    .filter((n) => !/^(i think|my idea is that)$/i.test(n));
-  // The lock is the latest idea, kept whole. A comma clause is part of the sentence (QA #118).
-  const best = cleaned[cleaned.length - 1] ?? "";
-  if (!best) return "";
-  return withoutDanglingTail(best.split(/\s+/).filter(Boolean)).join(" ");
+/** How many words of the student's sentence fit on one skeleton line before an ellipsis. */
+export const SKELETON_LINE_MAX_WORDS = 40;
+
+/**
+ * The locked sentence, in the student's own casing. The latest note only.
+ * Nothing is stripped or lowercased. A long line is cut on a word and marked with an ellipsis.
+ */
+export function decisionLineFromNotes(notes: string[], max = SKELETON_LINE_MAX_WORDS): string {
+  const last = notes.map((note) => note.replace(/\s+/g, " ").trim()).filter(Boolean).at(-1) ?? "";
+  if (!last) return "";
+  const words = last.split(/\s+/).filter(Boolean);
+  if (words.length <= max) return last;
+  return `${words.slice(0, max).join(" ")}…`;
 }
 
 /** YOUR CLAIM follows the idea being confirmed. A quote from a replaced note does not. */
@@ -140,8 +135,8 @@ export function skeletonSummaryWordCount(summary: string): number {
 }
 
 export function skeletonSummaryWordCountOk(summary: string): boolean {
-  const decision = skeletonDecisionPart(summary);
-  if (!decision || /[.!?]$/.test(decision)) return false;
+  const decision = skeletonDecisionPart(summary).replace(/[.!?…]+$/u, "").trim();
+  if (!decision) return false;
   if (/\S[-/]$/.test(decision)) return false; // mid-word / mid-hyphen clip
   const last = decision.split(/\s+/).at(-1) ?? "";
   if (/^(and|or|but|that|the|a|an)$/i.test(last)) return false;

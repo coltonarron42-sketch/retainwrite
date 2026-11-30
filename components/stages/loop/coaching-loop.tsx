@@ -27,7 +27,7 @@ import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNA
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
-import { buildStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { buildStage2Roadmap, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -1731,7 +1731,12 @@ export function CoachingLoop({
           Opening the next stage…
         </p>
       ) : null}
-      {stage === 2 && session && introReady && (session.sections.length === 0 || roadmapIsOpen(session) || (entryRoadmap && session.sections.length > 0)) ? (
+      {stage === 2 && session && introReady && showStage2Roadmap({
+        roadmapConfirmed: Boolean(session.roadmapConfirmed),
+        sectionCount: session.sections.length,
+        roadmapOpen: roadmapIsOpen(session),
+        entry: entryRoadmap,
+      }) ? (
         <Stage2Roadmap
           doneTitles={session.sections.filter((item) => item.status === "confirmed" || item.status === "skipped").map((item) => item.title)}
           {...roadmapPlanFor(session, {
@@ -1759,7 +1764,7 @@ export function CoachingLoop({
           Opening Stance…
         </p>
       ) : null}
-      {stage === 2 && section && introReady && !roadmapIsOpen(session) && !entryRoadmap && stanceReady ? (
+      {stage === 2 && section && introReady && stanceReady && (Boolean(session.roadmapConfirmed) || (!roadmapIsOpen(session) && !entryRoadmap)) ? (
         <StanceChat
           afterRoadmap
           onGoBack={() => {

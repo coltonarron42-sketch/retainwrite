@@ -128,6 +128,20 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
 }
 
 /**
+ * The roadmap is the first Stage 2 frame only until the student confirms it.
+ * Continue coaching after that opens the unfinished section, not the roadmap again.
+ */
+export function showStage2Roadmap(input: {
+  roadmapConfirmed: boolean;
+  sectionCount: number;
+  roadmapOpen: boolean;
+  entry: boolean;
+}): boolean {
+  if (input.roadmapConfirmed) return false;
+  return input.sectionCount === 0 || input.roadmapOpen || input.entry;
+}
+
+/**
  * This looks right, Update the roadmap, and an empty rename box.
  * An empty box keeps the titles already on screen. It never invents a list.
  * Junk text does not replace a saved list. No titles and no usable text stays put.

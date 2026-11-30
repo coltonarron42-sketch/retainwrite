@@ -6,7 +6,9 @@ import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { portalSections } from "@/lib/papers/load";
 import { beginCoachingBusy } from "@/lib/stage1/pendingStage2";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
-import { resolveRoadmapEdit, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
+import { continueCoachingHref } from "@/lib/papers/status";
+import { resolveRoadmapEdit, showStage2Roadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const SAID = "Introduction, and a response to the chapter's main argument.";
@@ -76,6 +78,34 @@ describe("QA #110: the three roadmap saves keep the student's titles", () => {
       })),
     );
     expect(done.every((row) => row.completed && !row.needsAttention)).toBe(true);
+  });
+});
+
+describe("Continue coaching and the paper-page sentence", () => {
+  it("a confirmed roadmap resumes the unfinished section, and the intro line keeps the student's words", () => {
+    expect(showStage2Roadmap({ roadmapConfirmed: true, sectionCount: 2, roadmapOpen: false, entry: true })).toBe(false);
+    expect(showStage2Roadmap({ roadmapConfirmed: false, sectionCount: 2, roadmapOpen: false, entry: true })).toBe(true);
+    const href = continueCoachingHref("paper-1", 2, [
+      { completed: false, sectionKey: "intro" },
+      { completed: false, sectionKey: "response" },
+    ]);
+    expect(href).toBe("/app/papers/paper-1/stage/2?section=intro");
+    const said = "I think later bells help tired students learn.";
+    expect(decisionLineFromNotes([said])).toBe(said);
+    const rows = paperSectionsFromLoop([
+      {
+        key: "intro",
+        kind: "intro",
+        status: "confirmed",
+        title: "Introduction",
+        ideas: ["the sky is green and that proves it", said],
+        lockedNotes: [said],
+        skeletonSummary: "later bells help tired students learn. · 0 verified sources",
+      },
+    ]);
+    expect(rows[0]?.decisionSummary).toBe(said);
+    expect(rows[0]?.decisionSummary).not.toMatch(/^later bells/);
+    expect(rows[0]?.completed).toBe(true);
   });
 });
 
