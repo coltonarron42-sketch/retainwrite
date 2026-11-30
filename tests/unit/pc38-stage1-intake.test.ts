@@ -1,9 +1,9 @@
 /**
  * PC-38 (Colton t265u, Nov 28, 2026): Stage 1 intake matches the SOP used for Angie's paper.
  * Upload first (photos, screenshots, PDFs, paste), no free-write gate, a read-back that names the
- * sections, length, citation style and what success looks like, the research-conversation opener
- * (ideas for the first section, or probing questions, or research leads), and autosave of the
- * assignment box so a refresh before Send loses nothing.
+ * sections, length, citation style and what success looks like, a single Begin coaching button
+ * (no ideas / starting-point question), and autosave of the assignment box and summary corrections
+ * so a refresh loses nothing.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -17,24 +17,12 @@ import {
   restoreAssignmentDraft,
   serializeAssignmentDraft,
 } from "@/lib/stage1/assignment-draft";
-import { ASSIGNMENT_UPLOAD_HINT, PLACEHOLDERS } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING } from "@/lib/stage1/chat-copy";
+import { CONFIRM_CHAT_FIELD } from "@/lib/stage1/confirm-reply";
 import { citationGapLine, readBackParas, readbackSections } from "@/lib/stage1/pau-pau";
-import {
-  classifyStartingPoint,
-  hasIdea,
-  IDEAS_CHECK_ASK,
-  IDEAS_CHECK_ID,
-  IDEAS_NUDGE_ID,
-  ideasAck,
-  ideasPlan,
-  ideasSaid,
-  researchWant,
-} from "@/lib/stage1/starting-point";
 import { toneIssues } from "@/lib/coach/tone";
 
 const read = (p: string) => readFileSync(p, "utf8");
-const a = (questionId: string, answerText: string) => ({ questionId, answerText });
-
 /** An INTD600-style leadership paper (the Angie reference case). */
 function leadershipCard() {
   const req = emptyRequirements();
@@ -102,51 +90,29 @@ describe("the read-back: sections, length, citation style, what success looks li
   });
 });
 
-describe("the research conversation opener (t265u)", () => {
-  it("asks about the first section and offers probing questions or research leads", () => {
-    expect(IDEAS_CHECK_ASK).toMatch(/first section/);
-    expect(IDEAS_CHECK_ASK).toMatch(/ask you a few questions/);
-    expect(IDEAS_CHECK_ASK).toMatch(/research leads/);
-    expect(IDEAS_CHECK_ASK).toMatch(/totally fine/);
-    expect(toneIssues(IDEAS_CHECK_ASK)).toEqual([]);
-    expect(PLACEHOLDERS[IDEAS_CHECK_ID]).toMatch(/research leads/);
+describe("Begin coaching, no ideas question (t268u)", () => {
+  it("the summary's single CTA is Begin coaching", () => {
+    expect(BEGIN_COACHING).toBe("Begin coaching");
+    const confirm = read("components/stages/stage1/pau-pau-confirm.tsx");
+    expect(confirm).toContain("confirmLabel");
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    expect(intake).toContain("confirmLabel={beginCoachingCta ? BEGIN_COACHING");
+    expect(intake).toContain("view?.northstar || briefRef.current?.northstar");
+    expect(intake).toContain("await completeStage1()");
+    expect(toneIssues(BEGIN_COACHING)).toEqual([]);
   });
-  it("reads what they want", () => {
-    expect(researchWant("research leads please")).toBe("leads");
-    expect(researchWant("idk, give me some options")).toBe("leads");
-    expect(researchWant("the second one")).toBe("leads");
-    expect(researchWant("ask me some questions")).toBe("probe");
-    expect(researchWant("No ideas, can you ask me questions?")).toBe("probe");
-    expect(researchWant("help me think")).toBe("probe");
-    expect(researchWant("questions first, then leads")).toBe("probe");
-    // An idea is an idea, even when it mentions questions or examples.
-    expect(researchWant("Sam Walton and servant leadership")).toBeNull();
-    expect(researchWant("I'd write about examples of my old manager")).toBeNull();
-    expect(researchWant("no idea")).toBeNull();
-    expect(researchWant("")).toBeNull();
+  it("new papers do not ask the ideas / starting-point question in Stage 1", () => {
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief)))");
+    expect(intake).toContain("The research conversation starts in Stage 2");
   });
-  it("a request isn't saved as their idea", () => {
-    expect(hasIdea("ask me some questions")).toBe(false);
-    expect(hasIdea("research leads please")).toBe(false);
-    expect(hasIdea("Sam Walton, servant leadership")).toBe(true);
-  });
-  it("leads: noted, no nudge; questions: the one guiding question", () => {
-    expect(ideasPlan([a(IDEAS_CHECK_ID, "research leads please")]).map((s) => s.id)).toEqual([IDEAS_CHECK_ID]);
-    expect(ideasPlan([a(IDEAS_CHECK_ID, "ask me some questions")]).map((s) => s.id)).toEqual([IDEAS_CHECK_ID, IDEAS_NUDGE_ID]);
-  });
-  it("the choice is saved on the starting point and acknowledged plainly", () => {
-    const leads = classifyStartingPoint(ideasSaid([a(IDEAS_CHECK_ID, "research leads please")]));
-    expect(leads).toMatchObject({ kind: "no_clue", wants: "leads" });
-    expect(leads.ideas).toBeUndefined();
-    expect(ideasAck(leads)).toMatch(/Got it, research leads\./);
-    const probe = classifyStartingPoint(ideasSaid([a(IDEAS_CHECK_ID, "ask me some questions"), a(IDEAS_NUDGE_ID, "skip")]));
-    expect(probe).toMatchObject({ kind: "no_clue", wants: "probe" });
-    expect(ideasAck(probe)).toMatch(/a few questions/);
-    // An idea after the questions is their idea.
-    const idea = classifyStartingPoint(ideasSaid([a(IDEAS_CHECK_ID, "ask me some questions"), a(IDEAS_NUDGE_ID, "Sam Walton and servant leadership")]));
-    expect(idea.kind).toBe("has_ideas");
-    expect(idea.wants).toBeUndefined();
-    for (const line of [ideasAck(leads), ideasAck(probe)]) expect(toneIssues(line)).toEqual([]);
+  it("intake/complete accepts an empty answers list on the north-star path", () => {
+    const route = read("app/api/papers/[paperId]/intake/complete/route.ts");
+    expect(route).toContain("answers: z.array(answerSchema).default([])");
+    expect(route).not.toContain("answers: z.array(answerSchema).min(1)");
+    const north = route.slice(route.indexOf("if (pctx.northstar) {"), route.indexOf("} else {\n    const blocked = legacyGate();"));
+    expect(north).toContain("Confirm the summary of the assignment first.");
+    expect(north).not.toMatch(/wordCount\(|words\s*</);
   });
 });
 
@@ -180,5 +146,12 @@ describe("autosave of the assignment box (survives a refresh before Send)", () =
     expect(intake).toContain("restoreAssignmentDraft(readLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD), server)");
     expect(intake).toContain("persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text })");
     expect(intake).toContain('persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text: "" })');
+  });
+  it("summary corrections in the confirm chat survive a refresh", () => {
+    expect(CONFIRM_CHAT_FIELD.startsWith("stage1:")).toBe(false);
+    const intake = read("components/stages/stage1/assignment-intake.tsx");
+    expect(intake).toContain("fieldKey: CONFIRM_CHAT_FIELD");
+    expect(intake).toContain("replayTurns(requirements, confirmTurns)");
+    expect(intake).toContain("parseConfirmTurns");
   });
 });
