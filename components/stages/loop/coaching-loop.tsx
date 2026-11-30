@@ -27,7 +27,7 @@ import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNA
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
-import { buildStage2Roadmap, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { buildStage2Roadmap, roadmapFromStoredSections, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -323,6 +323,7 @@ function roadmapPlanFor(
   session: Session,
   facts: { structural?: string[] | null; graded?: string[] | null; wordsMin?: number | null; wordsMax?: number | null; ghostBodies?: { title?: string | null; job?: string | null }[] | null },
 ) {
+  if (session.sections.length) return roadmapFromStoredSections(session.sections);
   return buildStage2Roadmap({
     assignmentText: session.assignmentText,
     structural: facts.structural ?? null,
@@ -330,7 +331,6 @@ function roadmapPlanFor(
     wordsMin: facts.wordsMin ?? null,
     wordsMax: facts.wordsMax ?? null,
     ghostBodies: facts.ghostBodies ?? null,
-    alreadyNamed: session.sections.map((item) => item.title),
   });
 }
 

@@ -21,11 +21,17 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const rowKey = rows.map((row) => `${row.key}:${row.title}`).join("|");
+  const jobKey = rows.map((row) => row.job).join("|");
   useEffect(() => {
-    setList(rows);
-    // Same titles in a new array must not wipe a rename that has not been saved.
+    setList((current) => {
+      const sameTitles =
+        current.length === rows.length && current.every((row, index) => row.title === rows[index]?.title);
+      if (!sameTitles) return rows;
+      return current.map((row, index) => ({ ...row, job: rows[index]!.job, estimate: rows[index]!.estimate }));
+    });
+    // A saved job updates the line. An unsaved title edit stays until the parent catches up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKey]);
+  }, [rowKey, jobKey]);
 
   function applyEdit(next: RoadmapRow[] | null, confirm: boolean) {
     if (!next?.length) {
