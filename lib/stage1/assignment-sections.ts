@@ -94,17 +94,10 @@ export function sectionsFromSheet(sheetText: string): string[] {
     .filter((p) => p.length >= 3);
 }
 
-const DEFAULT_THREE: PaperSectionPlan[] = [
-  { key: "intro", title: "Introduction", kind: "intro", needs: "Introduce the work" },
-  { key: "body", title: "Body", kind: "body", needs: "Develop the main examples" },
-  { key: "conclusion", title: "Conclusion", kind: "conclusion", needs: "Close the paper" },
-];
-
 /**
  * Coaching sections in sheet order. Prefers a labeled Sections list or
- * structuralRequirements. Never invents a counterargument (or any other part)
- * the sheet did not name. Falls back to Introduction / Body / Conclusion only
- * when the sheet named no sections at all.
+ * structuralRequirements. Never invents a section the sheet did not name
+ * (QA #99: no default Introduction / Body / Conclusion).
  */
 export function assignmentSections(input: {
   structuralRequirements?: string[] | null;
@@ -120,7 +113,6 @@ export function assignmentSections(input: {
     const other = coachingSectionsFromTitles(backup);
     if (other.length > plan.length) plan = other;
   }
-  if (!plan.length) return DEFAULT_THREE.map((s) => ({ ...s }));
   return plan;
 }
 

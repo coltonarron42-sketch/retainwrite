@@ -345,7 +345,12 @@ export function PauPauConfirm({
         onChange(next);
         push({
           role: "pau",
-          paras: [result.reply, ...reconfirmParas(next, nextNewAsk(next, after))],
+          paras: reconfirmParas(next, nextNewAsk(next, after), {
+            plain,
+            sheetText,
+            ack: result.reply,
+            updates: result.updates,
+          }),
           apply: { updates: result.updates },
           skip,
         });
@@ -550,7 +555,7 @@ export function PauPauConfirm({
           requirements={requirements}
           sheetText={sheetText}
           onConfirm={onConfirm}
-          confirming={replying || confirming}
+          confirming={confirming}
           confirmLabel={confirmLabel}
         />
       ) : null}
