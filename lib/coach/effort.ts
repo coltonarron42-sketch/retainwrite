@@ -45,8 +45,20 @@ const ACK = /^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|k|cool|thanks?|thank you|got
 export const RESEARCH =
   /\b(?:find|look up|search(?: for)?|research|dig up|pull up)\b[^.?!]{0,60}\b(?:examples?|sources?|studies|study|articles?|evidence|research|data|stats|leaders?|companies|cases?|info(?:rmation)?)\b|\b(?:examples? of|real[- ]world examples?|case stud(?:y|ies)|any sources?|sources? (?:for|on|about)|who(?:'s| is| are) (?:a |some )?(?:good |real |famous )?(?:examples?|leaders?))\b|\b(?:give|show|send|list|share)\b[^.?!]{0,40}\b(?:examples?|sources?)\b(?!\s+(?:sentences?|paragraphs?|thes[ie]s|intro\w*|essays?|conclusions?|outlines?))|\b(?:give|show|send|list) (?:me|us)\b[^.?!]{0,30}\bones\b|\b(?:just|only)\b[^.?!]{0,30}\bexamples?\b(?!\s+(?:sentences?|paragraphs?|thes[ie]s|intro\w*|essays?|conclusions?|outlines?))|\bexamples? (?:only|please|instead)\b|\b(?:any|some|more|other|good|real|famous|better) (?:[\w-]+ )?examples\b(?!\s+(?:sentences?|paragraphs?|thes[ie]s|intro\w*|essays?|conclusions?|outlines?))/i;
 export const SUMMARY = /\b(?:summar\w*|catch me up|what do the readings say|key (?:ideas|points) (?:of|from|in) the (?:reading|chapter|article)s?|break down the (?:reading|chapter|article)s?)\b/i;
+/** A context ask: confused about the material, or "what does this mean". Not a normal idea. */
+export const CONTEXT =
+  /\b(?:what (?:does|do) (?:this|that|it) mean|what (?:is|are) (?:this|that) (?:about|saying)|i (?:don'?t|do not) (?:get|understand) (?:this|that|it|the (?:reading|assignment|article|chapter|prompt|rubric|section))|what (?:does|do) the (?:reading|article|chapter|assignment|prompt|rubric) mean|confused about (?:the |this )?(?:reading|assignment|article|chapter|prompt|rubric|section|source)|explain (?:this|that|the reading|the assignment|the article|the chapter|the prompt))\b/i;
 const EXPLAIN = /\b(?:what (?:is|are|does|do)|what'?s|explain|how (?:does|do|is)|why (?:does|do|is)|tell me about|difference between|meaning of)\b/i;
 const LOST = /\b(?:idk|i don'?t know|no idea|i'?m (?:lost|stuck|confused)|this is (?:hard|confusing)|not sure)\b/i;
+
+/** Context, not a normal idea: a short confused note, or a question about what the material means. */
+export function wantsMaterialContext(text: string): boolean {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t || RESEARCH.test(t)) return false;
+  if (CONTEXT.test(t)) return true;
+  const words = t.split(" ").filter(Boolean).length;
+  return words <= 12 && /\b(?:confused|confusing|don'?t get it|do not get it)\b/i.test(t);
+}
 const INTERVIEW = /\b(?:interview me|ask me (?:some |a few )?questions|dig deeper|one (?:question )?at a time)\b/i;
 
 export type ClassifyCtx = {
@@ -66,7 +78,7 @@ export function classifyTurn(text: string, ctx: ClassifyCtx = {}): { intent: Tur
   if (t && words <= 6 && ACK.test(t)) return pick("ack");
   if (isWriteRequest(t) || mode === "reframe") return pick("write_request");
   if (mode === "research" || RESEARCH.test(t)) return pick("research");
-  if (mode === "summary" || SUMMARY.test(t)) return pick("summary");
+  if (mode === "summary" || SUMMARY.test(t) || wantsMaterialContext(t)) return pick("summary");
   if (mode === "interview" || INTERVIEW.test(t)) return pick("interview");
   if (mode === "story") return pick("story");
   if (mode === "lost" || (words <= 25 && LOST.test(t))) return pick("lost");

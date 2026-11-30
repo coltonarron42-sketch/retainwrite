@@ -45,7 +45,7 @@ Help students write better papers by coaching them through a structured process 
 
 ## 2. Core Non-Negotiables
 - Student owns every sentence.
-- One frame / one question at a time.
+- One section at a time. A question is optional.
 - Teach-then-ask on every concept.
 - Assignment upload and parsing happens before any coaching questions.
 - Progress saves on every submission and on pause. Signed-in users can leave and resume.
@@ -58,7 +58,7 @@ Help students write better papers by coaching them through a structured process 
 - **Auth (Sign up / Log in)** — Simple email + password. Clear "Continue in demo" path that warns progress may be lost.
 - **Papers Dashboard** — List of papers with resume point for each.
 - **Stage 1 – Intake** — Upload the assignment (prompt, rubric, template, required sections, page length, citation style, professor files). Clear summary of the paper's sections, then one Begin coaching button (Colton t268u, t297u). No interview, no previous-paper upload, no writing sample, no word-count gate. Paper-related work is never hard-gated.
-- **Stage 2 – Stance / Research Loop** — Roadmap first (each section and its job, from stored assignment facts; a proposal when the sheet names none). Then one section at a time: teach what it needs, ask if they have an idea or want probes, 3–5 leads with short summaries, confirm, lock the idea. Light logic checkpoint (warn, continue anyway, never a hard stop). Looking ahead shows that section's job only until the current idea is locked. Last lock returns to My Papers, Ready. (Colton t268u + t294u + t295u.)
+- **Stage 2 – Stance / Research Loop** — Roadmap first (each section and its job, from stored assignment facts; a proposal when the sheet names none). Then one section at a time: teach what it needs, probe or accept their idea, lock the idea. Real source summaries show up in the chat when they ask, are confused, or want context. They are not a card wall after a normal idea. Light logic checkpoint (warn, continue anyway, never a hard stop). A later section can be worked. Last lock returns to My Papers, Ready. (Colton t268u + t294u + t295u + t297u.)
 - **Stage 3 – Outline** — Not the student portal. Legacy papers may still open the old outline chat. The locked flow drafts from the skeleton: Edit this section.
 - **Stage 4 – Sources** — Not in the student flow. Leads are handled inside Stage 2.
 - **Stage 5 – Drafting** — From the skeleton, Edit this section. One locked idea at a time. Teach the job of the next sentence, offer labeled example phrasing that is never inserted into the draft or the export, student writes, light logic check, flags only. No word-count hard stop. Zoom out to the whole skeleton. Export Word/PDF of student text.

@@ -100,6 +100,9 @@ describe("PC-31 reasoning effort per turn", () => {
     expect(classifyTurn("looks good", { step: "readback" })).toMatchObject({ intent: "readback", effort: "none" });
     expect(classifyTurn("can you write my intro for me")).toMatchObject({ intent: "write_request", effort: "none" });
     expect(classifyTurn("What is servant leadership?")).toMatchObject({ intent: "explain", effort: "low" });
+    expect(classifyTurn("what does this mean")).toMatchObject({ intent: "summary", search: false });
+    expect(classifyTurn("I'm confused")).toMatchObject({ intent: "summary", search: false });
+    expect(classifyTurn("I think later start times help teens sleep and focus in class.").intent).not.toBe("summary");
     expect(voiceEffort("low")).toBe("none");
     expect(voiceEffort("high")).toBe("high");
   });

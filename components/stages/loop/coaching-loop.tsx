@@ -125,7 +125,7 @@ import {
   type LoopLine,
 } from "@/lib/stages/stance-turn";
 import { finalStanceIntent, intentReply, isWriteRequest, needsModel, rulesStanceIntent, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
-import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK } from "@/lib/coach/effort";
+import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
 import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
@@ -1067,7 +1067,7 @@ export function CoachingLoop({
     // PC-31: "write my intro" gets her reframe (a question about their point); "find me examples" gets real research.
     if (isWriteRequest(text)) return "reframe";
     if (RESEARCH_ASK.test(text)) return "research";
-    if (SUMMARY_ASK.test(text)) return "summary";
+    if (SUMMARY_ASK.test(text) || wantsMaterialContext(text)) return "summary";
     if (intent === "content_question") return "answer";
     if (intent === "request_help" || isLostSaying(text)) return "lost";
     return null;
