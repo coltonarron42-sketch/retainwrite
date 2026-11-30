@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   signInAction,
@@ -20,6 +20,17 @@ import {
 } from "@/lib/ds/classes";
 
 const initialState: AuthActionState = {};
+
+/** Enter in the email or password field submits Log in, the same as the button. */
+export function submitLoginOnEnter(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== "Enter" && event.key !== "NumpadEnter") return;
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  if (target.type === "hidden" || target.type === "checkbox" || target.type === "submit" || target.type === "button") return;
+  event.preventDefault();
+  event.currentTarget.requestSubmit();
+}
 
 type Props = {
   nextPath?: string;
@@ -42,7 +53,7 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <form action={signIn} className="space-y-4">
+      <form action={signIn} className="space-y-4" onKeyDown={submitLoginOnEnter}>
         <input type="hidden" name="next" value={nextPath} />
         <div className="space-y-2">
           <Label className={dsLabel} htmlFor="email">
