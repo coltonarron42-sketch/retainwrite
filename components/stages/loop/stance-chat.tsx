@@ -21,6 +21,7 @@ import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
 import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
 import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
+import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
@@ -828,7 +829,7 @@ export function StanceChat(props: Props) {
           live
         >
           <p className={dsCaption} data-section-step data-section-key={section.key}>
-            {sectionStepLabel(active, sections.length, section.title, section.needs)}
+            {sectionStepLabel(active, sections.length, section.title, storedSectionJob(section))}
           </p>
           {asideHere && props.asideChips?.length ? (
             <Choices label="Options from earlier">

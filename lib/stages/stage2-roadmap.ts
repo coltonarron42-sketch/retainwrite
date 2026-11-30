@@ -19,12 +19,58 @@ export type RoadmapInput = {
   wordsMax?: number | null;
   /** Hidden ghost shape: body count and job labels only. Never the hidden draft. */
   ghostBodies?: { title?: string | null; job?: string | null }[] | null;
-  /** Names the student already typed, when the assignment named none. */
-  alreadyNamed?: string[] | null;
+  /** Names the student already typed, when the assignment named none. A stored job is the coaching job. */
+  alreadyNamed?: Array<string | { title: string; job?: string | null; key?: string | null }> | null;
 };
+
+/** The job stored on the section. Roadmap and coaching both read this. */
+export function storedSectionJob(section: { needs?: string | null; job?: string | null }): string {
+  return (section.needs ?? section.job ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** Roadmap rows from the sections already saved. Titles and jobs are not recomputed. */
+export function roadmapFromStoredSections(
+  sections: { key?: string | null; title: string; needs?: string | null; job?: string | null }[],
+): { proposed: false; rows: RoadmapRow[]; lines: string[] } {
+  const rows: RoadmapRow[] = sections.flatMap((section, index) => {
+    const title = section.title.replace(/\s+/g, " ").trim();
+    if (!title) return [];
+    return [
+      {
+        key: section.key?.trim() || `section-${index + 1}`,
+        title,
+        job: storedSectionJob(section),
+        estimate: null,
+      },
+    ];
+  });
+  const lines = [
+    "Here's the paper, section by section. Each line is that section's job.",
+    ...rows.map((row, index) => {
+      const job = row.job.trim();
+      return job ? `${index + 1}. ${row.title}. ${job}` : `${index + 1}. ${row.title}.`;
+    }),
+    "Does this order work? You can rename or reorder anything the assignment allows.",
+  ];
+  return { proposed: false, rows, lines };
+}
 
 const GENERIC_BODY = /^(?:(?:the |a )?body(?: paragraphs?)?(?: with evidence)?|supporting paragraphs?|evidence paragraphs?)$/i;
 const RENAME_JUNK = /^(i\s+don'?t\s+know|idk|not\s+sure|whatever|you\s+pick|n\/?a|none|no\s+idea|help\s+me|just\s+write\s+it)$/i;
+
+function namedEntries(
+  raw: RoadmapInput["alreadyNamed"],
+): { title: string; job: string; key?: string; stored: boolean }[] {
+  return (raw ?? []).flatMap((item): { title: string; job: string; key?: string; stored: boolean }[] => {
+    if (typeof item === "string") {
+      const title = item.replace(/\s+/g, " ").trim();
+      return title ? [{ title, job: "", stored: false }] : [];
+    }
+    const title = item.title.replace(/\s+/g, " ").trim();
+    if (!title) return [];
+    return [{ title, job: storedSectionJob({ job: item.job }), key: item.key?.trim() || undefined, stored: true }];
+  });
+}
 
 function wordsOf(input: RoadmapInput): { low: number; high: number } | null {
   if (input.wordsMin || input.wordsMax) {
@@ -103,8 +149,11 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
   let plans: PaperSectionPlan[];
   if (named.length) {
     plans = expandBodies(named, bodyTarget, ghost);
-  } else if ((input.alreadyNamed ?? []).some((t) => t.trim())) {
-    plans = coachingSectionsFromTitles(input.alreadyNamed ?? [], { exact: true });
+  } else if (namedEntries(input.alreadyNamed).length) {
+    plans = coachingSectionsFromTitles(
+      namedEntries(input.alreadyNamed).map((item) => item.title),
+      { exact: true },
+    );
   } else {
     // The assignment named nothing. Do not invent Introduction, Body, or Conclusion.
     proposed = true;
@@ -112,7 +161,16 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
   }
 
   const estimate = estimateFor(plans.length, range);
-  const rows = plans.map((p) => row(p, graded, estimate));
+  const namedJobs = namedEntries(input.alreadyNamed);
+  const useStored = !named.length && namedJobs.some((item) => item.stored);
+  const rows = useStored
+    ? namedJobs.map((item, index) => ({
+        key: item.key || (plans.length === namedJobs.length ? plans[index]!.key : `section-${index + 1}`),
+        title: item.title,
+        job: item.job,
+        estimate,
+      }))
+    : plans.map((p) => row(p, graded, estimate));
   const opener = proposed
     ? "The assignment didn't name the sections. Name them in the order you want, and I'll use those exact names."
     : "Here's the paper, section by section. Each line is that section's job.";
