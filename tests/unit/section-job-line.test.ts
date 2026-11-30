@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { acceptModelJob, capitalizeJobLead, sectionJob } from "@/lib/stage1/assignment-sections";
+import { acceptModelJob, capitalizeJobLead, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { probingQuestions } from "@/lib/stages/stance-intent";
@@ -81,5 +81,38 @@ describe("student-named section job", () => {
     expect(footer).toContain("Lasting Legacy");
     expect(footer).toContain("Closes by summarizing why the programs lasted");
     expect(footer).not.toContain("closes by");
+  });
+
+  it("lets only the first section open and only the last section close", () => {
+    const opener = "Opens the paper by showing how relief programs like the WPA demonstrated federal growth";
+    const middle = sectionJob({ title: "Relief and the WPA", modelJob: opener, place: "middle" });
+    expect(middle.charAt(0)).toBe(middle.charAt(0).toUpperCase());
+    expect(middle.toLowerCase()).not.toMatch(/\bopens?\b/);
+    expect(middle.toLowerCase()).toMatch(/develop|support/);
+    expect(middle).not.toContain("Relief and the WPA");
+    expect(sectionJob({ title: "Introduction", modelJob: opener, place: "first" })).toBe(opener);
+    const closing = sectionJob({
+      title: "Lasting Legacy",
+      previousTitle: "Conclusion",
+      previousJob: "Close the paper",
+      modelJob: "closes by summarizing why the programs lasted",
+      place: "last",
+    });
+    expect(closing).toBe("Closes by summarizing why the programs lasted");
+    expect(sectionPlace(0, 3)).toBe("first");
+    expect(sectionPlace(1, 3)).toBe("middle");
+    expect(sectionPlace(2, 3)).toBe("last");
+
+    const rows: RoadmapRow[] = [
+      { key: "intro", title: "Introduction", job: "Introduce the work", estimate: null },
+      { key: "relief", title: "Relief and the WPA", job: opener, estimate: null },
+      { key: "end", title: "Conclusion", job: "Close the paper", estimate: null },
+    ];
+    const renamed = resolveRoadmapEdit(rows, "Rename Relief and the WPA to Relief Programs");
+    expect(renamed?.[1]?.title).toBe("Relief Programs");
+    expect(renamed?.[1]?.job.toLowerCase()).not.toMatch(/\bopens?\b/);
+    expect(renamed?.[0]?.job).toBe("Introduce the work");
+    expect(renamed?.[2]?.job.toLowerCase()).toMatch(/clos/);
+    expect(readFileSync("app/api/papers/[paperId]/section-job/route.ts", "utf8")).toContain("sectionPlace(index, body.sections.length)");
   });
 });

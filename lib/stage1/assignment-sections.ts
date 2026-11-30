@@ -44,6 +44,26 @@ function defaultJob(kind: SectionKind, title: string): string {
 
 export type SectionRole = "opening" | "closing" | "counter" | "body" | "part";
 
+/** Where the section sits. Only the first may open the paper, and only the last may close it. */
+export type SectionPlace = "first" | "middle" | "last";
+
+export function sectionPlace(index: number, count: number): SectionPlace {
+  if (count < 2) return "middle";
+  if (index <= 0) return "first";
+  if (index >= count - 1) return "last";
+  return "middle";
+}
+
+/** Opener language belongs on the first section. Closer language belongs on the last. */
+export function jobFitsPlace(job: string, place: SectionPlace): boolean {
+  const line = job.toLowerCase();
+  const opens = /\b(open|opens|opening)\b/.test(line) || /\bhooks the reader\b/.test(line);
+  const closes = /\b(close|closes|closing)\b/.test(line) || /pulls the paper together/.test(line);
+  if (place === "middle") return !opens && !closes;
+  if (place === "first") return !closes;
+  return !opens;
+}
+
 /** A role line. It never repeats the section title. */
 export function roleJob(role: SectionRole): string {
   if (role === "opening") return "The opening hooks the reader and says what the paper will argue.";
@@ -57,7 +77,16 @@ function sectionRole(input: {
   title: string;
   previousTitle?: string | null;
   previousJob?: string | null;
+  place?: SectionPlace | null;
 }): SectionRole {
+  if (input.place === "first") return "opening";
+  if (input.place === "last") return "closing";
+  if (input.place === "middle") {
+    const mid = kindOfSection(input.title);
+    if (mid === "counterargument") return "counter";
+    if (mid === "body") return "body";
+    return "part";
+  }
   const kind = kindOfSection(input.title);
   if (kind === "intro") return "opening";
   if (kind === "conclusion") return "closing";
@@ -122,6 +151,8 @@ export function sectionJob(input: {
   plan?: string | null;
   previousTitle?: string | null;
   previousJob?: string | null;
+  /** First opens, last closes, middle develops. Omit only for a section with no neighbors. */
+  place?: SectionPlace | null;
   /** A line from the model. Rejected when it repeats the title or is empty. */
   modelJob?: string | null;
 }): string {
@@ -133,18 +164,33 @@ export function sectionJob(input: {
     input.previousTitle &&
     previous.toLowerCase() !== title.toLowerCase() &&
     !echoesTitle(previous, title) &&
-    sameSectionMeaning(input.previousTitle, title)
+    sameSectionMeaning(input.previousTitle, title) &&
+    (!input.place || jobFitsPlace(previous, input.place))
   ) {
     return capitalizeJobLead(previous);
   }
-  const kind = kindOfSection(title);
   const model = acceptModelJob(input.modelJob, title);
+  const modelOk = model && (!input.place || jobFitsPlace(model, input.place)) ? model : null;
+  if (input.place === "first") {
+    const opener = kindOfSection(title) === "intro" ? defaultJob("intro", title) : roleJob("opening");
+    return capitalizeJobLead(modelOk ?? opener);
+  }
+  if (input.place === "last") {
+    const closer = kindOfSection(title) === "conclusion" ? defaultJob("conclusion", title) : roleJob("closing");
+    return capitalizeJobLead(modelOk ?? closer);
+  }
+  if (input.place === "middle") {
+    const mid = kindOfSection(title);
+    const fallback = mid === "counterargument" ? defaultJob(mid, title) : mid === "body" ? defaultJob(mid, title) : roleJob("part");
+    return capitalizeJobLead(modelOk ?? fallback);
+  }
+  const kind = kindOfSection(title);
   if (kind === "intro" || kind === "conclusion" || kind === "counterargument" || kind === "body") {
-    return capitalizeJobLead(model ?? defaultJob(kind, title));
+    return capitalizeJobLead(modelOk ?? defaultJob(kind, title));
   }
   const role = sectionRole(input);
-  if (model && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(model))) {
-    return capitalizeJobLead(model);
+  if (modelOk && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(modelOk))) {
+    return capitalizeJobLead(modelOk);
   }
   return capitalizeJobLead(roleJob(role));
 }
