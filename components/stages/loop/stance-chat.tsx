@@ -20,6 +20,7 @@ import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import { LeadBatchView } from "@/components/coaching/lead-batch";
 import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
+import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
 import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
@@ -84,6 +85,7 @@ export type StanceSectionView = {
   concept: string | null;
   teachAspect: string | null;
   chosenLead: string | null;
+  continued?: boolean;
   logic: {
     result: {
       tier: "pass" | "moderate" | "strong";
@@ -126,6 +128,8 @@ export type StanceHandlers = {
 
 type Props = {
   paperId: string;
+  /** Demo / older papers keep the STAGE 2 · STANCE eyebrow. North-star papers hide it. */
+  legacyStageBar?: boolean;
   /** P3: the paper's stored sources (readings they gave us, pages Pau found), placed per section. */
   sources?: MaterialSummary[];
   intro: {
@@ -759,7 +763,7 @@ export function StanceChat(props: Props) {
   return (
     <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2">
       <SpeakNew scope={`${paperId}:stage2`} items={speak} />
-      <ChatHeader eyebrow="Stage 2 · Stance" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
+      <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 2 · Stance"} eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
       <FocusBar
         onPast={() => setPanel("past")}
         hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
@@ -902,6 +906,20 @@ export function StanceChat(props: Props) {
 
           {kind === "confirm" ? (
             <>
+              {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r ? (
+                <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined} data-logic-settled="">
+                  <LogicCheckpoint
+                    phase={r.tier === "strong" ? "strong" : "moderate"}
+                    reason={r.reason}
+                    claimQuote={r.studentClaimRef?.quote}
+                    assignmentQuote={r.citedTerm?.quote}
+                    questions={r.alternativeAngles.map((a) => a.question)}
+                    settled
+                    onContinue={() => undefined}
+                    onChoice={() => undefined}
+                  />
+                </div>
+              ) : null}
               {section.mode !== "memory" ? (
                 <dl className="space-y-1 text-[16px] leading-[1.6]">
                   {visibleSourceLead(section.chosenLead) ? (
@@ -964,7 +982,10 @@ export function StanceChat(props: Props) {
                     : choice === "reframe" ? "Reframe it"
                     : choice === "continued" ? LOGIC_CONTINUE
                     : "Continue";
-                  h.logicResult(choice === "yes" || choice === "tweak" ? "pass" : choice, [pau(paras.join(" ")), pick(choice === "continued" ? LOGIC_CONTINUE : label)]);
+                  h.logicResult(
+                    choice === "yes" || choice === "tweak" ? "pass" : choice,
+                    choice === "continued" ? [pick(LOGIC_CONTINUE)] : [pau(paras.join(" ")), pick(label)],
+                  );
                 }}
               />
             </div>

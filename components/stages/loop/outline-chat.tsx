@@ -38,6 +38,7 @@ export type OutlineSectionView = { key: string; title: string; needs: string; id
 
 type Props = {
   paperId: string;
+  legacyStageBar?: boolean;
   /** P3: the paper's stored sources, placed per section. */
   sources?: MaterialSummary[];
   persist: boolean;
@@ -354,7 +355,7 @@ export function OutlineChat(props: Props) {
   return (
     <div className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="3">
       <SpeakNew scope={`${paperId}:stage3`} items={speak} />
-      <ChatHeader eyebrow="Stage 3 · Outline" eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
+      <ChatHeader eyebrow={props.legacyStageBar === false ? "" : "Stage 3 · Outline"} eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
       {/* QA 7:11 AM: the mapped outline, visible and editable: each section, its purpose, their points in their words. */}
       <FocusBar onPast={() => setPanel("past")} hasPast={transcript.length > 0 || Boolean(props.earlier?.length)} />
       {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Stage 3 · Outline")} onClose={() => setPanel(null)} /> : null}

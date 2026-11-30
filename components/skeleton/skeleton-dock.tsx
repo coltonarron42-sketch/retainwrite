@@ -403,7 +403,7 @@ function SectionList({ sections, interactive, onOpen }: { sections: PaperSection
                 <span className="skel-summary-clamp block">{summary}</span>
               </span>
             ) : (
-              <span className="mt-2 block text-center text-[13px] font-medium capitalize text-ds-attention-on-ink" data-skeleton-attention>
+              <span className="mt-2 block text-center text-[13px] font-medium text-ds-attention-on-ink" data-skeleton-attention>
                 {NEEDS_ATTENTION}
               </span>
             )}

@@ -20,6 +20,8 @@ type Props = {
   claimQuote?: string;
   assignmentQuote?: string;
   questions?: string[];
+  /** After Continue anyway: keep the card, hide its choices so Yes / Not yet stay the lock row. */
+  settled?: boolean;
   onContinue: () => void;
   onChoice: (choice: "yes" | "tweak" | "keep" | "adjust" | "new_angle" | "revise" | "reframe" | "continued") => void;
 };
@@ -30,6 +32,7 @@ export function LogicCheckpoint({
   claimQuote,
   assignmentQuote,
   questions = [],
+  settled = false,
   onContinue,
   onChoice,
 }: Props) {
@@ -85,7 +88,7 @@ export function LogicCheckpoint({
           </ul>
         ) : null}
         <p className="mt-3 text-[16px] font-medium text-ds-ink">{LOGIC_WRITER}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-3" data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
+        {settled ? null : <div className="mt-4 flex flex-wrap items-center gap-3" data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
           <DsButton
             type="button"
             size="sm"
@@ -103,7 +106,7 @@ export function LogicCheckpoint({
           <DsButton type="button" size="sm" variant="ghost" onClick={() => onChoice("continued")}>
             {LOGIC_CONTINUE}
           </DsButton>
-        </div>
+        </div>}
       </section>
     );
   }
@@ -151,6 +154,8 @@ export function LogicCheckpoint({
           ))}
         </ul>
       ) : null}
+      {settled ? null : (
+      <>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
         <DsButton type="button" className="w-full sm:w-auto" onClick={() => onChoice("revise")}>
           Revise my claim
@@ -175,6 +180,8 @@ export function LogicCheckpoint({
           Reframe it
         </button>
       </div>
+      </>
+      )}
     </section>
   );
 }
