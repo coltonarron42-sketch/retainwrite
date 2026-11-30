@@ -192,7 +192,7 @@ function shortSource(raw: string): string | null {
   return raw.slice(0, 100).replace(/\s+\S*$/, "") + "…";
 }
 
-function sourcesPhrase(req: AssignmentRequirements): string | null {
+export function sourcesPhrase(req: AssignmentRequirements): string | null {
   const sources = req.requiredSources.value;
   if (!sources) return null;
   const named = namedSource(req);

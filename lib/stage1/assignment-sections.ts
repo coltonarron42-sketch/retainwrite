@@ -102,6 +102,8 @@ export function sectionsFromSheet(sheetText: string): string[] {
 export function assignmentSections(input: {
   structuralRequirements?: string[] | null;
   mustInclude?: string[] | null;
+  /** Student-named coaching sections when the sheet named none. Not mustInclude (format/length/citation). */
+  namedByStudent?: string[] | null;
   sheetText?: string | null;
 }): PaperSectionPlan[] {
   const fromStruct = (input.structuralRequirements ?? []).map((s) => s.trim()).filter(Boolean);
@@ -114,17 +116,18 @@ export function assignmentSections(input: {
     if (other.length > plan.length) plan = other;
   }
   // Student-named sections (Stage 2 empty-sections path) when the sheet named none.
-  if (!plan.length) plan = coachingSectionsFromTitles(input.mustInclude ?? []);
+  if (!plan.length) plan = coachingSectionsFromTitles(input.namedByStudent ?? []);
   return plan;
 }
 
 export function assignmentSectionsFromRequirements(
   req: Pick<AssignmentRequirements, "structuralRequirements"> | null | undefined,
-  extra?: { mustInclude?: string[] | null; sheetText?: string | null },
+  extra?: { mustInclude?: string[] | null; sheetText?: string | null; namedByStudent?: string[] | null },
 ): PaperSectionPlan[] {
   return assignmentSections({
     structuralRequirements: req?.structuralRequirements?.value ?? null,
     mustInclude: extra?.mustInclude,
+    namedByStudent: extra?.namedByStudent,
     sheetText: extra?.sheetText,
   });
 }
