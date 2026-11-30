@@ -34,9 +34,9 @@ export function StageProgress({ paperId, current, statuses }: Props) {
                 aria-hidden
                 className={cn(
                   "block h-1 w-full rounded-full transition-colors duration-150",
-                  state === "current" && "bg-ds-accent",
-                  state === "done" && "bg-ds-sage",
-                  state === "open" && "bg-ds-sage/40",
+                  state === "current" && "bg-ds-amber",
+                  state === "done" && "bg-ds-accent",
+                  state === "open" && "bg-ds-border",
                   state === "locked" && "bg-ds-border",
                 )}
               />

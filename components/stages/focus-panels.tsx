@@ -30,7 +30,7 @@ function Overlay({ label, onClose, children, side = false, data }: { label: stri
         className={
           side
             ? "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-[16px] border border-ds-border bg-ds-surface shadow-ds-card md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[380px] md:rounded-none md:border-y-0 md:border-r-0"
-            : "absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-[16px] border border-ds-border bg-ds-surface shadow-ds-card md:inset-x-auto md:left-1/2 md:top-[8vh] md:bottom-auto md:max-h-[84vh] md:w-[680px] md:-translate-x-1/2 md:rounded-[12px]"
+            : "absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-[16px] border border-ds-border bg-ds-surface shadow-ds-card md:inset-x-auto md:left-1/2 md:top-[8vh] md:bottom-auto md:max-h-[84vh] md:w-[680px] md:-translate-x-1/2 md:rounded-[10px]"
         }
       >
         <div className="flex items-center justify-between gap-2 border-b border-ds-border px-5 py-3">

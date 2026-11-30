@@ -18,11 +18,12 @@ export async function SiteHeader({ minimal = false, tone = "default" }: Props = 
     return (
       <header className="border-b border-ds-border px-6 py-4 md:px-16">
         <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <Link
-            href="/"
-            className="ds-focus rounded-[8px] font-display text-[20px] font-semibold leading-[1.2] text-ds-ink"
-          >
-            RetainWrite
+          <Link href="/" className="ds-focus inline-flex shrink-0 rounded-[8px]">
+            <img
+              src="/brand/RetainWrite-lockup-horizontal-light.svg"
+              alt="RetainWrite"
+              className="h-8 w-auto md:h-10"
+            />
           </Link>
           {minimal ? null : (
             <nav className="flex flex-wrap items-center gap-x-2 gap-y-2 md:gap-x-4">
@@ -68,23 +69,24 @@ export async function SiteHeader({ minimal = false, tone = "default" }: Props = 
   return (
     <header className="absolute inset-x-0 top-0 z-20">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 md:px-8">
-        <Link
-          href="/"
-          className="font-display text-xl tracking-tight text-rw-ink md:text-2xl"
-        >
-          RetainWrite
+        <Link href="/" className="inline-flex shrink-0 rounded-[8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ds-accent">
+          <img
+            src="/brand/RetainWrite-lockup-horizontal-light.svg"
+            alt="RetainWrite"
+            className="h-8 w-auto md:h-10"
+          />
         </Link>
         {minimal ? null : (
           <nav className="flex items-center gap-2 md:gap-3">
             <Link
               href="/ai-checker"
-              className="hidden text-sm font-medium text-rw-ink/70 hover:text-rw-ink sm:inline"
+              className="hidden text-sm font-medium text-ds-muted hover:text-ds-ink sm:inline"
             >
               AI checker
             </Link>
             <Link
               href="/pricing"
-              className="hidden text-sm font-medium text-rw-ink/70 hover:text-rw-ink sm:inline"
+              className="hidden text-sm font-medium text-ds-muted hover:text-ds-ink sm:inline"
             >
               Pricing
             </Link>
@@ -93,7 +95,7 @@ export async function SiteHeader({ minimal = false, tone = "default" }: Props = 
                 <Button asChild size="sm" variant="secondary">
                   <Link href="/app">My papers</Link>
                 </Button>
-                <LogOutButton className="text-sm font-medium text-rw-ink/70 hover:text-rw-ink" />
+                <LogOutButton className="text-sm font-medium text-ds-ink hover:text-ds-muted" />
               </>
             ) : (
               <>

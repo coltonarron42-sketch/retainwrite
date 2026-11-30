@@ -556,6 +556,7 @@ export function DraftingStage({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="Start here. It doesn't need to be perfect."
+                className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"
               />
               <SaveStatus status={draftStatus} />
               <p className="text-xs text-rw-ink/75">{wordCount([...sentences, draft].join(" "))} words</p>

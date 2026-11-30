@@ -56,7 +56,7 @@ export function Dashboard({
           </Link>
         </div>
 
-        <ul className="mt-8 divide-y divide-ds-border rounded-[12px] border border-ds-border bg-ds-surface shadow-ds-card">
+        <ul className="mt-8 divide-y divide-ds-border rounded-[10px] border border-ds-border bg-ds-surface shadow-ds-card">
           {papers.length === 0 && (
             <li className="p-8 text-[16px] leading-[1.6] text-ds-muted">
               No papers yet. Start your first free paper to begin Stage 1 intake.
@@ -75,7 +75,14 @@ export function Dashboard({
                 >
                   {paper.title || "Untitled paper"}
                 </Link>
-                <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
+                <p className="mt-2 inline-flex items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
+                  {paperListStatus(paper, { hasDraft: paper.has_draft }) === "Ready" ? (
+                    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="text-ds-sage">
+                      <path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : (
+                    <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
+                  )}
                   {paperListStatus(paper, { hasDraft: paper.has_draft })}
                 </p>
               </div>

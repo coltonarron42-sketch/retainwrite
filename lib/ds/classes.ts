@@ -20,4 +20,4 @@ export const dsSelect =
   "ds-focus flex h-12 w-full rounded-[8px] border border-ds-border bg-ds-surface px-4 text-[16px] text-ds-ink";
 export const dsEyebrow = "text-[13px] font-semibold uppercase tracking-wider text-ds-muted";
 export const dsH1 = "font-display text-[32px] font-semibold leading-[1.2] text-ds-ink";
-export const dsCard = "rounded-[12px] border border-ds-border bg-ds-surface shadow-ds-card";
+export const dsCard = "rounded-[10px] border border-ds-border bg-ds-surface shadow-ds-card";

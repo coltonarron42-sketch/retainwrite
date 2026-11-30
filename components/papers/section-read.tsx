@@ -37,7 +37,7 @@ export function SectionRead({
         {title}
       </h2>
       {written ? (
-        <div className="mt-6 rounded-[12px] bg-ds-surface px-5 py-5 text-[16px] leading-[1.6] text-ds-ink" data-section-written>
+        <div className="mt-6 rounded-[10px] bg-ds-surface px-5 py-5 text-[16px] leading-[1.6] text-ds-ink" data-section-written>
           {written.split("\n").filter((line) => line.trim()).map((line, index) => (
             <p key={`${index}-${line.slice(0, 24)}`} className={index ? "mt-3" : ""}>
               {line}

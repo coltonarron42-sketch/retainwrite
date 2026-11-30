@@ -139,7 +139,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
         title="The Skeleton"
         data-skeleton-open
         data-skeleton-tab
-        className="ds-focus fixed right-0 top-[38%] z-30 flex h-14 w-7 items-center justify-center rounded-l-[10px] border border-r-0 border-white/10 bg-ds-ink text-ds-on-ink-muted shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-[width,background-color] duration-150 hover:w-9 hover:bg-ds-ink md:h-16 md:w-9 md:hover:w-11"
+        className="ds-focus fixed right-0 top-[38%] z-30 flex h-14 w-7 items-center justify-center rounded-l-[10px] border border-r-0 border-white/10 bg-ds-dark text-ds-on-dark-muted transition-[width,background-color] duration-150 hover:w-9 hover:bg-ds-dark md:h-16 md:w-9 md:hover:w-11"
         style={{ marginRight: "env(safe-area-inset-right)" }}
       >
         <SpineIcon />
@@ -292,7 +292,7 @@ export function SkeletonOverlay({
       data-skeleton-panel
       data-skeleton-overlay
       onKeyDown={onKeyDown}
-      className={`skel-overlay fixed inset-0 z-[70] flex flex-col bg-ds-ink text-ds-on-ink ${shown ? "skel-overlay-in" : ""}`}
+      className={`skel-overlay fixed inset-0 z-[70] flex flex-col bg-ds-dark text-ds-on-dark ${shown ? "skel-overlay-in" : ""}`}
       style={{ height: "100dvh", paddingTop: "env(safe-area-inset-top)", paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 md:px-8 md:py-5">
@@ -422,7 +422,12 @@ function SectionList({ sections, interactive, onOpen }: { sections: PaperSection
                 <span className="skel-summary-clamp block">{summary}</span>
               </span>
             ) : (
-              <span className="mt-2 block text-center text-[13px] font-medium text-ds-attention-on-ink" data-skeleton-attention>
+              <span className="mt-2 inline-flex items-center justify-center gap-1.5 text-center text-[13px] font-medium text-ds-attention-on-ink" data-skeleton-attention>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <circle cx="6" cy="6" r="4.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M6 3.4v2.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  <circle cx="6" cy="8.5" r="0.7" fill="currentColor" />
+                </svg>
                 {NEEDS_ATTENTION}
               </span>
             )}

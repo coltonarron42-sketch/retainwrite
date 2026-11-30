@@ -72,7 +72,7 @@ export function LeadBatchView({
   return (
     <div className="space-y-4" data-lead-batch>
       {searchTerms?.length ? (
-        <div className="rounded-[12px] border border-ds-border bg-ds-surface p-4" data-search-terms>
+        <div className="rounded-[10px] border border-ds-border bg-ds-surface p-4" data-search-terms>
           <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">Search terms</p>
           <ul className="mt-2 space-y-2">
             {searchTerms.map((row) => (
@@ -92,7 +92,7 @@ export function LeadBatchView({
       ) : null}
       <ul className="space-y-3" aria-label="Directions to check" data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
         {ranked.map((lead) => (
-          <li key={lead.name} className="rounded-[12px] border border-ds-border bg-ds-surface p-4">
+          <li key={lead.name} className="rounded-[10px] border border-ds-border bg-ds-surface p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="font-medium text-ds-ink">
                 {lead.rank ? <span className="mr-2 text-[13px] text-ds-muted">#{lead.rank}</span> : null}
@@ -114,7 +114,7 @@ export function LeadBatchView({
         ))}
       </ul>
       {wildcard ? (
-        <div className="rounded-[12px] border border-dashed border-ds-border bg-ds-page p-4" data-wildcard-lead data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
+        <div className="rounded-[10px] border border-dashed border-ds-border bg-ds-page p-4" data-wildcard-lead data-choice-row style={{ scrollMarginBottom: "calc(var(--rw-dock-h, 0px) + 16px)" }}>
           <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{OUTSIDE_THE_BOX}</p>
           <div className="mt-1 flex flex-wrap items-start justify-between gap-2">
             <p className="font-medium text-ds-ink">{wildcard.name}</p>
@@ -130,7 +130,7 @@ export function LeadBatchView({
         </div>
       ) : null}
       {capReached && searchPrompt ? (
-        <div className="rounded-[12px] bg-ds-surface p-4 text-[15px]">
+        <div className="rounded-[10px] bg-ds-surface p-4 text-[15px]">
           <p className="font-medium text-ds-ink">Search it yourself</p>
           <p className="mt-2 text-ds-muted">{searchPrompt}</p>
         </div>

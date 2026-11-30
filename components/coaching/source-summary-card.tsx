@@ -61,7 +61,7 @@ export function SourceSummaryCardView({
 
   if (dropped || !card) {
     return (
-      <div className="space-y-3 rounded-[12px] border border-ds-border bg-ds-surface p-4" data-source-dropped>
+      <div className="space-y-3 rounded-[10px] border border-ds-border bg-ds-surface p-4" data-source-dropped>
         <p className="text-[16px] text-ds-ink">{LEAD_DROPPED}</p>
         <div className="flex flex-wrap gap-2">
           {onShowMore ? (
@@ -101,7 +101,7 @@ export function SourceSummaryCardView({
   const useCheck = studentUseOk(studentUse);
 
   return (
-    <article className="space-y-3 rounded-[12px] border border-ds-border bg-ds-surface p-4" data-source-card>
+    <article className="space-y-3 rounded-[10px] border border-ds-border bg-ds-surface p-4" data-source-card>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium text-ds-ink">{card.location || "Source"}</p>
         <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-sage-ink">

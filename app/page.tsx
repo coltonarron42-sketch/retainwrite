@@ -12,8 +12,12 @@ export default async function HomePage() {
       </main>
       <footer className="border-t border-ds-border px-6 py-12 text-[13px] leading-[1.6] text-ds-muted md:px-16">
         <div className="mx-auto flex max-w-[1100px] flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <a href="/" className="ds-focus w-fit rounded-[8px] font-display text-[20px] font-semibold leading-[1.2] text-ds-ink">
-            RetainWrite
+          <a href="/" className="ds-focus inline-flex w-fit rounded-[8px]">
+            <img
+              src="/brand/RetainWrite-lockup-horizontal-light.svg"
+              alt="RetainWrite"
+              className="h-8 w-auto md:h-10"
+            />
           </a>
           <div className="flex gap-4">
             <a href="/terms" className="ds-focus rounded-[8px] transition-colors duration-150 hover:text-ds-ink">

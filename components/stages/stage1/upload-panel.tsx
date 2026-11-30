@@ -193,7 +193,7 @@ export function UploadPanel({
     <div className="space-y-6">
       <div
         className={cn(
-          "rounded-[12px] border-2 border-dashed px-6 py-8 text-center transition-colors duration-150",
+          "rounded-[10px] border-2 border-dashed px-6 py-8 text-center transition-colors duration-150",
           dragging
             ? "border-ds-accent bg-ds-surface"
             : "border-ds-border bg-ds-surface",

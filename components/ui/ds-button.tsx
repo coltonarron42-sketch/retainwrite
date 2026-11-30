@@ -19,7 +19,7 @@ export interface DsButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
 
 const SMALL: Record<Variant, string> = {
   primary:
-    "ds-focus inline-flex min-h-[40px] items-center justify-center rounded-[8px] bg-ds-ink px-4 text-[16px] font-semibold text-white transition-colors duration-150 hover:bg-ds-muted",
+    "ds-focus inline-flex min-h-[40px] items-center justify-center rounded-[8px] bg-ds-accent px-4 text-[16px] font-semibold text-white transition-colors duration-150 hover:bg-ds-accent-hover",
   secondary:
     "ds-focus inline-flex min-h-[40px] items-center justify-center rounded-[8px] border border-ds-border bg-ds-surface px-4 text-[16px] font-semibold text-ds-ink transition-colors duration-150 hover:border-ds-accent",
   ghost:

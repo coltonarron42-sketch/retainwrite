@@ -3642,7 +3642,7 @@ export function AssignmentIntake({
             aria-modal="true"
             aria-label="View source"
           >
-            <div className="max-h-[70vh] w-full max-w-[560px] overflow-auto rounded-[12px] border border-ds-border bg-ds-surface p-8 font-ds-sans shadow-ds-card">
+            <div className="max-h-[70vh] w-full max-w-[560px] overflow-auto rounded-[10px] border border-ds-border bg-ds-surface p-8 font-ds-sans shadow-ds-card">
               <p className={dsEyebrow}>
                 View source · {viewSource.label}
               </p>
@@ -3716,9 +3716,9 @@ function CardField({
 }) {
   return (
     <div
-      className={`rounded-[12px] border p-6 ${
+      className={`rounded-[10px] border p-6 ${
         attention && !confirmed
-          ? "border-[rgba(212,160,23,0.5)] bg-[rgba(212,160,23,0.08)]"
+          ? "border-ds-accent bg-ds-accent-wash"
           : "border-ds-border bg-ds-surface"
       }`}
     >
@@ -3731,7 +3731,7 @@ function CardField({
           </span>
         ) : attention ? (
           <span className="inline-flex items-center gap-2 text-[13px] text-ds-ink">
-            <span className="h-2 w-2 rounded-full bg-ds-amber" aria-hidden />
+            <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
             Needs a look
           </span>
         ) : null}

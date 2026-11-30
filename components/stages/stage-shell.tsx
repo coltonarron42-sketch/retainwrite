@@ -118,7 +118,7 @@ export function StageShell({
       {progress}
       {review ? (
         <div className={stage <= 3 ? "mx-auto w-full max-w-[728px] px-6" : "px-6 md:px-16"} data-stage-view="review">
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-ds-page px-4 py-3 font-ds-sans text-[15px] text-ds-ink">
             <span>You&apos;re looking back at saved work.</span>
             <Button asChild size="sm">
               <a href={backHref} data-stage-back>{backLabel}</a>

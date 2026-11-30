@@ -21,8 +21,12 @@ export function HomeHero() {
 
       <div className="mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-5 pb-16 pt-28 md:justify-center md:px-8 md:pb-24 md:pt-24">
         <div className="max-w-xl animate-rise">
-          <p className="font-display text-5xl leading-[0.95] tracking-tight text-rw-ink sm:text-6xl md:text-7xl">
-            RetainWrite
+          <p>
+            <img
+              src="/brand/RetainWrite-lockup-horizontal-light.svg"
+              alt="RetainWrite"
+              className="h-10 w-auto"
+            />
           </p>
           <h1 className="mt-5 max-w-md text-2xl font-semibold leading-snug text-rw-ink/90 md:text-3xl">
             Write your paper. Keep the learning.

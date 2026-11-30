@@ -68,7 +68,7 @@ export function HomeEditorial({ startHref }: { startHref: string }) {
           id="home-title"
           className="mt-2 font-display text-[32px] font-semibold leading-[1.2] text-ds-ink"
         >
-          We meet you where you are
+          We meet you <span className="bg-ds-amber text-ds-ink">where you are</span>
         </h1>
         <ul className="mt-6 space-y-3">
           {WE_GOT_YOU.map((line) => (
@@ -114,7 +114,7 @@ export function HomeEditorial({ startHref }: { startHref: string }) {
         </h2>
         <ul className="mt-8 grid gap-4 sm:grid-cols-3">
           {RESULTS.map((r) => (
-            <li key={r.name} className="rounded-[12px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
+            <li key={r.name} className="rounded-[10px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
               <h3 className="font-display text-[20px] font-semibold leading-[1.2] text-ds-ink">{r.name}</h3>
               <p className="mt-4 text-[16px] leading-[1.6] text-ds-muted">{r.copy}</p>
             </li>
@@ -131,7 +131,7 @@ export function HomeEditorial({ startHref }: { startHref: string }) {
           helps you pick a direction. Then you build the paper sentence by sentence while Pau
           asks the questions. You drive.
         </p>
-        <ul className="mt-8 rounded-[12px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
+        <ul className="mt-8 rounded-[10px] border border-ds-border bg-ds-surface p-8 shadow-ds-card">
           {PROOF_POINTS.map((point, index) => (
             <li
               key={point}

@@ -34,7 +34,7 @@ export function AuthShell({
             </p>
           ) : null}
           {notices}
-          <div className="mt-6 rounded-[12px] border border-ds-border bg-ds-surface p-6 shadow-ds-card md:mt-8 md:p-8">
+          <div className="mt-6 rounded-[10px] border border-ds-border bg-ds-surface p-6 shadow-ds-card md:mt-8 md:p-8">
             {children}
           </div>
         </div>

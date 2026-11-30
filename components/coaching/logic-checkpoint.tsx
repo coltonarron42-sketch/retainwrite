@@ -38,7 +38,7 @@ export function LogicCheckpoint({
 }: Props) {
   if (phase === "opener") {
     return (
-      <section className="rounded-[12px] border border-ds-border bg-ds-surface p-4">
+      <section className="rounded-[10px] border border-ds-border bg-ds-surface p-4">
         <p className="font-medium text-ds-ink">{LOGIC_OPENER}</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <DsButton type="button" onClick={() => onChoice("yes")}>
@@ -66,14 +66,14 @@ export function LogicCheckpoint({
   if (phase === "moderate") {
     return (
       <section
-        className="rounded-[12px] bg-ds-amber-wash p-4"
+        className="rounded-[10px] bg-ds-amber-wash p-4"
         role="status"
         data-logic-tier="moderate"
       >
         <p className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-ink">
           <span
             aria-hidden="true"
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-ds-amber text-[11px] font-bold text-white"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-ds-amber-ink"
           >
             !
           </span>
@@ -113,7 +113,7 @@ export function LogicCheckpoint({
 
   return (
     <section
-      className="rounded-[12px] bg-ds-accent-wash p-4"
+      className="rounded-[10px] bg-ds-accent-wash p-4"
       style={{ borderLeft: "6px solid var(--ds-accent)" }}
       role="alert"
       aria-label={LOGIC_ALERT_LABEL}

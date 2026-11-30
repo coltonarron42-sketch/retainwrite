@@ -89,7 +89,14 @@ function SkeletonPage({
   return (
     <main className="px-6 py-12 font-ds-sans md:px-16">
       <div className="mx-auto max-w-[720px]">
-        <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted" data-paper-status>
+        <p className="inline-flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted" data-paper-status>
+          {status === "Ready" ? (
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="text-ds-sage">
+              <path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
+          )}
           {status}
         </p>
         <h1 className="mt-2 font-display text-[32px] font-semibold leading-[1.2] text-ds-ink">{title}</h1>
@@ -138,7 +145,7 @@ function SkeletonPage({
                         type="button"
                         data-skeleton-block={row.id}
                         onClick={() => setOpenId(row.id)}
-                        className="ds-focus w-full rounded-[12px] border border-ds-border bg-ds-surface px-5 py-4 text-left shadow-ds-card"
+                        className="ds-focus w-full rounded-[10px] border border-ds-border bg-ds-surface px-5 py-4 text-left shadow-ds-card"
                       >
                         <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-ds-sage-wash text-ds-sage-ink" aria-hidden="true" data-skeleton-check>
                           <svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -153,11 +160,12 @@ function SkeletonPage({
                     </li>
                   ) : (
                     <li key={row.id} data-skeleton-empty={row.id}>
-                      <div className="rounded-[12px] border border-dashed border-ds-border px-5 py-4">
+                      <div className="rounded-[10px] border border-dashed border-ds-border px-5 py-4">
                         <span className="block font-display text-[20px] font-semibold leading-[1.2] text-ds-ink" data-skeleton-title>
                           {row.title}
                         </span>
-                        <span className="mt-2 block text-[13px] font-medium text-ds-muted" data-skeleton-attention>
+                        <span className="mt-2 inline-flex items-center gap-2 text-[13px] font-medium text-ds-muted" data-skeleton-attention>
+                          <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
                           {NEEDS_ATTENTION}
                         </span>
                       </div>

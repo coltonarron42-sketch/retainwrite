@@ -1,17 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, JetBrains_Mono, Manrope, Source_Sans_3 } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, JetBrains_Mono, Literata } from "next/font/google";
 import { SITE_URL } from "@/lib/config";
 import "./globals.css";
 
-const display = Fraunces({
+const display = Literata({
   subsets: ["latin"],
   variable: "--font-display",
   weight: ["400", "500", "600", "700"],
 });
 
-// PLAN.md 8.2: Source Sans 3 body and JetBrains Mono. Pages opt in through the
-// `font-ds-sans` / `font-ds-mono` utilities; the homepage uses them first.
-const dsSans = Source_Sans_3({
+// UI and body: Atkinson Hyperlegible Next. JetBrains Mono stays for code.
+const dsSans = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
   variable: "--font-ds-sans",
   weight: ["400", "600", "700"],
@@ -23,7 +22,7 @@ const dsMono = JetBrains_Mono({
   weight: ["400"],
 });
 
-const sans = Manrope({
+const sans = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
   variable: "--font-sans",
   weight: ["400", "500", "600", "700"],
@@ -45,6 +44,14 @@ export const metadata: Metadata = {
   description:
     "A writing coach that meets you where you are. Haven't opened the book, or already have your idea? We got you. You finish a paper you actually understand.",
   metadataBase: new URL(SITE_URL),
+  icons: {
+    icon: [
+      { url: "/brand/RetainWrite-favicon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/brand/RetainWrite-favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/RetainWrite-favicon-64.png", sizes: "64x64", type: "image/png" },
+      { url: "/brand/RetainWrite-favicon.svg", type: "image/svg+xml" },
+    ],
+  },
 };
 
 export default function RootLayout({

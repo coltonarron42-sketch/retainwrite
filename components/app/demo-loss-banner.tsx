@@ -27,7 +27,7 @@ export function DemoLossBanner() {
   // One thin line at 390 (QA 8:45 PM #3); 48px tap targets stay.
   return (
     <div
-      className="border-b border-[rgba(212,160,23,0.4)] border-l-4 border-l-ds-amber bg-[rgba(212,160,23,0.12)] px-4 font-ds-sans text-[14px] leading-[1.4] text-ds-ink md:px-16"
+      className="border-b border-ds-border border-l-4 border-l-ds-accent bg-ds-band px-4 font-ds-sans text-[14px] leading-[1.4] text-ds-ink md:px-16"
       role="status"
       data-demo-banner
     >

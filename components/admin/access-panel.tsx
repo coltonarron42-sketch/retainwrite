@@ -60,7 +60,7 @@ export function AccessPanel({ rows, selfId }: { rows: Row[]; selfId: string }) {
           {message}
         </p>
       ) : null}
-      <ul className="mt-8 divide-y divide-ds-border rounded-[12px] border border-ds-border bg-ds-surface">
+      <ul className="mt-8 divide-y divide-ds-border rounded-[10px] border border-ds-border bg-ds-surface">
         {rows.map((row) => (
           <li key={row.userId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
             <div>

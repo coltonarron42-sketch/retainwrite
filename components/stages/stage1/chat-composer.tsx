@@ -606,7 +606,7 @@ export function ChatComposer({
     <div className="relative">
       <div
         className={cn(
-          "rounded-[12px] border bg-ds-surface shadow-ds-card transition-shadow duration-150 focus-within:ring-2 focus-within:ring-ds-accent focus-within:ring-offset-2",
+          "rounded-[10px] border bg-ds-surface shadow-ds-card transition-shadow duration-150 focus-within:ring-2 focus-within:ring-ds-accent focus-within:ring-offset-2",
           dragging ? "border-ds-accent" : "border-ds-border",
         )}
         onDragEnter={(e) => {
@@ -808,7 +808,7 @@ export function ChatComposer({
           id={menuId}
           role="menu"
           aria-label="Add a photo or file"
-          className="mt-2 w-full rounded-[12px] border border-ds-border bg-ds-surface p-2 shadow-ds-card sm:w-[320px]"
+          className="mt-2 w-full rounded-[10px] border border-ds-border bg-ds-surface p-2 shadow-ds-card sm:w-[320px]"
         >
           {MENU.map(([key, label, Icon]) => (
             <button

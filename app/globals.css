@@ -3,32 +3,37 @@
 @tailwind utilities;
 
 :root {
-  --rw-ink: #16312b;
-  --rw-paper: #eef4f1;
-  --rw-teal: #0f766e;
-  --rw-sky: #9ec9c3;
-  --rw-mist: #d7e8e2;
+  /* Same greens as the site look, so older rw utilities are not a second palette. */
+  --rw-ink: #151915;
+  --rw-paper: #f5f5f1;
+  --rw-teal: #0b6909;
+  --rw-sky: #b5c9b8;
+  --rw-mist: #ecf3ea;
 
-  /* PLAN.md 8.1 Design System — Editorial-Warm */
-  --ds-page: #faf7f2;
+  /* Approved site look. See docs/design/PAPER-COACH-VISUAL.md */
+  --ds-page: #f5f5f1;
   --ds-surface: #ffffff;
-  --ds-ink: #1c2b2d;
-  --ds-muted: #4f5d60; /* QA 3:35 D: >= 5.9:1 on cream #F7EFE0 */
-  --ds-faint: #5f6b6e; /* readable as text: >= 4.8:1 on cream */
-  --ds-accent: #c4785a;
-  --ds-sage: #7a9e7e;
-  --ds-amber: #d4a017;
-  --ds-error: #c0392b;
-  --ds-border: #e8e2da;
-  /* Proposed Editorial-Warm tokens (coder-spec DESIGN-SYSTEM.md §1.2) */
-  --ds-sage-ink: #3f6b47;
-  --ds-amber-ink: #7a5800;
-  --ds-accent-wash: #f8ede7;
-  --ds-amber-wash: #fbf3dc;
-  --ds-sage-wash: #eef4ee;
-  --ds-on-ink-muted: #aeb8b9;
-  --ds-on-ink: #d9dede;
-  --ds-attention-on-ink: #e9c46a;
+  --ds-band: #ecf3ea;
+  --ds-ink: #151915;
+  --ds-muted: #464d46;
+  --ds-faint: #566056;
+  --ds-accent: #0b6909;
+  --ds-accent-hover: #014501;
+  --ds-sage: #0e6b6b;
+  --ds-amber: #fec100;
+  --ds-error: #b42318;
+  --ds-border: #dcdfd7;
+  --ds-sage-ink: #0e6b6b;
+  --ds-amber-ink: #7a5600;
+  --ds-accent-wash: #e7f1e5;
+  --ds-amber-wash: #f7f6f1;
+  --ds-sage-wash: #e7f3f3;
+  --ds-dark: #0f2414;
+  --ds-on-dark: #f1f5f1;
+  --ds-on-dark-muted: #b5c9b8;
+  --ds-on-ink-muted: #b5c9b8;
+  --ds-on-ink: #f1f5f1;
+  --ds-attention-on-ink: #fec100;
 }
 
 html,
@@ -48,9 +53,9 @@ body {
 
 .bg-hero-atmosphere {
   background:
-    radial-gradient(120% 80% at 10% 20%, #f7fbf9 0%, transparent 55%),
-    radial-gradient(90% 70% at 85% 30%, #b7d8d1 0%, transparent 50%),
-    linear-gradient(160deg, #e7f2ee 0%, #cfe3dc 45%, #a9cfc6 100%);
+    radial-gradient(120% 80% at 10% 20%, #ffffff 0%, transparent 55%),
+    radial-gradient(90% 70% at 85% 30%, #ecf3ea 0%, transparent 50%),
+    linear-gradient(160deg, #f5f5f1 0%, #ecf3ea 45%, #e7f1e5 100%);
 }
 
 .hero-notebook {
@@ -96,8 +101,7 @@ body {
   }
 }
 
-/* PLAN.md 8.4 buttons. Terracotta with white text is 3.4:1, so the label is
-   large text (19px bold) to meet WCAG AA (8.7). */
+/* Primary action: 48px, radius 8, accent fill, white label. No button shadow. */
 @layer components {
   .ds-btn-primary,
   .ds-btn-secondary,
@@ -119,10 +123,12 @@ body {
   .ds-btn-primary {
     background: var(--ds-accent);
     color: #ffffff;
-    box-shadow: 0 2px 8px rgba(196, 120, 90, 0.25);
+    box-shadow: none;
   }
-  .ds-btn-primary:hover {
-    box-shadow: 0 4px 16px rgba(196, 120, 90, 0.32);
+  .ds-btn-primary:hover,
+  .ds-btn-primary:active {
+    background: var(--ds-accent-hover);
+    box-shadow: none;
   }
   .ds-btn-secondary {
     background: var(--ds-surface);

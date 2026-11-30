@@ -96,7 +96,7 @@ export function CameraCapture({ onCapture, onUseSystemCamera, onClose }: Props) 
       aria-label="Take a photo of the assignment"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(20,24,22,0.7)] p-4"
     >
-      <div className="w-full max-w-[640px] rounded-[12px] bg-ds-surface p-6 shadow-ds-card">
+      <div className="w-full max-w-[640px] rounded-[10px] bg-ds-surface p-6 shadow-ds-card">
         <p className="font-display text-[20px] font-semibold leading-[1.2] text-ds-ink">Use camera</p>
         {state.kind === "asking" ? (
           <p className="mt-2 text-[16px] leading-[1.6] text-ds-muted" role="status">
