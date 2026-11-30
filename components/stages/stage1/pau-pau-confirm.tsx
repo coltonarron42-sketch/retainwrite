@@ -45,8 +45,10 @@ type Props = {
   paperId: string;
   requirements: AssignmentRequirements;
   onChange: (next: AssignmentRequirements) => void;
-  /** Saves the confirmed card and moves on to the questions. */
+  /** Saves the confirmed card and moves on (new papers: completes Stage 1). */
   onConfirm: () => void;
+  /** Button on the summary. New papers use "Begin coaching"; older papers keep the default. */
+  confirmLabel?: string;
   onStartOver: () => void;
   confirming: boolean;
   error: string | null;
@@ -94,6 +96,7 @@ export function PauPauConfirm({
   requirements,
   onChange,
   onConfirm,
+  confirmLabel = "Looks right, let's start",
   onStartOver,
   confirming,
   error,
@@ -515,7 +518,7 @@ export function PauPauConfirm({
                 {ask !== "topic" ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <DsButton type="button" size="sm" variant="primary" disabled={replying || confirming} onClick={() => onConfirm()}>
-                      {confirming ? "Saving…" : "Looks right, let's start"}
+                      {confirming ? "Starting…" : confirmLabel}
                     </DsButton>
                   </div>
                 ) : null}

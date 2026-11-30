@@ -30,7 +30,7 @@ const answerSchema = z.object({
 
 const bodySchema = z.object({
   requirements: assignmentRequirementsSchema,
-  answers: z.array(answerSchema).min(1),
+  answers: z.array(answerSchema).default([]),
   leads: z.array(z.record(z.string(), z.unknown())).optional(),
   /** Legacy; ignored (PC-32). */
   keepBaseline: z.boolean().optional(),
@@ -138,8 +138,8 @@ export async function POST(request: Request, ctx: Ctx) {
   let pctx = await readPaperContext(supabase, paperId);
   let startingIdeas = "";
   if (pctx.northstar) {
-    // PC-32 (Colton t221u): Stage 1 is short and sweet. The only hard gate is the confirmed
-    // read-back (plus the confirmed card above). Their idea is optional: "no idea" still advances.
+    // t268u: Stage 1's only hard gate is the confirmed read-back (plus the confirmed card above).
+    // There is no ideas question and no word-count gate. An empty answers list is fine.
     if (pctx.readback && !pctx.readback.confirmed) {
       return NextResponse.json({ error: "Confirm the summary of the assignment first.", reasons: ["readback"], reask: null }, { status: 400 });
     }

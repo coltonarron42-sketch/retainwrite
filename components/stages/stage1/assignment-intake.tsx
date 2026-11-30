@@ -84,7 +84,7 @@ import {
   type SentMessage,
 } from "@/components/stages/stage1/chat-bubbles";
 import { readBackParas } from "@/lib/stage1/pau-pau";
-import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import {
   assertAssignmentConfirmGate,
   markFieldConfirmed,
@@ -601,6 +601,7 @@ export function AssignmentIntake({
   const [aiPolicyAck, setAiPolicyAck] = useState(false);
   const [followupAsked, setFollowupAsked] = useState(false);
   const [checklistConfirmed, setChecklistConfirmed] = useState(false);
+  const cardOkRef = useRef(false);
   // North star (Colton t161u): the paper context — plain read-back, the material
   // summary (Pau's teaching content, never paper text), the options and their decision.
   type BriefView = {
@@ -1085,11 +1086,8 @@ export function AssignmentIntake({
     const northstar = Boolean(brief?.northstar);
     const has = (id: string) => answers.some((a) => a.questionId === id && a.answerText.trim());
     if (northstar) {
-      // PC-32 (Colton t221u/t222u): Stage 1 is short and sweet. After the confirmed read-back, one
-      // light "have you thought about what to write?" and, only if they share an idea, a reflect-back
-      // to confirm (at most one light clarifying question). No material quiz, pick, leader, story or
-      // early take here any more: those live in Stage 2's stance interview.
-      for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push({ id: step.id, kind: "coaching", text: step.text });
+      // t268u: Stage 1 ends at the confirmed summary plus a single Begin coaching button.
+      // The research conversation starts in Stage 2. No ideas / starting-point question here.
       return plan;
     }
     const prepared = false;
@@ -1338,6 +1336,17 @@ export function AssignmentIntake({
       : null;
   // Short Stage 1 (PC-32): the only gate is the confirmed assignment; their idea is optional.
   const shortStage1 = Boolean(brief?.northstar);
+  // New papers: the summary CTA is "Begin coaching". Demo and older papers keep the legacy label.
+  const beginCoachingCta = !demoMode && brief?.northstar !== false;
+  // A refresh after the card was confirmed used to reopen the ideas question; send them back to the summary.
+  useEffect(() => {
+    if (checklistConfirmed) cardOkRef.current = true;
+  }, [checklistConfirmed]);
+  useEffect(() => {
+    if (!brief?.northstar || !checklistConfirmed) return;
+    if (screen === "coaching" || screen === "gate") setScreen("card");
+  }, [brief?.northstar, checklistConfirmed, screen]);
+
   const northstarGate = brief?.northstar && !shortStage1
     ? northstarGateFrom({
         answers,
@@ -1979,9 +1988,18 @@ export function AssignmentIntake({
     upsertDemoPaper(nextPaper);
     setPaper(nextPaper);
     setChecklistConfirmed(true);
+    cardOkRef.current = true;
     // The confirmed read-back joins the paper context; the summary and options start loading now.
-    // Options load right away too (QA 7:02 AM walk: with the catch-up already shown, nothing else asked for them).
-    void briefCall({ action: "confirm_readback" }).then((v) => (v && !v.options ? briefCall({ action: "options" }) : null));
+    const view = await briefCall({ action: "confirm_readback" });
+    if (view && !view.options) void briefCall({ action: "options" });
+    // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
+    if (view?.northstar || briefRef.current?.northstar) {
+      setConfirming(false);
+      await completeStage1();
+      dropSent();
+      pasteMeta.reset();
+      return;
+    }
     setScreen("coaching");
     setQIndex(0);
     dropSent();
@@ -2006,9 +2024,9 @@ export function AssignmentIntake({
   }
 
   function finishCoaching(nextAnswers: IntakeAnswer[]) {
-    // Short Stage 1 (north star, PC-32): no story screen, no early take; straight to the wrap-up.
+    // t268u: short Stage 1 has no wrap-up questions; send them back to the summary + Begin coaching.
     if (shortStage1) {
-      setScreen("gate");
+      setScreen("card");
       return;
     }
     // North star: their decision (their words, with their reason) IS the direction; no second angle picker.
@@ -3253,7 +3271,7 @@ export function AssignmentIntake({
 
   async function completeStage1() {
     if (!requirements || !paper || startingStance) return;
-    if (!cardGate.ok) {
+    if (!cardGate.ok && !cardOkRef.current) {
       setError("Confirm the assignment card first.");
       return;
     }
@@ -3513,6 +3531,7 @@ export function AssignmentIntake({
               requirements={requirements}
               onChange={setRequirements}
               onConfirm={() => void confirmCard()}
+              confirmLabel={beginCoachingCta ? BEGIN_COACHING : "Looks right, let's start"}
               onBrief={(view) => setBrief(view as unknown as BriefView)}
               materialSlot={brief && (brief.summary || brief.summaries?.length) ? <MaterialBubbles brief={brief} paperId={paperId} darkWebOk={false} lead="" /> : null}
               onStartOver={() => {

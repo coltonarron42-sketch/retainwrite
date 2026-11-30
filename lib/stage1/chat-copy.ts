@@ -13,7 +13,7 @@ export const PLACEHOLDERS: Record<string, string> = {
   personal_1: "A moment you remember, in a few sentences",
   fallback_voice: "Write it the way you'd say it out loud",
   stance_early: "What do you think right now, and why?",
-  // t265u: the research-conversation opener (lib/stage1/starting-point.ts IDEAS_CHECK_ASK).
+  // Kept for older in-progress papers; new papers no longer ask this in Stage 1 (t268u).
   ideas_check: "Your idea, or \"ask me questions\", or \"research leads\"",
 };
 
@@ -107,3 +107,6 @@ export const ASSIGNMENT_ASK = "What's the assignment we're working on?";
  */
 export const ASSIGNMENT_UPLOAD_HINT =
   "Photos, screenshots, PDFs and Word files all work, and you can add more than one with +. Pasting the text is fine too. No need to type it all out.";
+
+/** t268u: the single Stage 1 CTA after the assignment summary. Starts Stage 2 coaching. */
+export const BEGIN_COACHING = "Begin coaching";
