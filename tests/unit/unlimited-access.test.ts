@@ -96,6 +96,9 @@ describe("private access page", () => {
     const page = readFileSync("app/admin/access/page.tsx", "utf8");
     expect(page).toContain("notFound()");
     expect(page).toContain("requireAdmin");
+    const home = readFileSync("app/admin/page.tsx", "utf8");
+    expect(home).toContain("notFound()");
+    expect(home).toContain("requireAdmin");
     const student = [
       "components/app/dashboard.tsx",
       "components/app/new-paper-flow.tsx",
@@ -108,6 +111,7 @@ describe("private access page", () => {
       .join("\n");
     expect(student).not.toMatch(/unlimited/i);
     expect(student).not.toContain("/admin/access");
+    expect(student).not.toContain('href="/admin"');
     expect(readFileSync("components/admin/access-panel.tsx", "utf8")).not.toContain("createServiceRoleClient");
     expect(readFileSync("app/api/papers/route.ts", "utf8")).not.toContain("unlimited_access");
     const migrations = readdirSync("supabase/migrations").join("\n");
@@ -121,7 +125,20 @@ describe("private access page", () => {
 const gate = vi.hoisted(() => ({
   user: null as { id: string; email: string } | null,
   isAdmin: false,
-  profiles: [] as { user_id: string; email: string; unlimited_access: boolean; unlimited_until: string | null }[],
+  profiles: [] as {
+    user_id: string;
+    email: string;
+    unlimited_access: boolean;
+    unlimited_until: string | null;
+    paper_credits?: number;
+  }[],
+  papers: [] as {
+    user_id: string;
+    title: string | null;
+    current_stage: number;
+    resume: { screen?: string } | null;
+    updated_at: string;
+  }[],
   writes: [] as Record<string, unknown>[],
 }));
 
@@ -142,7 +159,7 @@ vi.mock("@/lib/supabase/server", () => ({
     }),
   }),
   createServiceRoleClient: () => ({
-    from: () => {
+    from: (table: string) => {
       let email = "";
       const api = {
         select: () => api,
@@ -150,7 +167,7 @@ vi.mock("@/lib/supabase/server", () => ({
           email = value;
           return api;
         },
-        order: async () => ({ data: gate.profiles, error: null }),
+        order: async () => ({ data: table === "papers" ? gate.papers : gate.profiles, error: null }),
         limit: async () => ({
           data: gate.profiles.filter((row) => row.email.toLowerCase() === email),
           error: null,
@@ -223,5 +240,87 @@ describe("access API", () => {
     expect(revoked.status).toBe(200);
     expect(gate.writes[1]).toEqual({ unlimited_access: false });
     expect(JSON.stringify(gate.writes)).not.toMatch(/free_paper_used|audio_unlocked|is_admin/);
+  });
+
+  it("lists accounts for an admin and 404s a credit change for everyone else", async () => {
+    const { GET, POST } = await import("@/app/api/admin/access/route");
+    gate.user = null;
+    gate.isAdmin = false;
+    gate.writes = [];
+    const blocked = await POST(
+      new Request("http://local/api/admin/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "student@example.com", credits: 3, creditMode: "add" }),
+      }),
+    );
+    expect(blocked.status).toBe(404);
+    expect(gate.writes).toEqual([]);
+
+    gate.user = { id: "owner", email: "owner@example.com" };
+    gate.isAdmin = true;
+    gate.profiles = [
+      { user_id: "owner", email: "owner@example.com", unlimited_access: true, unlimited_until: null, paper_credits: 1 },
+      { user_id: "qa", email: "qa@example.com", unlimited_access: false, unlimited_until: null, paper_credits: 2 },
+    ];
+    gate.papers = [
+      { user_id: "qa", title: "Sleep", current_stage: 2, resume: { screen: "ready" }, updated_at: "2026-11-02T00:00:00.000Z" },
+      { user_id: "qa", title: "Older", current_stage: 1, resume: null, updated_at: "2026-10-01T00:00:00.000Z" },
+    ];
+    const listed = await GET(new Request("http://local/api/admin/access?email=qa@"));
+    expect(listed.status).toBe(200);
+    const body = (await listed.json()) as {
+      rows: { email: string; credits: number; paperCount: number; latestTitle: string; latestStatus: string; active: boolean }[];
+    };
+    expect(body.rows).toHaveLength(1);
+    expect(body.rows[0]).toMatchObject({
+      email: "qa@example.com",
+      active: false,
+      credits: 2,
+      paperCount: 2,
+      latestTitle: "Sleep",
+      latestStatus: "Ready",
+    });
+  });
+
+  it("adds or sets credits only for an existing email and does not create an account", async () => {
+    const { POST } = await import("@/app/api/admin/access/route");
+    gate.user = { id: "owner", email: "owner@example.com" };
+    gate.isAdmin = true;
+    gate.profiles = [{ user_id: "qa", email: "qa@example.com", unlimited_access: false, unlimited_until: null, paper_credits: 2 }];
+    gate.papers = [];
+    gate.writes = [];
+    const added = await POST(
+      new Request("http://local/api/admin/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "QA@example.com", credits: 3, creditMode: "add" }),
+      }),
+    );
+    expect(added.status).toBe(200);
+    expect(gate.writes[0]).toEqual({ paper_credits: 5 });
+    const addedBody = (await added.json()) as { credits: number };
+    expect(addedBody.credits).toBe(5);
+    const set = await POST(
+      new Request("http://local/api/admin/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "qa@example.com", credits: 1, creditMode: "set" }),
+      }),
+    );
+    expect((await set.json()) as { credits: number }).toMatchObject({ credits: 1 });
+    expect(gate.writes[1]).toEqual({ paper_credits: 1 });
+    const missing = await POST(
+      new Request("http://local/api/admin/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "nobody@example.com", credits: 4, creditMode: "add" }),
+      }),
+    );
+    expect((await missing.json()) as { found: boolean }).toEqual({ found: false, message: "No account for that email." });
+    expect(gate.writes).toHaveLength(2);
+    expect(JSON.stringify(gate.writes)).not.toMatch(/is_admin/);
+    expect(readFileSync("lib/admin/access.ts", "utf8")).toContain("createServiceRoleClient");
+    expect(readFileSync("app/api/admin/access/route.ts", "utf8")).toContain("requireAdmin");
   });
 });
