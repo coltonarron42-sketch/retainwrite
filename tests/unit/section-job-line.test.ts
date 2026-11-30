@@ -14,9 +14,10 @@ const TITLE = "Relief and the WPA";
 
 describe("student-named section job", () => {
   it("uses a model job when it does not repeat the title, and a role line when the model is missing", () => {
-    const grounded = "Show how relief programs like the WPA grew federal power";
+    const grounded = "This part shows how relief programs like the WPA grew federal power";
     expect(acceptModelJob(grounded, TITLE)).toBe(grounded);
     expect(sectionJob({ title: TITLE, modelJob: grounded })).toBe(grounded);
+    expect(acceptModelJob("Show how relief programs like the WPA grew federal power", TITLE)).toBeNull();
     expect(acceptModelJob(`Work out the one job of ${TITLE} in this paper`, TITLE)).toBeNull();
     const fallback = sectionJob({ title: TITLE });
     expect(fallback.toLowerCase()).not.toContain("relief and the wpa");
@@ -111,7 +112,9 @@ describe("student-named section job", () => {
     expect(middle.toLowerCase()).not.toMatch(/\bopens?\b/);
     expect(middle.toLowerCase()).toMatch(/develop|support/);
     expect(middle).not.toContain("Relief and the WPA");
-    expect(sectionJob({ title: "Introduction", modelJob: opener, place: "first" })).toBe(opener);
+    expect(sectionJob({ title: "Introduction", modelJob: opener, place: "first" })).toBe(
+      "This section opens the paper and says what it will argue.",
+    );
     const closing = sectionJob({
       title: "Lasting Legacy",
       previousTitle: "Conclusion",
@@ -120,6 +123,17 @@ describe("student-named section job", () => {
       place: "last",
     });
     expect(closing).toBe("Closes by summarizing why the programs lasted");
+    const fragment = "Introduce the thesis that the New Deal expanded federal power";
+    expect(acceptModelJob(fragment, "Introduction")).toBeNull();
+    expect(sectionJob({ title: "Introduction", modelJob: fragment, place: "first" })).toBe(
+      "This section opens the paper and says what it will argue.",
+    );
+    const thesisIntro = "This section opens the paper by stating the thesis that federal power grew";
+    expect(sectionJob({ title: "Introduction", modelJob: thesisIntro, place: "first" })).toBe(thesisIntro);
+    const middleLine = "Shows how WPA relief programs illustrate the New Deal's growth of federal power";
+    expect(sectionJob({ title: "Relief and the WPA", modelJob: middleLine, place: "middle" })).toBe(middleLine);
+    const closerLine = "The conclusion ties the New Deal's expansion of federal power to its lasting constitutional impact";
+    expect(sectionJob({ title: "Conclusion", modelJob: closerLine, place: "last" })).toBe(closerLine);
     expect(sectionPlace(0, 3)).toBe("first");
     expect(sectionPlace(1, 3)).toBe("middle");
     expect(sectionPlace(2, 3)).toBe("last");
