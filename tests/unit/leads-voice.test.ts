@@ -53,7 +53,7 @@ describe("QA 9:53 Stage 1 follow-ups", () => {
     expect(practitionerSearchTerms(topic)).not.toBe(base);
     const lead = createLead({ name: "A practitioner voice in this topic", whyAssignment: "x", searchTerms: prac });
     expect(leadLinks(lead)[0]!.href).not.toBe(leadLinks(createLead({ name: "b", whyAssignment: "x", searchTerms: base }))[0]!.href);
-    expect(src.match(/searchTerms: practitionerSearchTerms\(/g)).toHaveLength(2);
+    expect(src.match(/searchTerms: practitionerSearchTerms\(/g) ?? []).toHaveLength(1);
   });
   it("the example lead has a concrete reason, not 'Connects to the assignment's required angle'", () => {
     expect(src).not.toContain("Connects to the assignment's required angle.");

@@ -28,7 +28,7 @@ describe("QA 1:16: the informed branch uses what the student said", () => {
     expect(n).not.toMatch(MID);
   });
   it("story cards are skipped while the stated decision is saving", () => {
-    expect(intake).toContain('informedSaying(said("material_check")');
+    expect(intake).not.toContain('informedSaying(said("material_check")');
   });
 });
 

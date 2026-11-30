@@ -39,7 +39,7 @@ describe("t204u (b)/(c): his follow-ups", () => {
   it("the intake routes them: proposal first, interview one question at a time, catch-up tied back", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toContain("(await storyTurn(q, typed, sentBox))) return;");
-    expect(src).toMatch(/await storyTurn\(\{ id: "stance_early"/);
+    expect(src).not.toMatch(/await storyTurn\(\{ id: "stance_early"/);
     // PC-31: the summary is a Pau research turn; the rule-based summary is the fallback.
     expect(src).toContain("push(typed, llm ?? storySummaryParas(list, r), true, id);");
     expect(src).toContain('q.kind !== "interest" && catchUpOffer !== q.id && (await storyTurn(q, typed, sentBox))');

@@ -361,10 +361,9 @@ function Choices({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * Stage 2 (Stance) as one Pau conversation (PLAN.md 9): one reply per
- * turn, one question at a time, the same composer and voice call as Stage 1.
+ * Stage 2 (Stance) as one Pau conversation. A question is optional.
  * The teach card, mirror, probe, lead pick, confirm and logic check are each
- * one Pau turn. Gates are decided by the caller (coaching-loop) exactly as before.
+ * one Pau turn. Nothing about the paper is a hard gate.
  */
 export function StanceChat(props: Props) {
   const {

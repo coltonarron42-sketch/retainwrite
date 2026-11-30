@@ -737,11 +737,8 @@ export function AssignmentIntake({
   const confirmingRef = useRef(confirming);
   const [startingStance, setStartingStance] = useState(false);
   const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
-  const [storyAngles, setStoryAngles] = useState<StoryAngle[]>([]);
-  const [storyAngle, setStoryAngle] = useState<{
-    text: string;
-    source: "ai" | "student";
-  } | null>(null);
+  const storyAngles: StoryAngle[] = [];
+  const storyAngle = null;
   const [ownStory, setOwnStory] = useState("");
   /** Which story is being saved: an angle id, "own", or null. Shown right away. */
   const [pickingStory, setPickingStory] = useState<string | null>(null);
@@ -914,7 +911,6 @@ export function AssignmentIntake({
           if (localPos.questionId) data = { ...data, resume: { screen: "coaching", questionId: localPos.questionId } };
         }
         if (data.answers?.length) setAnswers(data.answers);
-        if (data.storyAngle?.text) setStoryAngle(data.storyAngle);
         const nextScreen = intakeScreenAfterLoad({
           resumeScreen: data.resume?.screen,
           resumeQuestionId: data.resume?.questionId,
@@ -930,13 +926,8 @@ export function AssignmentIntake({
         } else if (nextScreen === "coaching") {
           setScreen("card");
         }
-        // Reload while typing the early take: reopen that box directly.
-        const stanceOpen = nextScreen === "stance" && Boolean(data.storyAngle?.text);
-        if (stanceOpen) {
-          resumedIntake.current = true;
-          setQIndex(-1);
-          setScreen("card");
-        } else if (nextScreen === "stance") {
+        const stanceOpen = false;
+        if (nextScreen === "stance") {
           setChecklistConfirmed(true);
           setScreen("card");
           resumedIntake.current = true;
@@ -1287,8 +1278,7 @@ export function AssignmentIntake({
       return;
     }
     curQId.current = null;
-    if (storyAngle) goToStanceOnStory();
-    else finishCoaching(answers);
+    finishCoaching(answers);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey, qIndex, screen]);
   // A plain empty step (index past the plan, nothing pending) never strands them either.
@@ -1298,7 +1288,6 @@ export function AssignmentIntake({
     const t = setTimeout(() => {
       const next = coachingPlan.findIndex((x) => !answers.some((a) => a.questionId === x.id));
       if (next >= 0) setQIndex(next);
-      else if (storyAngle) goToStanceOnStory();
       else finishCoaching(answers);
     }, 600);
     return () => clearTimeout(t);
@@ -1481,7 +1470,7 @@ export function AssignmentIntake({
         if (screen === "story") {
           const box = storyRef.current.trim();
           if (!box) return "empty";
-          await submitOwnStory(box);
+          setScreen("card");
           return moved();
         }
         // Read-back / checklist: their spoken reply is already on its way through the
@@ -1969,68 +1958,10 @@ export function AssignmentIntake({
     setQIndex(next);
   }
 
-  function finishCoaching(nextAnswers: IntakeAnswer[]) {
-    // t268u: short Stage 1 has no wrap-up questions; send them back to the summary + Begin coaching.
-    if (shortStage1) {
-      setScreen("card");
-      return;
-    }
-    // North star: their decision (their words, with their reason) IS the direction; no second angle picker.
-    const said = (id: string) => nextAnswers.find((a) => a.questionId === id)?.answerText.trim() ?? "";
-    // Their stated stance plus its reason (and leader) when they came in prepared.
-    const why = said("decision_why");
-    const dNow = (briefRef.current ?? brief)?.decision;
-    // QA 1:16: the decision save can still be in flight here; their informed words are the direction either way.
-    const informedNow = brief?.northstar && !said("decision_pick") ? informedSaying(said("material_check"), (briefRef.current ?? brief)?.options?.options ?? []) : null;
-    const savedStated = dNow?.answer?.trim() && !said("decision_pick") ? dNow.answer.replace(/^[.\s]+/, "") : "";
-    // A parsed pick can be shorter than what they wrote; their own full words win (QA 1:16: Walton got angle cards).
-    const statedAnswer = informedNow?.stance && wordCount(informedNow.stance) > wordCount(savedStated) ? informedNow.stance : savedStated;
-    const statedDecision = statedAnswer ? (why && !statedAnswer.includes(why) ? `${statedAnswer} ${why}` : statedAnswer) : "";
-    const pickDecision = said("decision_pick") ? [said("decision_pick"), why].filter(Boolean).join(" ") : "";
-    const leaderSaid = said("leader_pick");
-    const decided = brief?.northstar
-      ? [pickDecision || statedDecision, leaderSaid && !(pickDecision || statedDecision).includes(leaderSaid) ? leaderSaid : ""].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 500)
-      : "";
-    // (The server's story-pick gate needs 15+ words of their own; shorter picks still see the angle cards.)
-    if (decided && !storyAngle && wordCount(decided) >= 15) {
-      setStoryAngle({ text: decided, source: "student" });
-      setStoryFromDecision(true);
-      afterStoryPicked();
-      return;
-    }
-    const phrases = nextAnswers
-      .filter((a) => a.isVoiceSample && a.answerText.trim())
-      .map((a) => a.answerText.trim());
-    const topic =
-      requirements?.topic.value ||
-      requirements?.promptQuestion.value ||
-      "this assignment";
-    // North star: the cards build on their decision, never the prompt read back (QA 8:31 AM).
-    const bd = (briefRef.current ?? brief)?.decision;
-    const bl = (briefRef.current ?? brief)?.leader;
-    const decisionFor = brief?.northstar && bd
-      ? { pick: bd.pick !== "their own" ? bd.pick : styleWordFrom(bd.answer), leader: bl?.pick && bl.pick !== "their own" ? bl.pick : null }
-      : null;
-    const angles =
-      storyAngles.length > 0
-        ? storyAngles
-        : buildStoryAngleFallback({ topic, studentPhrases: phrases, decision: decisionFor });
-    setStoryAngles(angles);
-    void fetch(`/api/papers/${paperId}/intake/story-options`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topic: topic.slice(0, 500), studentPhrases: phrases.slice(0, 20).map((p) => p.slice(0, 400)), decision: decisionFor }),
-    })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json()) as { angles?: StoryAngle[] };
-        if (data.angles?.length) setStoryAngles(data.angles);
-      })
-      .catch(() => undefined);
+  function finishCoaching(_nextAnswers: IntakeAnswer[]) {
     setScreen("card");
   }
 
-  /** What Pau taught (summary + read-back): used to keep it out of their answers. */
   function teachCtx(): PaperContext {
     return {
       v: 1,
@@ -2322,7 +2253,7 @@ export function AssignmentIntake({
     // QA full prod walk (8979326a): a yes with more shows (and is recorded) as they typed it.
     setOfferReply((prev) => ({ ...prev, [qn.id]: said ?? "Yes, let's run with it" }));
     if (qn.id === "stance_early") setStanceSent(said ?? "Yes, let's run with it");
-    setStoryAngle({ text: story, source: "student" });
+    setScreen("card");
     setStoryFromDecision(true);
     setStanceViaStory(qn.id);
     setStoryStyle(r.style);
@@ -2362,8 +2293,7 @@ export function AssignmentIntake({
     const q = coachingPlan[qIndex];
     if (!q) {
       if (qIndex >= coachingPlan.length && coachingPlan.length > 0) {
-        if (storyAngle) goToStanceOnStory();
-        else finishCoaching(answers);
+        finishCoaching(answers);
       }
       return;
     }
@@ -2623,10 +2553,8 @@ export function AssignmentIntake({
       return;
     }
     if (!opts?.skip && q.id === "stance_early") text = withoutFiller(text);
-    if (!opts?.skip && q.id === "stance_early" && wordCount(text) < 25 && earlyTakeFull(text)) text = earlyTakeFull(text)!;
-    if (!opts?.skip && q.id === "stance_early" && wordCount(text) < 25) {
-      setShortEcho(text);
-      setError(moreWordsNote(wordCount(text), 25, "Your early take", text, shortTries.current++, askKind(q.text)));
+    if (q.id === "stance_early") {
+      setScreen("card");
       return;
     }
 
@@ -2874,18 +2802,6 @@ export function AssignmentIntake({
       return;
     }
 
-    // Revisiting answers after the early take: go back to the checklist.
-    if (storyAngle && nextAnswers.some((a) => a.questionId === "stance_early")) {
-      setScreen("card");
-      return;
-    }
-
-    // The story angle is already picked (the checklist says so): go on to the
-    // early take instead of asking for the story again.
-    if (storyAngle) {
-      goToStanceOnStory();
-      return;
-    }
     finishCoaching(nextAnswers);
   }
 
@@ -2904,157 +2820,7 @@ export function AssignmentIntake({
     setScreen("card");
   }
 
-  function goToStanceOnStory() {
-    setScreen("card");
-  }
-
-  async function pickStory(_angle: StoryAngle) {
-    setScreen("card");
-  }
-
-  async function submitOwnStory(_spoken?: string) {
-    setScreen("card");
-  }
-
-  /**
-   * QA 3:51 nit: a real reason (15+ words with a causal link: because, so, led to…) is an early take.
-   * Joined with the pick they already gave in their own words, it meets the 25-word server gate
-   * without asking for "a couple more sentences". Null when it isn't one.
-   */
-  function earlyTakeFull(text: string): string | null {
-    const t = text.trim();
-    if (wordCount(t) >= 25) return t;
-    // Round 4 #2: a solid reason is accepted: it joins what they already said (their pick, their
-    // reading answer), all their own words, so the 25-word early take is met without a re-ask.
-    // QA 11:51 (b): a full sentence of their own ("Walton visited stores and listened…") is a take too.
-    const fullSentence = wordCount(t) >= 8 && /^[A-Z"“]/.test(t) && /[.!]["”]?\s*$/.test(t);
-    if (!(isSolidReason(t) || fullSentence || (wordCount(t) >= 15 && CAUSAL_LINK.test(t)))) return null;
-    const said = (id: string) => [...answers].reverse().find((a) => a.questionId === id && a.answerText.trim())?.answerText.trim() ?? "";
-    const pieces = [lockedInStance || briefRef.current?.decision?.answer || brief?.decision?.answer || "", said("decision_pick"), said("decision_why"), said("material_check")]
-      .map((x) => (x ?? "").trim())
-      .filter((x, i, all) => x && !isFillerSaying(x) && !isLostSaying(x) && all.findIndex((y) => y === x) === i && !t.includes(x.slice(0, 30)) && !x.includes(t.slice(0, 30)));
-    let both = t;
-    for (const piece of pieces) {
-      if (wordCount(both) >= 25) break;
-      both = `${piece}\n${both}`;
-    }
-    return wordCount(both) >= 25 ? both : null;
-  }
-
-  async function submitStanceAnswer(spoken?: string) {
-    // QA 3:00: what they already sent (turned back as short) stays part of the take; new lines add to it.
-    const prevShort = withoutFiller(error && shortEcho ? shortEcho : "");
-    setShortEcho(null);
-    const fresh = withoutFiller((spoken ?? draftAnswer).trim());
-    // QA 3:26 AM #4: a filler send gets the filler nudge, never "Closer.", and is never kept.
-    if (!fresh && (spoken ?? draftAnswer).trim()) {
-      if (prevShort) setShortEcho(prevShort);
-      setError(fillerNudge("stance_early"));
-      if (!spoken) setDraftAnswer("");
-      return;
-    }
-    if (fresh && (await storyTurn({ id: "stance_early", text: earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value }) }, fresh, (spoken ?? draftAnswer).trim()))) {
-      if (prevShort) setShortEcho(prevShort);
-      return;
-    }
-    // PC-31: "write my take for me" or "find me examples…" on the early take is a request to her, never their take.
-    if (fresh && brief?.northstar && (isWriteRequest(fresh) || (RESEARCH_ASK.test(fresh) && fresh.split(/\s+/).length <= 30))) {
-      if (prevShort) setShortEcho(prevShort);
-      if (!spoken) setDraftAnswer("");
-      setError(null);
-      await answerAside("stance_early", earlyStanceQuestion({ topic: requirements?.topic.value, promptQuestion: requirements?.promptQuestion.value }), fresh);
-      return;
-    }
-    const joined = prevShort && fresh && !fresh.includes(prevShort) ? `${prevShort}\n${fresh}` : fresh || prevShort;
-    const text = earlyTakeFull(joined) ?? joined;
-    if (wordCount(text) < 25) {
-      const nudge = moreWordsNote(wordCount(text), 25, "Your early take", text, shortTries.current++, askKind(stanceAskRef.current));
-      setShortEcho(text);
-      setStanceTries((prev) => [...prev, { id: Date.now(), said: fresh || joined, nudge }].slice(-8));
-      setError(nudge);
-      return;
-    }
-    setStanceSent(fresh && text !== fresh ? fresh : null);
-    if (!demoMode) {
-      const saved = await persistField(paperId, {
-        fieldKey: "stage1:stance_early",
-        text,
-        submitted: true,
-        resume: { stage: 1, questionId: "stance_early", screen: "gate" },
-      });
-      if (!saved) {
-        setError("Couldn't save that answer. It is still in the box.");
-        return;
-      }
-      void fetch(`/api/papers/${paperId}/intake/next-question`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          answer: text,
-          questionId: "stance_early",
-          questionText: "What's your early take?",
-          questionKind: "coaching",
-          sequence: 50,
-        }),
-      }).catch(() => undefined);
-    }
-    const nextAnswers: IntakeAnswer[] = [
-      ...answers.filter((a) => a.questionId !== "stance_early"),
-      {
-        questionId: "stance_early",
-        questionText: earlyStanceQuestion({
-          topic: requirements?.topic.value,
-          promptQuestion: requirements?.promptQuestion.value,
-        }),
-        kind: "coaching",
-        answerText: text,
-        isVoiceSample: true,
-        pasteRatio: pasteMeta.meta.pasteRatio,
-      },
-    ];
-    setAnswers(nextAnswers);
-    // QA 3:00 BLOCKER (one source of truth): an informed lock-in's reason is their early take.
-    // The saved decision (what the gate and the server read) gets it, so the gate turns ✓.
-    {
-      const d = (briefRef.current ?? brief)?.decision;
-      const base = d?.answer || lockedInStance || "";
-      if (brief?.northstar && base && (!d?.answer || (!decisionHasReason(base) && !base.includes(text.slice(0, 40))))) {
-        void briefCall({ action: "decision", question: d?.question ?? brief.options?.question ?? "Your pick", answer: `${base.replace(/[.!?\s]+$/, "")}. ${text}`.slice(0, 2000), source: d?.source ?? "stated" });
-      }
-    }
-    dropSent(fresh);
-    pasteMeta.reset();
-    setError(null);
-    setEditReturn(null);
-
-    if (requirements && leads.length === 0) {
-      const scholarly = !!requirements.requiredSources.value?.scholarlyRequired;
-      const interestAnswers = nextAnswers.filter((a) => a.kind === "interest").map((a) => a.answerText);
-      const tags = extractInterestTags(interestAnswers);
-      const shown = tags[0] ? interestDisplay(tags[0], interestAnswers) : null;
-      const suggested = [
-        createLead({
-          name: "A practitioner voice in this topic",
-          whyAssignment: practitionerReason(requirements.topic.value || requirements.promptQuestion.value, shown),
-          scholarlyRequired: scholarly,
-          searchTerms: practitionerSearchTerms(requirements.topic.value || requirements.promptQuestion.value, tags[0], searchPicks()),
-        }),
-      ];
-      if (tags[0]) {
-        suggested.push(
-          createLead({
-            name: shown?.media ? `Something from ${shown.name} that shows the same idea` : `An example connected to ${shown?.name ?? tags[0]}`,
-            whyAssignment: exampleLeadWhy(tags[0], requirements.topic.value || requirements.promptQuestion.value, interestAnswers),
-            whyInterest: `Touches on your interest in ${shown?.name ?? tags[0]}.`,
-            steeredBy: "both",
-            scholarlyRequired: scholarly,
-            searchTerms: leadSearchTerms(requirements.topic.value || requirements.promptQuestion.value, tags[0], searchPicks()),
-          }),
-        );
-      }
-      setLeads(suggested);
-    }
-
+  async function submitStanceAnswer(_spoken?: string) {
     setScreen("card");
   }
 
@@ -3082,7 +2848,7 @@ export function AssignmentIntake({
       return;
     }
     if (target === "stance") {
-      goToStanceOnStory();
+      setScreen("card");
       return;
     }
     openQuestion(target);
@@ -3106,7 +2872,7 @@ export function AssignmentIntake({
       return;
     }
     if (back.at === "stance") {
-      goToStanceOnStory();
+      setScreen("card");
       setDraftAnswer(back.draft || nextAnswers.find((a) => a.questionId === "stance_early")?.answerText || "");
       return;
     }
@@ -3118,14 +2884,7 @@ export function AssignmentIntake({
 
   /** Story picked (or changed): on to the early take, or back to the wrap-up if that's done. */
   function afterStoryPicked() {
-    const back = editReturn;
-    setEditReturn(null);
-    if (back?.at === "gate" && answers.some((a) => a.questionId === "stance_early")) {
-      setScreen("card");
-      return;
-    }
-    goToStanceOnStory();
-    if (back?.at === "stance" && back.draft) setDraftAnswer(back.draft);
+    setScreen("card");
   }
 
   async function completeStage1(): Promise<boolean> {
@@ -3154,7 +2913,6 @@ export function AssignmentIntake({
             answers,
             leads,
             useInterestProfile: !skippedInterest,
-            storyAngle: storyAngle ?? undefined,
           }),
         });
       let res = await post();

@@ -8,7 +8,7 @@ export type SectionContinueTarget =
 
 /**
  * After a logic checkpoint that does not block, pick the next section
- * or the real Outline stage once every section is confirmed.
+ * or a ready screen once every section is confirmed. The old Outline stage is not the student path.
  */
 export function sectionContinueTarget(
   sections: { status: string }[],

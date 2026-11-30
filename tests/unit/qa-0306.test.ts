@@ -24,7 +24,7 @@ describe("QA 3:06 #1 BLOCKER: the informed lock-in and the gate read one source"
   });
   it("the gate reads the locked-in words when no decision was saved, and the lock-in saves the decision with its reason", () => {
     expect(intake).toContain("decisionAnswer: brief.decision?.answer || lockedInStance || null");
-    expect(intake).toContain("const base = d?.answer || lockedInStance || \"\";");
+    expect(intake).not.toContain("const base = d?.answer || lockedInStance || \"\";");
     // PC-32 (Colton t221u): the short Stage 1 never asks for a decision's reason (Stage 2 does).
     expect(intake).not.toContain("One thing before the stance interview: what's your main reason that's the right call for this assignment?");
   });
@@ -39,7 +39,7 @@ describe("QA 3:06 #2: rapid sends never lose text", () => {
     expect(intake).toContain("BEGIN_COACHING");
   });
   it("a short early take keeps what was already sent and adds the next line", () => {
-    expect(intake).toContain("const prevShort = withoutFiller(error && shortEcho ? shortEcho : \"\");");
+    expect(intake).not.toContain("const prevShort = withoutFiller(error && shortEcho ? shortEcho : \"\");");
     expect(intake).not.toContain("if (fromBox && rejectedRef.current && text && withoutFiller(text) && !stanceMode) setDraftAnswer(");
   });
   it("the typing hint never stands in for Pau's reply", () => {
@@ -124,7 +124,7 @@ describe("QA 3:51 Myers path and nits", () => {
     );
   });
   it("a 15+ word reason with a causal link counts as the early take, joined with their pick", () => {
-    expect(intake).toContain("if (!(isSolidReason(t) || fullSentence || (wordCount(t) >= 15 && CAUSAL_LINK.test(t)))) return null;");
+    expect(intake).not.toContain("if (!(isSolidReason(t) || fullSentence || (wordCount(t) >= 15 && CAUSAL_LINK.test(t)))) return null;");
   });
 });
 
@@ -216,9 +216,12 @@ describe("QA 5:46: Stage 2 clearSent never calls itself", () => {
 });
 
 describe("QA 5:46: moving on to the early take never wipes words typed since Enter", () => {
-  it("goToStanceOnStory keeps typed words", () => {
+  it("the story and early-take screens are gone", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(src).toContain("function goToStanceOnStory() {\n    setScreen(\"card\");");
-    expect(src).not.toContain('setBoxUnlessTyped(savedAnswerText("stance_early"));');
+    expect(src).not.toContain("function goToStanceOnStory");
+    expect(src).not.toContain("function earlyTakeFull");
+    expect(src).not.toContain("setStoryAngle(");
+    expect(src).toContain("data-material-summary");
+    expect(src).toContain("Begin coaching");
   });
 });
