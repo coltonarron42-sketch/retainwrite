@@ -41,7 +41,9 @@ function legacyPanels(s: {
   if (s.loopStep === "probe") shown.push("probe");
   if (s.loopStep === "search" && !o.personalized) shown.push("name_lead");
   if (s.loopStep === "search" && o.hasBatch) shown.push("pick_lead");
-  if (s.loopStep === "summarize" || s.loopStep === "confirm") shown.push("confirm");
+  if (s.loopStep === "summarize") shown.push("summarize");
+  if (s.loopStep === "select") shown.push("select");
+  if (s.loopStep === "confirm") shown.push("confirm");
   if (s.loopStep === "logic_check" && s.hasLogic && !s.logicRevealed) shown.push("logic_opener");
   if (s.loopStep === "logic_check" && s.hasLogic && s.logicRevealed) shown.push("logic_result");
   return shown;
@@ -55,7 +57,7 @@ describe("E gate parity: one old panel ⇔ one Pau turn", () => {
   it("every section state maps to the same step as before", () => {
     let checked = 0;
     for (const mode of ["lesson", "memory"] as const)
-      for (const loopStep of ["teach", "probe", "search", "summarize", "confirm", "logic_check", "confirmed"])
+      for (const loopStep of ["teach", "probe", "search", "summarize", "select", "confirm", "logic_check", "confirmed"])
         for (const status of ["open", "confirmed", "skipped", "reopened"])
           for (const hasCard of [true, false])
             for (const personalized of [true, false])
@@ -70,7 +72,7 @@ describe("E gate parity: one old panel ⇔ one Pau turn", () => {
                   else expect(["none", "locked_in"]).toContain(now);
                   checked++;
                 }
-    expect(checked).toBe(2 * 7 * 4 * 2 * 2 * 2 * 2);
+    expect(checked).toBe(2 * 8 * 4 * 2 * 2 * 2 * 2);
   });
 });
 
@@ -83,7 +85,7 @@ describe("E gate parity: transitions are the old ones", () => {
         for (const searchStatus of ["required", "not_needed"] as const) {
           const section = { ...base, searchStatus };
           const oldIdeas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-          const oldStep = section.searchStatus === "not_needed" ? "summarize" : "search";
+          const oldStep = section.searchStatus === "not_needed" ? "confirm" : "search";
           expect(afterProbe(section, idea, replacing)).toEqual({ ideas: oldIdeas, loopStep: oldStep });
         }
   });
