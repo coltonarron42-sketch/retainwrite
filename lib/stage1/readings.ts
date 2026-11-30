@@ -70,6 +70,23 @@ export function readingsLineWorks(text: string): string[] {
   return out;
 }
 
+
+/**
+ * A generic "cite N sources / one peer-reviewed study" requirement is not a
+ * named course reading. It belongs in the summary, not an upload ask.
+ */
+export function isGenericSourceRequirement(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return true;
+  if (/\b(?:chapter|ch\.? )\s*\d/i.test(t)) return false;
+  if (/[“"‘'].+[”"'’]/.test(t)) return false;
+  // A named work with a year or a proper-noun author/title ("AAP (2014) policy statement").
+  if (/\b(?:19|20)\d{2}\b/.test(t) && /[A-Z]{2,}|[A-Z][a-z]+/.test(t) && !/peer[- ]reviewed|scholarly|credible/.test(t)) return false;
+  if (/\b(?:northouse|goleman|myers|apa publication|publication manual)\b/i.test(t)) return false;
+  return /^(?:(?:at least|including|one must be|must (?:include|use|cite)|use)\s+)?(?:the\s+)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:(?:credible|scholarly|peer[- ]reviewed|academic|reliable|outside|primary|secondary)\s+)*(?:sources?|studies|study|references?|citations?|articles?)\b/i.test(t)
+    || /^(?:credible|scholarly|peer[- ]reviewed|academic)\s+(?:sources?|studies|study|articles?)$/i.test(t);
+}
+
 /** Every named work, deduped, in sheet order (max 5). */
 export function namedWorksFrom(req: ReqLike | null | undefined, sheetText = ""): string[] {
   const src = req?.requiredSources?.value;
@@ -77,7 +94,7 @@ export function namedWorksFrom(req: ReqLike | null | undefined, sheetText = ""):
   const fromTypes = src?.types?.match(/(?:including|one must be|must include)\s+(?:the\s+)?(.+)$/i)?.[1]?.split(/;\s*|\s+and\s+(?=[A-Z“"'])/) ?? [];
   const provided = (req?.providedReadings?.value ?? []).filter((r) => r.origin !== "manual").map((r) => r.title ?? "").filter(Boolean);
   const text = [sheetText, req?.promptQuestion?.value ?? "", req?.otherInstructions?.value ?? ""].join(" ");
-  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)].map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, "")).filter((x) => x.length >= 6);
+  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)].map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, "")).filter((x) => x.length >= 6 && !isGenericSourceRequirement(x));
   const out: string[] = [];
   for (const w of all) if (!out.some((o) => sameWork(o, w))) out.push(w);
   return out.slice(0, 5);

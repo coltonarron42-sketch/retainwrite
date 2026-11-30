@@ -16,6 +16,7 @@ import { isPlaceholderTopic } from "@/lib/assignment/parse-fallback";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
+import { assignmentSectionsFromRequirements, kindOfSection } from "@/lib/stage1/assignment-sections";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
 
 export const COACH_NAME = "Pau";
@@ -65,8 +66,8 @@ function lengthPhrase(req: AssignmentRequirements): string | null {
   const words = range(length.wordsMin, length.wordsMax);
   const pages = range(length.pagesMin, length.pagesMax);
   const type = paperNoun(req);
-  if (pages) return `${indefiniteArticle(pages)} ${pages} page ${type}`;
-  if (words) return `${indefiniteArticle(words)} ${words} word ${type}`;
+  if (pages) return `${indefiniteArticle(pages)} ${pages}-page ${type}`;
+  if (words) return `${indefiniteArticle(words)} ${words}-word ${type}`;
   return null;
 }
 
@@ -391,7 +392,7 @@ export function readBackParas(
 
 function readBackParasRaw(
   full: AssignmentRequirements,
-  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null } = {},
+  opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string } = {},
 ): string[] {
   const items = pauPauSummaryBubbles(full, opts);
   const close = items.pop() ?? "";
@@ -408,14 +409,28 @@ function readBackParasRaw(
     // t265u: the read-back always names the sections, length and citation style the sheet gives,
     // plus what success looks like. The parts list used to drop out whenever "must include" was set.
     const { view } = trustedView(full);
-    const sections = readbackSections(view, p.mustInclude);
+    const plan = assignmentSectionsFromRequirements(view, { mustInclude: p.mustInclude, sheetText: opts.sheetText ?? "" });
+    const sectionTitles = plan.map((s) => s.title);
+    const listedAsSections = sectionTitles.length >= 3;
+    const leftover = listedAsSections
+      ? readbackSections(view, [...p.mustInclude, ...sectionTitles])
+      : readbackSections(view, p.mustInclude);
+    const sectionsLine = listedAsSections
+      ? `The paper's sections are ${joinList(sectionTitles)}.`
+      : leftover.length
+        ? `You'll need ${joinList(leftover)}.`
+        : "";
+    const formatLeftover = listedAsSections ? leftover : [];
+    const strong = nonSectionMustInclude(p.mustInclude, sectionTitles);
+    const gradedItems = mergeGradedLines(view, p.graded);
     const plainParas = [
       [facts, citationGapLine(view, opts.pendingAsk ?? null)].filter(Boolean).join(" "),
       `In plain words, here's what it's asking: ${p.ask.replace(/\s+/g, " ").trim()}`,
       [
-        sections.length ? `You'll need ${joinList(sections)}.` : "",
-        p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : sections.length ? "" : body[1] ?? "",
-        p.graded.length ? gradedSentence(p.graded) : "",
+        sectionsLine,
+        formatLeftover.length ? `You'll also need ${joinList(formatLeftover)}.` : "",
+        strong.length ? `A strong answer needs ${list(strong)}.` : !sectionsLine ? (p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "") : "",
+        gradedItems.length ? gradedSentence(gradedItems) : "",
       ]
         .filter(Boolean)
         .join(" "),
@@ -428,6 +443,36 @@ function readBackParasRaw(
   const ask = opts.pendingAsk ? PAU_PAU_ASK_TEXT[opts.pendingAsk] : CONFIRM_INVITE;
   paras.push(`${close} ${ask}`.trim());
   return paras;
+}
+
+
+/** Success-criteria phrases that are not already listed as section titles. */
+export function nonSectionMustInclude(mustInclude: string[], sectionTitles: string[]): string[] {
+  const said = sectionTitles.join(" ").toLowerCase();
+  return mustInclude.filter((item) => {
+    const kind = kindOfSection(item);
+    if (kind === "intro" || kind === "body" || kind === "counterargument" || kind === "conclusion") return false;
+    const key = item.toLowerCase().replace(/^(?:a|an|the)\s+/, "").trim();
+    return !key || !said.includes(key);
+  });
+}
+
+/** Every stored rubric line, including points, plus any extra graded phrases. */
+export function mergeGradedLines(req: AssignmentRequirements, graded: string[] = []): string[] {
+  const fromCard = (req.rubricCriteria.value ?? []).map((c) => {
+    const name = c.name.replace(/\s+/g, " ").trim();
+    if (!name) return "";
+    if (c.weight != null && !/\d+\s*(?:pts?|points|%)/i.test(name)) return `${name} (${c.weight} pts)`;
+    return name;
+  }).filter(Boolean);
+  const out: string[] = [...fromCard];
+  for (const g of graded) {
+    const t = g.replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    if (out.some((h) => h.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(h.toLowerCase().replace(/\s*\(\d+\s*pts\)$/i, "")))) continue;
+    out.push(t);
+  }
+  return out;
 }
 
 /**
@@ -487,10 +532,11 @@ export function pauPauNextAsk(full: AssignmentRequirements, dismissed: ReadonlyS
   const req = trustedView(full).view;
   const topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
   if (!topic || isPlaceholderTopic(topic)) return "topic";
-  // Colton 1:54 R2: a named chapter or reading they haven't given us is asked for right away.
-  // A title read off the sheet isn't the material itself; a link or something they added is.
+  // Named course readings only (a chapter, article, or textbook). A generic
+  // "cite N sources / one peer-reviewed study" requirement is summary text, not an upload ask (QA #94).
   const haveMaterial = [...(req.providedReadings.value ?? []), ...(req.providedSources?.value ?? [])].some((r) => Boolean((r as { url?: string }).url) || (r as { origin?: string }).origin === "manual");
-  if (!dismissed.has("sources") && (sourcesMissing(req) || (!haveMaterial && namedWorksFrom(req, sheetText).length > 0))) return "sources";
+  const named = namedWorksFrom(req, sheetText);
+  if (!dismissed.has("sources") && !haveMaterial && named.length > 0) return "sources";
   if (!dismissed.has("length") && !req.length.value) return "length";
   return null;
 }
