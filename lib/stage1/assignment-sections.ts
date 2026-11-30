@@ -35,10 +35,14 @@ export function kindOfSection(title: string): SectionKind | "format" {
 }
 
 function defaultJob(kind: SectionKind, title: string): string {
-  if (kind === "intro") return /thesis/i.test(title) ? "Introduce the work and state your thesis" : "Introduce the work";
-  if (kind === "counterargument") return "Address a counterargument and rebuttal";
-  if (kind === "conclusion") return "Close the paper";
-  if (kind === "body") return "Develop the main examples";
+  if (kind === "intro") {
+    return /thesis/i.test(title)
+      ? "This section opens the paper and states the thesis."
+      : "This section opens the paper and says what it will argue.";
+  }
+  if (kind === "counterargument") return "This section takes on the other side so the argument holds up.";
+  if (kind === "conclusion") return "This section closes the paper by pulling the argument together and saying why it matters.";
+  if (kind === "body") return "This section develops the argument with one main example and the evidence that shows it.";
   return "";
 }
 
@@ -66,8 +70,8 @@ export function jobFitsPlace(job: string, place: SectionPlace): boolean {
 
 /** A role line. It never repeats the section title. */
 export function roleJob(role: SectionRole): string {
-  if (role === "opening") return "The opening hooks the reader and says what the paper will argue.";
-  if (role === "closing") return "The closing pulls the paper together and says why the point matters.";
+  if (role === "opening") return "This section opens the paper and says what it will argue.";
+  if (role === "closing") return "This section closes the paper by pulling the argument together and saying why it matters.";
   if (role === "counter") return "This part takes on the other side so the argument holds up.";
   if (role === "body") return "This part develops one main example and the evidence that shows it.";
   return "This part takes one piece of the argument and shows how it supports the point.";
@@ -94,8 +98,8 @@ function sectionRole(input: {
   if (kind === "body") return "body";
   const prevKind = input.previousTitle ? kindOfSection(input.previousTitle) : "other";
   const prevJob = (input.previousJob ?? "").toLowerCase();
-  if (prevKind === "intro" || /hook the reader|introduce the work|opening/.test(prevJob)) return "opening";
-  if (prevKind === "conclusion" || /pulls the paper together|close the paper|closing/.test(prevJob)) return "closing";
+  if (prevKind === "intro" || /hook the reader|introduce the work|opens the paper|opening/.test(prevJob)) return "opening";
+  if (prevKind === "conclusion" || /pulls the paper together|closes the paper|close the paper|closing/.test(prevJob)) return "closing";
   if (prevKind === "counterargument" || /other side|counterargument/.test(prevJob)) return "counter";
   if (prevKind === "body" || /main example|develop the main/.test(prevJob)) return "body";
   return "part";
@@ -116,12 +120,17 @@ export function capitalizeJobLead(job: string): string {
   return first.toUpperCase() + line.slice(1);
 }
 
+/** A closer may name the section, as in "The conclusion ties the argument together." Other jobs may not repeat the title. */
+function naturalCloserWording(line: string): boolean {
+  return /\b(close|closes|closing|conclusion)\b/.test(line.toLowerCase()) || /pulls the paper together/.test(line.toLowerCase());
+}
+
 /** A model line is kept only when it is a real job and does not repeat the title. */
 export function acceptModelJob(job: string | null | undefined, title: string): string | null {
   const line = (job ?? "").replace(/\s+/g, " ").trim().replace(/[.]+$/g, "");
   const words = line.split(/\s+/).filter(Boolean);
   if (words.length < 4 || words.length > 24) return null;
-  if (echoesTitle(line, title)) return null;
+  if (echoesTitle(line, title) && !naturalCloserWording(line)) return null;
   return line;
 }
 
