@@ -6,6 +6,7 @@ import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { portalSections } from "@/lib/papers/load";
 import { beginCoachingBusy } from "@/lib/stage1/pendingStage2";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
+import { LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { continueCoachingHref } from "@/lib/papers/status";
 import { resolveRoadmapEdit, showStage2Roadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
@@ -123,5 +124,41 @@ describe("QA #109 and the outline skip", () => {
     expect(read("components/stages/loop/stance-chat.tsx")).not.toContain("Skip for now");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain('router.push("/app")');
     expect(read("components/stages/loop/coaching-loop.tsx")).not.toContain("<OutlineChat");
+  });
+});
+
+describe("roadmap update, one edit sentence, and a short paper note", () => {
+  it("Update the roadmap saves titles and This looks right is the only confirm", () => {
+    const ui = read("components/stages/loop/stage2-roadmap.tsx");
+    expect(ui).toContain("applyEdit(resolveRoadmapEdit(list, draft), false)");
+    expect(ui).toContain('applyEdit(resolveRoadmapEdit(list, ""), true)');
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const revise = loop.slice(loop.indexOf("async function onRoadmapRevise"), loop.indexOf("async function onRoadmapConfirm"));
+    const confirm = loop.slice(loop.indexOf("async function onRoadmapConfirm"), loop.indexOf("function fetchRelevance"));
+    expect(revise).toContain("roadmapConfirmed: false");
+    expect(confirm).toContain("roadmapConfirmed: true");
+    expect(showStage2Roadmap({ roadmapConfirmed: true, sectionCount: 3, roadmapOpen: false, entry: true })).toBe(false);
+  });
+
+  it("a locked edit shows the sentence in the box and not as extra labels", () => {
+    const src = read("components/stages/drafting/drafting-stage.tsx");
+    expect(src).toContain("useState(lockedSeed)");
+    expect(src).toContain("idea && !lockedSeed");
+    expect(src).toContain("!lockedSeed ?");
+  });
+
+  it("a short paper-related sentence is not blocked as too thin", () => {
+    const note = "Overall the New Deal reshaped what Americans expect from government.";
+    const result = logicCheckFromNotes({
+      notes: note,
+      assignmentText: "History 201. Write a response to the New Deal chapter.",
+      rubricRef: "prompt",
+      mode: "lesson",
+      onPrompt: true,
+    });
+    expect(result.tier).toBe("pass");
+    expect(result.reason).not.toMatch(/too thin/i);
+    expect(LOGIC_STRONG_HEADLINE).toBe("Hold up. This needs a fix before you move on.");
+    expect(LOGIC_STRONG_DETAIL).toBe("This claim doesn't hold up as written.");
   });
 });

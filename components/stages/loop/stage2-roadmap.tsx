@@ -12,9 +12,11 @@ type Props = {
   busy?: boolean;
   doneTitles?: string[];
   onConfirm: (rows: RoadmapRow[]) => void | Promise<void>;
+  /** Save a rename without leaving the roadmap. This looks right is the only confirm. */
+  onRevise?: (rows: RoadmapRow[]) => void | Promise<void>;
 };
 
-export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], onConfirm }: Props) {
+export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], onConfirm, onRevise }: Props) {
   const [list, setList] = useState(rows);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowKey]);
 
-  function commit(next: RoadmapRow[] | null) {
+  function applyEdit(next: RoadmapRow[] | null, confirm: boolean) {
     if (!next?.length) {
       setNote("Name the sections in the order you want, and I'll update the roadmap.");
       return;
@@ -33,11 +35,12 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
     setList(next);
     setDraft("");
     setNote(null);
-    void onConfirm(next);
+    if (confirm) void onConfirm(next);
+    else void onRevise?.(next);
   }
 
   function adjust() {
-    commit(resolveRoadmapEdit(list, draft));
+    applyEdit(resolveRoadmapEdit(list, draft), false);
   }
 
   return (
@@ -67,7 +70,7 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, doneTitles = [], on
             className="ds-btn-primary"
             data-roadmap-confirm
             disabled={busy}
-            onClick={() => commit(resolveRoadmapEdit(list, ""))}
+            onClick={() => applyEdit(resolveRoadmapEdit(list, ""), true)}
           >
             This looks right
           </button>

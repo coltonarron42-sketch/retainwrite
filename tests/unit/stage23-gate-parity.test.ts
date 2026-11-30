@@ -94,11 +94,13 @@ describe("E gate parity: transitions are the old ones", () => {
       expect(afterMirror(base, idea)).toEqual({ ideas: [...keptIdeas(base.ideas), idea], loopStep: "probe" });
     }
   });
-  it("thin notes still block probe and mirror saves (same probeForThinNote gate)", () => {
+  it("a thin note is a soft line and does not stop the save", () => {
     expect(probeForThinNote("idk")).toBeTruthy();
     for (const fn of ["async function onMirrorSave", "async function onProbeSave"]) {
-      const body = loop.slice(loop.indexOf(fn), loop.indexOf(fn) + 700);
-      expect(body).toMatch(/probeForThinNote\((idea|note)\)[\s\S]*setThinNote\([a-zA-Z]+\);\s*(restore\((idea|note)\);\s*)?return;/);
+      const body = loop.slice(loop.indexOf(fn), loop.indexOf(fn) + 500);
+      expect(body).toContain("probeForThinNote");
+      expect(body).toContain("setThinNote");
+      expect(body).not.toMatch(/setThinNote\([a-zA-Z]+\);\s*(restore\((idea|note)\);\s*)?return;/);
     }
   });
   it("outline continue: blank or untouched drafts keep the Stance ideas (old onContinue)", () => {

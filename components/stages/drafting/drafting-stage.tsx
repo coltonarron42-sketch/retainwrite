@@ -534,7 +534,7 @@ export function DraftingStage({
                 return (
                   <>
                     {choice ? <p data-draft-choice>You chose {choice}.</p> : null}
-                    {idea ? <p>Idea {ORDINALS[at] ?? String(at + 1)}: {idea}</p> : null}
+                    {idea && !lockedSeed ? <p>Idea {ORDINALS[at] ?? String(at + 1)}: {idea}</p> : null}
                     <p data-draft-job>{shapeLine}</p>
                     {ideas.length > 1 && at < ideas.length - 1 ? (
                       <button type="button" className="mt-2 text-rw-teal" onClick={() => setIdeaCursor(at + 1)}>
@@ -545,11 +545,11 @@ export function DraftingStage({
                 );
               })()}
               {storyAngle ? <p className="mt-2">Your story: {storyAngle}</p> : null}
-              {(() => {
+              {!lockedSeed ? (() => {
                 const own = current.notes.filter(Boolean).at(-1) ?? "";
                 const point = current.kind === "intro" || current.sectionKey === "intro" ? thesis : own;
                 return point ? <p>Your main point: {point}</p> : null;
-              })()}
+              })() : null}
               {flags.map((flag) => (
                 <p key={flag.ideaId} className="mt-2">{flag.text}</p>
               ))}
