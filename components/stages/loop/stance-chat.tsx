@@ -172,6 +172,8 @@ type Props = {
   /** The Stage 1 options again as chips after "just tell me some options" (QA 6:03 AM). */
   asideChips?: string[];
   classify: (text: string, ask: string) => Promise<StanceIntent>;
+  /** When the sheet named no sections, a typed list is saved before any other reply. */
+  onNameSections?: (text: string) => Promise<boolean>;
   onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague") => void | Promise<void>;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
@@ -520,6 +522,10 @@ export function StanceChat(props: Props) {
     if (kind === "locked_in") {
       clearSent();
       h.jumpTo(nextOpenSection(sections, active));
+      return "saved";
+    }
+    if (props.onNameSections && (await props.onNameSections(text))) {
+      clearSent();
       return "saved";
     }
     // A clear spoken yes ("Yes, lock it in") is the same as typing yes: same handler, same gate.

@@ -156,7 +156,7 @@ export type PaperPortal = {
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
 
-function portalSections(value: unknown): { sections: PortalSection[]; promptType: PaperPortal["promptType"] } {
+export function portalSections(value: unknown): { sections: PortalSection[]; promptType: PaperPortal["promptType"] } {
   const empty = { sections: [] as PortalSection[], promptType: "mixed" as const };
   if (!value || typeof value !== "object") return empty;
   const record = value as { sections?: unknown; extraction?: { promptType?: unknown } };

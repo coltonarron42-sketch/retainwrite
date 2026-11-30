@@ -4,6 +4,7 @@ import { refreshVoiceProfile } from "@/lib/server/voice/capture";
 import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
 import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
 
 export const runtime = "nodejs";
@@ -107,43 +108,33 @@ export async function POST(request: Request, ctx: Ctx) {
   // Reserved server-only keys can't be written (or overwritten) from the browser.
   if (isServerOnlyField(body.fieldKey)) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   const now = new Date().toISOString();
-  // The draft row, the session row and the resume pointer are independent
-  // writes, so run them together instead of one after another. Any failure
-  // still returns 500, so the client keeps the text and does not move on.
-  const writes: PromiseLike<{ label: string; error: { code?: string; message: string } | null }>[] = [
+  // One row per field. loop_session is only the session JSON, so an utterance
+  // on that same key cannot overwrite it.
+  const draftRows = autosaveDraftRows({
+    fieldKey: body.fieldKey,
+    text: body.text,
+    submitted: body.submitted,
+    session: body.session,
+  });
+  if (body.fieldKey === "loop_session" && !draftRows.length) {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
+  const writes: PromiseLike<{ label: string; error: { code?: string; message: string } | null }>[] = draftRows.map((row) =>
     auth.supabase
       .from("paper_autosaves")
       .upsert(
         {
           paper_id: paperId,
           user_id: auth.userId,
-          field_key: body.fieldKey,
-          draft_text: body.text,
-          submitted: Boolean(body.submitted),
+          field_key: row.fieldKey,
+          draft_text: row.draftText,
+          submitted: row.submitted,
           updated_at: now,
         },
         { onConflict: "paper_id,field_key" },
       )
-      .then(({ error }) => ({ label: "write", error })),
-  ];
-  if (body.session !== undefined) {
-    writes.push(
-      auth.supabase
-        .from("paper_autosaves")
-        .upsert(
-          {
-            paper_id: paperId,
-            user_id: auth.userId,
-            field_key: "loop_session",
-            draft_text: JSON.stringify(body.session),
-            submitted: true,
-            updated_at: now,
-          },
-          { onConflict: "paper_id,field_key" },
-        )
-        .then(({ error }) => ({ label: "session", error })),
-    );
-  }
+      .then(({ error }) => ({ label: row.fieldKey, error })),
+  );
   if (body.resume) {
     // Autosave never moves the paper's stage (preserved gates); only the progress
     // route can, after the student's explicit confirm. The pointer moves within it.

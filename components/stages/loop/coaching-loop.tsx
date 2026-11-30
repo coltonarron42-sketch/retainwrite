@@ -22,6 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
+import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
@@ -809,9 +810,10 @@ export function CoachingLoop({
   async function saveLoop(next: Session, fieldKey: string, text: string, resume: { stage: number; sectionKey?: string }) {
     if (!persist) return true;
     await syncChain.current;
+    const sessionRow = fieldKey === "loop_session";
     const ok = await persistField(paperId, {
       fieldKey,
-      text,
+      text: sessionRow ? JSON.stringify(next) : text,
       submitted: true,
       resume: { ...resume, screen: "stance" },
       session: next,
@@ -1715,6 +1717,13 @@ export function CoachingLoop({
         })
       : null;
 
+  const sheetNamedCount = assignmentSections({
+    sheetText: session.assignmentText,
+    structuralRequirements: pctx?.requirements?.structuralRequirements?.value ?? null,
+  }).length;
+  const namesAreSaved = session.sections.length > 0 && Boolean(session.roadmapConfirmed);
+  const stanceReady = sheetNamedCount > 0 || namesAreSaved;
+
   return (
     <div className="mx-auto max-w-3xl pb-24">
       {moving ? (
@@ -1732,9 +1741,11 @@ export function CoachingLoop({
             wordsMax: pctx?.requirements?.length?.value && typeof pctx.requirements.length.value === "object" ? pctx.requirements.length.value.wordsMax ?? null : null,
             ghostBodies: (skeletonView?.blocks ?? []).filter((block) => block.group === "body").map((block) => ({ title: block.title || block.sub, job: block.sub })),
           })}
-          onConfirm={(rows) => {
-            setEntryRoadmap(false);
-            if (roadmapIsOpen(session)) void onRoadmapConfirm(rows);
+          onConfirm={async (rows) => {
+            if (!rows.length) return;
+            await onRoadmapConfirm(rows);
+            const saved = sessionRef.current;
+            if (saved?.roadmapConfirmed && saved.sections.length > 0) setEntryRoadmap(false);
           }}
         />
       ) : null}
@@ -1748,7 +1759,7 @@ export function CoachingLoop({
           Opening Stance…
         </p>
       ) : null}
-      {stage === 2 && section && introReady && !roadmapIsOpen(session) && !entryRoadmap ? (
+      {stage === 2 && section && introReady && !roadmapIsOpen(session) && !entryRoadmap && stanceReady ? (
         <StanceChat
           afterRoadmap
           onGoBack={() => {
@@ -1863,6 +1874,23 @@ export function CoachingLoop({
           aside={session.aside ?? null}
           asideChips={asideChips}
           classify={classifyIntent}
+          onNameSections={async (text) => {
+            const base = sessionRef.current;
+            if (!base || base.roadmapConfirmed) return false;
+            if (base.sections.some((item) => item.status === "confirmed" || item.status === "skipped")) return false;
+            if (
+              assignmentSections({
+                sheetText: base.assignmentText,
+                structuralRequirements: pctx?.requirements?.structuralRequirements?.value ?? null,
+              }).length
+            ) {
+              return false;
+            }
+            const plans = plansFromStudentSections(text);
+            if (!utteranceNamesSections(text, plans.map((plan) => plan.title))) return false;
+            const saved = await onNamedSections(text);
+            return saved.ok;
+          }}
           onAside={onAside}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
