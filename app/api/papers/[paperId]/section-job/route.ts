@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateSectionJob } from "@/lib/coaching/section-job-model";
+import { sectionPlace } from "@/lib/stage1/assignment-sections";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const jobs = await Promise.all(
-    body.sections.map(async (section) => ({
+    body.sections.map(async (section, index) => ({
       key: section.key,
       job: await generateSectionJob({
         title: section.title,
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
         plan: body.plan,
         previousTitle: section.previousTitle,
         previousJob: section.previousJob,
+        place: sectionPlace(index, body.sections.length),
       }),
     })),
   );

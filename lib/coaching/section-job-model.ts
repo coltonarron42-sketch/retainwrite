@@ -1,12 +1,12 @@
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
-import { acceptModelJob, sectionJob } from "@/lib/stage1/assignment-sections";
+import { acceptModelJob, sectionJob, type SectionPlace } from "@/lib/stage1/assignment-sections";
 
 export const SECTION_JOB_SYSTEM = [
   "You write one coaching job line for a paper section.",
   "One short sentence, under 18 words. Name the section's role in this paper.",
   "Ground it in the title plus the thesis or plan when those are given. Do not invent assignment requirements.",
   "Do not repeat the section title. Do not write a sentence the student could paste into the paper.",
-  "If the section is an opening or a closing, say that it opens or closes.",
+  "Only the first section opens the paper. Only the last section closes it. A middle section develops or supports the argument.",
   'Return JSON: {"job": string}',
 ].join(" ");
 
@@ -16,9 +16,19 @@ export function sectionJobUser(input: {
   thesis?: string | null;
   plan?: string | null;
   role?: string | null;
+  place?: SectionPlace | null;
 }): string {
+  const position =
+    input.place === "first"
+      ? "Position: first section. The job opens the paper. Do not say it closes the paper."
+      : input.place === "last"
+        ? "Position: last section. The job closes the paper. Do not say it opens the paper."
+        : input.place === "middle"
+          ? "Position: middle section. The job develops or supports the argument. Do not say it opens or closes the paper."
+          : "";
   return [
     `Section title (do not copy it): ${input.title}`,
+    position,
     input.role ? `Role to keep: ${input.role}` : "",
     input.assignmentText ? `Assignment: ${input.assignmentText.slice(0, 800)}` : "",
     input.thesis ? `Thesis or decision, already theirs: ${input.thesis.slice(0, 400)}` : "",
@@ -36,11 +46,12 @@ export async function generateSectionJob(input: {
   plan?: string | null;
   previousTitle?: string | null;
   previousJob?: string | null;
+  place?: SectionPlace | null;
 }): Promise<string> {
   const res = await grokChatJson({
     model: MODEL_FAST,
     system: SECTION_JOB_SYSTEM,
-    user: sectionJobUser(input),
+    user: sectionJobUser({ ...input, place: input.place }),
     reasoningEffort: "none",
     timeoutMs: 8_000,
     jsonSchema: {

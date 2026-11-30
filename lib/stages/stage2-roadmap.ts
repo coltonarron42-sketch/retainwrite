@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 // t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
 
-import { assignmentSections, capitalizeJobLead, coachingSectionsFromTitles, sectionJob, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, capitalizeJobLead, coachingSectionsFromTitles, sectionJob, sectionPlace, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
 
 export type RoadmapRow = {
@@ -231,7 +231,16 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
     if (index < 0) return null;
     return current.map((row, i) =>
       i === index
-        ? { ...row, title: to, job: sectionJob({ title: to, previousTitle: row.title, previousJob: row.job }) }
+        ? {
+            ...row,
+            title: to,
+            job: sectionJob({
+              title: to,
+              previousTitle: row.title,
+              previousJob: row.job,
+              place: sectionPlace(i, current.length),
+            }),
+          }
         : row,
     );
   }
@@ -246,7 +255,7 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
   return parts.map((title, i) => ({
     key: plans.length === parts.length ? plans[i]!.key : `section-${i + 1}`,
     title,
-    job: sectionJob({ title }),
+    job: sectionJob({ title, place: sectionPlace(i, parts.length) }),
     estimate,
   }));
 }
