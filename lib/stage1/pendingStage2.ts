@@ -7,6 +7,7 @@ export function pendingStage2Key(paperId: string): string {
 }
 
 export function markPendingStage2(paperId: string): void {
+  if (!paperId) return;
   try {
     sessionStorage.setItem(pendingStage2Key(paperId), "1");
   } catch {
@@ -15,6 +16,7 @@ export function markPendingStage2(paperId: string): void {
 }
 
 export function clearPendingStage2(paperId: string): void {
+  if (!paperId) return;
   try {
     sessionStorage.removeItem(pendingStage2Key(paperId));
   } catch {
@@ -23,6 +25,7 @@ export function clearPendingStage2(paperId: string): void {
 }
 
 export function isPendingStage2(paperId: string): boolean {
+  if (!paperId) return false;
   try {
     return sessionStorage.getItem(pendingStage2Key(paperId)) === "1";
   } catch {

@@ -529,6 +529,10 @@ describe("QA #109: pending is marked before the confirm fetch and resumes after 
     expect(markAt).toBeLessThan(confirmAt);
     expect(intake).toContain("A remount during Begin coaching");
     expect(intake).toContain("setConfirming(isPendingStage2(paperId))");
+    expect(intake.indexOf("This effect must live above")).toBeGreaterThan(-1);
+    expect(intake.indexOf("This effect must live above")).toBeLessThan(
+      intake.indexOf("if (!paper || resumePending || !confirmReady)"),
+    );
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
   });
 });

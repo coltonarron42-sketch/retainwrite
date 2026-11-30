@@ -746,6 +746,7 @@ export function AssignmentIntake({
   const [editingDetails, setEditingDetails] = useState(false);
   const [confirming, setConfirming] = useState(() => isPendingStage2(paperId));
   const [startingStance, setStartingStance] = useState(false);
+  const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
   const [storyAngles, setStoryAngles] = useState<StoryAngle[]>([]);
   const [storyAngle, setStoryAngle] = useState<{
     text: string;
@@ -1709,6 +1710,27 @@ export function AssignmentIntake({
     typingArbiter.setTypedPrompt(typedPrompt);
     return () => typingArbiter.setTypedPrompt(false);
   }, [typedPrompt]);
+
+  // A remount during Begin coaching must keep Starting… and finish the jump (QA #109).
+  // This effect must live above any early return — placing it after the
+  // "Picking up where you left off…" gate threw on every new paper (QA #111).
+  useEffect(() => {
+    if (!paperId || !isPendingStage2(paperId)) return;
+    // An empty untitled paper (no confirmed assignment) must not resume Stage 2.
+    if (!paper || !requirements || resumePending || !confirmReady) return;
+    setConfirming(true);
+    let cancelled = false;
+    void (async () => {
+      const start = completeStage1Ref.current;
+      if (!start) return;
+      const left = await start();
+      if (cancelled) return;
+      if (!left) setConfirming(isPendingStage2(paperId));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, paper, requirements, confirmReady, resumePending]);
 
   // Nothing (no intro, no prefill, no speech) until the restore completes,
   // including the saved read-back turns (QA 5:44 PM).
@@ -3381,23 +3403,7 @@ export function AssignmentIntake({
     router.push(`/app/papers/${paperId}/stage/2`);
     return true;
   }
-
-  // A remount during Begin coaching must keep Starting… and finish the jump (QA #109).
-  useEffect(() => {
-    if (!isPendingStage2(paperId)) return;
-    setConfirming(true);
-    if (!requirements || !paper) return;
-    let cancelled = false;
-    void (async () => {
-      const left = await completeStage1();
-      if (cancelled) return;
-      if (!left) setConfirming(isPendingStage2(paperId));
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paperId, requirements, paper]);
+  completeStage1Ref.current = completeStage1;
 
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;
