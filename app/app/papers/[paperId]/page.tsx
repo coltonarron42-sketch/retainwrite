@@ -3,6 +3,7 @@ import { DemoPaperHome, PaperHome } from "@/components/papers/paper-home";
 import { requireUser } from "@/lib/auth/require-user";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { paperListStatus } from "@/lib/papers/status";
+import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 
 type Props = { params: Promise<{ paperId: string }> };
@@ -34,7 +35,10 @@ export default async function PaperIndexPage({ params }: Props) {
       mode="live"
       paperId={paperId}
       title={portal.paper.title || "Untitled paper"}
-      status={paperListStatus(portal.paper, { hasDraft: Object.keys(portal.drafts).length > 0 })}
+      status={paperListStatus(portal.paper, {
+        hasDraft: Object.keys(portal.drafts).length > 0,
+        emptySection: emptyConfirmedTitles(portal.sections, portal.drafts).length > 0,
+      })}
       stage={portal.paper.current_stage}
       rows={rows}
       drafts={portal.drafts}

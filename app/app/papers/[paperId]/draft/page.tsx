@@ -1,10 +1,10 @@
 import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
 import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { requireUser } from "@/lib/auth/require-user";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { editPageLabel } from "@/lib/papers/status";
+import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 
 type Props = {
   params: Promise<{ paperId: string }>;
@@ -26,6 +26,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
   const target = locked.find((item) => item.key === section);
   if (!target) redirect(`/app/papers/${paperId}`);
 
+  const emptySection = emptyConfirmedTitles(portal.sections, portal.drafts).length > 0;
   const paragraphs = planFromLockedSections(
     locked.map((item) => ({
       key: item.key,
@@ -38,9 +39,9 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 py-8 font-ds-sans">
-      <Link href={`/app/papers/${paperId}`} className="ds-focus text-[16px] font-semibold text-ds-ink">
+      <a href={`/app/papers/${paperId}`} className="ds-focus text-[16px] font-semibold text-ds-ink" data-back-skeleton>
         Back to the skeleton
-      </Link>
+      </a>
       <div className="mt-6">
         <DraftingStage
           paperId={paperId}
@@ -53,11 +54,14 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           paperStage={portal.paper.current_stage}
           exitHref="/app"
           persistProgress={false}
-          keepReady={portal.paper.resume?.screen === "ready"}
+          keepReady={portal.paper.resume?.screen === "ready" && !emptySection}
           savedContent={
             Object.prototype.hasOwnProperty.call(portal.drafts, target.key) ? portal.drafts[target.key] : undefined
           }
-          stageLabel={editPageLabel(portal.paper, { hasDraft: Object.keys(portal.drafts).length > 0 })}
+          stageLabel={editPageLabel(portal.paper, {
+            hasDraft: Object.keys(portal.drafts).length > 0,
+            emptySection,
+          })}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),

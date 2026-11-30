@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ExportActions } from "@/components/papers/export-actions";
 import { editSectionHref, SectionRead } from "@/components/papers/section-read";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
-import { sectionDisplayText } from "@/lib/papers/student-paper";
+import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
 import type { PaperSection } from "@/lib/skeleton/sections";
@@ -83,9 +84,12 @@ function SkeletonPage({
   live: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = rows.find((row) => row.id === openId && row.completed) ?? null;
-  const openText = open ? sectionDisplayText(drafts, open.sectionKey ?? open.id, open.notes ?? []) : "";
-  const unfinished = rows.some((row) => !row.completed);
+  const textOf = (row: PaperSection) => sectionDisplayText(drafts, row.sectionKey ?? row.id, row.notes ?? []);
+  const emptied = (row: PaperSection) => row.completed && sectionSavedBlank(drafts, row.sectionKey ?? row.id);
+  const open = rows.find((row) => row.id === openId && (row.completed || emptied(row))) ?? null;
+  const openText = open ? textOf(open) : "";
+  const emptyTitles = rows.filter((row) => emptied(row)).map((row) => row.title);
+  const unfinished = rows.some((row) => !row.completed || emptied(row));
   const coachingHref = continueCoachingHref(paperId, stage, rows);
   const coachingLabel = stage <= 1 ? "Continue your assignment" : "Continue coaching";
 
@@ -104,16 +108,7 @@ function SkeletonPage({
         </p>
         <h1 className="mt-2 font-display text-[32px] font-semibold leading-[1.2] text-ds-ink">{title}</h1>
         <div className="mt-6 flex flex-wrap gap-4">
-          {live ? (
-            <>
-              <a className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4" href={`/api/papers/${paperId}/export?format=docx`}>
-                Export Word
-              </a>
-              <a className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4" href={`/api/papers/${paperId}/export?format=pdf`}>
-                Export PDF
-              </a>
-            </>
-          ) : null}
+          {live ? <ExportActions paperId={paperId} emptyTitles={emptyTitles} /> : null}
           <Link href="/app" className="ds-focus text-[16px] font-semibold text-ds-ink">
             Your papers
           </Link>
@@ -140,7 +135,7 @@ function SkeletonPage({
             ) : (
               <ol className="mt-6 flex flex-col gap-4" aria-label="Your paper, in order">
                 {rows.map((row) =>
-                  row.completed ? (
+                  row.completed && !emptied(row) ? (
                     <li key={row.id}>
                       <button
                         type="button"
@@ -155,13 +150,28 @@ function SkeletonPage({
                           {row.title}
                         </span>
                         {(() => {
-                          const line = decisionLineFromNotes([
-                            sectionDisplayText(drafts, row.sectionKey ?? row.id, row.notes ?? []),
-                          ]);
+                          const line = decisionLineFromNotes([textOf(row)]);
                           return line ? (
                             <span className="mt-2 block text-[15px] leading-[1.6] text-ds-muted">{line}</span>
                           ) : null;
                         })()}
+                      </button>
+                    </li>
+                  ) : row.completed ? (
+                    <li key={row.id} data-skeleton-empty={row.id}>
+                      <button
+                        type="button"
+                        data-skeleton-block={row.id}
+                        onClick={() => setOpenId(row.id)}
+                        className="ds-focus w-full rounded-[10px] border border-dashed border-ds-border px-5 py-4 text-left"
+                      >
+                        <span className="block font-display text-[20px] font-semibold leading-[1.2] text-ds-ink" data-skeleton-title>
+                          {row.title}
+                        </span>
+                        <span className="mt-2 inline-flex items-center gap-2 text-[13px] font-medium text-ds-muted" data-skeleton-attention>
+                          <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
+                          {NEEDS_ATTENTION}
+                        </span>
                       </button>
                     </li>
                   ) : (

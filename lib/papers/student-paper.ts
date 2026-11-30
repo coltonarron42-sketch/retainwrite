@@ -40,6 +40,37 @@ export function sectionDisplayText(
   return savedSectionText(confirmedNotes(notes).join("\n"));
 }
 
+/** The student saved this section as blank. A missing row still uses the locked sentence. */
+export function sectionSavedBlank(
+  drafts: Record<string, string | null | undefined>,
+  sectionKey: string,
+): boolean {
+  return typeof drafts[sectionKey] === "string" && !savedSectionText(drafts[sectionKey]);
+}
+
+/** Confirmed sections whose current text is empty. A cleared box counts; a locked sentence does not. */
+export function emptyConfirmedTitles(
+  sections: { key: string; title?: string | null; status?: string | null; ideas?: string[] | null }[],
+  drafts: Record<string, string | null | undefined>,
+): string[] {
+  const titles: string[] = [];
+  for (const section of sections) {
+    if (section.status !== "confirmed") continue;
+    if (sectionDisplayText(drafts, section.key, section.ideas)) continue;
+    const title = (section.title ?? section.key).replace(/\s+/g, " ").trim() || section.key;
+    titles.push(title);
+  }
+  return titles;
+}
+
+/** Soft note before an export. Not a gate: the student can still download. */
+export function emptySectionNote(titles: string[]): string | null {
+  const names = titles.map((title) => title.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (!names.length) return null;
+  const named = names.length === 1 ? `${names[0]} is empty` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are empty`;
+  return `${named}. You can keep writing, or export this version anyway.`;
+}
+
 /** Sentences the student saved for one section. Blank lines dropped. Nothing invented. */
 export function savedSectionText(raw: string | null | undefined): string {
   return (raw ?? "")
@@ -73,7 +104,8 @@ export function studentPaperFromSaved(input: {
         : savedSectionText(confirmedNotes(section.ideas).join("\n"));
     // A saved edit is the section, even when the student cleared it. Notes fill in only before any save.
     const text = typeof saved === "string" ? savedSectionText(saved) : locked;
-    if (!text) continue;
+    const confirmed = section.status === "confirmed";
+    if (!text && !confirmed) continue;
     const title = section.title.replace(/\s+/g, " ").trim() || section.key;
     sections.push({ title, text });
   }
@@ -211,7 +243,7 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   }
   for (const section of paper.sections) {
     push(section.title);
-    push(section.text);
+    if (section.text) push(section.text);
     lines.push("");
   }
   const pages: string[][] = [[]];

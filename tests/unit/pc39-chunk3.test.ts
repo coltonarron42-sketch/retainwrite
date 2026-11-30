@@ -31,8 +31,11 @@ describe("My Papers status and open target", () => {
     const dash = read("components/app/dashboard.tsx");
     expect(dash).toContain("paperHomeHref(paper.id)");
     expect(dash).toContain("paperListStatus");
-    expect(dash).toContain("export?format=docx");
-    expect(dash).toContain("export?format=pdf");
+    expect(dash).toContain("ExportActions");
+    const exports = read("components/papers/export-actions.tsx");
+    expect(exports).toContain("export?format=docx");
+    expect(exports).toContain("export?format=pdf");
+    expect(exports).toContain("Continue anyway");
     expect(dash).not.toContain("continueHref");
     expect(dash).toContain("Start a new paper");
     const page = read("app/app/papers/[paperId]/page.tsx");
@@ -230,6 +233,23 @@ describe("read-only section", () => {
     expect(document.querySelector("[data-section-written]")?.textContent).toContain("Tired students learn less");
     expect(document.body.textContent).not.toContain("You haven't written this section yet.");
     expect(document.body.textContent).not.toContain("Your notes");
+  });
+
+  it("Back to the skeleton runs on the first click", () => {
+    const onBack = vi.fn();
+    act(() => {
+      root.render(
+        createElement(SectionRead, {
+          title: "Lasting Legacy",
+          text: "",
+          editHref: "/app/papers/p/draft?section=lasting",
+          onBack,
+        }),
+      );
+    });
+    const back = document.querySelector<HTMLButtonElement>("[data-section-back]");
+    back?.click();
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it("an unfinished skeleton row is not a button", () => {

@@ -8,9 +8,10 @@ import {
   type DemoPaper,
   type DemoProfile,
 } from "@/lib/demo/store";
+import { ExportActions } from "@/components/papers/export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
 
-type Listed = DemoPaper & { has_draft?: boolean };
+type Listed = DemoPaper & { has_draft?: boolean; empty_titles?: string[] };
 
 type Props = {
   mode?: "live" | "demo";
@@ -77,30 +78,23 @@ export function Dashboard({
                   {paper.title || "Untitled paper"}
                 </Link>
                 <p className="mt-2 inline-flex items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
-                  {paperListStatus(paper, { hasDraft: paper.has_draft }) === "Ready" ? (
+                  {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) }) === "Ready" ? (
                     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="text-ds-sage">
                       <path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   ) : (
                     <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
                   )}
-                  {paperListStatus(paper, { hasDraft: paper.has_draft })}
+                  {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) })}
                 </p>
               </div>
               {mode === "live" ? (
-                <div className="flex shrink-0 gap-4">
-                  <a
-                    className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4"
-                    href={`/api/papers/${paper.id}/export?format=docx`}
-                  >
-                    Word
-                  </a>
-                  <a
-                    className="ds-focus text-[16px] font-semibold text-ds-ink underline decoration-ds-accent decoration-2 underline-offset-4"
-                    href={`/api/papers/${paper.id}/export?format=pdf`}
-                  >
-                    PDF
-                  </a>
+                <div className="flex shrink-0 flex-wrap gap-4">
+                  <ExportActions
+                    paperId={paper.id}
+                    emptyTitles={paper.empty_titles ?? []}
+                    labels={{ docx: "Word", pdf: "PDF" }}
+                  />
                 </div>
               ) : null}
             </li>
