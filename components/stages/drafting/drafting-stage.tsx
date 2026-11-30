@@ -232,15 +232,6 @@ export function DraftingStage({
   }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress, keepReady]);
 
   useEffect(() => {
-    if (!persist || !focusSection || keepReady) return;
-    void persistField(paperId, {
-      fieldKey: "draft_status",
-      text: "drafting",
-      resume: { stage: paperStage, sectionKey: focusSection, screen: "drafting" },
-    });
-  }, [persist, focusSection, paperId, paperStage, keepReady]);
-
-  useEffect(() => {
     if (screen !== "review_all") return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setScreen("milestone");
