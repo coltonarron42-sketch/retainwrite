@@ -1,0 +1,59 @@
+// SOP: coaching only, never generate submission text.
+
+import { coachingSectionsFromTitles, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+
+/** Stage 2, when the confirmed assignment named no sections (QA #99 follow-up). */
+
+export const UNNAMED_SECTIONS_TEACH = "The assignment didn't name the sections of the paper.";
+export const UNNAMED_SECTIONS_ASK = "Which sections do you want to work through? Tell me in your own words.";
+export const UNNAMED_SECTIONS_RETRY =
+  "Name the parts you want to work through, like an introduction, the body sections, and a conclusion — whatever fits this paper.";
+
+const JUNK = /^(i\s+don'?t\s+know|idk|not\s+sure|whatever|you\s+pick|n\/?a|none|no\s+idea|help\s+me|just\s+write\s+it)$/i;
+
+function cleanPart(raw: string): string {
+  return raw
+    .replace(/^[\s•\-–—*]+/, "")
+    .replace(/^(?:sections?|parts?|i\s+(?:want|need|think|guess)(?:\s+to\s+(?:do|work\s+on|include))?)\s*[:\-]?\s*/i, "")
+    .replace(/[.,;:]+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitSectionParts(text: string): string[] {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return [];
+  const numbered = t.split(/(?:^|\s+)(?:\d+[\).:-]|[a-z][\).]|[-•*])\s+/i).map(cleanPart).filter(Boolean);
+  if (numbered.length >= 2) return numbered;
+  const punct = t.split(/\s*(?:;|\n|\/|\band\s+then\b|\bthen\b|\bplus\b|,|\band\b)\s*/i).map(cleanPart).filter(Boolean);
+  if (punct.length >= 2) return punct;
+  return t ? [cleanPart(t)].filter(Boolean) : [];
+}
+
+
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+
+function expandCountedParts(parts: string[]): string[] {
+  const out: string[] = [];
+  for (const p of parts) {
+    const m = p.match(/^(?:a |the )?(\d+|one|two|three|four|five|six)\s+(body|bodies|paragraphs?|sections?)\b(.*)$/i);
+    if (m) {
+      const n = COUNT_WORDS[m[1]!.toLowerCase()] ?? Number(m[1]);
+      const tail = (m[3] ?? "").trim();
+      if (Number.isFinite(n) && n >= 1 && n <= 8) {
+        for (let i = 1; i <= n; i += 1) out.push(n === 1 ? (tail ? `Body ${tail}` : "Body") : `Body ${i}`);
+        continue;
+      }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/** Parse the student's own words into coaching sections. Empty if nothing usable was named. */
+export function plansFromStudentSections(text: string): PaperSectionPlan[] {
+  const raw = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!raw || JUNK.test(raw)) return [];
+  const parts = expandCountedParts(splitSectionParts(raw).filter((p) => p.length >= 3 && !JUNK.test(p)));
+  return coachingSectionsFromTitles(parts);
+}
