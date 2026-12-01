@@ -1,0 +1,263 @@
+// A visible log of the conversation with Pau. Voice turns and her replies
+// stay on the paper. Paste only inserts words the student spoke and confirmed.
+
+import { LOGIC_ALERT_LABEL, LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
+import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
+import { isPlainYes } from "@/lib/stages/stance-turn";
+
+export type ChatWho = "pau" | "you";
+
+export type ChatLogEntry = {
+  id: string;
+  who: ChatWho;
+  text: string;
+  /** Section this line belongs to. Assignment lines have none. */
+  sectionKey?: string | null;
+};
+
+export type PasteField = "assignment" | "section" | "stance";
+
+export type PasteOffer = {
+  field: PasteField;
+  /** The student's own words, never Pau's. */
+  text: string;
+  /** The read-back message this button stays on. */
+  messageId: string;
+  /** The section the read-back was for. Null for the assignment. */
+  sectionKey: string | null;
+};
+
+export const CHAT_LOG_KEY = "chat_log";
+
+const READ_BACK =
+  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back|your note:|comfortable moving forward|want to go with it for now/i;
+const LOCK_ASK = /\b(?:want to lock|lock it in)\b/i;
+
+function clean(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+export function chatEntry(who: ChatWho, text: string, id?: string, sectionKey?: string | null): ChatLogEntry | null {
+  const line = clean(text);
+  if (!line) return null;
+  return { id: id ?? `${who}:${line.slice(0, 80)}`, who, text: line, sectionKey: sectionKey ?? null };
+}
+
+/** Saved lines first. A live line already saved is not added again. */
+export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatLogEntry[] {
+  const out = saved.map((entry) => ({ ...entry, text: clean(entry.text) })).filter((entry) => entry.text);
+  const seen = new Set(out.map((entry) => `${entry.who}|${entry.text.toLowerCase()}`));
+  for (const entry of live) {
+    const text = clean(entry.text);
+    if (!text) continue;
+    const key = `${entry.who}|${text.toLowerCase()}`;
+    if (seen.has(key)) {
+      if (entry.sectionKey) {
+        const prior = out.find((row) => `${row.who}|${row.text.toLowerCase()}` === key);
+        if (prior && !prior.sectionKey) prior.sectionKey = entry.sectionKey;
+      }
+      continue;
+    }
+    seen.add(key);
+    out.push({ ...entry, text, sectionKey: entry.sectionKey ?? null });
+  }
+  return out;
+}
+
+export function serializeChatLog(entries: ChatLogEntry[]): string {
+  return JSON.stringify(
+    entries.slice(-300).map((entry) => ({
+      id: entry.id,
+      who: entry.who,
+      text: entry.text.slice(0, 2000),
+      sectionKey: entry.sectionKey ?? null,
+    })),
+  );
+}
+
+export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item, index) => {
+      if (!item || typeof item !== "object") return [];
+      const row = item as { id?: unknown; who?: unknown; text?: unknown; sectionKey?: unknown };
+      if (row.who !== "pau" && row.who !== "you") return [];
+      const entry = chatEntry(
+        row.who,
+        String(row.text ?? ""),
+        typeof row.id === "string" ? row.id : `saved:${index}`,
+        typeof row.sectionKey === "string" ? row.sectionKey : null,
+      );
+      return entry ? [entry] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function entriesFromTranscript(lines: { who: string; text: string; k?: string }[]): ChatLogEntry[] {
+  return lines.flatMap((line, index) => {
+    const key = line.k ?? null;
+    if (line.who === "pick" && /\block it in\b/i.test(line.text)) {
+      const picked = chatEntry("you", line.text, `t:${key ?? "x"}:${index}:lock`, key);
+      return picked ? [picked] : [];
+    }
+    if (line.who !== "pau" && line.who !== "you") return [];
+    const entry = chatEntry(line.who, line.text, `t:${key ?? "x"}:${index}`, key);
+    return entry ? [entry] : [];
+  });
+}
+
+function isConfirmReply(entry: ChatLogEntry): boolean {
+  return isQuickConfirm(entry.text) || isPlainYes(entry.text) || /\block it in\b/i.test(entry.text);
+}
+
+function isReadBack(text: string): boolean {
+  if (LOCK_ASK.test(text) && !READ_BACK.test(text)) return false;
+  return READ_BACK.test(text);
+}
+
+function fieldFor(pauText: string, stage: 1 | 2): PasteField {
+  if (/\b(assignment|prompt|summary|read-?back|sheet|plain words|what it'?s asking)\b/i.test(pauText)) return "assignment";
+  if (stage === 2) return "section";
+  return "stance";
+}
+
+/** The Stage 1 thread: the assignment they typed, the read-back, and voice or later lines. */
+export function stage1Log(input: {
+  assignment?: string | null;
+  turns: { role: string; text?: string; paras?: string[] }[];
+  extra?: ChatLogEntry[];
+}): ChatLogEntry[] {
+  const assignment = chatEntry("you", input.assignment ?? "", "assignment");
+  const spoken = (input.extra ?? []).filter((entry) => entry.who === "you" && !isQuickConfirm(entry.text));
+  const turns = input.turns.flatMap((turn, index) => {
+    if (turn.role === "student" || turn.role === "you") {
+      const entry = chatEntry("you", turn.text ?? "", `c:${index}`);
+      return entry ? [entry] : [];
+    }
+    if (turn.role === "pau") {
+      const entry = chatEntry("pau", (turn.paras ?? []).join(" "), `c:${index}`);
+      return entry ? [entry] : [];
+    }
+    return [];
+  });
+  const later = (input.extra ?? []).filter((entry) => entry.who !== "you" || isQuickConfirm(entry.text));
+  return mergeChatLog([...(assignment ? [assignment] : []), ...spoken, ...turns], later);
+}
+
+/** One line for a logic card: the words on the card, not the pressure-test opener. */
+export function logicCardText(result: { tier?: string | null; reason?: string | null } | null | undefined): string | null {
+  const tier = result?.tier;
+  const reason = clean(result?.reason ?? "");
+  if (tier === "strong") return [`${LOGIC_ALERT_LABEL}: ${LOGIC_STRONG_HEADLINE}`, LOGIC_STRONG_DETAIL, reason].filter(Boolean).join(" ");
+  if (tier === "moderate") return [LOGIC_MODERATE_TITLE, reason].filter(Boolean).join(" ");
+  return null;
+}
+
+/** A logic card's own words, so the thread shows the card and not only the resume line. */
+export function logicCardEntry(result: { tier?: string | null; reason?: string | null } | null | undefined, sectionKey?: string | null): ChatLogEntry | null {
+  const text = logicCardText(result);
+  if (!text || !result?.tier) return null;
+  return chatEntry("pau", text, `logic:${sectionKey ?? result.tier}`, sectionKey ?? null);
+}
+
+function isLogicCardLine(text: string): boolean {
+  return text.includes(LOGIC_STRONG_HEADLINE) || text.includes(LOGIC_MODERATE_TITLE) || text.startsWith(`${LOGIC_ALERT_LABEL}:`);
+}
+
+/**
+ * One card per section, in the place it first appeared. A second wording of the
+ * same card is dropped so a reload cannot swap the order.
+ */
+export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): ChatLogEntry[] {
+  const canonical = new Map(cards.map((card) => [card.sectionKey, card.text]));
+  const seen = new Set<string>();
+  const out: ChatLogEntry[] = [];
+  for (const entry of entries) {
+    const key = entry.sectionKey ?? "";
+    if (key && canonical.has(key) && isLogicCardLine(entry.text)) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...entry, id: `logic:${key}`, text: canonical.get(key)!, sectionKey: key });
+      continue;
+    }
+    out.push(entry);
+  }
+  for (const card of cards) {
+    if (seen.has(card.sectionKey)) continue;
+    const row = chatEntry("pau", card.text, `logic:${card.sectionKey}`, card.sectionKey);
+    if (!row) continue;
+    let at = -1;
+    out.forEach((entry, index) => {
+      if (entry.sectionKey === card.sectionKey) at = index;
+    });
+    if (at >= 0) out.splice(at + 1, 0, row);
+    else out.push(row);
+    seen.add(card.sectionKey);
+  }
+  return out;
+}
+
+/**
+ * After Pau reads something back and the student says yes, the paste is the
+ * student's own earlier words. Pau's sentence is never the inserted text.
+ */
+/** Every confirmed read-back keeps its own paste. A lock question does not. */
+export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[] {
+  const offers: PasteOffer[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const reply = entries[i]!;
+    if (reply.who !== "you" || !isConfirmReply(reply)) continue;
+    let pau: ChatLogEntry | null = null;
+    let student: ChatLogEntry | null = null;
+    for (let j = i - 1; j >= 0; j--) {
+      const line = entries[j]!;
+      if (!pau && line.who === "pau" && isReadBack(line.text)) pau = line;
+      else if (pau && line.who === "you" && !isConfirmReply(line) && clean(line.text).split(" ").length >= 3) {
+        student = line;
+        break;
+      }
+    }
+    if (!pau || !student) continue;
+    if (offers.some((offer) => offer.messageId === pau.id)) continue;
+    const field = fieldFor(pau.text, stage);
+    const sectionKey = field === "section" ? (student.sectionKey ?? pau.sectionKey ?? null) : null;
+    if (field === "section" && !sectionKey) continue;
+    offers.push({ field, text: student.text, messageId: pau.id, sectionKey });
+  }
+  return offers;
+}
+
+export function confirmedStudentPaste(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer | null {
+  return pasteOffers(entries, stage).at(-1) ?? null;
+}
+
+/** The student's own note for the confirm that is on screen, before they lock. */
+export function sectionConfirmPaste(sectionKey: string, note: string | null | undefined): PasteOffer | null {
+  const text = clean(note ?? "");
+  if (!sectionKey || text.split(" ").length < 3) return null;
+  if (isConfirmReply({ id: "", who: "you", text }) || isReadBack(text) || text.startsWith("Your note:")) return null;
+  return { field: "section", text, messageId: `confirm:${sectionKey}`, sectionKey };
+}
+
+/**
+ * What Paste puts in the visible Reply to Pau box.
+ * Only the current section's own note. A leftover offer, or Pau's read-back, changes nothing.
+ */
+export function replyBoxAfterPaste(offer: PasteOffer, currentSectionKey: string | null | undefined): string | null {
+  if (offer.field !== "section" || !offer.sectionKey || offer.sectionKey !== currentSectionKey) return null;
+  return sectionConfirmPaste(offer.sectionKey, offer.text)?.text ?? null;
+}
+
+/** Puts the confirmed words into the field. The result stays editable. Nothing is submitted. */
+export function applyPaste(current: string, insert: string): string {
+  const next = clean(insert);
+  if (!next) return current;
+  const base = current.replace(/\s+$/, "");
+  if (!base) return next;
+  if (base.includes(next)) return base;
+  return `${base} ${next}`;
+}

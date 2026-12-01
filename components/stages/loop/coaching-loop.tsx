@@ -22,6 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
+import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardText, mergeChatLog, parseChatLog, replyBoxAfterPaste, serializeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -442,6 +443,7 @@ export function CoachingLoop({
   const stage1Past = useStage1Past(paperId, persist);
   const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Earlier");
   const [idea, setIdea] = useState("");
+  const [earlierLog, setEarlierLog] = useState<ChatLogEntry[]>([]);
   // Clear only the text that was sent: words typed while a reply was loading
   // stay in the box (QA 12:25 #4: a send was silently lost).
   const justSent = useRef("");
@@ -621,6 +623,7 @@ export function CoachingLoop({
       // switching sections restores each one.
       unsentDrafts.current = {};
       for (const d of drafts) if (/^stance:.+:draft$/.test(d.fieldKey)) unsentDrafts.current[d.fieldKey] = { text: d.text, updatedAt: d.updatedAt ?? null };
+      setEarlierLog(parseChatLog(drafts.find((d) => d.fieldKey === CHAT_LOG_KEY)?.text));
       // PC-30: The Skeleton sent them here for one section (?section=key): that one opens.
       const asked = skeletonAsk.current ?? (typeof window !== "undefined" ? sessionStorage.getItem(pendingSectionStorageKey(paperId)) : null);
       if (asked && !skeletonAsk.current) skeletonAsk.current = asked;
@@ -658,6 +661,21 @@ export function CoachingLoop({
     if (!session) return;
     writeScoped(storageName(paperId), JSON.stringify(session));
   }, [paperId, session]);
+
+  useEffect(() => {
+    if (!persist || !session) return;
+    const cards = session.sections.flatMap((item) => {
+      const text = logicCardText(item.logic?.result);
+      return text ? [{ sectionKey: item.key, text }] : [];
+    });
+    const merged = settleLogicCards(mergeChatLog(earlierLog, entriesFromTranscript(session.transcript ?? [])), cards);
+    const json = serializeChatLog(merged);
+    if (!merged.length || json.length > 49_000) return;
+    const t = window.setTimeout(() => {
+      void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: json });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [persist, session, earlierLog, paperId]);
 
   useEffect(() => {
     if (!session) return;
@@ -809,6 +827,47 @@ export function CoachingLoop({
     const current = raw ? (JSON.parse(raw) as Session) : sessionRef.current ?? session;
     if (!current) return;
     commit({ ...current, events: [...current.events, event] });
+  }
+
+  function onPasteOffer(offer: PasteOffer) {
+    const base = sessionRef.current ?? session;
+    if (!base || !offer.text.trim()) return;
+    if (offer.field === "assignment") {
+      const nextText = applyPaste(base.assignmentText ?? "", offer.text);
+      const next = { ...base, assignmentText: nextText };
+      commit(next);
+      void saveLoop(next, "loop_session", nextText, { stage: 2, sectionKey: section?.key });
+      return;
+    }
+    const key = offer.sectionKey;
+    const draftKey = stanceDraftKey(key);
+    // The visible box is this section's Reply to Pau field. A leftover offer for
+    // another section must not write a hidden draft or a no-op paste.
+    const visible = replyBoxAfterPaste(offer, section?.key);
+    if (!visible || !key || !draftKey) return;
+    unsentDrafts.current[draftKey] = { text: visible, updatedAt: new Date().toISOString() };
+    setIdea(() => applyPaste("", offer.text));
+    if (persist) {
+      void persistField(paperId, {
+        fieldKey: draftKey,
+        text: visible,
+        submitted: false,
+        resume: draftPointer({ stage: 2, sectionKey: key }),
+      });
+    }
+  }
+
+  function rememberVoice(who: "you" | "pau", text: string) {
+    const base = sessionRef.current ?? session;
+    if (!base) return;
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    const prev = base.transcript ?? [];
+    if (prev.some((line) => line.who === who && line.text.replace(/\s+/g, " ").trim() === clean)) return;
+    const key = section?.key ?? "voice";
+    const next: Session = { ...base, transcript: appendLines(prev, [{ k: key, who, text: clean }]) };
+    commit(next);
+    void saveLoop(next, "loop_session", clean, { stage: 2, sectionKey: section?.key });
   }
 
   async function saveLoop(next: Session, fieldKey: string, text: string, resume: { stage: number; sectionKey?: string }) {
@@ -2016,6 +2075,9 @@ export function CoachingLoop({
           onAside={onAside}
           promptText={realQuestion}
           relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
+          onVoiceLine={rememberVoice}
+          earlierLog={earlierLog}
+          onPasteOffer={onPasteOffer}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
           idea={idea}

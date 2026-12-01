@@ -38,6 +38,8 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
+import { entriesFromTranscript, logicCardText, mergeChatLog, sectionConfirmPaste, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -172,6 +174,10 @@ type Props = {
   onStudentUse?: (text: string) => void;
   voiceOn?: boolean;
   transcript: LoopLine[];
+  /** Stage 1 assignment, read-back, and voice, kept with this thread. */
+  earlierLog?: ChatLogEntry[];
+  /** Insert confirmed words into the field they were confirmed for. */
+  onPasteOffer?: (offer: PasteOffer) => void;
   /** Her answer to a request/question; shown inside the current turn only. */
   aside: { k: string; at: number; paras: string[]; intent?: StanceIntent; offTask?: boolean } | null;
   /** Confirmed prompt, used to tell a vague hedge from a completely off-task note. */
@@ -184,6 +190,8 @@ type Props = {
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
   onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") => void | Promise<void>;
+  /** A finished voice turn, stored with the paper. */
+  onVoiceLine?: (who: "you" | "pau", text: string) => void;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
   /** PC-31 t213u: her live step while busy ("Searching for …"); replaces the generic lookup note. */
@@ -456,6 +464,7 @@ export function StanceChat(props: Props) {
       index: focus.index,
       text: welcomeLine,
     }),
+    onLogged: (who, text) => props.onVoiceLine?.(who, text),
   });
   const rtTurnKey = section ? `${section.key}:${kind}:${transcript.length}` : "";
   const rtSeenKey = useRef<string | null>(null);
@@ -788,6 +797,10 @@ export function StanceChat(props: Props) {
   });
   // Pau lines at the very end belong to the current reply.
   let trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
+  // A red card is the alert, not a lock question. Pattern 9 copy is unchanged.
+  if (kind === "logic_result" && r?.tier === "strong") {
+    trailing = trailing.filter((line) => !line.startsWith("Your note:"));
+  }
   // Lock sits under the read-back of their note, never under the teach that asked for it.
   const readBackOnScreen = trailing.some((line) => line.startsWith("Your note:"));
   if (kind === "confirm" && trailing.length && !readBackOnScreen) {
@@ -836,6 +849,15 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
+  const cardText = logicCardText(section.logic?.result);
+  const logEntries = settleLogicCards(
+    mergeChatLog(props.earlierLog ?? [], [
+      ...entriesFromTranscript(transcript),
+      ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
+      ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
+    ]),
+    cardText ? [{ sectionKey: section.key, text: cardText }] : [],
+  );
 
   if (props.lookAhead) {
     return (
@@ -1051,6 +1073,23 @@ export function StanceChat(props: Props) {
                 </dl>
               ) : null}
               <Choices label="Lock it in">
+                {(() => {
+                  const note = [...(section.ideas ?? [])].reverse().find((item) => item.trim());
+                  const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
+                  if (!offer || !props.onPasteOffer) return null;
+                  return (
+                    <DsButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-paste-insert
+                      data-paste-section={section.key}
+                      onClick={() => props.onPasteOffer?.(offer)}
+                    >
+                      Paste into this section
+                    </DsButton>
+                  );
+                })()}
                 <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
                   {CONFIRM_LOCK}
                 </DsButton>
@@ -1143,6 +1182,14 @@ export function StanceChat(props: Props) {
           </p>
         ) : null}
       </div>
+
+      <ChatLog
+        entries={logEntries}
+        stage={2}
+        activeSectionKey={section.status === "confirmed" ? null : section.key}
+        showPaste={section.status !== "confirmed" && !sections.every((item) => item.status === "confirmed" || item.status === "skipped")}
+        onInsert={(offer) => props.onPasteOffer?.(offer)}
+      />
 
       <ComposerDock>
         <ChatComposer

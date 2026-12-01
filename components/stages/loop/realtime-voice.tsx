@@ -95,6 +95,8 @@ export type RealtimeCall = ReturnType<typeof useRealtimeCall>;
 export function useRealtimeCall(opts: {
   paperId: string;
   saveNote: (text: string, kind?: string) => Promise<{ ok: boolean; result: string; screen?: string; spoken?: string }>;
+  /** A finished voice turn, kept on the paper's chat log. */
+  onLogged?: (who: "you" | "pau", text: string) => void;
   welcome: () => { welcome: boolean; index: number; text?: string | null };
   /** 1 on Stage 1 (Intake); Stage 2 otherwise. */
   stage?: 1 | 2 | 3;
@@ -103,6 +105,7 @@ export function useRealtimeCall(opts: {
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState<LiveTurn[]>([]);
+  const liveRef = useRef<LiveTurn[]>([]);
   // PC-29: the mic pauses while they type (one input channel at a time).
   const [typing, setTyping] = useState(false);
   const rt = useRef<RealtimeVoice | null>(null);
@@ -124,9 +127,9 @@ export function useRealtimeCall(opts: {
   const upsert = (id: string, who: LiveTurn["who"], fn: (cur: string) => string, extra?: Partial<LiveTurn>) =>
     setLive((rows) => {
       const i = rows.findIndex((r) => r.id === id);
-      if (i < 0) return [...rows, { id, who, text: fn(""), ...extra }];
-      const next = [...rows];
-      next[i] = { ...next[i]!, text: fn(next[i]!.text), ...extra };
+      const next = i < 0 ? [...rows, { id, who, text: fn(""), ...extra }] : [...rows];
+      if (i >= 0) next[i] = { ...next[i]!, text: fn(next[i]!.text), ...extra };
+      liveRef.current = next;
       return next;
     });
 
@@ -144,13 +147,21 @@ export function useRealtimeCall(opts: {
       if (v) tuning[k] = v;
     }
     // A fresh call starts a fresh live transcript (the chat history keeps what was saved).
+    liveRef.current = [];
     setLive([]);
     const voice = new RealtimeVoice(
       optsRef.current.paperId,
       {
         phase: setPhase,
         userCommitted: (id) => upsert(`u:${id}`, "you", (c) => c),
-        userTranscript: (id, text) => upsert(`u:${id}`, "you", () => text),
+        userTranscript: (id, text, final) => {
+          upsert(`u:${id}`, "you", () => text);
+          if (final && text.trim()) optsRef.current.onLogged?.("you", text);
+        },
+        pauDone: (rid) => {
+          const row = liveRef.current.find((item) => item.id === `p:${rid}`);
+          if (row?.text.trim()) optsRef.current.onLogged?.("pau", row.text);
+        },
         pauDelta: (rid, d) => {
           lastPau.current = rid;
           upsert(`p:${rid}`, "pau", (c) => c + d);
