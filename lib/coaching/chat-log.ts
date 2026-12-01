@@ -164,10 +164,6 @@ export function logicCardEntry(result: { tier?: string | null; reason?: string |
   return chatEntry("pau", text, `logic:${sectionKey ?? result.tier}`, sectionKey ?? null);
 }
 
-function isLogicCardLine(text: string): boolean {
-  return text.includes(LOGIC_STRONG_HEADLINE) || text.includes(LOGIC_MODERATE_TITLE) || text.startsWith(`${LOGIC_ALERT_LABEL}:`);
-}
-
 /**
  * Live strong-card paras are three Pau lines: the alert, the detail, and the reason.
  * Each one is a piece of the single saved card. A longer message that only mentions
@@ -184,34 +180,46 @@ function cardPieces(canonical: string): string[] {
   return pieces;
 }
 
+function cardWording(text: string): string {
+  return clean(text).replace(/:\s*/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** A line belongs to this card only: the same wording, or one piece of this card. A different card does not. */
 function isLogicCardPiece(text: string, canonical: string): boolean {
   const line = clean(text);
-  if (!line) return false;
-  if (isLogicCardLine(line)) return true;
-  return cardPieces(canonical).includes(line);
+  const card = clean(canonical);
+  if (!line || !card) return false;
+  if (line === card || cardWording(line) === cardWording(card)) return true;
+  return cardPieces(card).includes(line);
+}
+
+function cardIdentity(sectionKey: string, text: string): string {
+  return `${sectionKey}|${cardWording(text)}`;
 }
 
 /**
- * One card per section, in the place it first appeared. A second wording of the
- * same card is dropped so a reload cannot swap the order.
+ * Each card stays where it first appeared. Fragments of that same card collapse
+ * into its own line. A later card never rewrites an earlier one.
  */
 export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): ChatLogEntry[] {
-  const canonical = new Map(cards.map((card) => [card.sectionKey, card.text]));
   const seen = new Set<string>();
   const out: ChatLogEntry[] = [];
   for (const entry of entries) {
     const key = entry.sectionKey ?? "";
-    if (key && canonical.has(key) && isLogicCardPiece(entry.text, canonical.get(key)!)) {
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ ...entry, id: `logic:${key}`, text: canonical.get(key)!, sectionKey: key });
+    const match = key ? cards.find((card) => card.sectionKey === key && isLogicCardPiece(entry.text, card.text)) : undefined;
+    if (match) {
+      const id = cardIdentity(key, match.text);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ ...entry, id: `logic:${id.slice(0, 80)}`, text: clean(match.text), sectionKey: key });
       continue;
     }
     out.push(entry);
   }
   for (const card of cards) {
-    if (seen.has(card.sectionKey)) continue;
-    const row = chatEntry("pau", card.text, `logic:${card.sectionKey}`, card.sectionKey);
+    const id = cardIdentity(card.sectionKey, card.text);
+    if (seen.has(id)) continue;
+    const row = chatEntry("pau", card.text, `logic:${id.slice(0, 80)}`, card.sectionKey);
     if (!row) continue;
     let at = -1;
     out.forEach((entry, index) => {
@@ -219,7 +227,7 @@ export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: s
     });
     if (at >= 0) out.splice(at + 1, 0, row);
     else out.push(row);
-    seen.add(card.sectionKey);
+    seen.add(id);
   }
   return out;
 }

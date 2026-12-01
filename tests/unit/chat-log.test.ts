@@ -402,4 +402,42 @@ describe("a live strong card is one log line", () => {
     expect(card).toContain(LOGIC_STRONG_HEADLINE);
     expect(card).toContain(LOGIC_STRONG_DETAIL);
   });
+
+  it("keeps the red card when a later moderate card is reloaded in the same section", () => {
+    const sky = "The sky is green and that proves the New Deal expanded federal power.";
+    const strongReason = "The sky is green doesn't prove the New Deal expanded federal power.";
+    const moderateReason = "Claims about everyone are hard to back up.";
+    const strong = logicCardText({ tier: "strong", reason: strongReason })!;
+    const moderate = logicCardText({ tier: "moderate", reason: moderateReason })!;
+    const opener = "Let's poke at the logic real quick. Feel solid?";
+    const back = "Back to your introduction. Your call is below.";
+    const aside = "This doesn't yet speak to what the assignment asks.";
+    const saved = [
+      chatEntry("you", sky, "sky", "intro")!,
+      chatEntry("pau", strong, "logic:intro:strong", "intro")!,
+      chatEntry("you", "The Denver Broncos won the Super Bowl in 2016.", "broncos", "intro")!,
+      chatEntry("pau", aside, "aside", "intro")!,
+      chatEntry("pau", opener, "open", "intro")!,
+      chatEntry("pau", back, "back", "intro")!,
+      chatEntry("you", "The New Deal worked because everyone got a job.", "every", "intro")!,
+      chatEntry("pau", `A thought before you move on: ${moderateReason}`, "mod-live", "intro")!,
+    ];
+    const reloaded = settleLogicCards(parseChatLog(serializeChatLog(saved)), [{ sectionKey: "intro", text: moderate }]);
+    expect(reloaded.map((entry) => entry.text)).toEqual([
+      sky,
+      strong,
+      "The Denver Broncos won the Super Bowl in 2016.",
+      aside,
+      opener,
+      back,
+      "The New Deal worked because everyone got a job.",
+      moderate,
+    ]);
+    expect(reloaded.some((entry) => entry.text.includes("Logic alert"))).toBe(true);
+    expect(reloaded.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBeLessThan(
+      reloaded.findIndex((entry) => entry.text === moderate),
+    );
+    expect(reloaded.filter((entry) => entry.text === opener)).toHaveLength(1);
+    expect(reloaded.filter((entry) => entry.text === back)).toHaveLength(1);
+  });
 });
