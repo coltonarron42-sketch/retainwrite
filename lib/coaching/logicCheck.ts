@@ -514,6 +514,12 @@ export const ANECDOTE_NUDGE = "One example is a great start; what else shows thi
 export const UNIVERSAL_NUDGE = "Claims about everyone are hard to back up. What else would show how widely this holds?";
 /** A claim about all people, not "every school morning". */
 const UNIVERSAL = /\b(everyone|everybody|no one|nobody|all (people|students|teens|teenagers|kids|children|americans|humans|parents|teachers))\b/i;
+const PROVES = /\b(?:that|this|which)\s+proves\b/i;
+
+/** A claim the logic rules already know how to judge. It stays the student's note. */
+export function looksLikeLogicClaim(text: string): boolean {
+  return UNIVERSAL.test(text) || PROVES.test(text);
+}
 const ANECDOTE =
   /\b(my (little |older |big |younger )?(sister|brother|mom|mother|dad|father|friend|friends|cousin|family|parents|aunt|uncle|grandma|grandpa|grandmother|grandfather|neighbor|teacher|coach)|someone i know|i know someone|i (noticed|saw|remember)|in my (school|town|class|family)|my own)\b/i;
 const EVIDENCE_WORDS = /\b(stud(y|ies)|research|data|survey|report|statistic|percent|%|scientists?|experts?|according to)\b/i;
@@ -525,9 +531,9 @@ const EVIDENCE_WORDS = /\b(stud(y|ies)|research|data|survey|report|statistic|per
  * bell is early) is a logic failure, even when the claim itself is on-topic.
  */
 export function unsupportedProof(notes: string, promptText: string, assignmentText: string): string | null {
-  const m = notes.match(/\bbecause\s+(.+?)\s+(?:and\s+)?(?:that|this|which)\s+proves\b/i);
-  if (!m?.[1]) return null;
-  const premise = m[1].replace(/[.,;:]+$/, "").trim();
+  const because = notes.match(/\bbecause\s+(.+?)\s+(?:and\s+)?(?:that|this|which)\s+proves\b/i);
+  const leading = notes.match(/^(.+?)\s+and\s+(?:that|this|which)\s+proves\b/i);
+  const premise = (because?.[1] ?? leading?.[1] ?? "").replace(/[.,;:]+$/, "").trim();
   if (premise.length < 4) return null;
   if (notesOnPrompt(premise, promptText, assignmentText) || notesAddressAssignment(premise, promptText || assignmentText)) {
     return null;
