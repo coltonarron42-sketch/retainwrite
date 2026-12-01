@@ -19,6 +19,7 @@ import {
   stage1Log,
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
+import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
 
@@ -371,5 +372,34 @@ describe("confirm Paste on the real Stage 2 screen", () => {
       { k: "body", who: "you", text: "yes" },
     ], "locked_in");
     expect(ready).not.toContain("data-paste-insert");
+  });
+});
+
+describe("a live strong card is one log line", () => {
+  it("drops the detail and reason fragments that the reload never saved", () => {
+    const reason = "The sky is green doesn't prove the New Deal expanded federal power.";
+    const note = "The sky is green and that proves the New Deal expanded federal power.";
+    const card = logicCardText({ tier: "strong", reason })!;
+    const headline = `${LOGIC_ALERT_LABEL}: ${LOGIC_STRONG_HEADLINE}`;
+    const earlier = chatEntry("pau", "Back to Putting People to Work. Your call is below.", "resume", "sec-1")!;
+    const student = chatEntry("you", note, "you", "sec-1")!;
+    const live = mergeChatLog(
+      [earlier, student],
+      [
+        chatEntry("pau", headline, "now:sec-1:0", "sec-1")!,
+        chatEntry("pau", LOGIC_STRONG_DETAIL, "now:sec-1:1", "sec-1")!,
+        chatEntry("pau", reason, "now:sec-1:2", "sec-1")!,
+      ],
+    );
+    const shown = settleLogicCards(live, [{ sectionKey: "sec-1", text: card }]);
+    const reloaded = settleLogicCards(mergeChatLog([earlier, student], []), [{ sectionKey: "sec-1", text: card }]);
+    expect(shown.map((entry) => entry.text)).toEqual(reloaded.map((entry) => entry.text));
+    expect(shown.filter((entry) => entry.text === card)).toHaveLength(1);
+    expect(shown.some((entry) => entry.text === LOGIC_STRONG_DETAIL)).toBe(false);
+    expect(shown.some((entry) => entry.text === reason)).toBe(false);
+    expect(shown.some((entry) => entry.text === note)).toBe(true);
+    expect(shown[0]?.text).toBe(earlier.text);
+    expect(card).toContain(LOGIC_STRONG_HEADLINE);
+    expect(card).toContain(LOGIC_STRONG_DETAIL);
   });
 });
