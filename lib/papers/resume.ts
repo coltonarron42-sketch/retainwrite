@@ -29,3 +29,12 @@ export function continueHref(paper: {
 }
 
 export const DRAFT_SAVE_DELAY_MS = 2000;
+
+/**
+ * Stages 3–6 are not student pages. They return to My Papers, Ready,
+ * the same place the last Stage 2 lock goes.
+ */
+export function laterStageExit(stage: number): { href: "/app"; resume: { stage: 2; screen: "ready" } } | null {
+  if (!Number.isInteger(stage) || stage < 3) return null;
+  return { href: "/app", resume: { stage: 2, screen: "ready" } };
+}

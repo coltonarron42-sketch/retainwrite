@@ -75,7 +75,6 @@ export function StageShell({
     );
   }
 
-  // Outline and later stage URLs open the paper, not a six-stage gate.
   const view = stageView(stage, paper.current_stage);
   const here = paper.current_stage;
   // PC-30: The Skeleton's tab is on every stage page (outside the read-only fieldset).
@@ -99,17 +98,6 @@ export function StageShell({
           <StageProgress paperId={paperId} current={stage} statuses={statuses} />
         </div>
       ) : null;
-  if (stage >= 3) {
-    return (
-      <div className="mx-auto max-w-xl px-6 py-16 font-ds-sans text-ds-ink">
-        <p>Your sections are on the paper.</p>
-        <Link className="mt-4 inline-block underline" href={`/app/papers/${paperId}`}>
-          Open your paper
-        </Link>
-        {dock}
-      </div>
-    );
-  }
   const review = view === "review" && stage < here;
 
   return (
