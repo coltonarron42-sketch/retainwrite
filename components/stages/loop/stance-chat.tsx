@@ -20,7 +20,7 @@ import { LeadBatchView } from "@/components/coaching/lead-batch";
 import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
 import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
-import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
+import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, noteReadBack, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { sectionPlace } from "@/lib/stage1/assignment-sections";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
@@ -48,7 +48,7 @@ import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replaceme
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
-import { asideFollowUp, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { asideFollowUp, directionAsk, pickedTeachOption, unsureReply, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { sectionLabel } from "@/lib/coach/welcome-back";
@@ -183,7 +183,7 @@ type Props = {
   classify: (text: string, ask: string) => Promise<StanceIntent>;
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
-  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task") => void | Promise<void>;
+  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") => void | Promise<void>;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
   /** PC-31 t213u: her live step while busy ("Searching for …"); replaces the generic lookup note. */
@@ -345,7 +345,9 @@ function stanceTurnParasRaw(
       const vague = Boolean(ctx.lastNote && isVagueNote(ctx.lastNote));
       const style = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
       const ask = confirmMovingForwardPrompt(null, style);
-      return [vague ? VAGUE_CONFIRM : ask, ...(link ? [link] : [])];
+      const idea = [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "";
+      const echo = idea && !vague ? noteReadBack(idea) : null;
+      return [echo ?? (vague ? VAGUE_CONFIRM : ask), ...(link ? [link] : [])];
     }
     case "logic_opener":
       return [logicOpenerText(ctx.seed, ctx.index)];
@@ -590,6 +592,17 @@ export function StanceChat(props: Props) {
     const turn: IntentTurn = choiceTurn ? "choice" : kind === "teach_card" || kind === "mirror" || kind === "probe" || kind === "name_lead" || kind === "pick_lead" ? kind : "probe";
     // A hedged vague note ("stuff about jobs") gets the one-time push before a model
     // can send it to the logic check. A request ("ask me questions") is not a hedge.
+    const option = !(choiceTurn && yes) ? pickedTeachOption(text) : null;
+    if (option) {
+      clearSent();
+      props.onAside("content", turn, [pau(ask), you(text)], "direction");
+      return "aside";
+    }
+    if (!(choiceTurn && yes) && unsureReply(text)) {
+      clearSent();
+      props.onAside("content", turn, [pau(ask), you(text)], "unsure");
+      return "aside";
+    }
     if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
       if (fromVoice) return "aside";
@@ -632,9 +645,16 @@ export function StanceChat(props: Props) {
       case "mirror":
         await h.mirrorSave([pau(ask), you(text)], text);
         return "saved";
-      case "probe":
-        await h.probeSave([pau(paras[0] ?? ""), you(text)], { text });
+      case "probe": {
+        // An empty ask means the teach is still the current reply. Save the note,
+        // then a read-back of their words, so lock is not offered under the teach.
+        const askLine = (paras[0] ?? "").trim();
+        const lines = askLine
+          ? [pau(askLine), you(text)]
+          : [you(text), pau(noteReadBack(text))];
+        await h.probeSave(lines, { text });
         return "saved";
+      }
       case "name_lead":
       case "pick_lead":
         h.nameLead(text, [pau(paras[0] ?? ""), you(text)]);
@@ -767,14 +787,21 @@ export function StanceChat(props: Props) {
     else allGroups.push({ k: line.k, who: line.who, texts: [line.text], start: i });
   });
   // Pau lines at the very end belong to the current reply.
-  const trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
+  let trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
+  // Lock sits under the read-back of their note, never under the teach that asked for it.
+  const readBackOnScreen = trailing.some((line) => line.startsWith("Your note:"));
+  if (kind === "confirm" && trailing.length && !readBackOnScreen) {
+    allGroups.push({ k: section.key, who: "pau", texts: trailing, start: Math.max(0, transcript.length - trailing.length) });
+    trailing = [];
+  }
   const attachIntro = !props.afterRoadmap;
   const introInCurrent = attachIntro && allGroups.length === 0 && !focus.focused;
   // PC-28 one idea at a time: only this section's turns, and on a return only what's said since.
   // Locked sections and earlier turns live in the skeleton and "Past chat", never above the prompt.
   const focusFrom = focus.focused ? mountAt : 0;
   const groups = allGroups.filter((g) => g.k === section.key && g.start >= focusFrom);
-  const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideParas, ...paras]) : [...trailing, ...asideParas, ...paras];
+  const confirmParas = kind === "confirm" ? (readBackOnScreen ? [] : turnParas) : paras;
+  const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideParas, ...confirmParas]) : [...trailing, ...asideParas, ...confirmParas];
   const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
   // eslint-disable-next-line react-hooks/refs -- latest screen text for her tools
   screenRef.current = [...trailing, ...asideParas, ...paras].join(" ");

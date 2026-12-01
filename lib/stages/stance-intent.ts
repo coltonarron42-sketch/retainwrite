@@ -9,7 +9,7 @@
 import { looksLikeLogicClaim } from "@/lib/coaching/logicCheck";
 import { sectionInSentence } from "@/lib/copy/name-case";
 import { wordCount } from "@/lib/utils";
-import { isContentQuestion } from "@/lib/coach/answer";
+import { guardOwnedReply, isContentQuestion } from "@/lib/coach/answer";
 
 export type StanceIntent = "content" | "request_probe" | "request_help" | "question" | "content_question";
 
@@ -149,6 +149,49 @@ export function finalStanceIntent(model: StanceIntent | null, rules: StanceInten
 
 export type IntentTurn = "teach_card" | "mirror" | "probe" | "name_lead" | "pick_lead" | "outline" | "choice";
 
+const UNSURE =
+  /^(?:(?:um+|uh+|hmm+|well)[, ]+)*(?:not sure|i(?:['’]m| am) not sure|im not sure|unsure|i(?:['’]m| am) unsure|idk|i don['’]?t know|i do not know|i dont know|no idea|i have no idea|whatever)(?:\s+(?:what|where|how|really)(?:\s+to\s+(?:say|write|start|put|do))?)?[.!? ]*$/i;
+
+/** "not sure" / "idk": too thin to be their claim, and not a logic proof. */
+export function unsureReply(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  return Boolean(t) && t.length <= 40 && UNSURE.test(t);
+}
+
+/**
+ * Teach, then ask. Options about the section, then their own idea.
+ * Never a note in the student's voice and never a finished claim.
+ */
+export function unsureTeachAsk(title: string): string[] {
+  const part = sectionInSentence(title || "this section");
+  return [
+    `A claim in ${part} can show one of these: a program, a change, or a result. Which of those is closest to what you want to say?`,
+    "What's your idea, in your own words?",
+  ];
+}
+
+const TEACH_OPTION: Record<string, string> = {
+  program: "a program",
+  "a program": "a program",
+  change: "a change",
+  "a change": "a change",
+  result: "a result",
+  "a result": "a result",
+};
+
+/** "a program" picks one of the options Pau just offered. It is not off-task. */
+export function pickedTeachOption(text: string): string | null {
+  const t = text.replace(/\s+/g, " ").trim().toLowerCase().replace(/[.!?]+$/, "");
+  return TEACH_OPTION[t] ?? null;
+}
+
+/** Their direction, then a question for the idea in their own words. */
+export function directionAsk(option: string): string {
+  const name = option.replace(/\s+/g, " ").trim() || "that";
+  const lead = name.charAt(0).toUpperCase() + name.slice(1);
+  return `${lead} is a direction. What's your idea about that, in your own words?`;
+}
+
 /** Coaching questions for the section (never sentences for the paper). */
 export function probingQuestions(section: { title: string; needs?: string | null }): string[] {
   const part = sectionInSentence(section.title);
@@ -188,15 +231,16 @@ export function asideFollowUp(intent: StanceIntent | undefined, sectionTitle: st
 
 /** Pau's reply to a request or question. It rides inside her current turn. */
 export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; section: { title: string; needs?: string | null }; text?: string }): string[] {
-  if (ctx.text && isWriteRequest(ctx.text)) return writeRequestReply(ctx.section.title, ctx.text);
+  const safe = (lines: string[]) => guardOwnedReply(lines, unsureTeachAsk(ctx.section.title));
+  if (ctx.text && isWriteRequest(ctx.text)) return safe(writeRequestReply(ctx.section.title, ctx.text));
   const qs = probingQuestions(ctx.section);
   // QA 1:11 AM #5: one question per turn (never a numbered list of three); another comes on request.
   const one = qs[0] ?? "What's the one thing this part needs to say?";
   switch (intent) {
     case "request_probe":
-      return [`Sure. Let's start with one for ${sectionInSentence(ctx.section.title)}: ${one}`];
+      return safe([`Sure. Let's start with one for ${sectionInSentence(ctx.section.title)}: ${one}`]);
     case "request_help":
-      return [`Happy to help. Start small: you don't need the whole section, just one idea. ${one}`];
+      return safe([`Happy to help. Start small: you don't need the whole section, just one idea. ${one}`]);
     case "question": {
       const what =
         ctx.turn === "name_lead" || ctx.turn === "pick_lead"
@@ -206,10 +250,10 @@ export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; secti
           : ctx.turn === "outline"
             ? "I'm asking you to put your notes for this section into short outline lines, one point per line, in your own words."
             : `I'm asking what you want ${sectionInSentence(ctx.section.title)} to say. One or two sentences in your own words is plenty.`;
-      return [`${what} If you'd like, say "ask me questions" and I'll walk you through it.`];
+      return safe([`${what} If you'd like, say "ask me questions" and I'll walk you through it.`]);
     }
     case "content_question":
-      return ["I couldn't pull my answer together just now. Ask me again in a sec, or tell me what you already know about it."];
+      return safe(["I couldn't pull my answer together just now. Ask me again in a sec, or tell me what you already know about it."]);
     default:
       return [];
   }

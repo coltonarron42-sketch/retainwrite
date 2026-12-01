@@ -40,6 +40,7 @@ export function cleanPauParas(raw: unknown): string[] {
       ),
     )
     .map(joinSpacedDomains)
+    .map(dropInventedClaims)
     .filter((p) => p.length > 0 && p.length <= 900 && p !== "•")
     .slice(0, 8);
 }
@@ -56,6 +57,7 @@ export function cleanCoachAnswer(raw: unknown, ctx?: { mode?: CoachAnswerMode; m
   return raw
     .map((p, i) => (i === 0 ? stripHollowPraise(dropBarePraise(String(p ?? ""))) : String(p ?? "")))
     .map((p) => stripReadingRefusal(String(p ?? "").replace(/[*#_`]+/g, "").replace(/\s+/g, " ").trim()))
+    .map(dropInventedClaims)
     .filter((p) => p.length > 0 && p.length <= 900)
     .slice(0, 3);
 }
@@ -302,6 +304,46 @@ function authorFromPoints(points: string): string | null {
 /** "Your paper will argue…": stating their thesis for them (never; it's their pick). */
 export const THESIS_FOR_THEM =
   /\b(?:your (?:paper|essay|thesis|argument|intro(?:duction)?|conclusion) (?:will|would|is going to|should|could|can|needs to|must) (?:argue|claim|show|prove|say|state|be that)|you(?:'ll|’ll| will| are going to|'re going to|’re going to) (?:argue|claim|prove)\b|your thesis is\b|your (?:main )?argument is that)/i;
+
+/** A note spoken as if the student already wrote it. */
+const STUDENT_VOICE =
+  /\b(?:you(?:['’]ve| have) already (?:noted|said|written|mentioned)|you(?:['’]ve| have) noted|you noted\b|your note\b|you wrote\b|you(?:['’]ve| have) written)\b/i;
+
+/** Handing over a finished claim, including "want to lock the idea that…". */
+const CLAIM_HANDOFF =
+  /\b(?:want to lock|let(?:['’]s| us) lock|lock (?:in )?(?:the |this |that )?idea|here(?:['’]s| is) (?:a |the |your )?(?:claim|sentence|line)|the idea that)\b/i;
+
+const STAGE_LABEL = /\bstage\s*[1-4]\b/i;
+const AS_THE_STUDENT = /^(?:i think|i believe|i(?:['’])d argue|my (?:point|claim|note) is)\b/i;
+const LABELED_EXAMPLE = /\b(?:for example|a sentence like|how (?:a|that) (?:line|sentence) can work|labeled example)\b/i;
+const TEACHING_FRAME = /\b(?:this (?:part|section)|a claim\b|can show|could be about|one of these|in your own words|which of those|what(?:['’]s| is) your idea)\b/i;
+const RESULT_VERB = /\b(?:turned|created|proved|caused|became|expanded|established)\b/i;
+
+/** True when a sentence invents the student's note or hands them a claim they could submit. */
+export function inventedForStudent(sentence: string): boolean {
+  const s = sentence.replace(/\s+/g, " ").trim();
+  if (!s) return false;
+  if (STUDENT_VOICE.test(s) || CLAIM_HANDOFF.test(s) || STAGE_LABEL.test(s) || AS_THE_STUDENT.test(s) || THESIS_FOR_THEM.test(s)) return true;
+  if (isQuestion(s) || /^\s*•/.test(s) || LABELED_EXAMPLE.test(s) || TEACHING_FRAME.test(s)) return false;
+  return s.split(/\s+/).filter(Boolean).length >= 8 && RESULT_VERB.test(s);
+}
+
+/** Drop invented notes and finished claims. A labeled example and a real question stay. */
+export function dropInventedClaims(text: string): string {
+  // Keep "hbr.org" intact. The sentence split treats every period as a stop.
+  const masked = text.replace(/\b([A-Za-z0-9-]{2,})\.(com|org|edu|net|gov|io|co|uk|ca|au)\b/gi, "$1\u0001$2");
+  return sentencesOf(masked)
+    .filter((s) => !inventedForStudent(s.replace(/\u0001/g, ".")))
+    .join(" ")
+    .replace(/\u0001/g, ".")
+    .trim();
+}
+
+/** A coach reply that invented their note or a claim becomes the fallback (teach, then ask). */
+export function guardOwnedReply(paras: string[], fallback: string[]): string[] {
+  const kept = paras.map((p) => dropInventedClaims(p)).filter((p) => p.length > 0);
+  return kept.length ? kept : fallback.filter((p) => p.length > 0);
+}
 
 const DEFINITION = /\b(?:leadership|leaders?|approach|style)\b[^.]{0,40}\b(?:means|is about|is when|refers to|focuses on|is a|is an|puts|is defined)\b/i;
 

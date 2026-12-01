@@ -127,11 +127,12 @@ import {
   stanceTurnFor,
   type LoopLine,
 } from "@/lib/stages/stance-turn";
-import { finalStanceIntent, intentReply, isWriteRequest, needsModel, rulesStanceIntent, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
 import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
+import { dropInventedClaims } from "@/lib/coach/answer";
 import { oneQuip } from "@/lib/coach/quips";
 import { pickPhrase, pickedLeader, isLostSaying, isOptionsRequest, STAGE_PURPOSE, summaryLabel, type MaterialSummary, type PaperContext, type ReadbackPlain } from "@/lib/stage1/paper-context";
 import { useStage1Past, withEarlier } from "@/components/stages/focus-panels";
@@ -1007,8 +1008,11 @@ export function CoachingLoop({
       );
       setAnswerStatus(null);
       if (!d?.paras?.length) return null;
-      const src = sourcesLine(d.sources);
-      return [...d.paras.map((p) => oneQuip(p)), ...(src ? [src] : [])];
+      const raw = d.paras.map((p) => oneQuip(p));
+      const kept = raw.map((p) => dropInventedClaims(p)).filter((p) => p.length > 0);
+      const spoken = kept.length ? kept : unsureTeachAsk(sectionTitle);
+      const src = !kept.length ? null : sourcesLine(d.sources);
+      return [...spoken, ...(src ? [src] : [])];
     } catch {
       return null;
     }
@@ -1084,12 +1088,14 @@ export function CoachingLoop({
     return null;
   }
 
-  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task") {
+  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") {
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
+    const unsure = forced === "unsure" || unsureReply(said);
     // "Ask me questions" stays in the chat. It does not open lead cards.
-    const mode = forced === "vague" || forced === "off_task" ? null : (forced ?? answerModeFor(intent, said));
+    // An unsure reply never reaches the model: that path invented their note.
+    const mode = forced === "vague" || forced === "off_task" || forced === "direction" || unsure ? null : (forced ?? answerModeFor(intent, said));
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
     setAnswering(true);
@@ -1102,6 +1108,10 @@ export function CoachingLoop({
     setAsideChips(again ? again.chips : []);
     const paras = forced === "vague"
       ? [THIN_NOTE]
+      : unsure
+        ? unsureTeachAsk(section.title)
+      : forced === "direction"
+        ? [directionAsk(pickedTeachOption(said) ?? "that")]
       : forced === "off_task"
         ? [OFF_TOPIC_ASIDE]
         : (answered ?? intentReply(intent === "content" ? "request_help" : intent, { turn, section, text: said }));
