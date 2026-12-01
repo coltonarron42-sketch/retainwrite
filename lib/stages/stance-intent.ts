@@ -6,6 +6,7 @@
  * The model decides when it can; these rules are the fallback and the fast path.
  * // SOP: coaching only, never generate submission text
  */
+import { looksLikeLogicClaim } from "@/lib/coaching/logicCheck";
 import { sectionInSentence } from "@/lib/copy/name-case";
 import { wordCount } from "@/lib/utils";
 import { isContentQuestion } from "@/lib/coach/answer";
@@ -112,6 +113,8 @@ export function needsModel(text: string): boolean {
   if (!t) return false;
   const rules = rulesStanceIntent(t);
   if (rules !== "content") return true;
+  // A logic claim is judged by the rules. A model must not turn it into a question and skip the card.
+  if (looksLikeLogicClaim(t)) return false;
   return wordCount(t) <= 14 || /\?\s*$/.test(t);
 }
 

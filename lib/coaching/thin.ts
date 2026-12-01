@@ -1,3 +1,5 @@
+import { isVagueNote } from "@/lib/coach/answer";
+import { looksLikeLogicClaim } from "@/lib/coaching/logicCheck";
 import { wordCount } from "@/lib/utils";
 import { rulesStanceIntent } from "@/lib/stages/stance-intent";
 
@@ -44,6 +46,14 @@ const FILLER_START = /^(?:idk|i don't know|i dont know|not sure|whatever)\b/i;
 export const THIN_NOTE = "That's a start. Give me a bit more: what's the one specific point this section should make?";
 
 /** A thin note gets a question, not a rejection and not a saved answer. */
+/**
+ * A short vague note gets one coaching push. A logic claim does not: the first
+ * send has to reach the logic check, same as a resend.
+ */
+export function vaguePushInsteadOfSave(text: string): boolean {
+  return isVagueNote(text) && !looksLikeLogicClaim(text);
+}
+
 export function probeForThinNote(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed) return null;

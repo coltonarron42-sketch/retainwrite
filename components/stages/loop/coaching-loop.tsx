@@ -1496,6 +1496,22 @@ export function CoachingLoop({
     ]
       .filter(Boolean)
       .join(". ");
+    const earlierNotes = (session?.sections ?? [])
+      .filter((item) => item.key !== target.key)
+      .flatMap((item) => [item.title, ...keptIdeas(item.ideas)])
+      .join(" ");
+    const readings = [
+      ...(pctx?.summary ? [pctx.summary.title, ...pctx.summary.points] : []),
+      ...(pctx?.summaries ?? []).flatMap((item) => [item.title, ...item.points]),
+      ...(session?.sections ?? []).flatMap((item) => [
+        item.chosenLead ?? "",
+        item.sourceCard?.claim ?? "",
+        item.sourceCard?.excerpt ?? "",
+      ]),
+    ].join(" ");
+    const graded = pctx?.readback?.graded ?? [];
+    const structural = pctx?.requirements?.structuralRequirements?.value;
+    const rubricText = [...(Array.isArray(structural) ? structural : []), ...graded].join(" ");
     const raw = logicCheckFromNotes({
       notes,
       thesis,
@@ -1505,6 +1521,10 @@ export function CoachingLoop({
       confirmedPrompt: realQuestion || confirmedPrompt,
       confirmedTopic,
       onPrompt,
+      rubricText,
+      sectionTitle: target.title,
+      earlierNotes,
+      readings,
     });
     return finalizeLogicCheck(raw, {
       assignmentText: session?.assignmentText ?? "",

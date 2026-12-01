@@ -37,6 +37,7 @@ import {
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
+import { vaguePushInsteadOfSave } from "@/lib/coaching/thin";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -210,6 +211,16 @@ export function pastLines(transcript: LoopLine[], sections: { key: string; title
     lastK = l.k;
     return { who: l.who, text: l.text, heading };
   });
+}
+
+/** A Ready paper has every section locked. The welcome stands alone. */
+export function readyPaperQuiet(sections: { status: string }[]): boolean {
+  return sections.length > 0 && sections.every((section) => section.status === "confirmed");
+}
+
+/** Hide the lock line and the section footer once every section is locked. */
+export function readyPaperTurn(sections: { status: string }[], kind: string): boolean {
+  return readyPaperQuiet(sections) && kind === "locked_in";
 }
 
 /** PC-28: what the welcome line names: the last locked section and the one they're on. */
@@ -583,7 +594,7 @@ export function StanceChat(props: Props) {
       }
     }
     // A vague note gets one honest push toward specifics per section, not hollow praise (QA 11/23).
-    if ((kind === "teach_card" || kind === "mirror" || kind === "probe") && !(choiceTurn && yes) && isVagueNote(text) && !vaguePushed.current.has(section.key)) {
+    if ((kind === "teach_card" || kind === "mirror" || kind === "probe") && !(choiceTurn && yes) && vaguePushInsteadOfSave(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
       if (fromVoice) return "aside";
       clearSent();
@@ -821,7 +832,8 @@ export function StanceChat(props: Props) {
         <FocusOpener line={welcomeLine} scope={`${paperId}:stage2`} signal={`${transcript.length}:${kind}:${active}`} silent={rtMode} onProgress={openSkeleton} onOpen={setOpenerOpen} />
         {history}
 
-        {/* Pau's current turn: ONE reply. */}
+        {/* Pau's current turn: ONE reply. A Ready paper keeps only the welcome. */}
+        {readyPaperTurn(sections, kind) ? null : (
         <PauPauGroup
           showName={introInCurrent}
           bubbles={currentBubbles}
@@ -1063,6 +1075,7 @@ export function StanceChat(props: Props) {
             <ReplayButton texts={[ask]} className="-ml-2" />
           </div>
         </PauPauGroup>
+        )}
         {rtMode ? <LiveTurns rows={rt.live} /> : null}
         <ScrollToNewest signal={`${transcript.length}:${kind}:${active}:${props.thinNote ?? ""}:${hint ?? ""}:${rt.live.length}`} />
         <IntentWarm idea={isPlainYes(idea) ? "" : idea} ask={ask} classify={props.classify} />
@@ -1257,9 +1270,10 @@ export function lastLineAsks(transcript: LoopLine[], key: string): boolean {
 
 /** Her short line instead of a repeat. */
 export function resumeLine(title: string, freeText: boolean): string {
+  const name = sectionInSentence(title);
   return freeText
-    ? `Back to your ${title.toLowerCase()}. Pick up in the box whenever you're ready.`
-    : `Back to your ${title.toLowerCase()}. Your call is below.`;
+    ? `Back to ${name}. Pick up in the box whenever you're ready.`
+    : `Back to ${name}. Your call is below.`;
 }
 
 /** A resume line already used in this section is silence, never another canned repeat. */
