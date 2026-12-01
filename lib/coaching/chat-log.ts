@@ -1,8 +1,9 @@
 // A visible log of the conversation with Pau. Voice turns and her replies
 // stay on the paper. Paste only inserts words the student spoke and confirmed.
 
-import { LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
+import { LOGIC_ALERT_LABEL, LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
+import { isPlainYes } from "@/lib/stages/stance-turn";
 
 export type ChatWho = "pau" | "you";
 
@@ -29,7 +30,7 @@ export type PasteOffer = {
 export const CHAT_LOG_KEY = "chat_log";
 
 const READ_BACK =
-  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back/i;
+  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back|your note:|comfortable moving forward|want to go with it for now/i;
 const LOCK_ASK = /\b(?:want to lock|lock it in)\b/i;
 
 function clean(text: string): string {
@@ -98,10 +99,19 @@ export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
 
 export function entriesFromTranscript(lines: { who: string; text: string; k?: string }[]): ChatLogEntry[] {
   return lines.flatMap((line, index) => {
+    const key = line.k ?? null;
+    if (line.who === "pick" && /\block it in\b/i.test(line.text)) {
+      const picked = chatEntry("you", line.text, `t:${key ?? "x"}:${index}:lock`, key);
+      return picked ? [picked] : [];
+    }
     if (line.who !== "pau" && line.who !== "you") return [];
-    const entry = chatEntry(line.who, line.text, `t:${line.k ?? "x"}:${index}`, line.k ?? null);
+    const entry = chatEntry(line.who, line.text, `t:${key ?? "x"}:${index}`, key);
     return entry ? [entry] : [];
   });
+}
+
+function isConfirmReply(entry: ChatLogEntry): boolean {
+  return isQuickConfirm(entry.text) || isPlainYes(entry.text) || /\block it in\b/i.test(entry.text);
 }
 
 function isReadBack(text: string): boolean {
@@ -138,16 +148,57 @@ export function stage1Log(input: {
   return mergeChatLog([...(assignment ? [assignment] : []), ...spoken, ...turns], later);
 }
 
-/** A logic card's own words, so the thread shows the card and not only the resume line. */
-export function logicCardEntry(result: { tier?: string | null; reason?: string | null } | null | undefined): ChatLogEntry | null {
+/** One line for a logic card: the words on the card, not the pressure-test opener. */
+export function logicCardText(result: { tier?: string | null; reason?: string | null } | null | undefined): string | null {
   const tier = result?.tier;
-  if (tier !== "strong" && tier !== "moderate") return null;
   const reason = clean(result?.reason ?? "");
-  const text =
-    tier === "strong"
-      ? [LOGIC_STRONG_HEADLINE, LOGIC_STRONG_DETAIL, reason].filter(Boolean).join(" ")
-      : [LOGIC_MODERATE_TITLE, reason].filter(Boolean).join(" ");
-  return chatEntry("pau", text, `logic:${tier}`);
+  if (tier === "strong") return [`${LOGIC_ALERT_LABEL}: ${LOGIC_STRONG_HEADLINE}`, LOGIC_STRONG_DETAIL, reason].filter(Boolean).join(" ");
+  if (tier === "moderate") return [LOGIC_MODERATE_TITLE, reason].filter(Boolean).join(" ");
+  return null;
+}
+
+/** A logic card's own words, so the thread shows the card and not only the resume line. */
+export function logicCardEntry(result: { tier?: string | null; reason?: string | null } | null | undefined, sectionKey?: string | null): ChatLogEntry | null {
+  const text = logicCardText(result);
+  if (!text || !result?.tier) return null;
+  return chatEntry("pau", text, `logic:${sectionKey ?? result.tier}`, sectionKey ?? null);
+}
+
+function isLogicCardLine(text: string): boolean {
+  return text.includes(LOGIC_STRONG_HEADLINE) || text.includes(LOGIC_MODERATE_TITLE) || text.startsWith(`${LOGIC_ALERT_LABEL}:`);
+}
+
+/**
+ * One card per section, in the place it first appeared. A second wording of the
+ * same card is dropped so a reload cannot swap the order.
+ */
+export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): ChatLogEntry[] {
+  const canonical = new Map(cards.map((card) => [card.sectionKey, card.text]));
+  const seen = new Set<string>();
+  const out: ChatLogEntry[] = [];
+  for (const entry of entries) {
+    const key = entry.sectionKey ?? "";
+    if (key && canonical.has(key) && isLogicCardLine(entry.text)) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...entry, id: `logic:${key}`, text: canonical.get(key)!, sectionKey: key });
+      continue;
+    }
+    out.push(entry);
+  }
+  for (const card of cards) {
+    if (seen.has(card.sectionKey)) continue;
+    const row = chatEntry("pau", card.text, `logic:${card.sectionKey}`, card.sectionKey);
+    if (!row) continue;
+    let at = -1;
+    out.forEach((entry, index) => {
+      if (entry.sectionKey === card.sectionKey) at = index;
+    });
+    if (at >= 0) out.splice(at + 1, 0, row);
+    else out.push(row);
+    seen.add(card.sectionKey);
+  }
+  return out;
 }
 
 /**
@@ -159,13 +210,13 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
   const offers: PasteOffer[] = [];
   for (let i = 0; i < entries.length; i++) {
     const reply = entries[i]!;
-    if (reply.who !== "you" || !isQuickConfirm(reply.text)) continue;
+    if (reply.who !== "you" || !isConfirmReply(reply)) continue;
     let pau: ChatLogEntry | null = null;
     let student: ChatLogEntry | null = null;
     for (let j = i - 1; j >= 0; j--) {
       const line = entries[j]!;
       if (!pau && line.who === "pau" && isReadBack(line.text)) pau = line;
-      else if (pau && line.who === "you" && !isQuickConfirm(line.text) && clean(line.text).split(" ").length >= 3) {
+      else if (pau && line.who === "you" && !isConfirmReply(line) && clean(line.text).split(" ").length >= 3) {
         student = line;
         break;
       }

@@ -8,6 +8,8 @@ import {
   confirmedStudentPaste,
   entriesFromTranscript,
   logicCardEntry,
+  logicCardText,
+  settleLogicCards,
   mergeChatLog,
   parseChatLog,
   pasteOffers,
@@ -15,6 +17,7 @@ import {
   stage1Log,
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
+import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
 
 const PROMPT = "How did the New Deal expand federal power?";
@@ -34,12 +37,14 @@ describe("conversation log", () => {
       { who: "pau", text: "Tell me more about that." },
       { who: "pick", text: "Yes, lock it in" },
     ]);
-    expect(saved.map((entry) => entry.who)).toEqual(["you", "pau"]);
+    expect(saved.map((entry) => entry.who)).toEqual(["you", "pau", "you"]);
+    expect(saved.at(-1)?.text).toBe("Yes, lock it in");
     const live = [chatEntry("you", "The WPA put people to work.", "dup")!, chatEntry("pau", "What did that change?", "p2")!];
     const merged = mergeChatLog(saved, live);
     expect(merged.map((entry) => entry.text)).toEqual([
       "The WPA put people to work.",
       "Tell me more about that.",
+      "Yes, lock it in",
       "What did that change?",
     ]);
     const again = parseChatLog(serializeChatLog(merged));
@@ -137,11 +142,14 @@ describe("paste only the student's confirmed words", () => {
       chatEntry("you", "looks good", "y")!,
     ];
     expect(confirmedStudentPaste(lock, 2)).toBeNull();
-    expect(confirmedStudentPaste([
+    const moving = confirmedStudentPaste([
       chatEntry("you", note, "s", "sec-1")!,
       chatEntry("pau", "Are you comfortable moving forward with this?", "p", "sec-1")!,
       chatEntry("you", "looks good", "y", "sec-1")!,
-    ], 2)).toBeNull();
+    ], 2);
+    expect(moving?.text).toBe(note);
+    expect(moving?.sectionKey).toBe("sec-1");
+    expect(moving?.text).not.toMatch(/comfortable moving forward/);
     const read = [
       chatEntry("you", note, "s", "sec-1")!,
       chatEntry("pau", "So you said the WPA put millions of people to work. Does that look right?", "p", "sec-1")!,
@@ -175,7 +183,7 @@ describe("paste only the student's confirmed words", () => {
     const confirm = send.slice(send.indexOf('case "confirm"'), send.indexOf('case "logic_opener"'));
     expect(confirm).toContain("h.confirm(");
     expect(chat).toContain("earlierLog");
-    expect(chat).toContain("logicCardEntry");
+    expect(chat).toContain("settleLogicCards");
     expect(chat).toContain("onPasteOffer");
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).toContain("stage1Log");
@@ -226,7 +234,38 @@ describe("paste only the student's confirmed words", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
-    expect(loop).toContain("logicCardEntry(item.logic?.result)");
+    expect(loop).toContain("logicCardText(item.logic?.result)");
+    expect(readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8")).toContain("setStancePaste(offer.text)");
+    expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain('!line.startsWith("Your note:")');
     expect(loop).toContain("fieldKey: CHAT_LOG_KEY");
+    const readBack = noteReadBack(note);
+    const confirmed = entriesFromTranscript([
+      { who: "you", text: note, k: "sec-1" },
+      { who: "pau", text: readBack, k: "sec-1" },
+      { who: "pick", text: "Yes, lock it in", k: "sec-1" },
+    ]);
+    const locked = confirmedStudentPaste(confirmed, 2);
+    expect(locked?.sectionKey).toBe("sec-1");
+    expect(locked?.text).toBe(note);
+    expect(locked?.text).not.toContain("Your note:");
+    const reason = "The sky is green and that proves the New Deal failed.";
+    const strong = logicCardText({ tier: "strong", reason })!;
+    expect(strong).toContain("Logic alert:");
+    expect(strong).toContain("Hold up. This needs a fix before you move on.");
+    expect(strong).toContain("This claim doesn't hold up as written.");
+    expect(strong).toContain(reason);
+    const opener = "Let's pressure-test it. Does it hold up for you?";
+    const doubled = [
+      chatEntry("pau", opener, "open", "sec-1")!,
+      chatEntry("pau", "A thought before you move on: Social Security still exists today.", "colon", "sec-1")!,
+      chatEntry("pau", "A thought before you move on Social Security still exists today.", "plain", "sec-1")!,
+    ];
+    const moderate = logicCardText({ tier: "moderate", reason: "Social Security still exists today." })!;
+    const once = settleLogicCards(doubled, [{ sectionKey: "sec-1", text: moderate }]);
+    expect(once.filter((entry) => entry.text.includes("A thought before you move on"))).toHaveLength(1);
+    expect(once[0]?.text).toBe(opener);
+    expect(once[1]?.text).toBe(moderate);
+    const again = settleLogicCards(parseChatLog(serializeChatLog(once)), [{ sectionKey: "sec-1", text: moderate }]);
+    expect(again.map((entry) => entry.text)).toEqual(once.map((entry) => entry.text));
   });
 });

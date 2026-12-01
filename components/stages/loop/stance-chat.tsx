@@ -38,7 +38,7 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
-import { entriesFromTranscript, logicCardEntry, mergeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { entriesFromTranscript, logicCardText, mergeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
@@ -797,6 +797,10 @@ export function StanceChat(props: Props) {
   });
   // Pau lines at the very end belong to the current reply.
   let trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
+  // A red card is the alert, not a lock question. Pattern 9 copy is unchanged.
+  if (kind === "logic_result" && r?.tier === "strong") {
+    trailing = trailing.filter((line) => !line.startsWith("Your note:"));
+  }
   // Lock sits under the read-back of their note, never under the teach that asked for it.
   const readBackOnScreen = trailing.some((line) => line.startsWith("Your note:"));
   if (kind === "confirm" && trailing.length && !readBackOnScreen) {
@@ -845,14 +849,14 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
-  const logicLine = logicCardEntry(section.logic?.result);
-  const logEntries = mergeChatLog(
-    mergeChatLog(props.earlierLog ?? [], entriesFromTranscript(transcript)),
-    [
-      ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text })),
-      ...(logicLine ? [logicLine] : []),
-      ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text })),
-    ],
+  const cardText = logicCardText(section.logic?.result);
+  const logEntries = settleLogicCards(
+    mergeChatLog(props.earlierLog ?? [], [
+      ...entriesFromTranscript(transcript),
+      ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
+      ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
+    ]),
+    cardText ? [{ sectionKey: section.key, text: cardText }] : [],
   );
 
   if (props.lookAhead) {

@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardEntry, mergeChatLog, parseChatLog, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardText, mergeChatLog, parseChatLog, serializeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -665,11 +665,10 @@ export function CoachingLoop({
   useEffect(() => {
     if (!persist || !session) return;
     const cards = session.sections.flatMap((item) => {
-      const line = logicCardEntry(item.logic?.result);
-      if (!line) return [];
-      return [{ ...line, id: `logic:${item.key}:${line.id}`, sectionKey: item.key }];
+      const text = logicCardText(item.logic?.result);
+      return text ? [{ sectionKey: item.key, text }] : [];
     });
-    const merged = mergeChatLog(earlierLog, [...entriesFromTranscript(session.transcript ?? []), ...cards]);
+    const merged = settleLogicCards(mergeChatLog(earlierLog, entriesFromTranscript(session.transcript ?? [])), cards);
     const json = serializeChatLog(merged);
     if (!merged.length || json.length > 49_000) return;
     const t = window.setTimeout(() => {

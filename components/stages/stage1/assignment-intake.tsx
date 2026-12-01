@@ -14,7 +14,7 @@ import { DsButton } from "@/components/ui/ds-button";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { ChatLog } from "@/components/stages/chat-log";
-import { applyPaste, chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
 import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
@@ -3124,8 +3124,8 @@ export function AssignmentIntake({
             entries={stage1Thread}
             stage={1}
             onInsert={(offer) => {
-              if (offer.field === "assignment") setRawText((current) => applyPaste(current, offer.text));
-              else setStancePaste(applyPaste("", offer.text));
+              // The reply box is the field they can see and edit. rawText already holds the assignment, so writing only there shows nothing.
+              setStancePaste(offer.text);
             }}
           />
           {confirmReady ? (
