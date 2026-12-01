@@ -12,6 +12,16 @@ export const UNNAMED_SECTIONS_RETRY =
 
 const JUNK = /^(i\s+don'?t\s+know|idk|not\s+sure|whatever|you\s+pick|n\/?a|none|no\s+idea|help\s+me|just\s+write\s+it)$/i;
 
+/** "about two pages, double spaced" is a length answer, not a list of section titles. */
+const LENGTH_ANSWER =
+  /\b(?:about|around|roughly|at least|under|over|\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\s*(?:pages?|words?)\b|\b(?:double|single)[\s-]?spaced\b|\bspacing\b/i;
+const SECTION_WORD = /\b(?:introduction|intro|conclusion|body|section|paragraph|thesis)\b/i;
+
+function isLengthOrFormat(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  return LENGTH_ANSWER.test(t) && !SECTION_WORD.test(t);
+}
+
 function cleanPart(raw: string): string {
   return raw
     .replace(/^[\s•\-–—*]+/, "")
@@ -54,7 +64,7 @@ function expandCountedParts(parts: string[]): string[] {
 /** Parse the student's own words into coaching sections. Empty if nothing usable was named. */
 export function plansFromStudentSections(text: string): PaperSectionPlan[] {
   const raw = (text ?? "").replace(/\s+/g, " ").trim();
-  if (!raw || JUNK.test(raw)) return [];
+  if (!raw || JUNK.test(raw) || isLengthOrFormat(raw)) return [];
   const parts = expandCountedParts(splitSectionParts(raw).filter((p) => p.length >= 3 && !JUNK.test(p)));
   return coachingSectionsFromTitles(parts, { exact: true });
 }
