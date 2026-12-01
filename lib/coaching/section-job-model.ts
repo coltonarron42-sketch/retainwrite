@@ -1,5 +1,14 @@
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
-import { acceptModelJob, reusedSectionJob, sectionJob, type SectionPlace } from "@/lib/stage1/assignment-sections";
+import {
+  acceptModelJob,
+  capitalizeJobLead,
+  finishJobSentence,
+  fullCoachingSentence,
+  jobFitsPlace,
+  reusedSectionJob,
+  sectionJob,
+  type SectionPlace,
+} from "@/lib/stage1/assignment-sections";
 
 export const SECTION_JOB_SYSTEM = [
   "You write one coaching job line for a paper section.",
@@ -39,8 +48,7 @@ export function sectionJobUser(input: {
     .join("\n");
 }
 
-/** Model job when one comes back clean. Otherwise the role line, which does not repeat the title. */
-export async function generateSectionJob(input: {
+type SectionJobInput = {
   title: string;
   assignmentText?: string | null;
   thesis?: string | null;
@@ -48,9 +56,30 @@ export async function generateSectionJob(input: {
   previousTitle?: string | null;
   previousJob?: string | null;
   place?: SectionPlace | null;
-}): Promise<string> {
-  const reused = reusedSectionJob(input.previousJob, input.title, input.place, input.previousTitle);
-  if (reused) return reused;
+};
+
+function acceptedModelLine(job: string | null | undefined, title: string, place?: SectionPlace | null): string | null {
+  const line = acceptModelJob(job, title);
+  if (!line) return null;
+  if (place && !jobFitsPlace(line, place)) return null;
+  if (place === "first" && !fullCoachingSentence(line)) return null;
+  return finishJobSentence(capitalizeJobLead(line));
+}
+
+/**
+ * A rename asks for a new line. If the model times out or the line is rejected,
+ * the previous model line stays. The generic part fallback is only for a section
+ * that never had a model line. Two custom titles are not the same role, so
+ * sectionJob would otherwise drop the old line.
+ */
+export function jobAfterMissedModel(input: SectionJobInput): string {
+  const fallback = sectionJob({ title: input.title, place: input.place });
+  const kept = acceptedModelLine(input.previousJob, input.title, input.place);
+  if (!kept || kept === fallback) return sectionJob({ ...input, modelJob: null });
+  return kept;
+}
+
+async function askModel(input: SectionJobInput): Promise<string | null> {
   const res = await grokChatJson({
     model: MODEL_FAST,
     system: SECTION_JOB_SYSTEM,
@@ -62,14 +91,25 @@ export async function generateSectionJob(input: {
       schema: { type: "object", additionalProperties: false, required: ["job"], properties: { job: { type: "string" } } },
     },
   });
-  let modelJob: string | null = null;
-  if (res.ok) {
-    try {
-      const parsed = JSON.parse(res.text) as { job?: string };
-      modelJob = acceptModelJob(parsed.job, input.title);
-    } catch {
-      modelJob = null;
-    }
+  if (!res.ok) return null;
+  try {
+    const parsed = JSON.parse(res.text) as { job?: string };
+    return acceptedModelLine(parsed.job, input.title, input.place);
+  } catch {
+    return null;
   }
-  return sectionJob({ ...input, modelJob });
+}
+
+/** Model job when one comes back clean. One retry, then the previous model line. */
+export async function generateSectionJob(
+  input: SectionJobInput,
+  ask: (input: SectionJobInput) => Promise<string | null> = askModel,
+): Promise<string> {
+  const reused = reusedSectionJob(input.previousJob, input.title, input.place, input.previousTitle);
+  if (reused) return reused;
+  const first = await ask(input);
+  if (first) return first;
+  const second = await ask(input);
+  if (second) return second;
+  return jobAfterMissedModel(input);
 }
