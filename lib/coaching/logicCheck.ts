@@ -288,6 +288,11 @@ export function logicCheckFromNotes(input: {
   confirmedTopic?: string | null;
   /** The model's relevance verdict when it answered; rules decide otherwise. */
   onPrompt?: boolean | null;
+  /** Rubric wording, this section's title, earlier notes, and readings tied to the paper. */
+  rubricText?: string | null;
+  sectionTitle?: string | null;
+  earlierNotes?: string | null;
+  readings?: string | null;
 }): LogicCheckResult {
   const assignmentQuote = assignmentAlertQuote({
     confirmedPrompt: input.confirmedPrompt,
@@ -302,7 +307,23 @@ export function logicCheckFromNotes(input: {
     input.confirmedPrompt?.trim() || input.confirmedTopic?.trim()
       ? assignmentQuestion({ prompt: input.confirmedPrompt, raw: input.assignmentText, topic: input.confirmedTopic })
       : "";
-  const onPrompt = typeof input.onPrompt === "boolean" ? input.onPrompt : notesOnPrompt(notes, promptText, input.assignmentText);
+  const onPrompt = typeof input.onPrompt === "boolean" ? input.onPrompt : notesOnPrompt(notes, promptText, proofContext(input));
+  // A false proof is named even when the fragment never reaches the topic
+  // (QA #172: "the sky is green and that proves" is the strong card, not a vague aside).
+  const badProof = unsupportedProof(notes, promptText, proofContext(input));
+  if (badProof) {
+    return {
+      tier: "strong",
+      basis: "defies_logic",
+      confidence: 0.86,
+      reason: `“${quoteOnWordBoundary(badProof, 120)}” doesn't prove your point. The reason needs to actually support the claim.`,
+      citedTerm: { rubricRef: input.rubricRef, quote: assignmentQuote },
+      studentClaimRef: { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) },
+      logicFailure: "The reason doesn't follow from the evidence given.",
+      alternativeAngles: [{ question: "What evidence would actually support this claim?", rubricRef: input.rubricRef }],
+      reframeAvailable: true,
+    };
+  }
   // QA 11:40 suite: a note that turns against their own thesis is on their topic by definition, so the
   // specific contradiction wins over a (model) off-prompt verdict.
   const againstFirst = input.thesis ? contradictsThesis(notes, input.thesis) : null;
@@ -393,20 +414,6 @@ export function logicCheckFromNotes(input: {
       studentClaimRef: { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) },
       logicFailure: "The claim contradicts itself.",
       alternativeAngles: [{ question: "Which side do you actually want this section to argue?", rubricRef: input.rubricRef }],
-      reframeAvailable: true,
-    };
-  }
-  const badProof = unsupportedProof(notes, promptText, input.assignmentText);
-  if (badProof) {
-    return {
-      tier: "strong",
-      basis: "defies_logic",
-      confidence: 0.86,
-      reason: `“${quoteOnWordBoundary(badProof, 120)}” doesn't prove your point. The reason needs to actually support the claim.`,
-      citedTerm: { rubricRef: input.rubricRef, quote: assignmentQuote },
-      studentClaimRef: { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) },
-      logicFailure: "The reason doesn't follow from the evidence given.",
-      alternativeAngles: [{ question: "What evidence would actually support this claim?", rubricRef: input.rubricRef }],
       reframeAvailable: true,
     };
   }
@@ -525,19 +532,64 @@ const ANECDOTE =
 const EVIDENCE_WORDS = /\b(stud(y|ies)|research|data|survey|report|statistic|percent|%|scientists?|experts?|according to)\b/i;
 
 
+/** Paper text a premise can relate to, besides the prompt sentence itself. */
+export type ProofContext = {
+  promptText?: string | null;
+  assignmentText?: string | null;
+  rubricText?: string | null;
+  sectionTitle?: string | null;
+  earlierNotes?: string | null;
+  readings?: string | null;
+  thesis?: string | null;
+};
+
+function proofContext(input: {
+  assignmentText: string;
+  thesis?: string | null;
+  rubricText?: string | null;
+  sectionTitle?: string | null;
+  earlierNotes?: string | null;
+  readings?: string | null;
+}): string {
+  return [input.assignmentText, input.rubricText, input.sectionTitle, input.earlierNotes, input.readings, input.thesis]
+    .map((part) => part?.trim() ?? "")
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * True when the premise shares words with the paper. Null when it names
+ * something specific the sheet may simply not list. False only when it is
+ * clearly unrelated, as with "the sky is green".
+ */
+export function premiseRelates(premise: string, promptText: string, relatedText: string): boolean | null {
+  if (notesOnPrompt(premise, promptText, relatedText) || notesAddressAssignment(premise, relatedText || promptText)) return true;
+  if (specificPremise(premise)) return null;
+  return false;
+}
+
+/** A name, acronym, or longer word. Not a topic list: the paper may still be about it. */
+function specificPremise(premise: string): boolean {
+  const rest = premise.replace(/^\s*\S+/, "");
+  if (/\b[A-Z]{2,}\b/.test(premise) || /\b[A-Z][a-z]{2,}\b/.test(rest)) return true;
+  return contentWords(premise).some((word) => !TOPIC_GENERIC.has(word) && word.length >= 8);
+}
+
 /**
  * "because [premise] and that proves [claim]": the premise must actually speak
  * to the prompt. A disconnected reason (the sky is green, and that proves the
  * bell is early) is a logic failure, even when the claim itself is on-topic.
+ * A leading "X, and that proves Y" flags only when X is clearly unrelated.
+ * An uncertain premise gets no strong card.
  */
 export function unsupportedProof(notes: string, promptText: string, assignmentText: string): string | null {
   const because = notes.match(/\bbecause\s+(.+?)\s+(?:and\s+)?(?:that|this|which)\s+proves\b/i);
   const leading = notes.match(/^(.+?)\s+and\s+(?:that|this|which)\s+proves\b/i);
   const premise = (because?.[1] ?? leading?.[1] ?? "").replace(/[.,;:]+$/, "").trim();
   if (premise.length < 4) return null;
-  if (notesOnPrompt(premise, promptText, assignmentText) || notesAddressAssignment(premise, promptText || assignmentText)) {
-    return null;
-  }
+  const relates = premiseRelates(premise, promptText, assignmentText);
+  if (relates === true) return null;
+  if (!because && relates === null) return null;
   return premise;
 }
 

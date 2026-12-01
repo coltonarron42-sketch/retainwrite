@@ -37,6 +37,7 @@ import {
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
+import { vaguePushInsteadOfSave } from "@/lib/coaching/thin";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -593,7 +594,7 @@ export function StanceChat(props: Props) {
       }
     }
     // A vague note gets one honest push toward specifics per section, not hollow praise (QA 11/23).
-    if ((kind === "teach_card" || kind === "mirror" || kind === "probe") && !(choiceTurn && yes) && isVagueNote(text) && !vaguePushed.current.has(section.key)) {
+    if ((kind === "teach_card" || kind === "mirror" || kind === "probe") && !(choiceTurn && yes) && vaguePushInsteadOfSave(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
       if (fromVoice) return "aside";
       clearSent();

@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { finalizeLogicCheck, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCheckFromNotes, UNIVERSAL_NUDGE } from "@/lib/coaching/logicCheck";
+import { vaguePushInsteadOfSave } from "@/lib/coaching/thin";
 import { needsModel, rulesStanceIntent } from "@/lib/stages/stance-intent";
-import { readyPaperTurn, resumeLine } from "@/components/stages/loop/stance-chat";
+import { readyPaperTurn, resumeLine, sectionResume } from "@/components/stages/loop/stance-chat";
+import type { LoopLine } from "@/lib/stages/stance-turn";
 
 const SHEET = "History 201. Explain how the New Deal expanded federal power.";
 
-function check(notes: string) {
+function check(notes: string, extra?: { sectionTitle?: string; earlierNotes?: string; readings?: string; rubricText?: string }) {
   const raw = logicCheckFromNotes({
     notes,
     assignmentText: SHEET,
@@ -14,6 +16,7 @@ function check(notes: string) {
     mode: "lesson",
     confirmedPrompt: "How did the New Deal expand federal power?",
     confirmedTopic: "the New Deal",
+    ...extra,
   });
   return finalizeLogicCheck(raw, {
     assignmentText: SHEET,
@@ -73,6 +76,52 @@ describe("QA #172 and #174 logic detection", () => {
     expect(needsModel("The New Deal expanded federal power because everyone got a job.")).toBe(false);
     expect(rulesStanceIntent("The New Deal expanded federal power because everyone got a job.")).toBe("content");
     expect(needsModel("The sky is green and that proves the New Deal expanded federal power.")).toBe(false);
+  });
+
+  it("an on-topic premise does not get the strong card, and a disconnected one does", () => {
+    const security = "Social Security still exists today, and that proves the New Deal expanded federal power.";
+    expect(check(security).result.tier).not.toBe("strong");
+    expect(check(security).result.reason).not.toMatch(/doesn't prove your point/i);
+    const fromReading = check(security, { readings: "The class reading describes Social Security as a New Deal program." });
+    expect(fromReading.result.tier).not.toBe("strong");
+    const titled = "Work grew, and that proves the New Deal expanded federal power.";
+    expect(check(titled, { sectionTitle: "Putting People to Work" }).result.tier).not.toBe("strong");
+    const purple = "The sky is purple and that proves the New Deal expanded federal power.";
+    expect(check(purple).result.tier).toBe("strong");
+    expect(check(purple).result.reason).toMatch(/doesn't prove your point/i);
+    expect(LOGIC_STRONG_HEADLINE).toBe("Hold up. This needs a fix before you move on.");
+    expect(LOGIC_STRONG_DETAIL).toBe("This claim doesn't hold up as written.");
+  });
+
+  it("the green-sky fragment reaches the logic check on the first send", () => {
+    const fragment = "the sky is green and that proves";
+    expect(vaguePushInsteadOfSave(fragment)).toBe(false);
+    expect(needsModel(fragment)).toBe(false);
+    expect(rulesStanceIntent(fragment)).toBe("content");
+    const result = check(fragment);
+    expect(result.result.tier).toBe("strong");
+    expect(result.result.reason).toMatch(/doesn't prove your point/i);
+    expect(result.blocks).toBe(false);
+    const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
+    expect(chat).toContain("vaguePushInsteadOfSave(text)");
+  });
+
+  it("the resume line shows once, when that turn was already said and answered", () => {
+    const title = "Putting People to Work";
+    const line = resumeLine(title, false);
+    const key = "work";
+    const opener = "Do you already have an idea for this section, or want some probing questions?";
+    const said: LoopLine[] = [
+      { k: key, who: "pau", text: opener },
+      { k: key, who: "you", text: "The WPA hired people." },
+    ];
+    expect(sectionResume(said, key, title, false)).toEqual([line]);
+    expect(sectionResume([...said, { k: key, who: "pau", text: line }], key, title, false)).toEqual([]);
+    const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
+    const notYet = loop.slice(loop.indexOf("function onNotYet"));
+    expect(notYet.startsWith("function onNotYet")).toBe(true);
+    expect(notYet.slice(0, 500)).toContain('loopStep: "probe"');
+    expect(notYet.slice(0, 500)).not.toContain("resumeLine");
   });
 
   it("a Ready paper hides the lock line and the section footer", () => {
