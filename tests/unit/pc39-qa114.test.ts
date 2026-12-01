@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { unsupportedProof } from "@/lib/coaching/logicCheck";
 import { alertClaimQuote, completeClause, decisionLineFromNotes, skeletonDecisionSummary } from "@/lib/coaching/skeletonRow";
+import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { healStuckOutlineSession, resumeAfterStanceLock, sectionContinueTarget } from "@/lib/stages/advance";
 import { nextOpenSection } from "@/lib/stages/resume-section";
 
@@ -31,6 +32,29 @@ describe("QA #114: north-star last lock stays off Outline", () => {
     expect(body).toContain('router.push("/app")');
     expect(body.indexOf("await persistField")).toBeLessThan(body.indexOf('router.push("/app")'));
     expect(body.indexOf('router.push("/app")')).toBeLessThan(body.indexOf("requestHiddenDraftMilestone"));
+    expect(body).toContain("sectionLockTransition(next.title)");
+    expect(body).not.toContain("Start writing");
+    expect(body).not.toContain("On to revision");
+    expect(body).not.toContain("/stage/3");
+    const moving = sectionContinueTarget(
+      [{ status: "confirmed" }, { status: "open" }, { status: "open" }],
+      0,
+    );
+    expect(moving.kind).toBe("section");
+    if (moving.kind === "section") {
+      const line = sectionLockTransition("Relief and the WPA");
+      expect(line).toBe("Next stop: Relief and the WPA.");
+      expect(line).not.toContain("the Relief");
+    }
+    const last = sectionContinueTarget(
+      [{ status: "confirmed" }, { status: "confirmed" }, { status: "confirmed" }],
+      2,
+    );
+    expect(last.kind).toBe("outline");
+    const lastExit = resumeAfterStanceLock({ legacyOutline: false, target: "outline", sectionKey: "end" });
+    expect(lastExit.leaveToPapers).toBe(true);
+    expect(lastExit.resume.screen).toBe("ready");
+    expect(body.indexOf('if (target.kind === "section")')).toBeLessThan(body.indexOf('router.push("/app")'));
   });
 
   it("does not repair a north-star or Ready paper into Outline", () => {

@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { sectionPurpose } from "@/lib/stage1/paper-context";
-import { capitalizeJobLead, finishJobSentence, roleJob, sectionJob } from "@/lib/stage1/assignment-sections";
+import { capitalizeJobLead, finishJobSentence } from "@/lib/stage1/assignment-sections";
 
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
@@ -40,6 +40,9 @@ export function confirmMovingForwardPrompt(leader: string | null | undefined, st
 
 const GENERIC_SECTION_JOB = "Each section has one job in your paper; this is where you work out yours.";
 
+/** A middle section's opening teach. It is not the job line in the footer. */
+export const MIDDLE_SECTION_TEACH = "This part develops one piece of your argument and the example that shows it.";
+
 /** "Section 2 of 3 · Title" and, only when a job exists, ": job". No dangling colon. */
 export function sectionStepLabel(index: number, count: number, title: string, job: string | null | undefined): string {
   const name = title.replace(/\s+/g, " ").trim() || "This section";
@@ -55,8 +58,5 @@ export function sectionTeachLine(title: string): string {
   if (/^body\s*\d/i.test(t)) return `Your ${t} is where you develop one main example and the evidence that shows it.`;
   const purpose = sectionPurpose(t);
   if (purpose !== GENERIC_SECTION_JOB) return purpose;
-  const job = sectionJob({ title: t });
-  if (job && !job.toLowerCase().includes(t.toLowerCase())) return job.endsWith(".") ? job : `${job}.`;
-  const fallback = roleJob("part");
-  return fallback.endsWith(".") ? fallback : `${fallback}.`;
+  return MIDDLE_SECTION_TEACH;
 }

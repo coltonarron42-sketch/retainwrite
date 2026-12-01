@@ -95,6 +95,12 @@ export function isWelcomeLine(text: string): boolean {
   return TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
 }
 
+/** The line after a section lock, before the next section's teach. The last lock does not use it. */
+export function sectionLockTransition(nextTitle: string): string {
+  const next = sectionLabel(nextTitle) || "the next section";
+  return `Next stop: ${next}.`;
+}
+
 /** Short labels for the fill. A student-typed title is used as typed, with no added article. */
 export function sectionLabel(title: string | null | undefined): string {
   const t = (title ?? "").trim();
