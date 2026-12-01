@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardText, mergeChatLog, parseChatLog, replyBoxAfterPaste, serializeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -668,7 +668,13 @@ export function CoachingLoop({
       const text = logicCardText(item.logic?.result);
       return text ? [{ sectionKey: item.key, text }] : [];
     });
-    const merged = settleLogicCards(mergeChatLog(earlierLog, entriesFromTranscript(session.transcript ?? [])), cards);
+    const merged = persistedCoachingLog({
+      earlier: earlierLog,
+      transcript: session.transcript ?? [],
+      asideParas: session.aside?.paras,
+      asideSectionKey: session.aside?.k,
+      cards,
+    });
     const json = serializeChatLog(merged);
     if (!merged.length || json.length > 49_000) return;
     const t = window.setTimeout(() => {
@@ -1194,7 +1200,7 @@ export function CoachingLoop({
     const next: Session = {
       ...session,
       transcript,
-      aside: { k: section.key, at: transcript.length, paras: [], intent, offTask: forced === "off_task" },
+      aside: { k: section.key, at: transcript.length, paras, intent, offTask: forced === "off_task" },
       sections: session.sections.map((item) => {
         if (item.key !== section.key) return item;
         if (askedForSources) return { ...item, loopStep: "search" as const, searchStatus: "required" as const };

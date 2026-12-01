@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChatLog } from "@/components/stages/chat-log";
 import { StanceChat, type StanceHandlers } from "@/components/stages/loop/stance-chat";
-import { replyBoxAfterPaste, sectionConfirmPaste } from "@/lib/coaching/chat-log";
+import { persistedCoachingLog, replyBoxAfterPaste, sectionConfirmPaste, withReadBackTurn } from "@/lib/coaching/chat-log";
 import {
   applyPaste,
   chatEntry,
@@ -19,7 +19,7 @@ import {
   stage1Log,
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
-import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
+import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
 
@@ -439,5 +439,60 @@ describe("a live strong card is one log line", () => {
     );
     expect(reloaded.filter((entry) => entry.text === opener)).toHaveLength(1);
     expect(reloaded.filter((entry) => entry.text === back)).toHaveLength(1);
+  });
+});
+
+describe("a late Stage 1 brief still gets Paste", () => {
+  const assignment = "How did the New Deal expand federal power through the WPA and Social Security?";
+  const readBack = [
+    "In plain words, here's what it's asking: how the New Deal expanded federal power.",
+    "If anything's off, just tell me in your own words.",
+  ];
+
+  it("seeds the read-back after looks good and offers Paste", () => {
+    const late = withReadBackTurn([{ role: "student", text: "looks good" }], readBack);
+    expect(late.map((turn) => turn.role)).toEqual(["pau", "student"]);
+    const again = withReadBackTurn(late, readBack);
+    expect(again).toHaveLength(2);
+    const log = stage1Log({ assignment, turns: late });
+    const offer = confirmedStudentPaste(log, 1);
+    expect(offer?.field).toBe("assignment");
+    expect(offer?.text).toBe(assignment);
+    expect(offer?.text).not.toMatch(/In plain words/);
+  });
+
+  it("does not duplicate the assignment when the saved log is reloaded", () => {
+    const once = stage1Log({
+      assignment,
+      turns: [{ role: "student", text: "looks good" }, { role: "pau", paras: readBack }],
+    });
+    const reloaded = stage1Log({ assignment, turns: [{ role: "student", text: "looks good" }, { role: "pau", paras: readBack }], extra: once });
+    expect(reloaded.filter((entry) => entry.who === "you" && entry.text === assignment)).toHaveLength(1);
+    expect(reloaded.filter((entry) => entry.text === "looks good")).toHaveLength(1);
+    expect(parseChatLog(serializeChatLog(reloaded)).filter((entry) => entry.text === assignment)).toHaveLength(1);
+  });
+});
+
+describe("an off-task aside stays in the saved log", () => {
+  it("keeps the aside sentence after a reload, along with the resume line only while it is live", () => {
+    const transcript = [
+      { who: "pau", text: "What example shows this section?", k: "body" },
+      { who: "you", text: "The Denver Broncos won the Super Bowl in 2016.", k: "body" },
+    ];
+    const saved = persistedCoachingLog({
+      transcript,
+      asideParas: [OFF_TOPIC_ASIDE],
+      asideSectionKey: "body",
+    });
+    expect(saved.some((entry) => entry.text === OFF_TOPIC_ASIDE)).toBe(true);
+    const disk = parseChatLog(serializeChatLog(saved));
+    expect(disk.some((entry) => entry.text === OFF_TOPIC_ASIDE)).toBe(true);
+    const resume = "Back to the body. Your call is below.";
+    const live = mergeChatLog(disk, [chatEntry("pau", resume, "now:body:0", "body")!]);
+    expect(live.filter((entry) => entry.text === OFF_TOPIC_ASIDE)).toHaveLength(1);
+    expect(live.some((entry) => entry.text === resume)).toBe(true);
+    const reloaded = persistedCoachingLog({ earlier: disk, transcript, asideParas: [OFF_TOPIC_ASIDE], asideSectionKey: "body" });
+    expect(reloaded.filter((entry) => entry.text === OFF_TOPIC_ASIDE)).toHaveLength(1);
+    expect(reloaded.some((entry) => entry.text === resume)).toBe(false);
   });
 });

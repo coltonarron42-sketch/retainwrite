@@ -10,6 +10,7 @@ import { extractFileText } from "@/lib/assignment/client-extract";
 import { markFieldConfirmed } from "@/lib/assignment/confirm";
 import { sessionForNamedTitles, utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { isReadBackLine, withReadBackTurn } from "@/lib/coaching/chat-log";
 import { persistField } from "@/lib/papers/persist";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { dsCaption } from "@/lib/ds/classes";
@@ -160,9 +161,8 @@ export function PauPauConfirm({
 
   // North star (Colton t161u): the plain-words read-back (what's asked, what a strong
   // answer needs, how it's graded). Waits a few seconds for it; the sheet facts otherwise.
-  const [plain, setPlain] = useState<ReadbackPlain | null | undefined>(turns.length ? null : undefined);
+  const [plain, setPlain] = useState<ReadbackPlain | null | undefined>(undefined);
   useEffect(() => {
-    if (turns.length || plain !== undefined) return;
     let done = false;
     const finish = (v: ReadbackPlain | null) => {
       if (done) return;
@@ -182,12 +182,21 @@ export function PauPauConfirm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The first reply: the read-back, saved as the start of the conversation.
+  // The read-back leads the thread. A "looks good" that arrived first stays after it.
   useEffect(() => {
-    if (turns.length || plain === undefined) return;
-    onTurns([{ role: "pau", paras: readBackParas(requirements, { pendingAsk: confirmLabel === BEGIN_COACHING && ask === "sources" ? null : ask, seed: paperId, plain, sheetText }) }]);
+    if (plain === undefined) return;
+    const paras = readBackParas(reqRef.current, {
+      pendingAsk: confirmLabel === BEGIN_COACHING && ask === "sources" ? null : ask,
+      seed: paperId,
+      plain,
+      sheetText,
+    });
+    const next = withReadBackTurn(turnsRef.current, paras);
+    if (next === turnsRef.current) return;
+    turnsRef.current = next;
+    onTurns(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turns.length, plain]);
+  }, [plain]);
 
   function push(...more: ConfirmTurn[]) {
     const next = [...turnsRef.current, ...more];
@@ -524,9 +533,9 @@ export function PauPauConfirm({
     <>
       <h1 className="sr-only">{COACH_NAME} read your assignment</h1>
       <SpeakNew scope={paperId} items={oldVoiceOff ? [] : speak} />
-      {!turns.length ? (
-        <p className="text-[16px] leading-[1.6] text-ds-muted" role="status" aria-live="polite">
-          Reading it over…
+      {plain === undefined && !turns.some((turn) => turn.role === "pau" && isReadBackLine(turn.paras.join(" "))) ? (
+        <p className="text-[16px] leading-[1.6] text-ds-muted" role="status" aria-live="polite" data-reading-assignment>
+          Reading your assignment…
         </p>
       ) : null}
       {opener}
