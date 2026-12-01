@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { StageShell } from "@/components/stages/stage-shell";
 import { requireUser } from "@/lib/auth/require-user";
 import { loadAccountPaper } from "@/lib/papers/load";
-import { parkPaperReady } from "@/lib/papers/park-ready";
 import { laterStageExit } from "@/lib/papers/resume";
 
 type Props = {
@@ -18,8 +17,8 @@ export default async function StagePage({ params }: Props) {
   const parked = laterStageExit(stage);
   if (parked) {
     if (access.kind === "user") {
-      const ready = await parkPaperReady(access.session.id, paperId);
-      if (!ready) notFound();
+      const loaded = await loadAccountPaper(access.session.id, paperId);
+      if (!loaded) notFound();
     }
     redirect(parked.href);
   }
