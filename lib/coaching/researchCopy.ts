@@ -38,6 +38,14 @@ export function confirmMovingForwardPrompt(leader: string | null | undefined, st
   return "Are you comfortable moving forward with this?";
 }
 
+/** The confirm read-back: their own note, then the usual lock question. */
+export function noteReadBack(note: string): string {
+  const idea = note.replace(/\s+/g, " ").trim();
+  const ask = confirmMovingForwardPrompt(null, null);
+  if (!idea) return ask;
+  return `Your note: ${idea} ${ask}`;
+}
+
 const GENERIC_SECTION_JOB = "Each section has one job in your paper; this is where you work out yours.";
 
 /** Opening teach lines follow position. The title does not choose them. */

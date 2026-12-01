@@ -6,8 +6,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/coach/answer";
+import { noteReadBack } from "@/lib/coaching/researchCopy";
+import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
-import { intentReply, unsureReply, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { directionAsk, intentReply, pickedTeachOption, unsureReply, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -68,8 +71,60 @@ describe("unsure reply", () => {
     expect(send).toContain('"unsure"');
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const aside = loop.slice(loop.indexOf("async function onAside"), loop.indexOf("function onDiscuss"));
+    expect(aside).toContain('forced === "direction"');
     expect(aside).toContain("unsureReply(said)");
     expect(aside).toContain("unsureTeachAsk(section.title)");
-    expect(aside).toContain("const mode = forced === \"vague\" || forced === \"off_task\" || unsure ? null");
+    expect(aside).toContain('forced === "direction" || unsure ? null');
+  });
+});
+
+describe("after the teach, the next note is read back before lock", () => {
+  const note = "Social Security still exists today and that shows a lasting federal program.";
+
+  it("echoes the note in the confirm read-back, not under the teach", () => {
+    const back = noteReadBack(note);
+    expect(back).toContain(note);
+    expect(back).toMatch(/Are you comfortable moving forward with this\?$/);
+    expect(back).not.toMatch(/A claim in|Which of those/);
+    const paras = stanceTurnParas("confirm", {
+      section: {
+        key: "stage",
+        title: "Setting the Stage",
+        needs: "",
+        mode: "lesson",
+        status: "open",
+        concept: null,
+        teachAspect: null,
+        chosenLead: null,
+        ideas: [note],
+        logic: null,
+      },
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+    });
+    expect(paras.join(" ")).toContain(note);
+    expect(paras.join(" ")).not.toMatch(/A claim in/);
+    const chat = read("components/stages/loop/stance-chat.tsx");
+    const send = chat.slice(chat.indexOf("async function sendNow"));
+    const probe = send.slice(send.indexOf('case "probe"'), send.indexOf('case "name_lead"'));
+    expect(probe).toContain("noteReadBack(text)");
+    expect(probe).toContain("you(text), pau(noteReadBack(text))");
+    expect(chat).toContain("Lock sits under the read-back");
+  });
+});
+
+describe("an offered option is a direction, not off-task", () => {
+  it("asks for their own words and does not use the off-task aside", () => {
+    expect(pickedTeachOption("a program")).toBe("a program");
+    expect(pickedTeachOption("A change.")).toBe("a change");
+    expect(pickedTeachOption("The WPA was a program that put people to work.")).toBeNull();
+    const ask = directionAsk("a program");
+    expect(ask).toMatch(/A program is a direction/);
+    expect(ask).toMatch(/your own words/i);
+    expect(ask).not.toBe(OFF_TOPIC_ASIDE);
+    const chat = read("components/stages/loop/stance-chat.tsx");
+    const send = chat.slice(chat.indexOf("const noteRoute = studentNoteRoute"));
+    expect(send.indexOf("pickedTeachOption(text)")).toBeLessThan(send.indexOf('onAside("content", turn, [pau(ask), you(text)], "off_task")'));
   });
 });

@@ -170,6 +170,28 @@ export function unsureTeachAsk(title: string): string[] {
   ];
 }
 
+const TEACH_OPTION: Record<string, string> = {
+  program: "a program",
+  "a program": "a program",
+  change: "a change",
+  "a change": "a change",
+  result: "a result",
+  "a result": "a result",
+};
+
+/** "a program" picks one of the options Pau just offered. It is not off-task. */
+export function pickedTeachOption(text: string): string | null {
+  const t = text.replace(/\s+/g, " ").trim().toLowerCase().replace(/[.!?]+$/, "");
+  return TEACH_OPTION[t] ?? null;
+}
+
+/** Their direction, then a question for the idea in their own words. */
+export function directionAsk(option: string): string {
+  const name = option.replace(/\s+/g, " ").trim() || "that";
+  const lead = name.charAt(0).toUpperCase() + name.slice(1);
+  return `${lead} is a direction. What's your idea about that, in your own words?`;
+}
+
 /** Coaching questions for the section (never sentences for the paper). */
 export function probingQuestions(section: { title: string; needs?: string | null }): string[] {
   const part = sectionInSentence(section.title);
