@@ -252,6 +252,18 @@ export function sectionJob(input: {
   return done(roleJob(role));
 }
 
+/** A saved model line. The generic fallback is not one, so the first generation still asks the model. */
+export function savedSectionJob(
+  job: string | null | undefined,
+  title: string,
+  place: SectionPlace | null | undefined,
+): string | null {
+  const kept = reusedSectionJob(job, title, place, title);
+  if (!kept) return null;
+  if (kept === sectionJob({ title, place })) return null;
+  return kept;
+}
+
 function needsFor(kind: SectionKind, title: string): string {
   return sectionJob({ title });
 }
