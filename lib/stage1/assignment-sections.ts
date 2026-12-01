@@ -125,11 +125,25 @@ function naturalCloserWording(line: string): boolean {
   return /\b(close|closes|closing|conclusion)\b/.test(line.toLowerCase()) || /pulls the paper together/.test(line.toLowerCase());
 }
 
+/** "Introduce the thesis…" is a command, not a sentence. "Shows how…" and "The conclusion ties…" are not. */
+const IMPERATIVE_LEAD =
+  /^(?:introduce|open|state|explain|show|describe|discuss|argue|hook|close|summarize|summarise|develop|tell|give|write|start|begin|end|present|outline|support|address|examine|explore|analyze|analyse|define|establish|preview|connect|tie|pull|make|say|set|lay|wrap|compare|contrast|name|use|keep|add|include|focus|build|restate|clarify|highlight|illustrate|demonstrate|prove|defend|challenge|acknowledge|concede|refute|link|frame|ground|mention|note|offer|provide|identify|consider|reflect|remind|cover|trace|follow|lead|finish|conclude|bring|draw|avoid|do|don't|dont)\b/i;
+
+export function imperativeFragment(line: string): boolean {
+  return IMPERATIVE_LEAD.test(line.replace(/\s+/g, " ").trim());
+}
+
+/** A full coaching sentence names its subject: "This section…" or "The conclusion…". */
+export function fullCoachingSentence(line: string): boolean {
+  return /^(?:this|that|these|those|the|a|an|it|they|each|every|its)\b/i.test(line.replace(/\s+/g, " ").trim());
+}
+
 /** A model line is kept only when it is a real job and does not repeat the title. */
 export function acceptModelJob(job: string | null | undefined, title: string): string | null {
   const line = (job ?? "").replace(/\s+/g, " ").trim().replace(/[.]+$/g, "");
   const words = line.split(/\s+/).filter(Boolean);
   if (words.length < 4 || words.length > 24) return null;
+  if (imperativeFragment(line)) return null;
   if (echoesTitle(line, title) && !naturalCloserWording(line)) return null;
   return line;
 }
@@ -179,7 +193,8 @@ export function sectionJob(input: {
     return capitalizeJobLead(previous);
   }
   const model = acceptModelJob(input.modelJob, title);
-  const modelOk = model && (!input.place || jobFitsPlace(model, input.place)) ? model : null;
+  const modelFits = model && (!input.place || jobFitsPlace(model, input.place)) ? model : null;
+  const modelOk = modelFits && input.place === "first" && !fullCoachingSentence(modelFits) ? null : modelFits;
   if (input.place === "first") {
     const opener = kindOfSection(title) === "intro" ? defaultJob("intro", title) : roleJob("opening");
     return capitalizeJobLead(modelOk ?? opener);

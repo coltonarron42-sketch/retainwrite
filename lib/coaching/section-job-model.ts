@@ -3,7 +3,8 @@ import { acceptModelJob, sectionJob, type SectionPlace } from "@/lib/stage1/assi
 
 export const SECTION_JOB_SYSTEM = [
   "You write one coaching job line for a paper section.",
-  "One short sentence, under 18 words. Name the section's role in this paper.",
+  "Write one complete sentence with a subject, under 18 words, such as a line that starts with This section or This part.",
+  "Never start with an imperative fragment.",
   "Ground it in the title plus the thesis or plan when those are given. Do not invent assignment requirements.",
   "Do not repeat the section title. Do not write a sentence the student could paste into the paper.",
   "Only the first section opens the paper. Only the last section closes it. A middle section develops or supports the argument.",
