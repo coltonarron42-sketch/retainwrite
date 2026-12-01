@@ -62,6 +62,7 @@ import {
 import {
   finalizeLogicCheck,
   LOGIC_STRONG_HEADLINE,
+  OFF_TOPIC_ASIDE,
   logicCheckFromNotes,
   notesOnPrompt,
   type FinalizedLogic,
@@ -108,7 +109,7 @@ import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
 import { SaveStatus } from "@/components/stages/save-status";
 import { refreshStoredLogic, revisionPrefill } from "@/lib/coaching/logicRevision";
-import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
+import { keptIdeas, probeForThinNote, THIN_NOTE } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
 import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-chat";
 import type { SkeletonWords } from "@/components/stages/focus-panels";
@@ -210,7 +211,7 @@ type Session = {
    * you mean?"). It shows inside her current turn while nothing new has been
    * said (transcript length === at), so it never becomes its own bubble.
    */
-  aside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
+  aside?: { k: string; at: number; paras: string[]; intent?: StanceIntent; offTask?: boolean } | null;
   outlineAside?: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
   /** AI leads already shown, counting toward the 20-lead cap (spec §3.3). */
   shownAiLeads?: string[];
@@ -1083,12 +1084,12 @@ export function CoachingLoop({
     return null;
   }
 
-  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague") {
+  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task") {
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
     // "Ask me questions" stays in the chat. It does not open lead cards.
-    const mode = forced ?? answerModeFor(intent, said);
+    const mode = forced === "vague" || forced === "off_task" ? null : (forced ?? answerModeFor(intent, said));
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
     setAnswering(true);
@@ -1099,7 +1100,11 @@ export function CoachingLoop({
       setAnswering(false);
     }
     setAsideChips(again ? again.chips : []);
-    const paras = answered ?? intentReply(intent === "content" ? "request_help" : intent, { turn, section, text: said });
+    const paras = forced === "vague"
+      ? [THIN_NOTE]
+      : forced === "off_task"
+        ? [OFF_TOPIC_ASIDE]
+        : (answered ?? intentReply(intent === "content" ? "request_help" : intent, { turn, section, text: said }));
     // Never the same answer twice in a row for the same words (QA 2:08 #4).
     const prior = session.transcript ?? [];
     const tail = prior.slice(-(more.length + paras.length));
@@ -1120,7 +1125,7 @@ export function CoachingLoop({
     const next: Session = {
       ...session,
       transcript,
-      aside: { k: section.key, at: transcript.length, paras: [], intent },
+      aside: { k: section.key, at: transcript.length, paras: [], intent, offTask: forced === "off_task" },
       sections: session.sections.map((item) => {
         if (item.key !== section.key) return item;
         if (askedForSources) return { ...item, loopStep: "search" as const, searchStatus: "required" as const };
@@ -1134,6 +1139,21 @@ export function CoachingLoop({
     paste.reset();
     clearSent(idea);
     setThinNote(null);
+  }
+
+  /** Continue anyway on an off-task aside. The section stays open. */
+  function onOffTaskContinue(more: LoopLine[]) {
+    if (!session || !section) return;
+    const next: Session = {
+      ...session,
+      transcript: withLines(more),
+      aside: null,
+      events: [...session.events, "off_task_continued"],
+    };
+    commit(next);
+    syncSession(next, section.key);
+    paste.reset();
+    clearSent(idea);
   }
 
   /** Discussion over a waiting choice: lines join the chat, nothing is saved as the note. */
@@ -1984,6 +2004,8 @@ export function CoachingLoop({
             return saved.ok;
           }}
           onAside={onAside}
+          promptText={realQuestion}
+          relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
           idea={idea}
@@ -2009,6 +2031,7 @@ export function CoachingLoop({
             teachSkip: onTeachSkip,
             mirrorSave: (more, text) => onMirrorSave(more, text),
             probeSave: (more, opts) => onProbeSave(more, opts),
+            continueOffTask: (more) => onOffTaskContinue(more),
             followUpAspect: (aspect) => {
               if (!section) return;
               updateSection(section.key, { teachAspect: aspect, teachStatus: "explored" });

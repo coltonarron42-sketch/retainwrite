@@ -103,7 +103,7 @@ describe("QA #172 and #174 logic detection", () => {
     expect(result.result.reason).toMatch(/doesn't prove your point/i);
     expect(result.blocks).toBe(false);
     const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
-    expect(chat).toContain("vaguePushInsteadOfSave(text)");
+    expect(chat).toContain("studentNoteRoute(text");
   });
 
   it("the resume line shows once, when that turn was already said and answered", () => {

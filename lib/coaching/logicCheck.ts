@@ -330,9 +330,9 @@ export function logicCheckFromNotes(input: {
   if (promptText && notes.trim() && !onPrompt && !againstFirst) {
     const asked = quoteOnWordBoundary(promptText, 140);
     return {
-      tier: "strong",
+      tier: "moderate",
       basis: "contradicts_assignment",
-      confidence: 0.9,
+      confidence: 0.74,
       reason: `This doesn't answer the question your prompt asks: “${asked}”`,
       citedTerm: { rubricRef: "prompt", quote: asked },
       studentClaimRef: { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) },
@@ -442,7 +442,7 @@ export function logicCheckFromNotes(input: {
       tier: "moderate",
       basis: "weak_support",
       confidence: 0.74,
-      reason: "This doesn't yet speak to what the assignment asks.",
+      reason: OFF_TOPIC_ASIDE,
       citedTerm: { rubricRef: input.rubricRef, quote },
       studentClaimRef: notes.trim()
         ? { ideaId: "claim", quote: quoteOnWordBoundary(notes, 160) }
@@ -518,6 +518,8 @@ export function timeCue(notes: string, promptOrSheet: string): boolean {
 }
 
 export const ANECDOTE_NUDGE = "One example is a great start; what else shows this?";
+/** A completely off-task note. Not the strong card. */
+export const OFF_TOPIC_ASIDE = "This doesn't yet speak to what the assignment asks.";
 export const UNIVERSAL_NUDGE = "Claims about everyone are hard to back up. What else would show how widely this holds?";
 /** A claim about all people, not "every school morning". */
 const UNIVERSAL = /\b(everyone|everybody|no one|nobody|all (people|students|teens|teenagers|kids|children|americans|humans|parents|teachers))\b/i;

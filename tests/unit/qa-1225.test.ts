@@ -46,7 +46,7 @@ describe("#1 start-time notes count as on-topic (model and fallback)", () => {
   });
   it("off-topic notes are still caught", () => {
     expect(notesOnPrompt("The cafeteria pizza is the best part of any school day.", prompt, sheet)).toBe(false);
-    expect(check("The cafeteria pizza is the best part of any school day.", null, "lesson").tier).toBe("strong");
+    expect(check("The cafeteria pizza is the best part of any school day.", null, "lesson").tier).not.toBe("strong");
     expect(timeCue("My cat likes tuna", prompt)).toBe(false);
   });
   it("the model prompt names schedule details as on-topic", () => {

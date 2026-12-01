@@ -1,5 +1,5 @@
 import { isVagueNote } from "@/lib/coach/answer";
-import { looksLikeLogicClaim } from "@/lib/coaching/logicCheck";
+import { looksLikeLogicClaim, notesAddressAssignment, notesOnPrompt } from "@/lib/coaching/logicCheck";
 import { wordCount } from "@/lib/utils";
 import { rulesStanceIntent } from "@/lib/stages/stance-intent";
 
@@ -45,13 +45,37 @@ const FILLER_START = /^(?:idk|i don't know|i dont know|not sure|whatever)\b/i;
 /** Kind, clear "too short" copy (QA 10:38 #6). */
 export const THIN_NOTE = "That's a start. Give me a bit more: what's the one specific point this section should make?";
 
-/** A thin note gets a question, not a rejection and not a saved answer. */
+const VAGUE_HEDGE =
+  /\b(i guess|i think|maybe|idk|i don'?t know|kind of|kinda|sort of|stuff|things|whatever|probably|something like)\b/i;
+
 /**
  * A short vague note gets one coaching push. A logic claim does not: the first
  * send has to reach the logic check, same as a resend.
  */
 export function vaguePushInsteadOfSave(text: string): boolean {
   return isVagueNote(text) && !looksLikeLogicClaim(text);
+}
+
+/** "stuff about jobs" is a hedge. "Ask me some probing questions" is not. */
+export function hedgedVagueNote(text: string): boolean {
+  return VAGUE_HEDGE.test(text) && vaguePushInsteadOfSave(text);
+}
+
+export type StudentNoteRoute = "vague" | "off_task" | "proof" | "save";
+
+/**
+ * Vague hedges get the one-time push. A specific note that misses the paper
+ * is off-task. A false proof stays on the logic check.
+ */
+export function studentNoteRoute(text: string, prompt: string, related = ""): StudentNoteRoute {
+  const note = text.replace(/\s+/g, " ").trim();
+  if (!note) return "save";
+  if (looksLikeLogicClaim(note)) return "proof";
+  const bag = related || prompt;
+  const off = Boolean(prompt.trim()) && !notesOnPrompt(note, prompt, bag) && !notesAddressAssignment(note, bag);
+  if (off && !hedgedVagueNote(note)) return "off_task";
+  if (vaguePushInsteadOfSave(note)) return "vague";
+  return "save";
 }
 
 export function probeForThinNote(text: string): string | null {

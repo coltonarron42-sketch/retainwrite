@@ -174,10 +174,11 @@ describe("#4 the logic check checks relevance to the prompt first", () => {
     const raw = logicCheckFromNotes({ notes: "Pizza is the best food and everyone loves it more than anything else.", assignmentText: sheet, rubricRef: "intro", mode: "lesson", confirmedPrompt: prompt });
     expect(raw.reason).toBe(`This doesn't answer the question your prompt asks: “${prompt}”`);
     const fin = finalizeLogicCheck(raw, { assignmentText: sheet, studentNotes: "Pizza…", mode: "lesson", rubricRequiresCounterargument: false, validRubricRefs: ["intro", "ethics", "prompt"] });
-    expect(fin.result.tier).not.toBe("pass");
+    expect(fin.result.tier).not.toBe("strong");
     expect(fin.result.reason).toMatch(/^This doesn't answer the question your prompt asks/);
     const said = stanceTurnParas("logic_result", { section: section({ logic: { result: fin.result } }), card: null, mirrorAsk: "", activeTrigger: null });
-    expect(said[0]).toBe(`Logic alert: This doesn't answer the question your prompt asks: “${prompt}”`);
+    expect(said.join(" ")).toMatch(/doesn't answer the question your prompt asks/);
+    expect(said.join(" ")).not.toContain("Hold up. This needs a fix before you move on.");
   });
   it("on-topic notes are not flagged as off-prompt", () => {
     expect(notesOnPrompt("Starting school at 8:30 lets teens get more sleep before first period.", prompt, sheet)).toBe(true);

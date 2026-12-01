@@ -37,7 +37,7 @@ import {
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
-import { vaguePushInsteadOfSave } from "@/lib/coaching/thin";
+import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -126,6 +126,8 @@ export type StanceHandlers = {
   skipSection: (lines: LoopLine[]) => void;
   /** Lines added to the chat with nothing saved (discussion over a waiting choice). */
   discuss: (lines: LoopLine[]) => void;
+  /** Continue anyway on a completely off-task aside. Does not lock the section. */
+  continueOffTask?: (lines: LoopLine[]) => void;
   jumpTo: (index: number) => void;
   promptType: (value: "lesson" | "personal_experience" | "mixed") => void;
 };
@@ -171,13 +173,17 @@ type Props = {
   voiceOn?: boolean;
   transcript: LoopLine[];
   /** Her answer to a request/question; shown inside the current turn only. */
-  aside: { k: string; at: number; paras: string[]; intent?: StanceIntent } | null;
+  aside: { k: string; at: number; paras: string[]; intent?: StanceIntent; offTask?: boolean } | null;
+  /** Confirmed prompt, used to tell a vague hedge from a completely off-task note. */
+  promptText?: string;
+  /** Assignment, section title, and earlier notes. */
+  relatedText?: string;
   /** The Stage 1 options again as chips after "just tell me some options" (QA 6:03 AM). */
   asideChips?: string[];
   classify: (text: string, ask: string) => Promise<StanceIntent>;
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
-  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague") => void | Promise<void>;
+  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task") => void | Promise<void>;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
   /** PC-31 t213u: her live step while busy ("Searching for …"); replaces the generic lookup note. */
@@ -347,10 +353,10 @@ function stanceTurnParasRaw(
       const r = section.logic?.result;
       if (!r) return [];
       if (r.tier === "pass") return [logicPassText(ctx.seed, ctx.index)];
-      if (isOffPrompt(r)) return [`${LOGIC_ALERT_LABEL}: ${r.reason}`, "Let's make this section answer what your prompt asks."];
       // The concern is named in the same line as the flag (QA 11/23: "Here's a wrinkle." alone was hollow).
       if (r.tier === "moderate")
         return [`${stockLine("logic_moderate", ctx.seed, ctx.index)}: ${moderateConcern(r, ctx.lastNote, section.title)}`, stockLine("logic_writer", ctx.seed, ctx.index)];
+      if (isOffPrompt(r)) return [`${LOGIC_ALERT_LABEL}: ${r.reason}`, "Let's make this section answer what your prompt asks."];
       return [`${LOGIC_ALERT_LABEL}: ${LOGIC_STRONG_HEADLINE}`, LOGIC_STRONG_DETAIL, ...(r.reason ? [r.reason] : [])];
     }
     case "locked_in":
@@ -580,6 +586,17 @@ export function StanceChat(props: Props) {
       if (!fromVoice) h.discuss([you(text), pau(SWAP_ASK)]);
       return "swap_ask";
     }
+    const noteRoute = studentNoteRoute(text, props.promptText ?? "", props.relatedText ?? section.title);
+    const turn: IntentTurn = choiceTurn ? "choice" : kind === "teach_card" || kind === "mirror" || kind === "probe" || kind === "name_lead" || kind === "pick_lead" ? kind : "probe";
+    // A hedged vague note ("stuff about jobs") gets the one-time push before a model
+    // can send it to the logic check. A request ("ask me questions") is not a hedge.
+    if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
+      vaguePushed.current.add(section.key);
+      if (fromVoice) return "aside";
+      clearSent();
+      props.onAside("content", turn, [pau(ask), you(text)], "vague");
+      return "aside";
+    }
     if (choiceTurn && yes) {
       // handled below
     } else {
@@ -588,17 +605,23 @@ export function StanceChat(props: Props) {
       if (intent !== "content") {
         // On a Grok Voice call she answers it out loud; it is still never saved as a note.
         if (fromVoice) return "aside";
-        const turn: IntentTurn = choiceTurn ? "choice" : kind === "teach_card" || kind === "mirror" || kind === "probe" || kind === "name_lead" || kind === "pick_lead" ? kind : "probe";
         props.onAside(intent, turn, [pau(ask), you(text)]);
         return "aside";
       }
     }
-    // A vague note gets one honest push toward specifics per section, not hollow praise (QA 11/23).
-    if ((kind === "teach_card" || kind === "mirror" || kind === "probe") && !(choiceTurn && yes) && vaguePushInsteadOfSave(text) && !vaguePushed.current.has(section.key)) {
+    // A short non-hedge vague note, once classified as their own words, still gets the push.
+    if (!(choiceTurn && yes) && noteRoute === "vague" && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
       if (fromVoice) return "aside";
       clearSent();
-      props.onAside("content", kind === "teach_card" || kind === "mirror" ? kind : "probe", [pau(ask), you(text)], "vague");
+      props.onAside("content", turn, [pau(ask), you(text)], "vague");
+      return "aside";
+    }
+    // Pizza and a sports fact take the same gentle aside. A false proof does not.
+    if (!(choiceTurn && yes) && noteRoute === "off_task") {
+      if (fromVoice) return "aside";
+      clearSent();
+      props.onAside("content", turn, [pau(ask), you(text)], "off_task");
       return "aside";
     }
     switch (kind) {
@@ -844,6 +867,13 @@ export function StanceChat(props: Props) {
           <p className={dsCaption} data-section-step data-section-key={section.key}>
             {sectionStepLabel(active, sections.length, section.title, storedSectionJob(section))}
           </p>
+          {asideHere && props.aside?.offTask ? (
+            <Choices label="Continue">
+              <DsButton type="button" size="sm" variant="secondary" data-off-task-continue onClick={() => h.continueOffTask?.([pick(LOGIC_CONTINUE)])}>
+                {LOGIC_CONTINUE}
+              </DsButton>
+            </Choices>
+          ) : null}
           {asideHere && props.asideChips?.length ? (
             <Choices label="Options from earlier">
               {props.asideChips.map((chip) => (
