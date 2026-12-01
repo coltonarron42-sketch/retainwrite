@@ -209,7 +209,7 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
 }
 
 /**
- * "Rename <existing title> to <new title>". The old title is the longest
+ * "Rename <existing title> to <new title>", or "as" in place of "to". The old title is the longest
  * section name that starts the command, so a title that itself contains
  * "to" still matches. The new title keeps the casing the student typed.
  */
@@ -225,7 +225,7 @@ export function renameByKnownTitle(flat: string, current: RoadmapRow[]): Roadmap
   for (const row of titles) {
     if (!lower.startsWith(row.title.toLowerCase())) continue;
     const after = rest.slice(row.title.length);
-    const next = after.match(/^\s+to\s+(.+)$/i);
+    const next = after.match(/^\s+(?:to|as)\s+(.+)$/i);
     const to = next?.[1]?.replace(/\s+/g, " ").trim() ?? "";
     if (!to) continue;
     return current.map((item, i) =>
@@ -244,6 +244,16 @@ export function renameByKnownTitle(flat: string, current: RoadmapRow[]): Roadmap
     );
   }
   return null;
+}
+
+/** A rename that didn't match a section. Names the titles that are on the roadmap. */
+export function renameMissReply(text: string, current: RoadmapRow[]): string | null {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (!/^rename\s+/i.test(flat)) return null;
+  if (renameByKnownTitle(flat, current)) return null;
+  const titles = current.map((row) => row.title.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const list = titles.length ? titles.join(", ") : "none yet";
+  return `I couldn't find that section. The sections now are ${list}.`;
 }
 
 /**

@@ -3,7 +3,7 @@
 // SOP: coaching only. The first Stage 2 frame: the roadmap, then one confirm.
 
 import { useEffect, useRef, useState } from "react";
-import { resolveRoadmapEdit, ROADMAP_JOBS_WAITING, roadmapRowsWhileJobsLoad, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
+import { renameMissReply, resolveRoadmapEdit, ROADMAP_JOBS_WAITING, roadmapRowsWhileJobsLoad, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 type Props = {
   proposed: boolean;
@@ -69,6 +69,11 @@ export function Stage2Roadmap({ proposed, lines, rows, busy, jobsPending = false
   }, [writingJobs, jobsPending, jobKey]);
 
   function adjust() {
+    const miss = renameMissReply(draft, list);
+    if (miss) {
+      setNote(miss);
+      return;
+    }
     applyEdit(resolveRoadmapEdit(list, draft), false);
   }
 
