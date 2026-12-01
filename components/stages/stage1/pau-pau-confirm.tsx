@@ -126,6 +126,7 @@ export function PauPauConfirm({
 }: Props) {
   const materialShownRef = useRef(false);
   const [draft, setDraft] = useState("");
+  const [pasteHeld, setPasteHeld] = useState(false);
   useEffect(() => {
     if (!insertText) return;
     setDraft(insertText);
@@ -254,13 +255,13 @@ export function PauPauConfirm({
     push({ role: "student", text });
     const currentAsk = ask;
 
-    // Plain "looks good": straight on, unless the topic is still missing (gate).
+    // Plain "looks good" stays on this card so Paste can be used. The button moves on.
     if (isQuickConfirm(text)) {
       if (currentAsk === "topic") {
         push({ role: "pau", paras: ["Before we start I need the topic.", PAU_PAU_ASK_TEXT.topic] });
         return;
       }
-      onConfirm();
+      setPasteHeld(true);
       return;
     }
 
@@ -587,6 +588,11 @@ export function PauPauConfirm({
       {error ? (
         <p id="confirm-error" className="text-[16px] leading-[1.6] text-ds-error" role="alert">
           {error}
+        </p>
+      ) : null}
+      {pasteHeld ? (
+        <p data-paste-hold className="text-[16px] leading-[1.6] text-ds-ink">
+          Paste is in the conversation. It goes into the assignment and does not move you on.
         </p>
       ) : null}
       {confirmLabel === BEGIN_COACHING && ask !== "topic" ? (

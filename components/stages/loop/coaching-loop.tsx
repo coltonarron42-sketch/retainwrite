@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { CHAT_LOG_KEY, parseChatLog, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardEntry, mergeChatLog, parseChatLog, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -663,6 +663,22 @@ export function CoachingLoop({
   }, [paperId, session]);
 
   useEffect(() => {
+    if (!persist || !session) return;
+    const cards = session.sections.flatMap((item) => {
+      const line = logicCardEntry(item.logic?.result);
+      if (!line) return [];
+      return [{ ...line, id: `logic:${item.key}:${line.id}`, sectionKey: item.key }];
+    });
+    const merged = mergeChatLog(earlierLog, [...entriesFromTranscript(session.transcript ?? []), ...cards]);
+    const json = serializeChatLog(merged);
+    if (!merged.length || json.length > 49_000) return;
+    const t = window.setTimeout(() => {
+      void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: json });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [persist, session, earlierLog, paperId]);
+
+  useEffect(() => {
     if (!session) return;
     const bounce = productStageBounce({
       stage,
@@ -812,6 +828,33 @@ export function CoachingLoop({
     const current = raw ? (JSON.parse(raw) as Session) : sessionRef.current ?? session;
     if (!current) return;
     commit({ ...current, events: [...current.events, event] });
+  }
+
+  function onPasteOffer(offer: PasteOffer) {
+    const base = sessionRef.current ?? session;
+    if (!base || !offer.text.trim()) return;
+    if (offer.field === "assignment") {
+      const nextText = applyPaste(base.assignmentText ?? "", offer.text);
+      const next = { ...base, assignmentText: nextText };
+      commit(next);
+      void saveLoop(next, "loop_session", nextText, { stage: 2, sectionKey: section?.key });
+      return;
+    }
+    const key = offer.sectionKey;
+    const draftKey = stanceDraftKey(key);
+    if (!key || !draftKey) return;
+    const current = key === section?.key ? idea : (unsentDrafts.current[draftKey]?.text ?? "");
+    const nextText = applyPaste(current, offer.text);
+    unsentDrafts.current[draftKey] = { text: nextText, updatedAt: new Date().toISOString() };
+    if (key === section?.key) setIdea((cur) => applyPaste(cur, offer.text));
+    if (persist) {
+      void persistField(paperId, {
+        fieldKey: draftKey,
+        text: nextText,
+        submitted: false,
+        resume: draftPointer({ stage: 2, sectionKey: key }),
+      });
+    }
   }
 
   function rememberVoice(who: "you" | "pau", text: string) {
@@ -2034,6 +2077,7 @@ export function CoachingLoop({
           relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
           onVoiceLine={rememberVoice}
           earlierLog={earlierLog}
+          onPasteOffer={onPasteOffer}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
           idea={idea}

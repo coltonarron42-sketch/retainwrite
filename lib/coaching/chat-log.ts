@@ -10,6 +10,8 @@ export type ChatLogEntry = {
   id: string;
   who: ChatWho;
   text: string;
+  /** Section this line belongs to. Assignment lines have none. */
+  sectionKey?: string | null;
 };
 
 export type PasteField = "assignment" | "section" | "stance";
@@ -20,22 +22,24 @@ export type PasteOffer = {
   text: string;
   /** The read-back message this button stays on. */
   messageId: string;
+  /** The section the read-back was for. Null for the assignment. */
+  sectionKey: string | null;
 };
 
 export const CHAT_LOG_KEY = "chat_log";
 
 const READ_BACK =
-  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back|comfortable moving forward/i;
+  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back/i;
 const LOCK_ASK = /\b(?:want to lock|lock it in)\b/i;
 
 function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-export function chatEntry(who: ChatWho, text: string, id?: string): ChatLogEntry | null {
+export function chatEntry(who: ChatWho, text: string, id?: string, sectionKey?: string | null): ChatLogEntry | null {
   const line = clean(text);
   if (!line) return null;
-  return { id: id ?? `${who}:${line.slice(0, 80)}`, who, text: line };
+  return { id: id ?? `${who}:${line.slice(0, 80)}`, who, text: line, sectionKey: sectionKey ?? null };
 }
 
 /** Saved lines first. A live line already saved is not added again. */
@@ -46,15 +50,28 @@ export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatL
     const text = clean(entry.text);
     if (!text) continue;
     const key = `${entry.who}|${text.toLowerCase()}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      if (entry.sectionKey) {
+        const prior = out.find((row) => `${row.who}|${row.text.toLowerCase()}` === key);
+        if (prior && !prior.sectionKey) prior.sectionKey = entry.sectionKey;
+      }
+      continue;
+    }
     seen.add(key);
-    out.push({ ...entry, text });
+    out.push({ ...entry, text, sectionKey: entry.sectionKey ?? null });
   }
   return out;
 }
 
 export function serializeChatLog(entries: ChatLogEntry[]): string {
-  return JSON.stringify(entries.slice(-300).map((entry) => ({ id: entry.id, who: entry.who, text: entry.text.slice(0, 2000) })));
+  return JSON.stringify(
+    entries.slice(-300).map((entry) => ({
+      id: entry.id,
+      who: entry.who,
+      text: entry.text.slice(0, 2000),
+      sectionKey: entry.sectionKey ?? null,
+    })),
+  );
 }
 
 export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
@@ -64,9 +81,14 @@ export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.flatMap((item, index) => {
       if (!item || typeof item !== "object") return [];
-      const row = item as { id?: unknown; who?: unknown; text?: unknown };
+      const row = item as { id?: unknown; who?: unknown; text?: unknown; sectionKey?: unknown };
       if (row.who !== "pau" && row.who !== "you") return [];
-      const entry = chatEntry(row.who, String(row.text ?? ""), typeof row.id === "string" ? row.id : `saved:${index}`);
+      const entry = chatEntry(
+        row.who,
+        String(row.text ?? ""),
+        typeof row.id === "string" ? row.id : `saved:${index}`,
+        typeof row.sectionKey === "string" ? row.sectionKey : null,
+      );
       return entry ? [entry] : [];
     });
   } catch {
@@ -74,10 +96,10 @@ export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
   }
 }
 
-export function entriesFromTranscript(lines: { who: string; text: string }[]): ChatLogEntry[] {
+export function entriesFromTranscript(lines: { who: string; text: string; k?: string }[]): ChatLogEntry[] {
   return lines.flatMap((line, index) => {
     if (line.who !== "pau" && line.who !== "you") return [];
-    const entry = chatEntry(line.who, line.text, `t:${index}`);
+    const entry = chatEntry(line.who, line.text, `t:${line.k ?? "x"}:${index}`, line.k ?? null);
     return entry ? [entry] : [];
   });
 }
@@ -139,18 +161,21 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
     const reply = entries[i]!;
     if (reply.who !== "you" || !isQuickConfirm(reply.text)) continue;
     let pau: ChatLogEntry | null = null;
-    let student = "";
+    let student: ChatLogEntry | null = null;
     for (let j = i - 1; j >= 0; j--) {
       const line = entries[j]!;
       if (!pau && line.who === "pau" && isReadBack(line.text)) pau = line;
       else if (pau && line.who === "you" && !isQuickConfirm(line.text) && clean(line.text).split(" ").length >= 3) {
-        student = line.text;
+        student = line;
         break;
       }
     }
     if (!pau || !student) continue;
     if (offers.some((offer) => offer.messageId === pau.id)) continue;
-    offers.push({ field: fieldFor(pau.text, stage), text: student, messageId: pau.id });
+    const field = fieldFor(pau.text, stage);
+    const sectionKey = field === "section" ? (student.sectionKey ?? pau.sectionKey ?? null) : null;
+    if (field === "section" && !sectionKey) continue;
+    offers.push({ field, text: student.text, messageId: pau.id, sectionKey });
   }
   return offers;
 }

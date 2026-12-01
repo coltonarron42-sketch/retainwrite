@@ -10,6 +10,7 @@ import {
   logicCardEntry,
   mergeChatLog,
   parseChatLog,
+  pasteOffers,
   serializeChatLog,
   stage1Log,
   type ChatLogEntry,
@@ -20,9 +21,9 @@ const PROMPT = "How did the New Deal expand federal power?";
 
 function thread(): ChatLogEntry[] {
   return [
-    chatEntry("you", "I think the New Deal expanded federal power through programs like the WPA.", "s1")!,
-    chatEntry("pau", "So you said the New Deal expanded federal power through programs like the WPA. Looks good?", "p1")!,
-    chatEntry("you", "looks good", "y1")!,
+    chatEntry("you", "I think the New Deal expanded federal power through programs like the WPA.", "s1", "sec-1")!,
+    chatEntry("pau", "So you said the New Deal expanded federal power through programs like the WPA. Looks good?", "p1", "sec-1")!,
+    chatEntry("you", "looks good", "y1", "sec-1")!,
   ];
 }
 
@@ -63,6 +64,7 @@ describe("paste only the student's confirmed words", () => {
       field: "section",
       text: "I think the New Deal expanded federal power through programs like the WPA.",
       messageId: "p1",
+      sectionKey: "sec-1",
     });
     expect(offer?.text).not.toMatch(/Looks good/);
   });
@@ -135,16 +137,23 @@ describe("paste only the student's confirmed words", () => {
       chatEntry("you", "looks good", "y")!,
     ];
     expect(confirmedStudentPaste(lock, 2)).toBeNull();
+    expect(confirmedStudentPaste([
+      chatEntry("you", note, "s", "sec-1")!,
+      chatEntry("pau", "Are you comfortable moving forward with this?", "p", "sec-1")!,
+      chatEntry("you", "looks good", "y", "sec-1")!,
+    ], 2)).toBeNull();
     const read = [
-      chatEntry("you", note, "s")!,
-      chatEntry("pau", "Are you comfortable moving forward with this?", "p")!,
-      chatEntry("you", "looks good", "y")!,
+      chatEntry("you", note, "s", "sec-1")!,
+      chatEntry("pau", "So you said the WPA put millions of people to work. Does that look right?", "p", "sec-1")!,
+      chatEntry("you", "looks good", "y", "sec-1")!,
     ];
     const offer = confirmedStudentPaste(read, 2);
     expect(offer?.field).toBe("section");
+    expect(offer?.sectionKey).toBe("sec-1");
     expect(offer?.text).toBe(note);
     const html = renderToStaticMarkup(createElement(ChatLog, { entries: read, stage: 2, onInsert: () => undefined }));
     expect(html).toContain("data-paste-insert");
+    expect(html).toContain('data-paste-section="sec-1"');
     expect(html).toContain("Paste into this section");
   });
 
@@ -167,12 +176,57 @@ describe("paste only the student's confirmed words", () => {
     expect(confirm).toContain("h.confirm(");
     expect(chat).toContain("earlierLog");
     expect(chat).toContain("logicCardEntry");
-    expect(chat).toContain("applyPaste(idea, text)");
+    expect(chat).toContain("onPasteOffer");
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).toContain("stage1Log");
     expect(intake).toContain("assignment: rawText || sentMessage?.text");
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("earlierLog={earlierLog}");
     expect(loop).toContain("CHAT_LOG_KEY");
+  });
+
+  it("keeps Paste usable across the Stage 2 handoff and aims it at the confirmed section", () => {
+    const assignment = "How did the New Deal expand federal power through the WPA and Social Security?";
+    const stage1 = stage1Log({
+      assignment,
+      turns: [
+        { role: "pau", paras: ["In plain words, here's what it's asking. If anything's off, just tell me in your own words."] },
+        { role: "student", text: "looks good" },
+      ],
+    });
+    const offer = confirmedStudentPaste(stage1, 1);
+    expect(offer?.field).toBe("assignment");
+    expect(offer?.sectionKey).toBeNull();
+    expect(applyPaste("", offer!.text)).toBe(assignment);
+    const note = "The WPA put millions of people to work on public projects.";
+    const other = "The Dust Bowl migration changed who the federal government reached.";
+    const mixed = [
+      ...stage1,
+      chatEntry("you", note, "n1", "sec-1")!,
+      chatEntry("pau", "So you said the WPA put millions of people to work. Does that look right?", "rb1", "sec-1")!,
+      chatEntry("you", "yes", "y2", "sec-1")!,
+      chatEntry("you", other, "n2", "sec-2")!,
+      chatEntry("pau", "Reading that back: the Dust Bowl migration changed who the government reached. Look right?", "rb2", "sec-2")!,
+      chatEntry("you", "yes", "y3", "sec-2")!,
+    ];
+    const offers = pasteOffers(mixed, 2);
+    const first = offers.find((item) => item.sectionKey === "sec-1");
+    const second = offers.find((item) => item.sectionKey === "sec-2");
+    expect(first?.text).toBe(note);
+    expect(second?.text).toBe(other);
+    expect(first?.text).not.toBe(second?.text);
+    const card = logicCardEntry({ tier: "strong", reason: "The sky is green and that proves the New Deal failed." })!;
+    const stored = parseChatLog(serializeChatLog([{ ...card, id: "logic:sec-1:logic:strong", sectionKey: "sec-1" }]));
+    expect(stored[0]?.text).toContain("Hold up. This needs a fix before you move on.");
+    expect(stored[0]?.sectionKey).toBe("sec-1");
+    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
+    const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
+    expect(quick).toContain("setPasteHeld(true)");
+    expect(quick).not.toContain("onConfirm()");
+    const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
+    expect(loop).toContain("offer.sectionKey");
+    expect(loop).toContain("assignmentText: nextText");
+    expect(loop).toContain("logicCardEntry(item.logic?.result)");
+    expect(loop).toContain("fieldKey: CHAT_LOG_KEY");
   });
 });

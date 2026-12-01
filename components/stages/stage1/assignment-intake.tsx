@@ -3123,9 +3123,9 @@ export function AssignmentIntake({
           <ChatLog
             entries={stage1Thread}
             stage={1}
-            onInsert={(field, text) => {
-              if (field === "assignment") setRawText((current) => applyPaste(current, text));
-              else setStancePaste(applyPaste("", text));
+            onInsert={(offer) => {
+              if (offer.field === "assignment") setRawText((current) => applyPaste(current, offer.text));
+              else setStancePaste(applyPaste("", offer.text));
             }}
           />
           {confirmReady ? (

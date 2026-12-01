@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { DsButton } from "@/components/ui/ds-button";
-import { pasteOffers, type ChatLogEntry, type PasteField } from "@/lib/coaching/chat-log";
+import { pasteOffers, type ChatLogEntry, type PasteField, type PasteOffer } from "@/lib/coaching/chat-log";
 
 const FIELD_LABEL: Record<PasteField, string> = {
   assignment: "Paste into the assignment",
@@ -30,7 +30,7 @@ export function ChatLog({
 }: {
   entries: ChatLogEntry[];
   stage: 1 | 2;
-  onInsert?: (field: PasteField, text: string) => void;
+  onInsert?: (offer: PasteOffer) => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const offers = pasteOffers(entries, stage);
@@ -66,7 +66,8 @@ export function ChatLog({
                   size="sm"
                   variant="secondary"
                   data-paste-insert
-                  onClick={() => onInsert(offer.field, offer.text)}
+                  data-paste-section={offer.sectionKey ?? ""}
+                  onClick={() => onInsert(offer)}
                 >
                   {FIELD_LABEL[offer.field]}
                 </DsButton>

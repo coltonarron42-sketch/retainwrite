@@ -38,7 +38,7 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
-import { applyPaste, entriesFromTranscript, logicCardEntry, mergeChatLog, type ChatLogEntry, type PasteField } from "@/lib/coaching/chat-log";
+import { entriesFromTranscript, logicCardEntry, mergeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
@@ -176,6 +176,8 @@ type Props = {
   transcript: LoopLine[];
   /** Stage 1 assignment, read-back, and voice, kept with this thread. */
   earlierLog?: ChatLogEntry[];
+  /** Insert confirmed words into the field they were confirmed for. */
+  onPasteOffer?: (offer: PasteOffer) => void;
   /** Her answer to a request/question; shown inside the current turn only. */
   aside: { k: string; at: number; paras: string[]; intent?: StanceIntent; offTask?: boolean } | null;
   /** Confirmed prompt, used to tell a vague hedge from a completely off-task note. */
@@ -1163,7 +1165,7 @@ export function StanceChat(props: Props) {
       <ChatLog
         entries={logEntries}
         stage={2}
-        onInsert={(_field: PasteField, text) => props.onIdea(applyPaste(idea, text))}
+        onInsert={(offer) => props.onPasteOffer?.(offer)}
       />
 
       <ComposerDock>
