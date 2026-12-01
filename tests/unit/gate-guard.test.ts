@@ -21,8 +21,8 @@ describe("preserved gates: opening a URL never moves a paper", () => {
   });
   it("the shell: soft gate mounts no live stage (nothing can write), review is inert with a way back", () => {
     const shell = readFileSync("components/stages/stage-shell.tsx", "utf8");
-    expect(shell).toContain("stage >= 3");
-    expect(shell).toContain("Open your paper");
+    expect(shell).not.toContain("stage >= 3");
+    expect(shell).not.toContain("Your sections are on the paper");
     expect(shell).not.toMatch(/<SoftGateView paperId=\{paperId\} stage=\{stage\} paperStage=\{here\} \/>/);
     const gate = readFileSync("components/stages/soft-gate-view.tsx", "utf8");
     expect(gate).toMatch(/gateParas\(stage, paperStage\)/);
@@ -31,7 +31,8 @@ describe("preserved gates: opening a URL never moves a paper", () => {
     expect(shell).toMatch(/disabled=\{review\}/);
     expect(shell).not.toMatch(/Stage locked/);
     const page = readFileSync("app/app/papers/[paperId]/stage/[n]/page.tsx", "utf8");
-    expect(page).not.toMatch(/redirect\(/);
+    expect(page).toContain("redirect(parked.href)");
+    expect(page.indexOf("laterStageExit(stage)")).toBeLessThan(page.indexOf("<StageShell"));
   });
   it("intake complete never re-runs a finished Stage 1 or rewinds a later paper", () => {
     expect(intakeCompleteAllowed(1)).toBe(true);

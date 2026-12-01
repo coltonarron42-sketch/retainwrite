@@ -29,3 +29,17 @@ export function continueHref(paper: {
 }
 
 export const DRAFT_SAVE_DELAY_MS = 2000;
+
+/**
+ * Stages 3–6 are not student pages. They return to My Papers and do not
+ * change the paper. Resume stays exactly as it was stored.
+ */
+export function laterStageExit(stage: number): { href: "/app" } | null {
+  if (!Number.isInteger(stage) || stage < 3) return null;
+  return { href: "/app" };
+}
+
+/** A /stage/3 or later visit does not write resume. */
+export function resumeAfterLaterStageVisit<T>(resume: T): T {
+  return resume;
+}
