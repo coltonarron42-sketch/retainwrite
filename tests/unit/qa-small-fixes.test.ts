@@ -76,7 +76,7 @@ describe("roadmap rename", () => {
     expect(next?.[2]?.job).toBe("Close the paper");
     const same = resolveRoadmapEdit(current, "Rename Introduction to introduction");
     expect(same?.[0]?.title).toBe("introduction");
-    expect(same?.[0]?.job).toBe("Introduce the work");
+    expect(same?.[0]?.job).toBe("Introduce the work.");
     expect(resolveRoadmapEdit(current, "rename RELIEF AND THE WPA to Relief Programs and Recovery")?.[1]?.title).toBe(
       "Relief Programs and Recovery",
     );
@@ -90,7 +90,7 @@ describe("roadmap rename", () => {
 
 describe("section job line", () => {
   it("uses a real summary and leaves the line empty when it would only repeat the title", () => {
-    expect(sectionJobLine("Introduction", "Introduce the work")).toBe("Introduce the work");
+    expect(sectionJobLine("Introduction", "Introduce the work")).toBe("Introduce the work.");
     expect(sectionJobLine("Causes and effects of the New Deal", "Causes and effects of the New Deal")).toBe("");
     expect(sectionJobLine("Causes and effects of the New Deal", "")).toBe("");
     const row = adjustRoadmap("Causes and effects of the New Deal", [])?.[0];

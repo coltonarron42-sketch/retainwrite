@@ -16,7 +16,7 @@ describe("roadmap and coaching share one stored job", () => {
   it("shows the stored job on the roadmap, including a closing role, and coaching reads the same string", () => {
     const road = roadmapFromStoredSections(sections);
     expect(road.rows.map((row) => row.title)).toEqual(["Introduction", "Relief and the WPA", "Lasting Legacy"]);
-    expect(road.rows.map((row) => row.job)).toEqual(sections.map((section) => section.needs));
+    expect(road.rows.map((row) => row.job)).toEqual(["Introduce the work.", RELIEF, CLOSING]);
     expect(road.rows[1]?.job).not.toBe("This part takes one piece of the argument and shows how it supports the point.");
     expect(sectionStepLabel(1, 3, sections[1]!.title, storedSectionJob(sections[1]!))).toBe(
       `Section 2 of 3 · Relief and the WPA: ${RELIEF}`,

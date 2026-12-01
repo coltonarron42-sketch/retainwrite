@@ -120,6 +120,14 @@ export function capitalizeJobLead(job: string): string {
   return first.toUpperCase() + line.slice(1);
 }
 
+/** One final period. The words stay as written. */
+export function finishJobSentence(job: string): string {
+  const line = job.replace(/\s+/g, " ").trim();
+  if (!line) return "";
+  const words = line.replace(/[.!?…]+$/g, "").trim();
+  return words ? `${words}.` : line;
+}
+
 /** A closer may name the section, as in "The conclusion ties the argument together." Other jobs may not repeat the title. */
 function naturalCloserWording(line: string): boolean {
   return /\b(close|closes|closing|conclusion)\b/.test(line.toLowerCase()) || /pulls the paper together/.test(line.toLowerCase());
@@ -152,6 +160,30 @@ function normJobTitle(title: string): string {
   return title.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function sameJobTitle(previousTitle: string | null | undefined, title: string): boolean {
+  const next = normJobTitle(title);
+  const prev = normJobTitle(previousTitle ?? "");
+  return Boolean(next) && prev === next;
+}
+
+/**
+ * A model line kept when the same title is submitted again.
+ * Rejected lines (imperative, wrong place, or a first section that is not a sentence) return null.
+ */
+export function reusedSectionJob(
+  previousJob: string | null | undefined,
+  title: string,
+  place: SectionPlace | null | undefined,
+  previousTitle?: string | null,
+): string | null {
+  if (!sameJobTitle(previousTitle, title)) return null;
+  const line = acceptModelJob(previousJob, title);
+  if (!line) return null;
+  if (place && !jobFitsPlace(line, place)) return null;
+  if (place === "first" && !fullCoachingSentence(line)) return null;
+  return finishJobSentence(capitalizeJobLead(line));
+}
+
 function sameSectionMeaning(oldTitle: string, newTitle: string): boolean {
   const a = normJobTitle(oldTitle);
   const b = normJobTitle(newTitle);
@@ -181,6 +213,7 @@ export function sectionJob(input: {
 }): string {
   const title = input.title.replace(/\s+/g, " ").trim();
   if (!title) return "";
+  const done = (job: string) => finishJobSentence(capitalizeJobLead(job));
   const previous = (input.previousJob ?? "").replace(/\s+/g, " ").trim();
   if (
     previous &&
@@ -190,33 +223,33 @@ export function sectionJob(input: {
     sameSectionMeaning(input.previousTitle, title) &&
     (!input.place || jobFitsPlace(previous, input.place))
   ) {
-    return capitalizeJobLead(previous);
+    return done(previous);
   }
   const model = acceptModelJob(input.modelJob, title);
   const modelFits = model && (!input.place || jobFitsPlace(model, input.place)) ? model : null;
   const modelOk = modelFits && input.place === "first" && !fullCoachingSentence(modelFits) ? null : modelFits;
   if (input.place === "first") {
     const opener = kindOfSection(title) === "intro" ? defaultJob("intro", title) : roleJob("opening");
-    return capitalizeJobLead(modelOk ?? opener);
+    return done(modelOk ?? opener);
   }
   if (input.place === "last") {
     const closer = kindOfSection(title) === "conclusion" ? defaultJob("conclusion", title) : roleJob("closing");
-    return capitalizeJobLead(modelOk ?? closer);
+    return done(modelOk ?? closer);
   }
   if (input.place === "middle") {
     const mid = kindOfSection(title);
     const fallback = mid === "counterargument" ? defaultJob(mid, title) : mid === "body" ? defaultJob(mid, title) : roleJob("part");
-    return capitalizeJobLead(modelOk ?? fallback);
+    return done(modelOk ?? fallback);
   }
   const kind = kindOfSection(title);
   if (kind === "intro" || kind === "conclusion" || kind === "counterargument" || kind === "body") {
-    return capitalizeJobLead(modelOk ?? defaultJob(kind, title));
+    return done(modelOk ?? defaultJob(kind, title));
   }
   const role = sectionRole(input);
   if (modelOk && (role === "part" || /open|clos|hook|pulls the paper|other side|example/i.test(modelOk))) {
-    return capitalizeJobLead(modelOk);
+    return done(modelOk);
   }
-  return capitalizeJobLead(roleJob(role));
+  return done(roleJob(role));
 }
 
 function needsFor(kind: SectionKind, title: string): string {

@@ -1,5 +1,5 @@
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
-import { acceptModelJob, sectionJob, type SectionPlace } from "@/lib/stage1/assignment-sections";
+import { acceptModelJob, reusedSectionJob, sectionJob, type SectionPlace } from "@/lib/stage1/assignment-sections";
 
 export const SECTION_JOB_SYSTEM = [
   "You write one coaching job line for a paper section.",
@@ -49,6 +49,8 @@ export async function generateSectionJob(input: {
   previousJob?: string | null;
   place?: SectionPlace | null;
 }): Promise<string> {
+  const reused = reusedSectionJob(input.previousJob, input.title, input.place, input.previousTitle);
+  if (reused) return reused;
   const res = await grokChatJson({
     model: MODEL_FAST,
     system: SECTION_JOB_SYSTEM,

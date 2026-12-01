@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 // t294u / t295u: Stage 2 opens on a roadmap. Stored facts only. No invented rubric.
 
-import { assignmentSections, capitalizeJobLead, coachingSectionsFromTitles, sectionJob, sectionPlace, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, capitalizeJobLead, coachingSectionsFromTitles, finishJobSentence, reusedSectionJob, sectionJob, sectionPlace, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 import { bodyPlan, lengthRange } from "@/lib/skeleton/tidy";
 
 export type RoadmapRow = {
@@ -47,7 +47,7 @@ export function sectionsAfterJobCall<T extends { key: string; needs: string }>(
 
 /** The job stored on the section. Roadmap and coaching both read this. */
 export function storedSectionJob(section: { needs?: string | null; job?: string | null }): string {
-  return capitalizeJobLead(section.needs ?? section.job ?? "");
+  return finishJobSentence(capitalizeJobLead(section.needs ?? section.job ?? ""));
 }
 
 /** Roadmap rows from the sections already saved. Titles and jobs are not recomputed. */
@@ -115,7 +115,7 @@ export function sectionJobLine(title: string, summary: string | null | undefined
   const job = (summary ?? "").replace(/\s+/g, " ").trim();
   const name = title.replace(/\s+/g, " ").trim();
   if (!job || job.toLowerCase() === name.toLowerCase()) return "";
-  return capitalizeJobLead(job);
+  return finishJobSentence(capitalizeJobLead(job));
 }
 
 function jobFor(plan: PaperSectionPlan, graded: string[]): string {
@@ -199,7 +199,7 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
   const lines = [
     opener,
     ...rows.map((r, i) => {
-      const job = r.job.trim();
+      const job = r.job.trim().replace(/[.!?…]+$/g, "").trim();
       const estimate = r.estimate ? ` ${r.estimate}.` : "";
       return job ? `${i + 1}. ${r.title}. ${job}${r.estimate ? `. ${r.estimate}` : ""}.` : `${i + 1}. ${r.title}.${estimate}`;
     }),
@@ -252,12 +252,18 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
   if (!parts.length) return null;
   const plans = coachingSectionsFromTitles(parts, { exact: true });
   const estimate = current.find((row) => row.estimate)?.estimate ?? null;
-  return parts.map((title, i) => ({
-    key: plans.length === parts.length ? plans[i]!.key : `section-${i + 1}`,
-    title,
-    job: sectionJob({ title, place: sectionPlace(i, parts.length) }),
-    estimate,
-  }));
+  return parts.map((title, i) => {
+    const place = sectionPlace(i, parts.length);
+    const prior = current.find(
+      (row) => row.title.replace(/\s+/g, " ").trim().toLowerCase() === title.replace(/\s+/g, " ").trim().toLowerCase(),
+    );
+    return {
+      key: plans.length === parts.length ? plans[i]!.key : `section-${i + 1}`,
+      title,
+      job: reusedSectionJob(prior?.job, title, place, prior?.title) ?? sectionJob({ title, place }),
+      estimate,
+    };
+  });
 }
 
 /**

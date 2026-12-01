@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { acceptModelJob, capitalizeJobLead, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
+import { acceptModelJob, capitalizeJobLead, finishJobSentence, reusedSectionJob, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { probingQuestions } from "@/lib/stages/stance-intent";
@@ -16,7 +16,7 @@ describe("student-named section job", () => {
   it("uses a model job when it does not repeat the title, and a role line when the model is missing", () => {
     const grounded = "This part shows how relief programs like the WPA grew federal power";
     expect(acceptModelJob(grounded, TITLE)).toBe(grounded);
-    expect(sectionJob({ title: TITLE, modelJob: grounded })).toBe(grounded);
+    expect(sectionJob({ title: TITLE, modelJob: grounded })).toBe(`${grounded}.`);
     expect(acceptModelJob("Show how relief programs like the WPA grew federal power", TITLE)).toBeNull();
     expect(acceptModelJob(`Work out the one job of ${TITLE} in this paper`, TITLE)).toBeNull();
     const fallback = sectionJob({ title: TITLE });
@@ -33,7 +33,7 @@ describe("student-named section job", () => {
     expect(next?.[1]?.title).toBe("Lasting Legacy");
     expect(next?.[1]?.job.toLowerCase()).toMatch(/clos/);
     expect(next?.[1]?.job.toLowerCase()).not.toContain("lasting legacy");
-    expect(resolveRoadmapEdit(current, "Rename Introduction to introduction")?.[0]?.job).toBe("Introduce the work");
+    expect(resolveRoadmapEdit(current, "Rename Introduction to introduction")?.[0]?.job).toBe("Introduce the work.");
   });
 
   it("teaches the role, then asks, and does not lowercase a student title", () => {
@@ -77,7 +77,7 @@ describe("student-named section job", () => {
     });
     expect(stored.charAt(0)).toBe("C");
     expect(stored.toLowerCase()).not.toContain("lasting legacy");
-    expect(storedSectionJob({ needs: raw })).toBe("Closes by summarizing why the programs lasted");
+    expect(storedSectionJob({ needs: raw })).toBe("Closes by summarizing why the programs lasted.");
     const footer = sectionStepLabel(2, 3, "Lasting Legacy", raw);
     expect(footer).toContain("Lasting Legacy");
     expect(footer).toContain("Closes by summarizing why the programs lasted");
@@ -98,7 +98,7 @@ describe("student-named section job", () => {
       modelJob: closer,
       place: "last",
     });
-    expect(renamed).toBe(closer);
+    expect(renamed).toBe(`${closer}.`);
     expect(renamed).not.toContain("Lasting Legacy");
     expect(sectionJob({ title: "Introduction", place: "first" })).toBe(
       "This section opens the paper and says what it will argue.",
@@ -122,18 +122,20 @@ describe("student-named section job", () => {
       modelJob: "closes by summarizing why the programs lasted",
       place: "last",
     });
-    expect(closing).toBe("Closes by summarizing why the programs lasted");
+    expect(closing).toBe("Closes by summarizing why the programs lasted.");
     const fragment = "Introduce the thesis that the New Deal expanded federal power";
     expect(acceptModelJob(fragment, "Introduction")).toBeNull();
     expect(sectionJob({ title: "Introduction", modelJob: fragment, place: "first" })).toBe(
       "This section opens the paper and says what it will argue.",
     );
     const thesisIntro = "This section opens the paper by stating the thesis that federal power grew";
-    expect(sectionJob({ title: "Introduction", modelJob: thesisIntro, place: "first" })).toBe(thesisIntro);
+    expect(sectionJob({ title: "Introduction", modelJob: thesisIntro, place: "first" })).toBe(`${thesisIntro}.`);
     const middleLine = "Shows how WPA relief programs illustrate the New Deal's growth of federal power";
-    expect(sectionJob({ title: "Relief and the WPA", modelJob: middleLine, place: "middle" })).toBe(middleLine);
+    expect(sectionJob({ title: "Relief and the WPA", modelJob: middleLine, place: "middle" })).toBe(`${middleLine}.`);
     const closerLine = "The conclusion ties the New Deal's expansion of federal power to its lasting constitutional impact";
-    expect(sectionJob({ title: "Conclusion", modelJob: closerLine, place: "last" })).toBe(closerLine);
+    expect(sectionJob({ title: "Conclusion", modelJob: closerLine, place: "last" })).toBe(`${closerLine}.`);
+    expect(finishJobSentence(`${thesisIntro}.`)).toBe(`${thesisIntro}.`);
+    expect(finishJobSentence(`${thesisIntro}...`)).toBe(`${thesisIntro}.`);
     expect(sectionPlace(0, 3)).toBe("first");
     expect(sectionPlace(1, 3)).toBe("middle");
     expect(sectionPlace(2, 3)).toBe("last");
@@ -149,5 +151,32 @@ describe("student-named section job", () => {
     expect(renamed?.[0]?.job).toBe("Introduce the work");
     expect(renamed?.[2]?.job.toLowerCase()).toMatch(/clos/);
     expect(readFileSync("app/api/papers/[paperId]/section-job/route.ts", "utf8")).toContain("sectionPlace(index, body.sections.length)");
+  });
+
+  it("keeps valid model lines when the same titles are submitted again, and replaces only a rejected line", () => {
+    const intro = "This section opens the paper by introducing the argument that the New Deal expanded federal power";
+    const middle = "This part shows how relief programs like the WPA grew federal power";
+    const closer = "The conclusion ties the New Deal's expansion of federal power to its lasting impact";
+    const current: RoadmapRow[] = [
+      { key: "intro", title: "Introduction", job: intro, estimate: null },
+      { key: "relief", title: "Relief and the WPA", job: middle, estimate: null },
+      { key: "end", title: "Conclusion", job: closer, estimate: null },
+    ];
+    const kept = resolveRoadmapEdit(current, "Introduction, Relief and the WPA, Conclusion");
+    expect(kept?.map((row) => row.job)).toEqual([`${intro}.`, `${middle}.`, `${closer}.`]);
+    expect(reusedSectionJob(intro, "Introduction", "first", "Introduction")).toBe(`${intro}.`);
+    const rejected: RoadmapRow[] = [
+      { key: "intro", title: "Introduction", job: "Introduce the thesis that the New Deal expanded federal power", estimate: null },
+      { key: "relief", title: "Relief and the WPA", job: middle, estimate: null },
+      { key: "end", title: "Conclusion", job: "This section opens the paper by restating the argument", estimate: null },
+    ];
+    const next = resolveRoadmapEdit(rejected, "Introduction, Relief and the WPA, Conclusion");
+    expect(next?.[0]?.job).toBe("This section opens the paper and says what it will argue.");
+    expect(next?.[1]?.job).toBe(`${middle}.`);
+    expect(next?.[2]?.job).toBe("This section closes the paper by pulling the argument together and saying why it matters.");
+    expect(next?.[0]?.job.endsWith(".")).toBe(true);
+    expect(next?.[2]?.job).not.toBe("Close the paper");
+    const model = readFileSync("lib/coaching/section-job-model.ts", "utf8");
+    expect(model.indexOf("reusedSectionJob")).toBeLessThan(model.indexOf("grokChatJson({"));
   });
 });
