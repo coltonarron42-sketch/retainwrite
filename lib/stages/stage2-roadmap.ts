@@ -209,6 +209,44 @@ export function buildStage2Roadmap(input: RoadmapInput): { proposed: boolean; ro
 }
 
 /**
+ * "Rename <existing title> to <new title>". The old title is the longest
+ * section name that starts the command, so a title that itself contains
+ * "to" still matches. The new title keeps the casing the student typed.
+ */
+export function renameByKnownTitle(flat: string, current: RoadmapRow[]): RoadmapRow[] | null {
+  const head = flat.match(/^rename\s+/i);
+  if (!head) return null;
+  const rest = flat.slice(head[0].length);
+  const lower = rest.toLowerCase();
+  const titles = current
+    .map((row, index) => ({ index, title: row.title.replace(/\s+/g, " ").trim() }))
+    .filter((row) => row.title)
+    .sort((a, b) => b.title.length - a.title.length);
+  for (const row of titles) {
+    if (!lower.startsWith(row.title.toLowerCase())) continue;
+    const after = rest.slice(row.title.length);
+    const next = after.match(/^\s+to\s+(.+)$/i);
+    const to = next?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+    if (!to) continue;
+    return current.map((item, i) =>
+      i === row.index
+        ? {
+            ...item,
+            title: to,
+            job: sectionJob({
+              title: to,
+              previousTitle: item.title,
+              previousJob: item.job,
+              place: sectionPlace(i, current.length),
+            }),
+          }
+        : item,
+    );
+  }
+  return null;
+}
+
+/**
  * Rename or reorder.
  * A list splits on commas, semicolons, and new lines. The word "and" stays inside a title.
  * "Rename <existing> to <new>" changes that one section and leaves the rest in order.
@@ -220,30 +258,9 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
   const flat = raw.replace(/[ \t]+/g, " ").trim();
   if (!flat || RENAME_JUNK.test(flat.replace(/\s+/g, " "))) return null;
 
-  const command = flat.match(/^rename\s+(.+?)\s+to\s+(.+)$/i);
-  if (command) {
-    const from = command[1]!.replace(/\s+/g, " ").trim();
-    const to = command[2]!.replace(/\s+/g, " ").trim();
-    if (!from || !to) return null;
-    const index = current.findIndex(
-      (row) => row.title.replace(/\s+/g, " ").trim().toLowerCase() === from.toLowerCase(),
-    );
-    if (index < 0) return null;
-    return current.map((row, i) =>
-      i === index
-        ? {
-            ...row,
-            title: to,
-            job: sectionJob({
-              title: to,
-              previousTitle: row.title,
-              previousJob: row.job,
-              place: sectionPlace(i, current.length),
-            }),
-          }
-        : row,
-    );
-  }
+  const renamed = renameByKnownTitle(flat, current);
+  if (renamed) return renamed;
+  if (/^rename\s+/i.test(flat)) return null;
 
   const parts = raw
     .split(/[,;\n]+/)
