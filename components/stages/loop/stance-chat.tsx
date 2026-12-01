@@ -48,7 +48,7 @@ import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replaceme
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
-import { asideFollowUp, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { asideFollowUp, unsureReply, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { sectionLabel } from "@/lib/coach/welcome-back";
@@ -183,7 +183,7 @@ type Props = {
   classify: (text: string, ask: string) => Promise<StanceIntent>;
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
-  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task") => void | Promise<void>;
+  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure") => void | Promise<void>;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
   /** PC-31 t213u: her live step while busy ("Searching for …"); replaces the generic lookup note. */
@@ -590,6 +590,11 @@ export function StanceChat(props: Props) {
     const turn: IntentTurn = choiceTurn ? "choice" : kind === "teach_card" || kind === "mirror" || kind === "probe" || kind === "name_lead" || kind === "pick_lead" ? kind : "probe";
     // A hedged vague note ("stuff about jobs") gets the one-time push before a model
     // can send it to the logic check. A request ("ask me questions") is not a hedge.
+    if (!(choiceTurn && yes) && unsureReply(text)) {
+      clearSent();
+      props.onAside("content", turn, [pau(ask), you(text)], "unsure");
+      return "aside";
+    }
     if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
       if (fromVoice) return "aside";

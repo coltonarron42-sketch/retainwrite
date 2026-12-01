@@ -149,6 +149,27 @@ export function finalStanceIntent(model: StanceIntent | null, rules: StanceInten
 
 export type IntentTurn = "teach_card" | "mirror" | "probe" | "name_lead" | "pick_lead" | "outline" | "choice";
 
+const UNSURE =
+  /^(?:(?:um+|uh+|hmm+|well)[, ]+)*(?:not sure|i'?m not sure|im not sure|unsure|idk|i don'?t know|i dont know|no idea|whatever)(?:\s+(?:what|where|how)(?:\s+to\s+(?:say|write|start|put|do))?)?[.!? ]*$/i;
+
+/** "not sure" / "idk": too thin to be their claim, and not a logic proof. */
+export function unsureReply(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  return Boolean(t) && t.length <= 40 && UNSURE.test(t);
+}
+
+/**
+ * Teach, then ask. Options about the section, then their own idea.
+ * Never a note in the student's voice and never a finished claim.
+ */
+export function unsureTeachAsk(title: string): string[] {
+  const part = sectionInSentence(title || "this section");
+  return [
+    `A claim in ${part} can show one of these: a program, a change, or a result. Which of those is closest to what you want to say?`,
+    "What's your idea, in your own words?",
+  ];
+}
+
 /** Coaching questions for the section (never sentences for the paper). */
 export function probingQuestions(section: { title: string; needs?: string | null }): string[] {
   const part = sectionInSentence(section.title);

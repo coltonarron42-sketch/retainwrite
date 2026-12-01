@@ -127,7 +127,7 @@ import {
   stanceTurnFor,
   type LoopLine,
 } from "@/lib/stages/stance-turn";
-import { finalStanceIntent, intentReply, isWriteRequest, needsModel, rulesStanceIntent, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { finalStanceIntent, intentReply, isWriteRequest, needsModel, rulesStanceIntent, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
@@ -1084,12 +1084,12 @@ export function CoachingLoop({
     return null;
   }
 
-  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task") {
+  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task" | "unsure") {
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
     // "Ask me questions" stays in the chat. It does not open lead cards.
-    const mode = forced === "vague" || forced === "off_task" ? null : (forced ?? answerModeFor(intent, said));
+    const mode = forced === "vague" || forced === "off_task" || forced === "unsure" ? null : (forced ?? answerModeFor(intent, said));
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
     setAnswering(true);
@@ -1102,6 +1102,8 @@ export function CoachingLoop({
     setAsideChips(again ? again.chips : []);
     const paras = forced === "vague"
       ? [THIN_NOTE]
+      : forced === "unsure"
+        ? unsureTeachAsk(section.title)
       : forced === "off_task"
         ? [OFF_TOPIC_ASIDE]
         : (answered ?? intentReply(intent === "content" ? "request_help" : intent, { turn, section, text: said }));
