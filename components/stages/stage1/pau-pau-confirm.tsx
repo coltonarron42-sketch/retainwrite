@@ -80,6 +80,9 @@ type Props = {
   onBrief?: (view: Record<string, unknown>) => void;
   /** The material catch-up with its buttons (QA 9:37 AM), shown under the reply that taught it. */
   materialSlot?: ReactNode;
+  /** Confirmed student words to drop into the reply box. Editable; not sent. */
+  insertText?: string | null;
+  onInserted?: () => void;
 };
 
 export { PauPauAvatar };
@@ -118,9 +121,16 @@ export function PauPauConfirm({
   oldVoiceOff = false,
   onBrief,
   materialSlot,
+  insertText,
+  onInserted,
 }: Props) {
   const materialShownRef = useRef(false);
   const [draft, setDraft] = useState("");
+  useEffect(() => {
+    if (!insertText) return;
+    setDraft(insertText);
+    onInserted?.();
+  }, [insertText, onInserted]);
   const [replying, setReplying] = useState(false);
   const [replyStatus, setReplyStatus] = useState("Thinking…");
   const [busy, setBusy] = useState(false);

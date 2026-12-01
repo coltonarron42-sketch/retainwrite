@@ -38,6 +38,8 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
+import { applyPaste, entriesFromTranscript, mergeChatLog, type PasteField } from "@/lib/coaching/chat-log";
+import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -184,6 +186,8 @@ type Props = {
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
   onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") => void | Promise<void>;
+  /** A finished voice turn, stored with the paper. */
+  onVoiceLine?: (who: "you" | "pau", text: string) => void;
   /** Pau is checking (relevance) before she answers. */
   busy?: boolean;
   /** PC-31 t213u: her live step while busy ("Searching for …"); replaces the generic lookup note. */
@@ -456,6 +460,7 @@ export function StanceChat(props: Props) {
       index: focus.index,
       text: welcomeLine,
     }),
+    onLogged: (who, text) => props.onVoiceLine?.(who, text),
   });
   const rtTurnKey = section ? `${section.key}:${kind}:${transcript.length}` : "";
   const rtSeenKey = useRef<string | null>(null);
@@ -836,6 +841,10 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
+  const logEntries = mergeChatLog(
+    entriesFromTranscript(transcript),
+    rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text })),
+  );
 
   if (props.lookAhead) {
     return (
@@ -1143,6 +1152,12 @@ export function StanceChat(props: Props) {
           </p>
         ) : null}
       </div>
+
+      <ChatLog
+        entries={logEntries}
+        stage={2}
+        onInsert={(_field: PasteField, text) => props.onIdea(applyPaste(idea, text))}
+      />
 
       <ComposerDock>
         <ChatComposer

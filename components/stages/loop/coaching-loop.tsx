@@ -811,6 +811,19 @@ export function CoachingLoop({
     commit({ ...current, events: [...current.events, event] });
   }
 
+  function rememberVoice(who: "you" | "pau", text: string) {
+    const base = sessionRef.current ?? session;
+    if (!base) return;
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    const prev = base.transcript ?? [];
+    if (prev.some((line) => line.who === who && line.text.replace(/\s+/g, " ").trim() === clean)) return;
+    const key = section?.key ?? "voice";
+    const next: Session = { ...base, transcript: appendLines(prev, [{ k: key, who, text: clean }]) };
+    commit(next);
+    void saveLoop(next, "loop_session", clean, { stage: 2, sectionKey: section?.key });
+  }
+
   async function saveLoop(next: Session, fieldKey: string, text: string, resume: { stage: number; sectionKey?: string }) {
     if (!persist) return true;
     await syncChain.current;
@@ -2016,6 +2029,7 @@ export function CoachingLoop({
           onAside={onAside}
           promptText={realQuestion}
           relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
+          onVoiceLine={rememberVoice}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
           idea={idea}

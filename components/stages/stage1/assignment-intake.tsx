@@ -13,6 +13,8 @@ import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
+import { ChatLog } from "@/components/stages/chat-log";
+import { applyPaste, chatEntry, entriesFromTranscript, mergeChatLog, parseChatLog, serializeChatLog, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { appendSpoken, asideSpoken, AsideVoice, sideAnswerParas, isControlPhrase, isSaidToCoach, questionsRendered, Stage1VoicePacer, stage1VoiceScreen, withoutNote } from "@/lib/stage1/voice-turn";
@@ -1173,6 +1175,8 @@ export function AssignmentIntake({
       .then((data: { drafts?: { fieldKey?: string; text?: string }[] } | null) => {
         if (cancelled) return;
         setSavedPast(parsePastLines(data?.drafts?.find((d) => d.fieldKey === STAGE1_PAST_KEY)?.text));
+        const logged = data?.drafts?.find((d) => d.fieldKey === CHAT_LOG_KEY)?.text;
+        if (logged) setVoiceLog(parseChatLog(logged));
         savedPastLoaded.current = true;
       })
       .catch(() => undefined);
@@ -1333,9 +1337,26 @@ export function AssignmentIntake({
   const voiceRef = useRef<(text: string, kind?: string) => Promise<string>>(async () => "ignored");
   const draftRef = useRef(draftAnswer);
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
+  const [voiceLog, setVoiceLog] = useState<ChatLogEntry[]>([]);
+  const [stancePaste, setStancePaste] = useState<string | null>(null);
+  const voiceJson = !demoMode && voiceLog.length ? serializeChatLog(voiceLog) : "";
+  const voiceSent = useRef("");
+  useEffect(() => {
+    if (!voiceJson || voiceJson === voiceSent.current || voiceJson.length > 49_000) return;
+    const t = window.setTimeout(() => {
+      voiceSent.current = voiceJson;
+      void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: voiceJson });
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [voiceJson, paperId]);
   const rt = useRealtimeCall({
     paperId,
     stage: 1,
+    onLogged: (who, text) => {
+      const entry = chatEntry(who, text);
+      if (!entry) return;
+      setVoiceLog((prev) => mergeChatLog(prev, [entry]));
+    },
     saveNote: async (text, kind) => {
       const result = await voiceRef.current(text, kind);
       // No prompt rides back with the tool result: the pacer says the next one once it settles.
@@ -3084,6 +3105,17 @@ export function AssignmentIntake({
         <div className="mt-4 space-y-6">
           {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
           {sentMessage && !snap ? <StudentBubble message={sentMessage} /> : null}
+          <ChatLog
+            entries={mergeChatLog(
+              entriesFromTranscript(confirmTurns.map((turn) => turn.role === "student" ? { who: "you", text: turn.text } : { who: "pau", text: turn.paras.join(" ") })),
+              mergeChatLog(voiceLog, rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text }))),
+            )}
+            stage={1}
+            onInsert={(field, text) => {
+              if (field === "assignment") setRawText((current) => applyPaste(current, text));
+              else setStancePaste(applyPaste("", text));
+            }}
+          />
           {confirmReady ? (
             <PauPauConfirm
               paperId={paperId}
@@ -3101,6 +3133,8 @@ export function AssignmentIntake({
               error={error}
               turns={confirmTurns}
               onTurns={setConfirmTurns}
+              insertText={stancePaste}
+              onInserted={() => setStancePaste(null)}
               sheetText={rawText}
               hideBefore={snap?.confirm ?? 0}
               opener={<FocusOpener line={welcomeLine} scope={paperId} signal={`${screen}:${qIndex}:${answers.length}:${confirmTurns.length}`} silent={rtMode} onProgress={openSkeleton} />}
