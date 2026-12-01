@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { DsButton } from "@/components/ui/ds-button";
-import { confirmedStudentPaste, type ChatLogEntry, type PasteField } from "@/lib/coaching/chat-log";
+import { pasteOffers, type ChatLogEntry, type PasteField } from "@/lib/coaching/chat-log";
 
 const FIELD_LABEL: Record<PasteField, string> = {
   assignment: "Paste into the assignment",
@@ -33,13 +33,15 @@ export function ChatLog({
   onInsert?: (field: PasteField, text: string) => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const offer = confirmedStudentPaste(entries, stage);
-  if (!entries.length && !offer) return null;
+  const offers = pasteOffers(entries, stage);
+  if (!entries.length) return null;
   return (
     <section className="mt-4" data-chat-log aria-label="Conversation with Pau">
       <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ds-muted">Conversation with Pau</h2>
       <ol className="mt-2 max-h-80 space-y-3 overflow-y-auto select-text rounded-[10px] border border-ds-border bg-ds-surface p-3">
-        {entries.map((entry) => (
+        {entries.map((entry) => {
+          const offer = offers.find((item) => item.messageId === entry.id);
+          return (
           <li key={entry.id} data-chat-message={entry.who} className="space-y-1">
             <div className="flex items-start justify-between gap-2">
               <p className={entry.who === "you" ? "text-[15px] leading-[1.6] text-ds-ink" : "text-[15px] leading-[1.6] text-ds-ink"}>
@@ -57,22 +59,23 @@ export function ChatLog({
                 {copied === entry.id ? "Copied" : "Copy"}
               </button>
             </div>
+            {offer && onInsert ? (
+              <div data-paste-offer={offer.field}>
+                <DsButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-paste-insert
+                  onClick={() => onInsert(offer.field, offer.text)}
+                >
+                  {FIELD_LABEL[offer.field]}
+                </DsButton>
+              </div>
+            ) : null}
           </li>
-        ))}
+          );
+        })}
       </ol>
-      {offer && onInsert ? (
-        <div className="mt-2" data-paste-offer={offer.field}>
-          <DsButton
-            type="button"
-            size="sm"
-            variant="secondary"
-            data-paste-insert
-            onClick={() => onInsert(offer.field, offer.text)}
-          >
-            {FIELD_LABEL[offer.field]}
-          </DsButton>
-        </div>
-      ) : null}
     </section>
   );
 }

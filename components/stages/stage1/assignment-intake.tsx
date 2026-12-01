@@ -14,7 +14,8 @@ import { DsButton } from "@/components/ui/ds-button";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { ChatLog } from "@/components/stages/chat-log";
-import { applyPaste, chatEntry, entriesFromTranscript, mergeChatLog, parseChatLog, serializeChatLog, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { applyPaste, chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { appendSpoken, asideSpoken, AsideVoice, sideAnswerParas, isControlPhrase, isSaidToCoach, questionsRendered, Stage1VoicePacer, stage1VoiceScreen, withoutNote } from "@/lib/stage1/voice-turn";
@@ -1339,16 +1340,6 @@ export function AssignmentIntake({
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const [voiceLog, setVoiceLog] = useState<ChatLogEntry[]>([]);
   const [stancePaste, setStancePaste] = useState<string | null>(null);
-  const voiceJson = !demoMode && voiceLog.length ? serializeChatLog(voiceLog) : "";
-  const voiceSent = useRef("");
-  useEffect(() => {
-    if (!voiceJson || voiceJson === voiceSent.current || voiceJson.length > 49_000) return;
-    const t = window.setTimeout(() => {
-      voiceSent.current = voiceJson;
-      void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: voiceJson });
-    }, 800);
-    return () => window.clearTimeout(t);
-  }, [voiceJson, paperId]);
   const rt = useRealtimeCall({
     paperId,
     stage: 1,
@@ -1368,6 +1359,30 @@ export function AssignmentIntake({
       text: welcomeLine,
     }),
   });
+  const stage1Thread = useMemo(
+    () =>
+      stage1Log({
+        assignment: rawText || sentMessage?.text || "",
+        turns: confirmTurns,
+        extra: mergeChatLog(
+          voiceLog,
+          rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text })),
+        ),
+      }),
+    [rawText, sentMessage, confirmTurns, voiceLog, rt.live],
+  );
+  const stage1Json = !demoMode && stage1Thread.length ? serializeChatLog(stage1Thread) : "";
+  const stage1Sent = useRef("");
+  useEffect(() => {
+    if (!stage1Json || stage1Json === stage1Sent.current || stage1Json.length > 49_000) return;
+    const last = stage1Thread.at(-1);
+    const urgent = last?.who === "you" && isQuickConfirm(last.text);
+    const t = window.setTimeout(() => {
+      stage1Sent.current = stage1Json;
+      void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: stage1Json });
+    }, urgent ? 0 : 800);
+    return () => window.clearTimeout(t);
+  }, [stage1Json, stage1Thread, paperId]);
   const rtQuestion =
     screen !== "coaching"
       ? null
@@ -3106,10 +3121,7 @@ export function AssignmentIntake({
           {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
           {sentMessage && !snap ? <StudentBubble message={sentMessage} /> : null}
           <ChatLog
-            entries={mergeChatLog(
-              entriesFromTranscript(confirmTurns.map((turn) => turn.role === "student" ? { who: "you", text: turn.text } : { who: "pau", text: turn.paras.join(" ") })),
-              mergeChatLog(voiceLog, rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text }))),
-            )}
+            entries={stage1Thread}
             stage={1}
             onInsert={(field, text) => {
               if (field === "assignment") setRawText((current) => applyPaste(current, text));

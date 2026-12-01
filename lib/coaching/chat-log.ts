@@ -1,6 +1,7 @@
 // A visible log of the conversation with Pau. Voice turns and her replies
 // stay on the paper. Paste only inserts words the student spoke and confirmed.
 
+import { LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
 
 export type ChatWho = "pau" | "you";
@@ -17,11 +18,15 @@ export type PasteOffer = {
   field: PasteField;
   /** The student's own words, never Pau's. */
   text: string;
+  /** The read-back message this button stays on. */
+  messageId: string;
 };
 
 export const CHAT_LOG_KEY = "chat_log";
 
-const CONFIRM_ASK = /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back/i;
+const READ_BACK =
+  /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back|comfortable moving forward/i;
+const LOCK_ASK = /\b(?:want to lock|lock it in)\b/i;
 
 function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -77,38 +82,81 @@ export function entriesFromTranscript(lines: { who: string; text: string }[]): C
   });
 }
 
-function asksConfirm(text: string): boolean {
-  return CONFIRM_ASK.test(text);
+function isReadBack(text: string): boolean {
+  if (LOCK_ASK.test(text) && !READ_BACK.test(text)) return false;
+  return READ_BACK.test(text);
 }
 
 function fieldFor(pauText: string, stage: 1 | 2): PasteField {
+  if (/\b(assignment|prompt|summary|read-?back|sheet|plain words|what it'?s asking)\b/i.test(pauText)) return "assignment";
   if (stage === 2) return "section";
-  if (/\b(assignment|prompt|summary|read-?back|sheet)\b/i.test(pauText)) return "assignment";
   return "stance";
+}
+
+/** The Stage 1 thread: the assignment they typed, the read-back, and voice or later lines. */
+export function stage1Log(input: {
+  assignment?: string | null;
+  turns: { role: string; text?: string; paras?: string[] }[];
+  extra?: ChatLogEntry[];
+}): ChatLogEntry[] {
+  const assignment = chatEntry("you", input.assignment ?? "", "assignment");
+  const spoken = (input.extra ?? []).filter((entry) => entry.who === "you" && !isQuickConfirm(entry.text));
+  const turns = input.turns.flatMap((turn, index) => {
+    if (turn.role === "student" || turn.role === "you") {
+      const entry = chatEntry("you", turn.text ?? "", `c:${index}`);
+      return entry ? [entry] : [];
+    }
+    if (turn.role === "pau") {
+      const entry = chatEntry("pau", (turn.paras ?? []).join(" "), `c:${index}`);
+      return entry ? [entry] : [];
+    }
+    return [];
+  });
+  const later = (input.extra ?? []).filter((entry) => entry.who !== "you" || isQuickConfirm(entry.text));
+  return mergeChatLog([...(assignment ? [assignment] : []), ...spoken, ...turns], later);
+}
+
+/** A logic card's own words, so the thread shows the card and not only the resume line. */
+export function logicCardEntry(result: { tier?: string | null; reason?: string | null } | null | undefined): ChatLogEntry | null {
+  const tier = result?.tier;
+  if (tier !== "strong" && tier !== "moderate") return null;
+  const reason = clean(result?.reason ?? "");
+  const text =
+    tier === "strong"
+      ? [LOGIC_STRONG_HEADLINE, LOGIC_STRONG_DETAIL, reason].filter(Boolean).join(" ")
+      : [LOGIC_MODERATE_TITLE, reason].filter(Boolean).join(" ");
+  return chatEntry("pau", text, `logic:${tier}`);
 }
 
 /**
  * After Pau reads something back and the student says yes, the paste is the
  * student's own earlier words. Pau's sentence is never the inserted text.
  */
-export function confirmedStudentPaste(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
+/** Every confirmed read-back keeps its own paste. A lock question does not. */
+export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[] {
+  const offers: PasteOffer[] = [];
+  for (let i = 0; i < entries.length; i++) {
     const reply = entries[i]!;
     if (reply.who !== "you" || !isQuickConfirm(reply.text)) continue;
-    let pau = "";
+    let pau: ChatLogEntry | null = null;
     let student = "";
     for (let j = i - 1; j >= 0; j--) {
       const line = entries[j]!;
-      if (!pau && line.who === "pau" && asksConfirm(line.text)) pau = line.text;
+      if (!pau && line.who === "pau" && isReadBack(line.text)) pau = line;
       else if (pau && line.who === "you" && !isQuickConfirm(line.text) && clean(line.text).split(" ").length >= 3) {
         student = line.text;
         break;
       }
     }
     if (!pau || !student) continue;
-    return { field: fieldFor(pau, stage), text: student };
+    if (offers.some((offer) => offer.messageId === pau.id)) continue;
+    offers.push({ field: fieldFor(pau.text, stage), text: student, messageId: pau.id });
   }
-  return null;
+  return offers;
+}
+
+export function confirmedStudentPaste(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer | null {
+  return pasteOffers(entries, stage).at(-1) ?? null;
 }
 
 /** Puts the confirmed words into the field. The result stays editable. Nothing is submitted. */

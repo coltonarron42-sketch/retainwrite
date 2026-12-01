@@ -38,7 +38,7 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
-import { applyPaste, entriesFromTranscript, mergeChatLog, type PasteField } from "@/lib/coaching/chat-log";
+import { applyPaste, entriesFromTranscript, logicCardEntry, mergeChatLog, type ChatLogEntry, type PasteField } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
@@ -174,6 +174,8 @@ type Props = {
   onStudentUse?: (text: string) => void;
   voiceOn?: boolean;
   transcript: LoopLine[];
+  /** Stage 1 assignment, read-back, and voice, kept with this thread. */
+  earlierLog?: ChatLogEntry[];
   /** Her answer to a request/question; shown inside the current turn only. */
   aside: { k: string; at: number; paras: string[]; intent?: StanceIntent; offTask?: boolean } | null;
   /** Confirmed prompt, used to tell a vague hedge from a completely off-task note. */
@@ -841,9 +843,14 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
+  const logicLine = logicCardEntry(section.logic?.result);
   const logEntries = mergeChatLog(
-    entriesFromTranscript(transcript),
-    rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text })),
+    mergeChatLog(props.earlierLog ?? [], entriesFromTranscript(transcript)),
+    [
+      ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text })),
+      ...(logicLine ? [logicLine] : []),
+      ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who, text: row.text })),
+    ],
   );
 
   if (props.lookAhead) {

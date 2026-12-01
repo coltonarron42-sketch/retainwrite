@@ -22,6 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
+import { CHAT_LOG_KEY, parseChatLog, type ChatLogEntry } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -442,6 +443,7 @@ export function CoachingLoop({
   const stage1Past = useStage1Past(paperId, persist);
   const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Earlier");
   const [idea, setIdea] = useState("");
+  const [earlierLog, setEarlierLog] = useState<ChatLogEntry[]>([]);
   // Clear only the text that was sent: words typed while a reply was loading
   // stay in the box (QA 12:25 #4: a send was silently lost).
   const justSent = useRef("");
@@ -621,6 +623,7 @@ export function CoachingLoop({
       // switching sections restores each one.
       unsentDrafts.current = {};
       for (const d of drafts) if (/^stance:.+:draft$/.test(d.fieldKey)) unsentDrafts.current[d.fieldKey] = { text: d.text, updatedAt: d.updatedAt ?? null };
+      setEarlierLog(parseChatLog(drafts.find((d) => d.fieldKey === CHAT_LOG_KEY)?.text));
       // PC-30: The Skeleton sent them here for one section (?section=key): that one opens.
       const asked = skeletonAsk.current ?? (typeof window !== "undefined" ? sessionStorage.getItem(pendingSectionStorageKey(paperId)) : null);
       if (asked && !skeletonAsk.current) skeletonAsk.current = asked;
@@ -2030,6 +2033,7 @@ export function CoachingLoop({
           promptText={realQuestion}
           relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
           onVoiceLine={rememberVoice}
+          earlierLog={earlierLog}
           busy={checkingLogic || answering}
           busyNote={answering ? answerStatus : null}
           idea={idea}
