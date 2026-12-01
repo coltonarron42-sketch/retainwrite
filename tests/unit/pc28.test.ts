@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { fillWelcome, freshWelcomeIndex, isWelcomeLine, sectionLabel, welcomeBackLine, WELCOME_BACK_TEMPLATES } from "@/lib/coach/welcome-back";
+import { fillWelcome, freshWelcomeIndex, isWelcomeLine, READY_PAPER_WELCOME, sectionLabel, welcomeBackLine, WELCOME_BACK_TEMPLATES } from "@/lib/coach/welcome-back";
 import { toneIssues } from "@/lib/coach/tone";
 import { bodyCountFor, outlineFromModel, projectSkeleton, ruleOutline, ruleShape, shapeFromModel, titleSafe, wordsTarget } from "@/lib/skeleton/shape";
 import { coachNameNow, shortDirection, wordsForBlock } from "@/components/stages/focus-panels";
@@ -60,6 +60,30 @@ describe("PC-28: what the opener names", () => {
     ];
     expect(focusFill(secs, 1)).toEqual({ done: "the Introduction", next: "the Body" });
     expect(focusFill(secs, 0).done).toBeNull();
+  });
+  it("a Ready paper does not name a locked section as up next", () => {
+    const sections = [
+      { title: "Introduction", status: "confirmed" },
+      { title: "Putting People to Work", status: "confirmed" },
+      { title: "Lasting Legacy", status: "confirmed" },
+    ];
+    const fill = focusFill(sections, 2);
+    expect(fill.ready).toBe(true);
+    const line = welcomeBackLine(fill, 5).line;
+    expect(line).toBe(READY_PAPER_WELCOME);
+    expect(line).toBe("Every section is locked. The paper is ready on My Papers.");
+    expect(line).not.toMatch(/up next|is up/i);
+    expect(line).not.toMatch(/Lasting Legacy|Putting People to Work|Start writing|On to revision|\/stage\//i);
+    expect(isWelcomeLine(line)).toBe(true);
+    const open = focusFill(
+      [
+        { title: "Introduction", status: "confirmed" },
+        { title: "Relief and the WPA", status: "open" },
+      ],
+      1,
+    );
+    expect(open.ready).toBeUndefined();
+    expect(welcomeBackLine(open, 0).line).toContain("Relief and the WPA");
   });
   it("Stage 1: per screen", () => {
     expect(stage1Fill("coaching", 2)).toEqual({ done: "reading your assignment", next: "checking I got it right" });

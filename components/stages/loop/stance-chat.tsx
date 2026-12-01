@@ -213,7 +213,10 @@ export function pastLines(transcript: LoopLine[], sections: { key: string; title
 }
 
 /** PC-28: what the welcome line names: the last locked section and the one they're on. */
-export function focusFill(sections: { title: string; status: string }[], active: number): { done: string | null; next: string } {
+export function focusFill(sections: { title: string; status: string }[], active: number): { done: string | null; next: string; ready?: boolean } {
+  if (sections.length > 0 && sections.every((section) => section.status === "confirmed")) {
+    return { done: null, next: "", ready: true };
+  }
   const done = [...sections.slice(0, active)].reverse().find((s) => s.status === "confirmed");
   return { done: done ? sectionLabel(done.title) : null, next: sectionLabel(sections[active]?.title) || "the next section" };
 }
