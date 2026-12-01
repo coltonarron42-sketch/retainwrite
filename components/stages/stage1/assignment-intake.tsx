@@ -145,6 +145,7 @@ import {
   shortNoteNudge,
   shortStage1Checklist,
 } from "@/lib/stage1/intake-resume";
+import { blocksStageHandoff } from "@/lib/stage1/brief-gate";
 import { classifyStartingPoint, IDEAS_CHECK_ID, IDEAS_NUDGE_ID, ideasAck, ideasPlan, ideasSaid, ideaStepId, isIdeasStepId, MAX_IDEA_TURNS } from "@/lib/stage1/starting-point";
 import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
@@ -664,7 +665,8 @@ export function AssignmentIntake({
   const briefCall = useCallback(
     async (body: Record<string, unknown>): Promise<BriefView | null> => {
       if (demoMode) return null;
-      briefPending.current += 1;
+      const gate = blocksStageHandoff(String(body.action ?? ""));
+      if (gate) briefPending.current += 1;
       try {
         // A stalled call never hangs the chat (QA 9:37 AM).
         const res = await fetchWithTimeout(`/api/papers/${paperId}/intake/brief`, {
@@ -699,8 +701,10 @@ export function AssignmentIntake({
       } catch {
         return null;
       } finally {
-        briefPending.current = Math.max(0, briefPending.current - 1);
-        if (briefPending.current === 0) for (const w of briefIdleWaiters.current.splice(0)) w();
+        if (gate) {
+          briefPending.current = Math.max(0, briefPending.current - 1);
+          if (briefPending.current === 0) for (const w of briefIdleWaiters.current.splice(0)) w();
+        }
       }
     },
     [demoMode, paperId],

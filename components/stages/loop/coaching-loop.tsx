@@ -19,7 +19,7 @@ import { clipWords } from "@/lib/copy/clip";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
-import { assignmentSections, coachingSectionsFromTitles } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -1384,6 +1384,15 @@ export function CoachingLoop({
   }
 
   async function jobsFromModel(sections: RuntimeSection[], previous: RuntimeSection[] = []): Promise<RuntimeSection[]> {
+    const saved = sections.map((section, index) => {
+      const prior = previous.find(
+        (item) => item.title.replace(/\s+/g, " ").trim().toLowerCase() === section.title.replace(/\s+/g, " ").trim().toLowerCase(),
+      );
+      return savedSectionJob(prior?.needs || section.needs, section.title, sectionPlace(index, sections.length));
+    });
+    if (saved.length > 0 && saved.every((line) => line)) {
+      return sections.map((section, index) => ({ ...section, needs: saved[index]! }));
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 35_000);
     try {

@@ -162,15 +162,13 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const now = new Date().toISOString();
 
-  // Background voice capture: style_profiles + voice_profiles from every answer saved so far.
-  await refreshVoiceProfile(supabase, paperId, user.id, {
-    reason: "stage1_complete",
-    extra: body.answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })),
-  });
-
-  await supabase
-    .from("stage_progress")
-    .upsert([
+  // Voice capture does not change the Stage 2 reply, so it runs with the two writes.
+  await Promise.all([
+    refreshVoiceProfile(supabase, paperId, user.id, {
+      reason: "stage1_complete",
+      extra: body.answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })),
+    }),
+    supabase.from("stage_progress").upsert([
       {
         paper_id: paperId,
         user_id: user.id,
@@ -194,13 +192,13 @@ export async function POST(request: Request, ctx: Ctx) {
           originalThesis: stance?.answerText ?? startingIdeas,
         },
       },
-    ]);
-
-  await supabase
-    .from("papers")
-    .update({ current_stage: 2, updated_at: now })
-    .eq("id", paperId)
-    .eq("user_id", user.id);
+    ]),
+    supabase
+      .from("papers")
+      .update({ current_stage: 2, updated_at: now })
+      .eq("id", paperId)
+      .eq("user_id", user.id),
+  ]);
 
   return NextResponse.json({
     ok: true,
