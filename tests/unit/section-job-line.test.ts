@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
-import { sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
+import { MIDDLE_SECTION_TEACH, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import { acceptModelJob, capitalizeJobLead, finishJobSentence, reusedSectionJob, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
@@ -48,8 +48,37 @@ describe("student-named section job", () => {
       activeTrigger: null,
       index: 1,
     });
-    expect(paras[0]?.endsWith(".")).toBe(true);
+    expect(paras[0]).toBe(MIDDLE_SECTION_TEACH);
+    expect(paras[0]).not.toContain("piece of the argument");
     expect(paras[1]).toBe(LESSON_PROBE_OPENER);
+    const job = "This section examines WPA projects to show how the New Deal shifted relief from local to federal control.";
+    const middle = stanceTurnParas("probe", {
+      section: { key: "relief", title: TITLE, needs: job, mode: "lesson", ideas: [], concept: null } as never,
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+      index: 1,
+    });
+    expect(middle[0]).toBe(MIDDLE_SECTION_TEACH);
+    expect(middle[0]).not.toContain("examines WPA");
+    expect(middle[1]).toBe(LESSON_PROBE_OPENER);
+    const footer = sectionStepLabel(1, 3, TITLE, job);
+    expect(footer).toContain(job);
+    expect(footer).not.toContain(MIDDLE_SECTION_TEACH);
+    expect(stanceTurnParas("probe", {
+      section: { key: "intro", title: "Introduction", needs: job, mode: "lesson", ideas: [], concept: null } as never,
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+      index: 0,
+    })[0]).toBe(sectionTeachLine("Introduction"));
+    expect(stanceTurnParas("probe", {
+      section: { key: "end", title: "Conclusion", needs: job, mode: "lesson", ideas: [], concept: null } as never,
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+      index: 2,
+    })[0]).toBe(sectionTeachLine("Conclusion"));
     expect(probeLead(1, TITLE)).toBe(`On to ${TITLE}.`);
     expect(probingQuestions({ title: TITLE }).join(" ")).toContain(TITLE);
     expect(probingQuestions({ title: TITLE }).join(" ")).not.toMatch(/your relief/i);

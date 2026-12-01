@@ -296,17 +296,9 @@ function stanceTurnParasRaw(
     case "mirror":
       return [ctx.mirrorAsk];
     case "probe": {
-      // One-line teach for THIS section, then the ask (QA #106).
-      const stored = (section.needs ?? "").replace(/\s+/g, " ").trim();
-      const genericPurpose = sectionPurpose(section.title) === "Each section has one job in your paper; this is where you work out yours.";
-      const teach =
-        genericPurpose && stored && !stored.toLowerCase().includes(section.title.toLowerCase())
-          ? stored.endsWith(".")
-            ? stored
-            : `${stored}.`
-          : sectionTeachLine(section.title);
+      // One-line teach for THIS section, then the ask (QA #106). The job stays in the footer.
       return [
-        teach,
+        sectionTeachLine(section.title),
         section.mode === "memory" ? MEMORY_PROBE_OPENER : LESSON_PROBE_OPENER,
         ...(ctx.activeTrigger ? [SCRIPTED_MEMORY_FOLLOW_UP] : []),
       ];

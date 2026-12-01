@@ -28,6 +28,7 @@ import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
 import { buildStage2Roadmap, roadmapFromStoredSections, sectionsAfterJobCall, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -865,6 +866,12 @@ export function CoachingLoop({
       ? { blocked: false as const, nextStage: 2, progress: stageProgress }
       : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
+    if (target.kind === "section") {
+      const next = sections[nextIndex];
+      if (next) {
+        transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
+      }
+    }
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
     const ack =
       choice === "continued" && target.kind === "section"
