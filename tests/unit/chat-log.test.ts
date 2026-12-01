@@ -440,6 +440,30 @@ describe("a live strong card is one log line", () => {
     expect(reloaded.filter((entry) => entry.text === opener)).toHaveLength(1);
     expect(reloaded.filter((entry) => entry.text === back)).toHaveLength(1);
   });
+
+  it("keeps Back to your introduction after the resume line is written into the transcript", () => {
+    const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
+    expect(chat).toContain('line.startsWith("Back to ")');
+    expect(chat).toContain('tell?.("pau", resumeShown)');
+    const back = "Back to your introduction. Your call is below.";
+    const strong = logicCardText({ tier: "strong", reason: "The sky is green doesn't prove the New Deal expanded federal power." })!;
+    const moderate = logicCardText({ tier: "moderate", reason: "Claims about everyone are hard to back up." })!;
+    const transcript = [
+      { who: "you", text: "The sky is green and that proves the New Deal expanded federal power.", k: "intro" },
+      { who: "pau", text: strong, k: "intro" },
+      { who: "pau", text: back, k: "intro" },
+      { who: "you", text: "The New Deal worked because everyone got a job.", k: "intro" },
+    ];
+    const saved = persistedCoachingLog({ transcript, cards: [{ sectionKey: "intro", text: moderate }] });
+    const again = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(saved)),
+      transcript,
+      cards: [{ sectionKey: "intro", text: moderate }],
+    });
+    expect(again.filter((entry) => entry.text === back)).toHaveLength(1);
+    expect(again.findIndex((entry) => entry.text.includes("Logic alert"))).toBeLessThan(again.findIndex((entry) => entry.text === back));
+    expect(again.findIndex((entry) => entry.text === back)).toBeLessThan(again.findIndex((entry) => entry.text.includes("everyone got a job")));
+  });
 });
 
 describe("a late Stage 1 brief still gets Paste", () => {

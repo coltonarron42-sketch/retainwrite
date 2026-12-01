@@ -442,6 +442,7 @@ export function StanceChat(props: Props) {
   const rtMode = rtFlag === true;
   const sendNowRef = useRef<(text: string, fromVoice?: boolean) => Promise<string>>(async () => "none");
   const screenRef = useRef("");
+  const savedResume = useRef("");
   const noteBusy = useRef(0);
   // A replacement waiting for "Want me to swap that in?" (section:turn, the new note).
   const swapRef = useRef<{ key: string; text: string } | null>(null);
@@ -525,6 +526,17 @@ export function StanceChat(props: Props) {
   const said = alreadyAnswered(transcript, section.key, paras0.join(" "));
   const paras = said ? (endsInQuestion ? [] : sectionResume(transcript, section.key, section.title, freeText)) : paras0;
   const ask = paras.join(" ");
+  // "Back to …" is only the live turn until it is written into the transcript.
+  // A reload then keeps it with the cards instead of dropping it.
+  const resumeShown = paras.find((line) => line.startsWith("Back to "));
+  if (resumeShown) {
+    const mark = `${section.key}:${resumeShown}`;
+    if (savedResume.current !== mark) {
+      savedResume.current = mark;
+      const tell = props.onVoiceLine;
+      queueMicrotask(() => tell?.("pau", resumeShown));
+    }
+  }
 
   async function send() {
     const text = idea.trim();
