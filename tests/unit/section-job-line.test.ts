@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
-import { MIDDLE_SECTION_TEACH, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
+import { FIRST_SECTION_TEACH, LAST_SECTION_TEACH, MIDDLE_SECTION_TEACH, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import { acceptModelJob, capitalizeJobLead, finishJobSentence, reusedSectionJob, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
@@ -58,6 +58,7 @@ describe("student-named section job", () => {
       mirrorAsk: "",
       activeTrigger: null,
       index: 1,
+      count: 3,
     });
     expect(middle[0]).toBe(MIDDLE_SECTION_TEACH);
     expect(middle[0]).not.toContain("examines WPA");
@@ -71,14 +72,45 @@ describe("student-named section job", () => {
       mirrorAsk: "",
       activeTrigger: null,
       index: 0,
-    })[0]).toBe(sectionTeachLine("Introduction"));
+      count: 3,
+    })[0]).toBe(FIRST_SECTION_TEACH);
     expect(stanceTurnParas("probe", {
       section: { key: "end", title: "Conclusion", needs: job, mode: "lesson", ideas: [], concept: null } as never,
       card: null,
       mirrorAsk: "",
       activeTrigger: null,
       index: 2,
-    })[0]).toBe(sectionTeachLine("Conclusion"));
+      count: 3,
+    })[0]).toBe(LAST_SECTION_TEACH);
+    expect(sectionTeachLine("The Hook", "first")).toBe(FIRST_SECTION_TEACH);
+    expect(sectionTeachLine("The Hook", "first")).not.toBe(MIDDLE_SECTION_TEACH);
+    const renamedFirst = stanceTurnParas("probe", {
+      section: { key: "intro", title: "The Hook", needs: "This section opens the paper by introducing the argument.", mode: "lesson", ideas: [], concept: null } as never,
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+      index: 0,
+      count: 3,
+    });
+    expect(renamedFirst[0]).toBe(FIRST_SECTION_TEACH);
+    expect(renamedFirst[1]).toBe(LESSON_PROBE_OPENER);
+    expect(sectionTeachLine("Lasting Legacy", "last")).toBe(LAST_SECTION_TEACH);
+    expect(sectionTeachLine("Lasting Legacy", "last")).not.toBe(MIDDLE_SECTION_TEACH);
+    const closingJob = "This section closes the paper by underscoring how the New Deal permanently expanded federal power.";
+    const renamedLast = stanceTurnParas("probe", {
+      section: { key: "end", title: "Lasting Legacy", needs: closingJob, mode: "lesson", ideas: [], concept: null } as never,
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+      index: 2,
+      count: 3,
+    });
+    expect(renamedLast[0]).toBe(LAST_SECTION_TEACH);
+    expect(renamedLast[0]).not.toContain("Lasting Legacy");
+    expect(renamedLast[1]).toBe(LESSON_PROBE_OPENER);
+    expect(sectionStepLabel(2, 3, "Lasting Legacy", closingJob)).toContain("closes the paper");
+    expect(renamedLast[0]).not.toContain("closes the paper");
+    expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain("sectionPlace(active, sections.length)");
     expect(probeLead(1, TITLE)).toBe(`On to ${TITLE}.`);
     expect(probingQuestions({ title: TITLE }).join(" ")).toContain(TITLE);
     expect(probingQuestions({ title: TITLE }).join(" ")).not.toMatch(/your relief/i);
