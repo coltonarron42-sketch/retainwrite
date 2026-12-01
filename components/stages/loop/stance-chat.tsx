@@ -38,7 +38,7 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
-import { entriesFromTranscript, logicCardText, mergeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { entriesFromTranscript, logicCardText, mergeChatLog, sectionConfirmPaste, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
@@ -1073,6 +1073,23 @@ export function StanceChat(props: Props) {
                 </dl>
               ) : null}
               <Choices label="Lock it in">
+                {(() => {
+                  const note = [...(section.ideas ?? [])].reverse().find((item) => item.trim());
+                  const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
+                  if (!offer || !props.onPasteOffer) return null;
+                  return (
+                    <DsButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-paste-insert
+                      data-paste-section={section.key}
+                      onClick={() => props.onPasteOffer?.(offer)}
+                    >
+                      Paste into this section
+                    </DsButton>
+                  );
+                })()}
                 <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
                   {CONFIRM_LOCK}
                 </DsButton>
@@ -1169,6 +1186,8 @@ export function StanceChat(props: Props) {
       <ChatLog
         entries={logEntries}
         stage={2}
+        activeSectionKey={section.status === "confirmed" ? null : section.key}
+        showPaste={section.status !== "confirmed" && !sections.every((item) => item.status === "confirmed" || item.status === "skipped")}
         onInsert={(offer) => props.onPasteOffer?.(offer)}
       />
 

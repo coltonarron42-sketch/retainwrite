@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChatLog } from "@/components/stages/chat-log";
+import { StanceChat, type StanceHandlers } from "@/components/stages/loop/stance-chat";
+import { replyBoxAfterPaste, sectionConfirmPaste } from "@/lib/coaching/chat-log";
 import {
   applyPaste,
   chatEntry,
@@ -267,5 +269,107 @@ describe("paste only the student's confirmed words", () => {
     expect(once[1]?.text).toBe(moderate);
     const again = settleLogicCards(parseChatLog(serializeChatLog(once)), [{ sectionKey: "sec-1", text: moderate }]);
     expect(again.map((entry) => entry.text)).toEqual(once.map((entry) => entry.text));
+  });
+});
+
+describe("confirm Paste on the real Stage 2 screen", () => {
+  const note = "The WPA put millions of people to work on public projects.";
+  const other = "The Dust Bowl migration changed who the federal government reached.";
+  const handlers = new Proxy({}, { get: () => () => undefined }) as unknown as StanceHandlers;
+  const sec = (key: string, title: string, status: string, ideas: string[]) => ({
+    key,
+    title,
+    needs: "One part of the argument",
+    mode: "lesson" as const,
+    status,
+    concept: null,
+    teachAspect: null,
+    chosenLead: null,
+    logic: null,
+    ideas,
+  });
+  function screen(
+    active: number,
+    sections: ReturnType<typeof sec>[],
+    transcript: { k: string; who: "you" | "pau" | "pick"; text: string }[],
+    kind: "confirm" | "locked_in" = "confirm",
+  ) {
+    return renderToStaticMarkup(
+      createElement(StanceChat, {
+        paperId: "00000000-0000-4000-8000-000000000000",
+        intro: { heading: "How did the New Deal expand federal power?", body: "One section at a time." },
+        promptType: "lesson",
+        sections,
+        active,
+        kind,
+        card: null,
+        followUpCard: null,
+        mirrorAsk: "",
+        triggers: null,
+        activeTrigger: null,
+        safetyNote: "",
+        batch: null,
+        transcript,
+        aside: null,
+        classify: async () => "content" as const,
+        onAside: () => undefined,
+        onPasteOffer: () => undefined,
+        idea: "",
+        onIdea: () => undefined,
+        onPaste: () => undefined,
+        onDrop: () => undefined,
+        thinNote: null,
+        noteStatus: "idle",
+        skipped: [],
+        voiceNote: null,
+        handlers,
+      } as Parameters<typeof StanceChat>[0]),
+    );
+  }
+
+  it("offers Paste on section 1 and section 2 before lock, and fills only that section's note", () => {
+    const intro = sec("intro", "Introduction", "open", [note]);
+    const body = sec("body", "Putting People to Work", "open", [other]);
+    const first = screen(0, [intro, body], [
+      { k: "intro", who: "you", text: note },
+      { k: "intro", who: "pau", text: noteReadBack(note) },
+    ]);
+    expect(first).toContain('data-paste-section="intro"');
+    expect(first.indexOf("data-paste-insert")).toBeLessThan(first.indexOf("Yes, lock it in"));
+    expect(first.slice(first.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
+    const introOffer = sectionConfirmPaste("intro", note);
+    expect(introOffer?.text).toBe(note);
+    expect(sectionConfirmPaste("intro", noteReadBack(note))).toBeNull();
+    expect(replyBoxAfterPaste(introOffer!, "intro")).toBe(note);
+    expect(replyBoxAfterPaste(introOffer!, "body")).toBeNull();
+    expect(applyPaste(note, note)).toBe(note);
+
+    const second = screen(1, [sec("intro", "Introduction", "confirmed", [note]), body], [
+      { k: "intro", who: "you", text: note },
+      { k: "intro", who: "pau", text: noteReadBack(note) },
+      { k: "intro", who: "pick", text: "Yes, lock it in" },
+      { k: "body", who: "you", text: other },
+      { k: "body", who: "pau", text: noteReadBack(other) },
+    ]);
+    expect(second).toContain('data-paste-section="body"');
+    expect(second).not.toContain('data-paste-section="intro"');
+    expect(second.indexOf("data-paste-insert")).toBeLessThan(second.indexOf("Yes, lock it in"));
+    expect(second.slice(second.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
+    expect(replyBoxAfterPaste(sectionConfirmPaste("body", other)!, "body")).toBe(other);
+    expect(readFileSync("components/stages/loop/coaching-loop.tsx", "utf8")).toContain("replyBoxAfterPaste(offer, section?.key)");
+  });
+
+  it("hides Paste after lock and on Ready", () => {
+    const intro = sec("intro", "Introduction", "confirmed", [note]);
+    const body = sec("body", "Putting People to Work", "confirmed", [other]);
+    const ready = screen(1, [intro, body], [
+      { k: "intro", who: "you", text: note },
+      { k: "intro", who: "pau", text: noteReadBack(note) },
+      { k: "intro", who: "you", text: "yes" },
+      { k: "body", who: "you", text: other },
+      { k: "body", who: "pau", text: noteReadBack(other) },
+      { k: "body", who: "you", text: "yes" },
+    ], "locked_in");
+    expect(ready).not.toContain("data-paste-insert");
   });
 });

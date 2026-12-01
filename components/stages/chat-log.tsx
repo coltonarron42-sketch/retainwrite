@@ -27,13 +27,25 @@ export function ChatLog({
   entries,
   stage,
   onInsert,
+  activeSectionKey,
+  showPaste = true,
 }: {
   entries: ChatLogEntry[];
   stage: 1 | 2;
   onInsert?: (offer: PasteOffer) => void;
+  /** When set, only this section's latest Paste is shown. Null hides section Pastes. */
+  activeSectionKey?: string | null;
+  /** Ready and locked sections keep the log, without a Paste button. */
+  showPaste?: boolean;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const offers = pasteOffers(entries, stage);
+  const offers = (() => {
+    if (!showPaste) return [];
+    const all = pasteOffers(entries, stage);
+    if (activeSectionKey === undefined) return all;
+    if (!activeSectionKey) return all.filter((offer) => offer.field !== "section");
+    return all.filter((offer) => offer.sectionKey === activeSectionKey).slice(-1);
+  })();
   if (!entries.length) return null;
   return (
     <section className="mt-4" data-chat-log aria-label="Conversation with Pau">

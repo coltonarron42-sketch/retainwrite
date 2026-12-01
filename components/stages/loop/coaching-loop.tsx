@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardText, mergeChatLog, parseChatLog, serializeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { applyPaste, CHAT_LOG_KEY, entriesFromTranscript, logicCardText, mergeChatLog, parseChatLog, replyBoxAfterPaste, serializeChatLog, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -841,15 +841,16 @@ export function CoachingLoop({
     }
     const key = offer.sectionKey;
     const draftKey = stanceDraftKey(key);
-    if (!key || !draftKey) return;
-    const current = key === section?.key ? idea : (unsentDrafts.current[draftKey]?.text ?? "");
-    const nextText = applyPaste(current, offer.text);
-    unsentDrafts.current[draftKey] = { text: nextText, updatedAt: new Date().toISOString() };
-    if (key === section?.key) setIdea((cur) => applyPaste(cur, offer.text));
+    // The visible box is this section's Reply to Pau field. A leftover offer for
+    // another section must not write a hidden draft or a no-op paste.
+    const visible = replyBoxAfterPaste(offer, section?.key);
+    if (!visible || !key || !draftKey) return;
+    unsentDrafts.current[draftKey] = { text: visible, updatedAt: new Date().toISOString() };
+    setIdea(() => applyPaste("", offer.text));
     if (persist) {
       void persistField(paperId, {
         fieldKey: draftKey,
-        text: nextText,
+        text: visible,
         submitted: false,
         resume: draftPointer({ stage: 2, sectionKey: key }),
       });

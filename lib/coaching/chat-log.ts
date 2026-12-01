@@ -235,6 +235,23 @@ export function confirmedStudentPaste(entries: ChatLogEntry[], stage: 1 | 2): Pa
   return pasteOffers(entries, stage).at(-1) ?? null;
 }
 
+/** The student's own note for the confirm that is on screen, before they lock. */
+export function sectionConfirmPaste(sectionKey: string, note: string | null | undefined): PasteOffer | null {
+  const text = clean(note ?? "");
+  if (!sectionKey || text.split(" ").length < 3) return null;
+  if (isConfirmReply({ id: "", who: "you", text }) || isReadBack(text) || text.startsWith("Your note:")) return null;
+  return { field: "section", text, messageId: `confirm:${sectionKey}`, sectionKey };
+}
+
+/**
+ * What Paste puts in the visible Reply to Pau box.
+ * Only the current section's own note. A leftover offer, or Pau's read-back, changes nothing.
+ */
+export function replyBoxAfterPaste(offer: PasteOffer, currentSectionKey: string | null | undefined): string | null {
+  if (offer.field !== "section" || !offer.sectionKey || offer.sectionKey !== currentSectionKey) return null;
+  return sectionConfirmPaste(offer.sectionKey, offer.text)?.text ?? null;
+}
+
 /** Puts the confirmed words into the field. The result stays editable. Nothing is submitted. */
 export function applyPaste(current: string, insert: string): string {
   const next = clean(insert);
