@@ -5,14 +5,15 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/coach/answer";
 import { keptIdeas } from "@/lib/coaching/thin";
-import { unsureReply, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { intentReply, unsureReply, unsureTeachAsk } from "@/lib/stages/stance-intent";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
 describe("unsure reply", () => {
   it("matches a bare unsure reply and leaves a real claim alone", () => {
-    for (const said of ["not sure", "Not sure.", "I'm not sure", "idk", "I don't know", "whatever", "no idea", "not sure what to write"]) {
+    for (const said of ["not sure", "Not sure.", "I'm not sure", "I am not sure", "idk", "I don't know", "I do not know", "whatever", "no idea", "I have no idea", "not sure what to write"]) {
       expect(unsureReply(said)).toBe(true);
     }
     expect(unsureReply("The New Deal created Social Security and that changed who the federal government helped.")).toBe(false);
@@ -35,6 +36,30 @@ describe("unsure reply", () => {
     expect(keptIdeas(["not sure", "idk"])).toEqual([]);
   });
 
+  it("coachAnswer and intentReply never keep an invented note or a finished claim", () => {
+    const madeUp =
+      "Stage 2, Setting the Stage section. This part sets up the crash and FDR's first moves. You've already noted relief moved slow at first but WPA got millions working quick. Want to lock the idea that the New Deal turned a national emergency into permanent federal reach, using the WPA as the first clear example? What's the one sentence you want to open with?";
+    expect(inventedForStudent("You've already noted relief moved slow at first but WPA got millions working quick.")).toBe(true);
+    expect(inventedForStudent("Want to lock the idea that the New Deal turned a national emergency into permanent federal reach, using the WPA as the first clear example?")).toBe(true);
+    expect(inventedForStudent("The New Deal turned a national emergency into permanent federal reach using the WPA.")).toBe(true);
+    expect(inventedForStudent("This part sets up the crash and FDR's first moves.")).toBe(false);
+    expect(inventedForStudent("What's the one sentence you want to open with?")).toBe(false);
+    const kept = dropInventedClaims(madeUp);
+    expect(kept).not.toMatch(/you've already|want to lock|stage 2|turned a national/i);
+    expect(kept).toMatch(/This part sets up/);
+    expect(kept).toMatch(/What's the one sentence/);
+    const fallback = unsureTeachAsk("Setting the Stage");
+    expect(guardOwnedReply(["You've already noted relief moved slow and the WPA got millions working."], fallback)).toEqual(fallback);
+    expect(guardOwnedReply(["The New Deal created permanent federal programs through the WPA and Social Security."], fallback)).toEqual(fallback);
+    const help = intentReply("request_help", { turn: "probe", section: { title: "Setting the Stage" } }).join(" ");
+    expect(help).toMatch(/\?/);
+    expect(help).not.toMatch(/you've already|want to lock|stage 2|the idea that/i);
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const answer = loop.slice(loop.indexOf("async function coachAnswer"), loop.indexOf("async function fetchFit"));
+    expect(answer).toContain("dropInventedClaims");
+    expect(answer).toContain("unsureTeachAsk(sectionTitle)");
+  });
+
   it("is answered before any model call, with the scripted teach-then-ask", () => {
     const chat = read("components/stages/loop/stance-chat.tsx");
     const send = chat.slice(chat.indexOf("const noteRoute = studentNoteRoute"));
@@ -43,8 +68,8 @@ describe("unsure reply", () => {
     expect(send).toContain('"unsure"');
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const aside = loop.slice(loop.indexOf("async function onAside"), loop.indexOf("function onDiscuss"));
-    expect(aside).toContain('forced === "unsure"');
+    expect(aside).toContain("unsureReply(said)");
     expect(aside).toContain("unsureTeachAsk(section.title)");
-    expect(aside).toContain('forced === "vague" || forced === "off_task" || forced === "unsure" ? null');
+    expect(aside).toContain("const mode = forced === \"vague\" || forced === \"off_task\" || unsure ? null");
   });
 });

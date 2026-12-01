@@ -9,7 +9,7 @@
 import { looksLikeLogicClaim } from "@/lib/coaching/logicCheck";
 import { sectionInSentence } from "@/lib/copy/name-case";
 import { wordCount } from "@/lib/utils";
-import { isContentQuestion } from "@/lib/coach/answer";
+import { guardOwnedReply, isContentQuestion } from "@/lib/coach/answer";
 
 export type StanceIntent = "content" | "request_probe" | "request_help" | "question" | "content_question";
 
@@ -150,7 +150,7 @@ export function finalStanceIntent(model: StanceIntent | null, rules: StanceInten
 export type IntentTurn = "teach_card" | "mirror" | "probe" | "name_lead" | "pick_lead" | "outline" | "choice";
 
 const UNSURE =
-  /^(?:(?:um+|uh+|hmm+|well)[, ]+)*(?:not sure|i'?m not sure|im not sure|unsure|idk|i don'?t know|i dont know|no idea|whatever)(?:\s+(?:what|where|how)(?:\s+to\s+(?:say|write|start|put|do))?)?[.!? ]*$/i;
+  /^(?:(?:um+|uh+|hmm+|well)[, ]+)*(?:not sure|i(?:['’]m| am) not sure|im not sure|unsure|i(?:['’]m| am) unsure|idk|i don['’]?t know|i do not know|i dont know|no idea|i have no idea|whatever)(?:\s+(?:what|where|how|really)(?:\s+to\s+(?:say|write|start|put|do))?)?[.!? ]*$/i;
 
 /** "not sure" / "idk": too thin to be their claim, and not a logic proof. */
 export function unsureReply(text: string): boolean {
@@ -209,15 +209,16 @@ export function asideFollowUp(intent: StanceIntent | undefined, sectionTitle: st
 
 /** Pau's reply to a request or question. It rides inside her current turn. */
 export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; section: { title: string; needs?: string | null }; text?: string }): string[] {
-  if (ctx.text && isWriteRequest(ctx.text)) return writeRequestReply(ctx.section.title, ctx.text);
+  const safe = (lines: string[]) => guardOwnedReply(lines, unsureTeachAsk(ctx.section.title));
+  if (ctx.text && isWriteRequest(ctx.text)) return safe(writeRequestReply(ctx.section.title, ctx.text));
   const qs = probingQuestions(ctx.section);
   // QA 1:11 AM #5: one question per turn (never a numbered list of three); another comes on request.
   const one = qs[0] ?? "What's the one thing this part needs to say?";
   switch (intent) {
     case "request_probe":
-      return [`Sure. Let's start with one for ${sectionInSentence(ctx.section.title)}: ${one}`];
+      return safe([`Sure. Let's start with one for ${sectionInSentence(ctx.section.title)}: ${one}`]);
     case "request_help":
-      return [`Happy to help. Start small: you don't need the whole section, just one idea. ${one}`];
+      return safe([`Happy to help. Start small: you don't need the whole section, just one idea. ${one}`]);
     case "question": {
       const what =
         ctx.turn === "name_lead" || ctx.turn === "pick_lead"
@@ -227,10 +228,10 @@ export function intentReply(intent: StanceIntent, ctx: { turn: IntentTurn; secti
           : ctx.turn === "outline"
             ? "I'm asking you to put your notes for this section into short outline lines, one point per line, in your own words."
             : `I'm asking what you want ${sectionInSentence(ctx.section.title)} to say. One or two sentences in your own words is plenty.`;
-      return [`${what} If you'd like, say "ask me questions" and I'll walk you through it.`];
+      return safe([`${what} If you'd like, say "ask me questions" and I'll walk you through it.`]);
     }
     case "content_question":
-      return ["I couldn't pull my answer together just now. Ask me again in a sec, or tell me what you already know about it."];
+      return safe(["I couldn't pull my answer together just now. Ask me again in a sec, or tell me what you already know about it."]);
     default:
       return [];
   }
