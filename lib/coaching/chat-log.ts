@@ -169,6 +169,29 @@ function isLogicCardLine(text: string): boolean {
 }
 
 /**
+ * Live strong-card paras are three Pau lines: the alert, the detail, and the reason.
+ * Each one is a piece of the single saved card. A longer message that only mentions
+ * the card is left alone.
+ */
+function cardPieces(canonical: string): string[] {
+  const card = clean(canonical);
+  const pieces = [card];
+  if (!card.includes(LOGIC_STRONG_DETAIL)) return pieces;
+  const [head, tail] = card.split(LOGIC_STRONG_DETAIL);
+  if (head?.trim()) pieces.push(clean(head));
+  if (tail?.trim()) pieces.push(clean(tail));
+  pieces.push(LOGIC_STRONG_DETAIL);
+  return pieces;
+}
+
+function isLogicCardPiece(text: string, canonical: string): boolean {
+  const line = clean(text);
+  if (!line) return false;
+  if (isLogicCardLine(line)) return true;
+  return cardPieces(canonical).includes(line);
+}
+
+/**
  * One card per section, in the place it first appeared. A second wording of the
  * same card is dropped so a reload cannot swap the order.
  */
@@ -178,7 +201,7 @@ export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: s
   const out: ChatLogEntry[] = [];
   for (const entry of entries) {
     const key = entry.sectionKey ?? "";
-    if (key && canonical.has(key) && isLogicCardLine(entry.text)) {
+    if (key && canonical.has(key) && isLogicCardPiece(entry.text, canonical.get(key)!)) {
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ ...entry, id: `logic:${key}`, text: canonical.get(key)!, sectionKey: key });
