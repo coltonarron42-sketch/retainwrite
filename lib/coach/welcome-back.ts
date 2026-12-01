@@ -37,7 +37,10 @@ export const WELCOME_BACK_TEMPLATES = [
 const SAMPLE_DONE = "idea 2";
 const SAMPLE_NEXT = "idea 3";
 
-export type WelcomeFill = { done: string | null; next: string };
+export type WelcomeFill = { done: string | null; next: string; ready?: boolean };
+
+/** A Ready paper has nothing left to open. Do not name a section as up next. */
+export const READY_PAPER_WELCOME = "Every section is locked. The paper is ready on My Papers.";
 
 function cap(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s;
@@ -59,6 +62,7 @@ export const WELCOME_BACK_LINES: readonly string[] = WELCOME_BACK_TEMPLATES.map(
 
 /** A random line for this return (index for tests). */
 export function welcomeBackLine(fill: WelcomeFill, index?: number): { line: string; index: number } {
+  if (fill.ready) return { line: READY_PAPER_WELCOME, index: 0 };
   const n = WELCOME_BACK_TEMPLATES.length;
   const i = index === undefined ? Math.floor(Math.random() * n) : ((index % n) + n) % n;
   return { line: fillWelcome(WELCOME_BACK_TEMPLATES[i]!, fill), index: i };
@@ -92,7 +96,7 @@ const REVIEW_RE = /^Welcome back\. Stage \d+(, [^,]{1,40},)? is done, so this is
 /** True for a filled welcome-back line (voice: the restore hold lets only this through). */
 export function isWelcomeLine(text: string): boolean {
   const t = text.trim();
-  return TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
+  return t === READY_PAPER_WELCOME || TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
 }
 
 /** The line after a section lock, before the next section's teach. The last lock does not use it. */
