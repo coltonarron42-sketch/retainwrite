@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { sectionPurpose } from "@/lib/stage1/paper-context";
-import { capitalizeJobLead, finishJobSentence } from "@/lib/stage1/assignment-sections";
+import { capitalizeJobLead, finishJobSentence, type SectionPlace } from "@/lib/stage1/assignment-sections";
 
 /** Locked Stage 2 copy (t268u / research-lead spec v1.0). */
 
@@ -40,8 +40,10 @@ export function confirmMovingForwardPrompt(leader: string | null | undefined, st
 
 const GENERIC_SECTION_JOB = "Each section has one job in your paper; this is where you work out yours.";
 
-/** A middle section's opening teach. It is not the job line in the footer. */
+/** Opening teach lines follow position. The title does not choose them. */
+export const FIRST_SECTION_TEACH = "The introduction hooks your reader and tells them what you'll argue.";
 export const MIDDLE_SECTION_TEACH = "This part develops one piece of your argument and the example that shows it.";
+export const LAST_SECTION_TEACH = "The conclusion pulls it together: why your point matters, without just repeating it.";
 
 /** "Section 2 of 3 · Title" and, only when a job exists, ": job". No dangling colon. */
 export function sectionStepLabel(index: number, count: number, title: string, job: string | null | undefined): string {
@@ -52,8 +54,11 @@ export function sectionStepLabel(index: number, count: number, title: string, jo
   return `${head}: ${line}`;
 }
 
-/** One-line teach for this section (QA #106). Numbered body rows stay distinct. */
-export function sectionTeachLine(title: string): string {
+/** One-line teach for this section (QA #106). Position wins over the title. */
+export function sectionTeachLine(title: string, place?: SectionPlace | null): string {
+  if (place === "first") return FIRST_SECTION_TEACH;
+  if (place === "last") return LAST_SECTION_TEACH;
+  if (place === "middle") return MIDDLE_SECTION_TEACH;
   const t = title.replace(/\s+/g, " ").trim() || "this section";
   if (/^body\s*\d/i.test(t)) return `Your ${t} is where you develop one main example and the evidence that shows it.`;
   const purpose = sectionPurpose(t);

@@ -22,6 +22,7 @@ import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
 import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
 import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
+import { sectionPlace } from "@/lib/stage1/assignment-sections";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
@@ -248,6 +249,8 @@ export function stanceTurnParas(
     /** Per-paper quip deal (QA 3:35 B): the paper id and this section's index. */
     seed?: string;
     index?: number;
+    /** How many sections the paper has, so the teach follows position. */
+    count?: number;
     /** Their latest note in this section (praise matches its quality). */
     lastNote?: string;
     /** What this section is for, taught once per kind of section (north star E). */
@@ -286,7 +289,7 @@ export function logicPassText(seed?: string, index?: number): string {
 
 function stanceTurnParasRaw(
   kind: StanceTurnKind,
-  ctx: { mirrorAsk: string; activeTrigger: string | null; seed?: string; index?: number; lastNote?: string; purpose?: string },
+  ctx: { mirrorAsk: string; activeTrigger: string | null; seed?: string; index?: number; count?: number; lastNote?: string; purpose?: string },
   section: StanceSectionView,
   card: TeachCard | null,
 ): string[] {
@@ -297,8 +300,10 @@ function stanceTurnParasRaw(
       return [ctx.mirrorAsk];
     case "probe": {
       // One-line teach for THIS section, then the ask (QA #106). The job stays in the footer.
+      const place =
+        typeof ctx.index === "number" && typeof ctx.count === "number" ? sectionPlace(ctx.index, ctx.count) : null;
       return [
-        sectionTeachLine(section.title),
+        sectionTeachLine(section.title, place),
         section.mode === "memory" ? MEMORY_PROBE_OPENER : LESSON_PROBE_OPENER,
         ...(ctx.activeTrigger ? [SCRIPTED_MEMORY_FOLLOW_UP] : []),
       ];
@@ -460,9 +465,10 @@ export function StanceChat(props: Props) {
   }, [rtTurnKey, rt.on]);
   if (!section) return null;
   const lastNote = [...transcript].reverse().find((l) => l.who === "you" && l.k === section.key)?.text;
-  const purpose = sectionTeachLine(section.title);
+  const place = sectionPlace(active, sections.length);
+  const purpose = sectionTeachLine(section.title, place);
   const purposeOnce = sections.findIndex((s) => sectionPurpose(s.title) === purpose) === active ? purpose : undefined;
-  const turnParas = stanceTurnParas(kind, { section, card, mirrorAsk: props.mirrorAsk, activeTrigger: props.activeTrigger, seed: paperId, index: active, lastNote, purpose: purposeOnce });
+  const turnParas = stanceTurnParas(kind, { section, card, mirrorAsk: props.mirrorAsk, activeTrigger: props.activeTrigger, seed: paperId, index: active, count: sections.length, lastNote, purpose: purposeOnce });
   const logicAsk = logicOpenerText(paperId, active);
   const pau = (text: string): LoopLine => ({ k: section.key, who: "pau", text });
   const you = (text: string): LoopLine => ({ k: section.key, who: "you", text });
