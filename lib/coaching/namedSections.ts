@@ -26,6 +26,7 @@ function cleanPart(raw: string): string {
   return raw
     .replace(/^[\s•\-–—*]+/, "")
     .replace(/^(?:sections?|parts?|i\s+(?:want|need|think|guess)(?:\s+to\s+(?:do|work\s+on|include))?)\s*[:\-]?\s*/i, "")
+    .replace(/^(?:and\s+)+/i, "")
     .replace(/[.,;:]+$/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -36,7 +37,8 @@ function splitSectionParts(text: string): string[] {
   if (!t) return [];
   const numbered = t.split(/(?:^|\s+)(?:\d+[\).:-]|[a-z][\).]|[-•*])\s+/i).map(cleanPart).filter(Boolean);
   if (numbered.length >= 2) return numbered;
-  const punct = t.split(/\s*(?:;|\n|\/|\band\s+then\b|\bthen\b|\bplus\b|,|\band\b)\s*/i).map(cleanPart).filter(Boolean);
+  // "and" stays inside a title ("Relief and the WPA"). Commas, semicolons, and new lines separate titles.
+  const punct = t.split(/\s*(?:;|\n|\/|\band\s+then\b|\bthen\b|\bplus\b|,)\s*/i).map(cleanPart).filter(Boolean);
   if (punct.length >= 2) return punct;
   return t ? [cleanPart(t)].filter(Boolean) : [];
 }
