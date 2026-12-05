@@ -52,7 +52,7 @@ import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replaceme
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
-import { asideFollowUp, directionAsk, pickedTeachOption, unsureReply, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { asideFollowUp, directionAsk, jobTeachAsk, pickedTeachOption, unsureReply, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { sectionLabel } from "@/lib/coach/welcome-back";
@@ -357,6 +357,10 @@ function stanceTurnParasRaw(
       return [stockLine("pick_lead", ctx.seed, ctx.index).replace("your {x}", named).replace("{x}", named).replace("{q}", q ? ` ${q}` : "")];
     }
     case "confirm": {
+      const kept = keptIdeas(section.ideas ?? []);
+      if (!kept.length && ctx.lastNote && (isVagueNote(ctx.lastNote) || unsureReply(ctx.lastNote))) {
+        return jobTeachAsk(section.title, section.needs ?? "");
+      }
       const link = section.concept && !/^(the )?(assigned )?concept$/i.test(section.concept) ? `Lesson link: ${lessonLinkFor(section.concept)}` : null;
       const vague = Boolean(ctx.lastNote && isVagueNote(ctx.lastNote));
       const style = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
@@ -641,6 +645,21 @@ export function StanceChat(props: Props) {
       h.recapChoice?.(recapChoice(text), [you(text)]);
       return "saved";
     }
+    if (!(choiceTurn && yes) && unsureReply(text)) {
+      const warmed = transcript.some((line) => line.k === section.key && line.text.includes("a program, a change, or a result"));
+      clearSent();
+      if (section.leadOffer === "open") {
+        props.onAside("content", turn, [pau(ask), you(text)], "job");
+        return "aside";
+      }
+      const follow = idkFollowUp({ kind: section.kind, offerShown: Boolean(section.leadOffer), warmed });
+      if (follow === "offer") {
+        h.showLeadOffer?.([you(text)]);
+        return "aside";
+      }
+      props.onAside("content", turn, [pau(ask), you(text)], follow === "unsure" ? "unsure" : "job");
+      return "aside";
+    }
     if (section.leadOffer === "open" && !(choiceTurn && yes)) {
       const reply = leadOfferReply(text);
       clearSent();
@@ -651,17 +670,6 @@ export function StanceChat(props: Props) {
     if (!(choiceTurn && yes) && explicitLeadAsk(text)) {
       clearSent();
       h.acceptLeads?.([you(text)]);
-      return "aside";
-    }
-    if (!(choiceTurn && yes) && unsureReply(text)) {
-      const warmed = transcript.some((line) => line.k === section.key && line.text.includes("a program, a change, or a result"));
-      const follow = idkFollowUp({ kind: section.kind, offerShown: Boolean(section.leadOffer), warmed });
-      clearSent();
-      if (follow === "offer") {
-        h.showLeadOffer?.([you(text)]);
-        return "aside";
-      }
-      props.onAside("content", turn, [pau(ask), you(text)], follow === "unsure" ? "unsure" : "job");
       return "aside";
     }
     if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
@@ -972,6 +980,16 @@ export function StanceChat(props: Props) {
           <p className={dsCaption} data-section-step data-section-key={section.key}>
             {sectionStepLabel(active, sections.length, section.title, storedSectionJob(section))}
           </p>
+          {kind === "recap" ? (
+            <Choices label="Recap">
+              <DsButton type="button" size="sm" data-recap-deeper onClick={() => h.recapChoice?.("deeper", [])}>
+                Go deeper
+              </DsButton>
+              <DsButton type="button" size="sm" variant="secondary" data-recap-ready onClick={() => h.recapChoice?.("next", [])}>
+                I'm ready
+              </DsButton>
+            </Choices>
+          ) : null}
           {asideHere && props.aside?.offTask ? (
             <Choices label="Continue">
               <DsButton type="button" size="sm" variant="secondary" data-off-task-continue onClick={() => h.continueOffTask?.([pick(LOGIC_CONTINUE)])}>

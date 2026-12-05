@@ -170,13 +170,25 @@ export function unsureTeachAsk(title: string): string[] {
   ];
 }
 
-/** The lesson behind the unsure teach, saved on the section so a later lock can recap it. */
+/** The generic unsure teach. It is not a section-specific lesson and is not stored. */
 export function unsureStoredLesson(title: string): { concept: string; parts: string[]; definition: string } {
   const part = sectionInSentence(title || "this section");
   return {
     concept: "A claim",
     parts: ["a program", "a change", "a result"],
     definition: `A claim in ${part} shows a program, a change, or a result.`,
+  };
+}
+
+/** A lesson from this section's own job. The concept reads inside "how X works". */
+export function jobStoredLesson(job: string): { concept: string; parts: string[]; definition: string } | null {
+  const need = String(job ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
+  if (need.length < 12 || /assigned concept/i.test(need) || /^this part has to make one point clear$/i.test(need)) return null;
+  const concept = need.replace(/^(A|An|The)\b/, (word) => word.toLowerCase());
+  return {
+    concept,
+    parts: [need],
+    definition: `${concept} is what this section has to make clear.`,
   };
 }
 

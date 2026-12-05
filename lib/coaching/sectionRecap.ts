@@ -59,6 +59,18 @@ export type StoredLesson = {
   definition?: string | null;
 };
 
+function conceptInPhrase(concept: string): string {
+  return clean(concept).replace(/\.+$/, "").replace(/^(A|An|The)\b/, (word) => word.toLowerCase());
+}
+
+/** The generic idk teach ("A claim" / program, change, result) is not this section's lesson. */
+export function isGenericUnsureLesson(taught: StoredLesson | null | undefined): boolean {
+  const concept = clean(taught?.concept ?? "").toLowerCase();
+  if (concept === "a claim" || concept === "claim") return true;
+  const parts = (taught?.parts ?? []).map((part) => clean(part).toLowerCase());
+  return ["a program", "a change", "a result"].every((part) => parts.includes(part));
+}
+
 function realParts(parts: string[] | null | undefined): string[] | null {
   const given = (parts ?? []).map(clean).filter(Boolean).slice(0, 3);
   if (!given.length || given.every((part) => GENERIC_PARTS.has(part.toLowerCase()))) return null;
@@ -97,7 +109,7 @@ export function recapTeachFor(input: {
 }): SectionTeach | null {
   const storedConcept = clean(input.taught?.concept ?? "");
   const storedParts = realParts(input.taught?.parts);
-  if (!isPlaceholderConcept(storedConcept) && storedParts) {
+  if (!isGenericUnsureLesson(input.taught) && !isPlaceholderConcept(storedConcept) && storedParts) {
     const definition = clean(input.taught?.definition ?? "");
     const why = assignmentWhy(input.assignment, input.title, storedConcept);
     const blob = [storedConcept, definition, why ?? "", ...storedParts].join(" ");
@@ -173,7 +185,7 @@ export function sectionRecapLines(teach: SectionTeach): string[] {
   const parts = partsOf(teach);
   if (parts.every((part) => GENERIC_PARTS.has(part.toLowerCase()))) return [];
   const tag = teach.general ? " (general background)" : "";
-  const line1 = `${concept} covers ${parts.join(", ")}${tag}.`;
+  const line1 = `${conceptInPhrase(concept)} covers ${parts.join(", ")}${tag}.`;
   const why = clean(teach.why ?? "");
   const job = clean(teach.job);
   const line2 = why || job || `The professor is testing whether you can show what ${concept} means in this section.`;
@@ -185,7 +197,8 @@ export function recapDeeperLines(teach: SectionTeach): string[] {
   const concept = clean(teach.concept);
   if (isPlaceholderConcept(concept)) return [];
   const definition = clean(teach.definition) || `${concept} is the idea this section has to make visible.`;
-  const parts = partsOf(teach).map((part) => `${part}: one piece of how ${concept} works.`);
+  const phrase = conceptInPhrase(concept);
+  const parts = partsOf(teach).map((part) => `${part}: one piece of how ${phrase} works.`);
   return [definition, ...parts, `Which part of ${concept} fits what this section has to do?`];
 }
 

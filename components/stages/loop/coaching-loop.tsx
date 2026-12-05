@@ -131,7 +131,7 @@ import {
   stanceTurnFor,
   type LoopLine,
 } from "@/lib/stages/stance-turn";
-import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, jobTeachAsk, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureStoredLesson, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, jobStoredLesson, jobTeachAsk, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
@@ -1223,7 +1223,7 @@ export function CoachingLoop({
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
     const jobTurn = forced === "job";
     const unsure = !jobTurn && (forced === "unsure" || unsureReply(said));
-    const taughtLesson = unsure ? unsureStoredLesson(section.title) : null;
+    const taughtLesson = jobTurn ? jobStoredLesson(section.needs) : null;
     // "Ask me questions" stays in the chat. It does not open lead cards.
     // An unsure reply never reaches the model: that path invented their note.
     const mode = jobTurn || forced === "vague" || forced === "off_task" || forced === "direction" || unsure ? null : (forced ?? answerModeFor(intent, said));
@@ -1537,8 +1537,13 @@ export function CoachingLoop({
 
   function onDeclineLeads(more: LoopLine[], ideaText: string) {
     if (!section) return;
-    const ideas = ideaText.trim() ? [...keptIdeas(section.ideas), ideaText.trim()] : section.ideas;
-    updateSection(section.key, { leadOffer: "declined", ideas, loopStep: "confirm" }, { transcript: withLines(more) });
+    const usable = ideaText.trim() && !unsureReply(ideaText) && !probeForThinNote(ideaText) ? ideaText.trim() : "";
+    const ideas = usable ? [...keptIdeas(section.ideas), usable] : keptIdeas(section.ideas);
+    updateSection(
+      section.key,
+      { leadOffer: "declined", ideas, loopStep: ideas.length ? "confirm" : "probe" },
+      { transcript: withLines(more) },
+    );
     log("lead_offer_declined");
   }
 
