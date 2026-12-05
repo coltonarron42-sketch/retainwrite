@@ -24,6 +24,8 @@ type Props = {
   onConfirm: () => void;
   confirming?: boolean;
   confirmLabel?: string;
+  /** Stage 1 read-back paste is still on the table; do not jump to Stage 2 yet. */
+  holdForPaste?: boolean;
 };
 
 export function AssignmentSummaryCard({
@@ -33,6 +35,7 @@ export function AssignmentSummaryCard({
   onConfirm,
   confirming,
   confirmLabel = BEGIN_COACHING,
+  holdForPaste,
 }: Props) {
   const facts = summaryCardFacts(requirements, sheetText ?? "", namedSections);
   const btn = useRef<HTMLButtonElement>(null);
@@ -124,12 +127,12 @@ export function AssignmentSummaryCard({
           type="button"
           size="default"
           variant="primary"
-          disabled={confirming}
+          disabled={confirming || holdForPaste}
           data-begin-coaching
           className="min-w-[220px] scroll-mt-24"
           onClick={() => onConfirm()}
         >
-          {confirming ? "Starting…" : confirmLabel}
+          {confirming ? "Starting…" : holdForPaste ? "Use Paste above first" : confirmLabel}
         </DsButton>
       </div>
     </div>

@@ -14,7 +14,7 @@ import { DsButton } from "@/components/ui/ds-button";
 import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { ChatLog } from "@/components/stages/chat-log";
-import { chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { chatEntry, confirmedStudentPaste, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
 import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
@@ -1340,6 +1340,8 @@ export function AssignmentIntake({
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const [voiceLog, setVoiceLog] = useState<ChatLogEntry[]>([]);
   const [stancePaste, setStancePaste] = useState<string | null>(null);
+  const [pasteHold, setPasteHold] = useState(false);
+  const [assignmentPasteUsed, setAssignmentPasteUsed] = useState(false);
   const rt = useRealtimeCall({
     paperId,
     stage: 1,
@@ -1371,6 +1373,8 @@ export function AssignmentIntake({
       }),
     [rawText, sentMessage, confirmTurns, voiceLog, rt.live],
   );
+  const assignmentPasteOffer = useMemo(() => confirmedStudentPaste(stage1Thread, 1), [stage1Thread]);
+  const holdBeginForPaste = pasteHold && Boolean(assignmentPasteOffer) && !assignmentPasteUsed;
   const stage1Json = !demoMode && stage1Thread.length ? serializeChatLog(stage1Thread) : "";
   const stage1Sent = useRef("");
   useEffect(() => {
@@ -1826,6 +1830,10 @@ export function AssignmentIntake({
 
   async function confirmCard(opts?: { aiPolicyAck?: boolean }) {
     if (!requirements || !claimBeginCoaching(confirmingRef)) return;
+    if (holdBeginForPaste) {
+      setError("Use Paste in the conversation first, or tell Pau what to change.");
+      return;
+    }
     const gate = assertAssignmentConfirmGate(requirements);
     if (!gate.ok) {
       setError(gate.reasons[0] ?? "Fix the citation style description first.");
@@ -3126,6 +3134,7 @@ export function AssignmentIntake({
             onInsert={(offer) => {
               // The reply box is the field they can see and edit. rawText already holds the assignment, so writing only there shows nothing.
               setStancePaste(offer.text);
+              setAssignmentPasteUsed(true);
             }}
           />
           {confirmReady ? (
@@ -3147,6 +3156,8 @@ export function AssignmentIntake({
               onTurns={setConfirmTurns}
               insertText={stancePaste}
               onInserted={() => setStancePaste(null)}
+              onPasteHold={setPasteHold}
+              holdBeginForPaste={holdBeginForPaste}
               sheetText={rawText}
               hideBefore={snap?.confirm ?? 0}
               opener={<FocusOpener line={welcomeLine} scope={paperId} signal={`${screen}:${qIndex}:${answers.length}:${confirmTurns.length}`} silent={rtMode} onProgress={openSkeleton} />}

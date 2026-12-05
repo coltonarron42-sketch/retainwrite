@@ -84,6 +84,9 @@ type Props = {
   /** Confirmed student words to drop into the reply box. Editable; not sent. */
   insertText?: string | null;
   onInserted?: () => void;
+  /** Parent gates Begin coaching while a typed confirm is waiting on Paste. */
+  onPasteHold?: (held: boolean) => void;
+  holdBeginForPaste?: boolean;
 };
 
 export { PauPauAvatar };
@@ -124,6 +127,8 @@ export function PauPauConfirm({
   materialSlot,
   insertText,
   onInserted,
+  onPasteHold,
+  holdBeginForPaste,
 }: Props) {
   const materialShownRef = useRef(false);
   const [draft, setDraft] = useState("");
@@ -294,8 +299,11 @@ export function PauPauConfirm({
         return;
       }
       setPasteHeld(true);
+      onPasteHold?.(true);
       return;
     }
+    setPasteHeld(false);
+    onPasteHold?.(false);
 
     // The sheet named no sections. A list they type is saved on the session, not on the card.
     const sheetNamed = assignmentSections({
@@ -407,6 +415,12 @@ export function PauPauConfirm({
       if (result.intent === "confirm") {
         if (pauPauNextAsk(reqRef.current, after) === "topic") {
           push({ role: "pau", paras: ["Before we start I need the topic.", PAU_PAU_ASK_TEXT.topic], skip });
+          return;
+        }
+        if (isQuickConfirm(text)) {
+          if (skip) push({ role: "pau", paras: [result.reply], skip });
+          setPasteHeld(true);
+          onPasteHold?.(true);
           return;
         }
         if (skip) push({ role: "pau", paras: [result.reply], skip });
@@ -637,6 +651,7 @@ export function PauPauConfirm({
           onConfirm={onConfirm}
           confirming={confirming}
           confirmLabel={confirmLabel}
+          holdForPaste={holdBeginForPaste}
         />
       ) : null}
       <p className={dsCaption}>
