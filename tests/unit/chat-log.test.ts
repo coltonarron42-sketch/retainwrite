@@ -19,6 +19,7 @@ import {
   stage1Log,
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
+import { RECAP_ASK } from "@/lib/coaching/sectionRecap";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
@@ -52,6 +53,21 @@ describe("conversation log", () => {
     ]);
     const again = parseChatLog(serializeChatLog(merged));
     expect(again.map((entry) => entry.text)).toEqual(merged.map((entry) => entry.text));
+  });
+
+  it("keeps a later idk and a repeated recap ask as their own turns", () => {
+    const intro = chatEntry("you", "idk", "t:intro:1", "intro")!;
+    const body = chatEntry("you", "idk", "t:body:4", "body")!;
+    const againIdk = chatEntry("you", "idk", "t:body:6", "body")!;
+    const offer = chatEntry("pau", "If it would help, I can show a few research leads for this section, or we can keep going with what you have. Want the leads?", "offer", "body")!;
+    const asks = ["intro", "body", "close"].map((key, index) => chatEntry("pau", RECAP_ASK, `ask:${key}:${index}`, key)!);
+    const once = mergeChatLog([], [intro, body, againIdk, offer, ...asks]);
+    expect(once.filter((entry) => entry.text === "idk")).toHaveLength(3);
+    expect(once.filter((entry) => entry.text === RECAP_ASK)).toHaveLength(3);
+    expect(once.filter((entry) => entry.text === offer.text)).toHaveLength(1);
+    const reloaded = mergeChatLog(parseChatLog(serializeChatLog(once)), [intro, body, againIdk, offer, ...asks]);
+    expect(reloaded.filter((entry) => entry.text === "idk")).toHaveLength(3);
+    expect(reloaded.filter((entry) => entry.text === RECAP_ASK)).toHaveLength(3);
   });
 
   it("offers a copyable, scrollable thread", () => {

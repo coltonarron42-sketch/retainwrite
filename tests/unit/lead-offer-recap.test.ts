@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chatEntry, persistedCoachingLog, parseChatLog, serializeChatLog, logicCardText, settleLogicCards } from "@/lib/coaching/chat-log";
 import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { RECAP_ASK, recapChoice, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
+import { RECAP_ASK, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 
 describe("research leads on demand", () => {
@@ -46,47 +46,67 @@ describe("research leads on demand", () => {
 });
 
 describe("section recap placement", () => {
-  function teach(concept: string, job: string, why: string | null): SectionTeach {
-    const taught = teachForSection({ concept });
-    return {
-      concept: taught.card.concept,
-      job,
-      parts: taught.card.qualities.slice(0, 3),
-      definition: taught.card.definition,
-      why,
-      general: taught.general,
-    };
-  }
-
-  it("uses each section's own parts, not one paper-wide list", () => {
-    const intro = teach("transformational leadership", "The introduction hooks the reader and states the claim.", null);
-    const body = teach("servant leadership", "This part develops one piece of the argument.", null);
-    const introLines = sectionRecapLines(intro);
-    const bodyLines = sectionRecapLines(body);
+  it("uses each section's taught concept, and skips a placeholder", () => {
+    const intro = recapTeachFor({
+      concept: "transformational leadership",
+      title: "Introduction",
+      job: "The introduction hooks the reader and states the claim.",
+    });
+    const body = recapTeachFor({
+      concept: "servant leadership",
+      title: "Relief and the WPA",
+      job: "This part develops one piece of the argument.",
+    });
+    const introLines = sectionRecapLines(intro!);
+    const bodyLines = sectionRecapLines(body!);
     expect(introLines[0]).toContain("shared vision");
     expect(bodyLines[0]).toContain("Listening before deciding");
     expect(introLines[0]).not.toBe(bodyLines[0]);
-    expect(introLines[0]).not.toContain("Content, Organization");
-    expect(introLines[2]).toBe(RECAP_ASK);
-    expect(introLines.join(" ")).not.toMatch(/The WPA put millions/);
+    expect(introLines[0]).not.toContain("A clear definition in your words");
+    expect(introLines.at(-1)).toBe(RECAP_ASK);
+    expect(bodyLines.at(-1)).toBe(RECAP_ASK);
+    expect(introLines.join(" ") + bodyLines.join(" ")).not.toMatch(/assigned concept/i);
+    expect(recapTeachFor({ concept: "the assigned concept", title: "Relief and the WPA", job: "Show the program." })).toBeNull();
+    expect(recapTeachFor({ concept: null, title: "Conclusion", job: "Close the paper." })).toBeNull();
+    expect(recapTeachFor({ concept: "Federal power", title: "Introduction", job: "Open the paper." })).toBeNull();
   });
 
   it("makes line 2 the section job or the assignment, not the fixed filler", () => {
-    const job = "The introduction hooks the reader and states the claim.";
-    const fromJob = sectionRecapLines(teach("Federal power", job, null));
+    const job = "This part develops one piece of the argument.";
+    const fromJob = sectionRecapLines(recapTeachFor({ concept: "servant leadership", title: "Body", job })!);
     expect(fromJob[1]).toBe(job);
     expect(fromJob[1]).not.toBe("It is what this part of the paper has to make clear.");
     const fromSheet = sectionRecapLines(
-      teach("Federal power", job, "The introduction is where the professor checks that the thesis is explicit."),
+      recapTeachFor({
+        concept: "servant leadership",
+        title: "Body",
+        job,
+        assignment: "The servant leadership section is where the professor checks that the thesis is explicit.",
+      })!,
     );
     expect(fromSheet[1]).toContain("professor checks");
+    expect(fromSheet.at(-1)).toBe(RECAP_ASK);
   });
 
-  it("lists commonly taught parts and labels them general background", () => {
-    const general = sectionRecapLines(teach("Federal power", "This part develops one piece of the argument.", null));
-    expect(general[0]).toMatch(/general background/i);
-    expect(general[0]).toContain("covers");
-    expect(general[0]).not.toMatch(/is general background, not from the course materials/);
+  it("does not emit generic rubric headings or the assigned-concept placeholder", () => {
+    expect(
+      sectionRecapLines({
+        concept: "the assigned concept",
+        job: "Show it.",
+        parts: ["A clear definition in your words", "A few visible qualities", "A moment where it shows up"],
+        definition: "the assigned concept is the idea",
+        why: null,
+        general: true,
+      }),
+    ).toEqual([]);
+    expect(recapDeeperLines({
+      concept: "the assigned concept",
+      job: "Show it.",
+      parts: ["A clear definition in your words"],
+      definition: "the assigned concept is the idea",
+      why: null,
+      general: true,
+    }).join(" ")).not.toMatch(/assigned concept/i);
   });
 
   it("teaches on go deeper, and a question is not a silent skip", () => {
@@ -94,12 +114,22 @@ describe("section recap placement", () => {
     expect(recapChoice("skip")).toBe("next");
     expect(recapChoice("go deeper on the concept")).toBe("deeper");
     expect(recapChoice("What does federal power mean here?")).toBe("teach");
-    const deeper = recapDeeperLines(teach("servant leadership", "This part develops one piece of the argument.", null));
+    const deeper = recapDeeperLines(recapTeachFor({ concept: "servant leadership", title: "Body", job: "This part develops one piece of the argument." })!);
     expect(deeper[0].length).toBeGreaterThan(20);
     expect(deeper.some((line) => line.includes("Listening before deciding"))).toBe(true);
     expect(deeper.at(-1)).toMatch(/\?$/);
     expect(deeper.join(" ")).not.toContain("name its parts");
-    expect(deeper.join(" ")).not.toContain("Section 2");
+    expect(deeper.join(" ")).not.toMatch(/assigned concept/i);
+  });
+
+  it("sends the last section to My Papers as Ready", () => {
+    const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
+    const choice = loop.slice(loop.indexOf("function onRecapChoice"), loop.indexOf("async function onNamedSections"));
+    expect(choice).toContain('screen: "ready"');
+    expect(choice).toContain('router.push("/app")');
+    expect(loop).toContain("recapTeachFor");
+    expect(loop).not.toContain("section.concept || section.title");
+    expect(loop).toContain("Back to ${sectionInSentence(section.title)}. Your call is below.");
   });
 });
 
@@ -129,6 +159,42 @@ describe("red card log leftovers", () => {
       { sectionKey: "intro", text: moderate },
     ]);
     expect(again.map((entry) => entry.text)).toEqual(shown.map((entry) => entry.text));
+  });
+
+  it("keeps Your note off the red card across two reloads after a moderate card", () => {
+    const reason = "The sky is green doesn't prove the New Deal expanded federal power.";
+    const strong = logicCardText({ tier: "strong", reason })!;
+    const moderate = logicCardText({ tier: "moderate", reason: "Claims about everyone are hard to back up." })!;
+    const confirm = `Your note: ${reason} Are you comfortable moving forward with this?`;
+    const transcript = [
+      { who: "you", text: "The sky is green and that proves the New Deal expanded federal power.", k: "intro" },
+      { who: "pau", text: confirm, k: "intro" },
+      { who: "pau", text: strong, k: "intro" },
+      { who: "you", text: "The New Deal worked because everyone got a job.", k: "body" },
+      { who: "pau", text: moderate, k: "body" },
+    ];
+    const first = persistedCoachingLog({
+      transcript,
+      cards: [
+        { sectionKey: "intro", text: strong },
+        { sectionKey: "body", text: moderate },
+      ],
+    });
+    expect(first.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
+    const second = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(first)),
+      transcript,
+      cards: [{ sectionKey: "body", text: moderate }],
+    });
+    expect(second.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
+    expect(second.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
+    const third = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(second)),
+      transcript,
+      cards: [{ sectionKey: "body", text: moderate }],
+    });
+    expect(third.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
+    expect(third.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
   });
 });
 
@@ -161,5 +227,45 @@ describe("orphaned aside reload", () => {
     expect(again.filter((entry) => entry.text === back)).toHaveLength(1);
     expect(again.findIndex((entry) => entry.text === aside)).toBeLessThan(again.findIndex((entry) => entry.text === back));
     expect(again.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
+  });
+
+  it("keeps Back to after a Broncos aside, and under the logic alert on the green-sky path", () => {
+    const aside = "This doesn't yet speak to what the assignment asks.";
+    const back = "Back to your introduction. Your call is below.";
+    const broncos = persistedCoachingLog({
+      transcript: [
+        { who: "you", text: "The Denver Broncos won the Super Bowl in 2016.", k: "intro" },
+        { who: "pau", text: aside, k: "intro" },
+        { who: "pau", text: back, k: "intro" },
+      ],
+      asideParas: [aside],
+      asideSectionKey: "intro",
+      cards: [],
+    });
+    const broncosAgain = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(broncos)),
+      transcript: [
+        { who: "you", text: "The Denver Broncos won the Super Bowl in 2016.", k: "intro" },
+        { who: "pau", text: aside, k: "intro" },
+        { who: "pau", text: back, k: "intro" },
+      ],
+      asideParas: [aside],
+      asideSectionKey: "intro",
+      cards: [],
+    });
+    expect(broncosAgain.filter((entry) => entry.text === back)).toHaveLength(1);
+    expect(broncosAgain.findIndex((entry) => entry.text === aside)).toBeLessThan(broncosAgain.findIndex((entry) => entry.text === back));
+    const reason = "The sky is green doesn't prove the New Deal expanded federal power.";
+    const strong = logicCardText({ tier: "strong", reason })!;
+    const green = settleLogicCards(
+      [
+        chatEntry("you", "The sky is green and that proves the New Deal expanded federal power.", "sky", "intro")!,
+        chatEntry("pau", back, "now:intro:0", "intro")!,
+        chatEntry("pau", strong, "card", "intro")!,
+      ],
+      [{ sectionKey: "intro", text: strong }],
+    );
+    expect(green.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBeLessThan(green.findIndex((entry) => entry.text === back));
+    expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain("data-back-to");
   });
 });

@@ -16,13 +16,14 @@ export function intentKey(sectionKey: string, ask: string, text: string): string
 import { Textarea } from "@/components/ui/textarea";
 import { DsButton } from "@/components/ui/ds-button";
 import { clipWords } from "@/lib/copy/clip";
+import { sectionInSentence } from "@/lib/copy/name-case";
 import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { assignmentWhy, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
+import { recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -939,18 +940,18 @@ export function CoachingLoop({
       ? { blocked: false as const, nextStage: 2, progress: stageProgress }
       : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
-    const taught = teachForSection({ concept: section.concept || section.title, rubricRef: section.rubricRef });
-    const recapTeach: SectionTeach = {
-      concept: taught.card.concept,
+    const recapTeach = recapTeachFor({
+      concept: section.concept,
+      title: section.title,
       job: section.needs,
-      parts: taught.card.qualities.slice(0, 3),
-      definition: taught.card.definition,
-      why: assignmentWhy(base.assignmentText, section.title, taught.card.concept),
-      general: taught.general,
-    };
-    const recapLines = sectionRecapLines(recapTeach);
-    transcript = appendLines(transcript, recapLines.map((text) => ({ k: section.key, who: "pau" as const, text })));
-    sections[active] = { ...sections[active]!, recap: "ask" };
+      assignment: base.assignmentText,
+      rubricRef: section.rubricRef,
+    });
+    const recapLines = recapTeach ? sectionRecapLines(recapTeach) : [];
+    if (recapLines.length) {
+      transcript = appendLines(transcript, recapLines.map((text) => ({ k: section.key, who: "pau" as const, text })));
+      sections[active] = { ...sections[active]!, recap: "ask" };
+    }
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
     const ack =
       choice === "continued" && target.kind === "section"
@@ -967,7 +968,7 @@ export function CoachingLoop({
       events: [
         ...base.events,
         choice === "continued" ? "logic_strong_continued" : "section_confirmed",
-        "section_recap_shown",
+        ...(recapLines.length ? ["section_recap_shown"] : []),
       ],
     });
     setActive(active);
@@ -1197,12 +1198,14 @@ export function CoachingLoop({
       : forced === "off_task"
         ? [OFF_TOPIC_ASIDE]
         : (answered ?? intentReply(intent === "content" ? "request_help" : intent, { turn, section, text: said }));
+    const back = forced === "off_task" ? `Back to ${sectionInSentence(section.title)}. Your call is below.` : null;
+    const spoken = back ? [...paras, back] : paras;
     // Never the same answer twice in a row for the same words (QA 2:08 #4).
     const prior = session.transcript ?? [];
-    const tail = prior.slice(-(more.length + paras.length));
+    const tail = prior.slice(-(more.length + spoken.length));
     const same =
-      tail.length === more.length + paras.length &&
-      [...more.filter((l) => l.who !== "pau"), ...paras.map((text) => ({ who: "pau" as const, text, k: section.key }))]
+      tail.length === more.length + spoken.length &&
+      [...more.filter((l) => l.who !== "pau"), ...spoken.map((text) => ({ who: "pau" as const, text, k: section.key }))]
         .map((l) => `${l.who}:${l.text}`)
         .every((sig) => tail.some((l) => `${l.who}:${l.text}` === sig));
     if (same) {
@@ -1211,7 +1214,7 @@ export function CoachingLoop({
     }
     // Append-only history: her answer is saved in the transcript (it survives
     // the next turn and a reload); the aside marker only shapes her next ask.
-    const transcript = withLines([...more, ...paras.map((text): LoopLine => ({ k: section.key, who: "pau", text }))]);
+    const transcript = withLines([...more, ...paras.map((text): LoopLine => ({ k: section.key, who: "pau", text })), ...(back ? [{ k: section.key, who: "pau" as const, text: back }] : [])]);
     const moveToProbe = intent === "request_probe" && (turn === "teach_card" || turn === "mirror");
     const askedForSources = RESEARCH_ASK.test(said) || SUMMARY_ASK.test(said);
     const next: Session = {
@@ -1492,15 +1495,15 @@ export function CoachingLoop({
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     if (choice === "deeper" || choice === "teach") {
-      const taught = teachForSection({ concept: section.concept || section.title, rubricRef: section.rubricRef });
-      const lines = recapDeeperLines({
-        concept: taught.card.concept,
+      const taught = recapTeachFor({
+        concept: section.concept,
+        title: section.title,
         job: section.needs,
-        parts: taught.card.qualities.slice(0, 3),
-        definition: taught.card.definition,
-        why: assignmentWhy(base.assignmentText, section.title, taught.card.concept),
-        general: taught.general,
+        assignment: base.assignmentText,
+        rubricRef: section.rubricRef,
       });
+      const lines = taught ? recapDeeperLines(taught) : [];
+      if (!lines.length) return;
       updateSection(
         section.key,
         { recap: "deeper" },
@@ -1519,8 +1522,18 @@ export function CoachingLoop({
       setActive(target.index);
       return;
     }
-    commit({ ...base, sections, events: [...base.events, "section_recap_next"] });
+    const done = { ...base, sections, transcript, events: [...base.events, "section_recap_next"] };
+    commit(done);
     log("section_recap_next");
+    if (persist) {
+      void persistField(paperId, {
+        fieldKey: "loop_session",
+        text: JSON.stringify(done),
+        submitted: true,
+        session: done,
+        resume: { stage: 2, sectionKey: section.key, screen: "ready" },
+      });
+    }
     router.push("/app");
   }
 
