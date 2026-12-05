@@ -141,14 +141,28 @@ export function mergeSectionIdeas(current: string[] | undefined, incoming: strin
 
 export function mergeTranscript(current: LoopLine[] | undefined, incoming: LoopLine[] | undefined): LoopLine[] {
   const prev = current ?? [];
-  const keyOf = (l: LoopLine) => `${l.k}\0${l.who}\0${l.text}`;
-  const seen = new Set(prev.map(keyOf));
+  const pauSeen = new Set(prev.filter((l) => l.who !== "you").map((l) => `${l.k}\0${l.who}\0${l.text}`));
+  const youKept = new Map<string, number>();
+  for (const l of prev) {
+    if (l.who !== "you") continue;
+    const key = `${l.k}\0${l.text}`;
+    youKept.set(key, (youKept.get(key) ?? 0) + 1);
+  }
+  const youSeen = new Map<string, number>();
   const added: LoopLine[] = [];
   for (const l of incoming ?? []) {
     if (!l.text.trim()) continue;
-    const k = keyOf(l);
-    if (seen.has(k)) continue;
-    seen.add(k);
+    if (l.who === "you") {
+      const key = `${l.k}\0${l.text}`;
+      const seen = (youSeen.get(key) ?? 0) + 1;
+      youSeen.set(key, seen);
+      if (seen <= (youKept.get(key) ?? 0)) continue;
+      added.push(l);
+      continue;
+    }
+    const key = `${l.k}\0${l.who}\0${l.text}`;
+    if (pauSeen.has(key)) continue;
+    pauSeen.add(key);
     added.push(l);
   }
   return [...prev, ...added].slice(-80);

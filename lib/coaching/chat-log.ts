@@ -43,34 +43,47 @@ export function chatEntry(who: ChatWho, text: string, id?: string, sectionKey?: 
   return { id: id ?? `${who}:${line.slice(0, 80)}`, who, text: line, sectionKey: sectionKey ?? null };
 }
 
-function turnKey(who: string, text: string): string {
-  return `${who}|${text.toLowerCase()}`;
+function lineKey(who: string, sectionKey: string | null | undefined, text: string): string {
+  return `${who}|${sectionKey ?? ""}|${text.toLowerCase()}`;
 }
 
 /**
- * Saved lines first. A live copy of a turn already saved is not added again.
- * A later turn that repeats the same words is its own line.
+ * Saved lines first. The same Pau message is one line, even when the live
+ * turn also passes it. A later student turn that repeats the same words stays.
  */
 export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatLogEntry[] {
   const out = saved.map((entry) => ({ ...entry, text: clean(entry.text) })).filter((entry) => entry.text);
-  const savedCount = new Map<string, number>();
+  const pauSeen = new Set(out.filter((entry) => entry.who === "pau").map((entry) => lineKey(entry.who, entry.sectionKey, entry.text)));
+  const youKept = new Map<string, number>();
   for (const entry of out) {
-    const key = turnKey(entry.who, entry.text);
-    savedCount.set(key, (savedCount.get(key) ?? 0) + 1);
+    if (entry.who !== "you") continue;
+    const key = lineKey(entry.who, entry.sectionKey, entry.text);
+    youKept.set(key, (youKept.get(key) ?? 0) + 1);
   }
-  const liveCount = new Map<string, number>();
+  const youSeen = new Map<string, number>();
   for (const entry of live) {
     const text = clean(entry.text);
     if (!text) continue;
-    const key = turnKey(entry.who, text);
-    const seen = (liveCount.get(key) ?? 0) + 1;
-    liveCount.set(key, seen);
-    const kept = savedCount.get(key) ?? 0;
-    if (seen <= kept) {
+    const key = lineKey(entry.who, entry.sectionKey, text);
+    if (entry.who === "pau") {
+      if (pauSeen.has(key)) {
+        if (entry.sectionKey) {
+          const prior = out.find((row) => row.who === "pau" && lineKey(row.who, row.sectionKey, row.text) === key);
+          if (prior && !prior.sectionKey) prior.sectionKey = entry.sectionKey;
+        }
+        continue;
+      }
+      pauSeen.add(key);
+      out.push({ ...entry, text, sectionKey: entry.sectionKey ?? null });
+      continue;
+    }
+    const seen = (youSeen.get(key) ?? 0) + 1;
+    youSeen.set(key, seen);
+    if (seen <= (youKept.get(key) ?? 0)) {
       if (entry.sectionKey) {
         let match = 0;
         const prior = out.find((row) => {
-          if (turnKey(row.who, row.text) !== key) return false;
+          if (lineKey(row.who, row.sectionKey, row.text) !== key) return false;
           match += 1;
           return match === seen;
         });

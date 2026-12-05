@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chatEntry, persistedCoachingLog, parseChatLog, serializeChatLog, logicCardText, settleLogicCards } from "@/lib/coaching/chat-log";
 import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { RECAP_ASK, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { RECAP_ASK, lockAdvance, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 
 describe("research leads on demand", () => {
@@ -69,6 +70,71 @@ describe("section recap placement", () => {
     expect(recapTeachFor({ concept: "the assigned concept", title: "Relief and the WPA", job: "Show the program." })).toBeNull();
     expect(recapTeachFor({ concept: null, title: "Conclusion", job: "Close the paper." })).toBeNull();
     expect(recapTeachFor({ concept: "Federal power", title: "Introduction", job: "Open the paper." })).toBeNull();
+  });
+
+  it("builds a recap from the lesson stored on the session, not the placeholder concept", () => {
+    const stored = JSON.parse(JSON.stringify({
+      assignmentText: "Explain how the New Deal expanded federal power.",
+      extraction: { lesson: { concepts: [{ term: "the assigned concept", rubricRef: "lesson_concept" }] } },
+      sections: [
+        { key: "intro", title: "Introduction", kind: "intro", concept: null, mode: "lesson", needs: "Open the paper.", taught: null },
+        {
+          key: "body",
+          title: "Relief and the WPA",
+          kind: "body",
+          concept: "the assigned concept",
+          mode: "lesson",
+          needs: "Show one program.",
+          taught: {
+            concept: "servant leadership",
+            parts: ["Listening before deciding", "Putting the team's needs first", "Helping other people grow"],
+            definition: "A way of leading that puts other people's growth and needs ahead of the leader's status.",
+          },
+        },
+      ],
+    })) as {
+      assignmentText: string;
+      sections: { title: string; concept: string | null; needs: string; taught: { concept: string; parts: string[]; definition: string } | null }[];
+    };
+    const intro = stored.sections[0]!;
+    const body = stored.sections[1]!;
+    expect(recapTeachFor({ concept: intro.concept, title: intro.title, job: intro.needs, taught: intro.taught })).toBeNull();
+    const recap = recapTeachFor({
+      concept: body.concept,
+      title: body.title,
+      job: body.needs,
+      taught: body.taught,
+      assignment: stored.assignmentText,
+    });
+    const lines = sectionRecapLines(recap!);
+    expect(lines[0]).toContain("servant leadership");
+    expect(lines[0]).toContain("Listening before deciding");
+    expect(lines.at(-1)).toBe(RECAP_ASK);
+    expect(lines.join(" ")).not.toMatch(/assigned concept/i);
+    expect(lines.join(" ")).not.toContain("A clear definition in your words");
+    const fromPick = recapTeachFor({
+      concept: "the assigned concept",
+      title: "Relief and the WPA",
+      job: "Show one program.",
+      decision: { pick: "servant leadership", answer: "" },
+    });
+    expect(fromPick?.concept).toBe("servant leadership");
+    expect(sectionRecapLines(fromPick!).at(-1)).toBe(RECAP_ASK);
+  });
+
+  it("advances when the recap is skipped, including the last section", () => {
+    const middle = lockAdvance({ hasRecap: false, target: "section", active: 0, nextIndex: 1 });
+    expect(middle).toEqual({ activeIndex: 1, announceNext: true, goToPapers: false });
+    expect(sectionLockTransition("Relief and the WPA")).toBe("Next stop: Relief and the WPA.");
+    const last = lockAdvance({ hasRecap: false, target: "outline", active: 2, nextIndex: 2 });
+    expect(last).toEqual({ activeIndex: 2, announceNext: false, goToPapers: true });
+    const waiting = lockAdvance({ hasRecap: true, target: "section", active: 0, nextIndex: 1 });
+    expect(waiting).toEqual({ activeIndex: 0, announceNext: false, goToPapers: false });
+    const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
+    const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
+    expect(body).toContain("lockAdvance");
+    expect(body).toContain("step.activeIndex");
+    expect(body.indexOf("await persistField")).toBeLessThan(body.indexOf('router.push("/app")'));
   });
 
   it("makes line 2 the section job or the assignment, not the fixed filler", () => {
