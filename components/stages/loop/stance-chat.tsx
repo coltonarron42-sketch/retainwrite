@@ -771,7 +771,11 @@ export function StanceChat(props: Props) {
     // turned away ("Your note is still the one above…"). Replacing still asks first.
     if ((kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text) && !isVagueNote(text)) {
       clearSent();
-      await h.probeSave([pau(kind === "confirm" ? paras[0] ?? "" : logicAsk), you(text)], { text, replace: true });
+      const confirmLine = kind === "confirm" ? paras[0] ?? "" : logicAsk;
+      const readBack = confirmLine.startsWith("Your note:") || /comfortable moving forward/i.test(confirmLine);
+      const hadAlert = r?.tier === "strong";
+      const pauLine = hadAlert && readBack ? "" : confirmLine;
+      await h.probeSave([...(pauLine ? [pau(pauLine)] : []), you(text)], { text, replace: true });
       return "saved";
     }
     // Other words over a choice are discussion: the saved note never changes.

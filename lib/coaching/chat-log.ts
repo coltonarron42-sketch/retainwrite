@@ -47,13 +47,20 @@ function lineKey(who: string, sectionKey: string | null | undefined, text: strin
   return `${who}|${sectionKey ?? ""}|${text.toLowerCase()}`;
 }
 
+/** A transcript line is its own turn. A live echo (now:/aside:) is the same turn said again. */
+function isTranscriptTurn(id: string): boolean {
+  return id.startsWith("t:");
+}
+
 /**
- * Saved lines first. The same Pau message is one line, even when the live
- * turn also passes it. A later student turn that repeats the same words stays.
+ * Saved lines first. A Pau ask said again in a later turn stays.
+ * The same Pau message passed twice in one turn (transcript plus the live echo) is one line.
+ * A later student turn that repeats the same words stays.
  */
 export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatLogEntry[] {
   const out = saved.map((entry) => ({ ...entry, text: clean(entry.text) })).filter((entry) => entry.text);
   const pauSeen = new Set(out.filter((entry) => entry.who === "pau").map((entry) => lineKey(entry.who, entry.sectionKey, entry.text)));
+  const pauIds = new Set(out.filter((entry) => entry.who === "pau").map((entry) => entry.id));
   const youKept = new Map<string, number>();
   for (const entry of out) {
     if (entry.who !== "you") continue;
@@ -66,13 +73,15 @@ export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatL
     if (!text) continue;
     const key = lineKey(entry.who, entry.sectionKey, text);
     if (entry.who === "pau") {
-      if (pauSeen.has(key)) {
+      const turnLine = isTranscriptTurn(entry.id);
+      if (pauIds.has(entry.id) || (!turnLine && pauSeen.has(key))) {
         if (entry.sectionKey) {
-          const prior = out.find((row) => row.who === "pau" && lineKey(row.who, row.sectionKey, row.text) === key);
+          const prior = out.find((row) => row.who === "pau" && (row.id === entry.id || lineKey(row.who, row.sectionKey, row.text) === key));
           if (prior && !prior.sectionKey) prior.sectionKey = entry.sectionKey;
         }
         continue;
       }
+      pauIds.add(entry.id);
       pauSeen.add(key);
       out.push({ ...entry, text, sectionKey: entry.sectionKey ?? null });
       continue;

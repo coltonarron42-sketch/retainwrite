@@ -71,6 +71,33 @@ describe("conversation log", () => {
     expect(reloaded.filter((entry) => entry.text === RECAP_ASK)).toHaveLength(3);
   });
 
+  it("keeps a later job-teach ask, and still collapses the same Pau line passed twice in one turn", () => {
+    const ask = "What's your idea, in your own words?";
+    const job = "Show one program the New Deal used. That's what your body section has to make clear.";
+    const transcript = [
+      { who: "you", text: "idk", k: "body" },
+      { who: "pau", text: "A claim in your body section can show one of these: a program, a change, or a result. Which of those is closest to what you want to say?", k: "body" },
+      { who: "pau", text: ask, k: "body" },
+      { who: "you", text: "idk", k: "body" },
+      { who: "pau", text: "If it would help, I can show a few research leads for this section. Want the leads?", k: "body" },
+      { who: "you", text: "idk", k: "body" },
+      { who: "pau", text: job, k: "body" },
+      { who: "pau", text: ask, k: "body" },
+    ];
+    const turns = entriesFromTranscript(transcript);
+    const echoed = mergeChatLog([], [...turns, chatEntry("pau", ask, "now:body:1", "body")!, chatEntry("pau", job, "now:body:0", "body")!]);
+    expect(echoed.filter((entry) => entry.text === ask)).toHaveLength(2);
+    expect(echoed.filter((entry) => entry.text === job)).toHaveLength(1);
+    const again = mergeChatLog(parseChatLog(serializeChatLog(echoed)), [...turns, chatEntry("pau", ask, "now:body:1", "body")!]);
+    expect(again.filter((entry) => entry.text === ask)).toHaveLength(2);
+    const once = mergeChatLog([], [
+      ...entriesFromTranscript([{ who: "pau", text: ask, k: "body" }]),
+      chatEntry("pau", ask, "now:body:0", "body")!,
+      chatEntry("pau", ask, "aside:body:0", "body")!,
+    ]);
+    expect(once.filter((entry) => entry.text === ask)).toHaveLength(1);
+  });
+
   it("keeps three idk turns through a save and does not double a Pau line", () => {
     const idk = (id: string) => chatEntry("you", "idk", id, "body")!;
     const teach = "A claim in your introduction can show one of these. What's your idea, in your own words?";
