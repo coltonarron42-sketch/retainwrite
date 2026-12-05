@@ -124,6 +124,41 @@ describe("paste only the student's confirmed words", () => {
     expect(html).toContain("how the New Deal expanded federal power");
   });
 
+  it("pastes the assignment after a later chat message, and leaves that text editable", () => {
+    const assignment = "How did the New Deal expand federal power through the WPA and Social Security?";
+    const sections = "Introduction, Relief and the WPA, and Conclusion";
+    const readBack = "In plain words, here's what it's asking: how the New Deal expanded federal power. If anything's off, just tell me in your own words.";
+    const entries = stage1Log({
+      assignment,
+      turns: [
+        { role: "pau", paras: [readBack] },
+        { role: "student", text: sections },
+        { role: "pau", paras: ["Got it. We'll work through Introduction, Relief and the WPA, and Conclusion."] },
+        { role: "student", text: "looks good" },
+      ],
+      extra: [chatEntry("you", sections, "later")!],
+    });
+    const readAt = entries.findIndex((entry) => entry.text.includes("In plain words"));
+    const assignAt = entries.findIndex((entry) => entry.id === "assignment");
+    expect(assignAt).toBeGreaterThanOrEqual(0);
+    expect(assignAt).toBeLessThan(readAt);
+    expect(entries.findIndex((entry) => entry.text === sections)).toBeGreaterThan(readAt);
+    const offer = confirmedStudentPaste(entries, 1);
+    expect(offer?.field).toBe("assignment");
+    expect(offer?.text).toBe(assignment);
+    expect(offer?.text).not.toContain("Relief and the WPA");
+    let box = applyPaste("", offer!.text);
+    expect(box).toBe(assignment);
+    box = `${box} still editable`;
+    expect(box.startsWith(assignment)).toBe(true);
+    expect(applyPaste(box, offer!.text)).toBe(box);
+    const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
+    const insert = intake.slice(intake.indexOf("onInsert={(offer)"), intake.indexOf("onInsert={(offer)") + 220);
+    expect(insert).toContain("setStancePaste(offer.text)");
+    expect(insert).not.toContain("confirmCard");
+    expect(insert).not.toContain("onConfirm");
+  });
+
   it("uses a voice transcript when the assignment box is empty", () => {
     const spoken = "The New Deal expanded federal power through programs like the WPA.";
     const entries = stage1Log({

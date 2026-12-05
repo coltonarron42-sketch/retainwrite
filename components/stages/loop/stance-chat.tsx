@@ -38,6 +38,8 @@ import {
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
+import { explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
+import { recapChoice } from "@/lib/coaching/sectionRecap";
 import { entriesFromTranscript, logicCardText, mergeChatLog, sectionConfirmPaste, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
@@ -86,7 +88,9 @@ export type StanceSectionView = {
   title: string;
   needs: string;
   mode: "lesson" | "memory";
+  kind?: string;
   status: string;
+  leadOffer?: "open" | "accepted" | "declined" | null;
   concept: string | null;
   teachAspect: string | null;
   chosenLead: string | null;
@@ -123,6 +127,10 @@ export type StanceHandlers = {
   selectIdea?: (lines: LoopLine[], text: string) => void;
   confirm: (lines: LoopLine[]) => void;
   notYet?: (lines: LoopLine[]) => void;
+  showLeadOffer?: (lines: LoopLine[]) => void;
+  acceptLeads?: (lines: LoopLine[]) => void;
+  declineLeads?: (lines: LoopLine[], ideaText: string) => void;
+  recapChoice?: (choice: "next" | "deeper" | "teach", lines: LoopLine[]) => void;
   logicOpener: (choice: "yes" | "tweak", lines: LoopLine[]) => void;
   logicResult: (choice: LogicChoice | "pass", lines: LoopLine[]) => void;
   skipSection: (lines: LoopLine[]) => void;
@@ -371,6 +379,8 @@ function stanceTurnParasRaw(
     }
     case "locked_in":
       return ["That section is locked in."];
+    case "recap":
+      return [];
     default:
       return ["Let's keep going on this section."];
   }
@@ -525,10 +535,17 @@ export function StanceChat(props: Props) {
   // verbatim, whatever re-rendered it (a remount, a late restore, a toggle).
   const said = alreadyAnswered(transcript, section.key, paras0.join(" "));
   const paras = said ? (endsInQuestion ? [] : sectionResume(transcript, section.key, section.title, freeText)) : paras0;
-  const ask = paras.join(" ");
+  const onLogicCard = r?.tier === "strong" || r?.tier === "moderate";
+  const resumeOnCard = onLogicCard && !paras.some((line) => line.startsWith("Back to "))
+    ? sectionResume(transcript, section.key, section.title, false)
+    : [];
+  const turnLines = [...paras, ...resumeOnCard];
+  const ask = turnLines.join(" ");
   // "Back to …" is only the live turn until it is written into the transcript.
   // A reload then keeps it with the cards instead of dropping it.
-  const resumeShown = paras.find((line) => line.startsWith("Back to "));
+  const dropRedConfirm = (line: string) => r?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
+  const spokenLines = turnLines.filter((line) => !dropRedConfirm(line));
+  const resumeShown = spokenLines.find((line) => line.startsWith("Back to "));
   if (resumeShown) {
     const mark = `${section.key}:${resumeShown}`;
     if (savedResume.current !== mark) {
@@ -619,10 +636,35 @@ export function StanceChat(props: Props) {
       props.onAside("content", turn, [pau(ask), you(text)], "direction");
       return "aside";
     }
-    if (!(choiceTurn && yes) && unsureReply(text)) {
+    if (kind === "recap") {
       clearSent();
-      props.onAside("content", turn, [pau(ask), you(text)], "unsure");
+      h.recapChoice?.(recapChoice(text), [you(text)]);
+      return "saved";
+    }
+    if (section.leadOffer === "open" && !(choiceTurn && yes)) {
+      const reply = leadOfferReply(text);
+      clearSent();
+      if (reply === "accept") h.acceptLeads?.([you(text)]);
+      else h.declineLeads?.([you(text)], reply === "idea" ? text : "");
       return "aside";
+    }
+    if (!(choiceTurn && yes) && explicitLeadAsk(text)) {
+      clearSent();
+      h.acceptLeads?.([you(text)]);
+      return "aside";
+    }
+    if (!(choiceTurn && yes) && unsureReply(text)) {
+      const warmed = transcript.some((line) => line.k === section.key && line.text.includes("a program, a change, or a result"));
+      const trigger = leadTrigger({ kind: section.kind, text, offerShown: Boolean(section.leadOffer), warmUpThisTurn: !warmed });
+      clearSent();
+      if (trigger === "offer") {
+        h.showLeadOffer?.([you(text)]);
+        return "aside";
+      }
+      if (!warmed) {
+        props.onAside("content", turn, [pau(ask), you(text)], "unsure");
+        return "aside";
+      }
     }
     if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
@@ -810,8 +852,8 @@ export function StanceChat(props: Props) {
   // Pau lines at the very end belong to the current reply.
   let trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
   // A red card is the alert, not a lock question. Pattern 9 copy is unchanged.
-  if (kind === "logic_result" && r?.tier === "strong") {
-    trailing = trailing.filter((line) => !line.startsWith("Your note:"));
+  if (r?.tier === "strong") {
+    trailing = trailing.filter((line) => !line.startsWith("Your note:") && !/comfortable moving forward/i.test(line));
   }
   // Lock sits under the read-back of their note, never under the teach that asked for it.
   const readBackOnScreen = trailing.some((line) => line.startsWith("Your note:"));
@@ -825,15 +867,15 @@ export function StanceChat(props: Props) {
   // Locked sections and earlier turns live in the skeleton and "Past chat", never above the prompt.
   const focusFrom = focus.focused ? mountAt : 0;
   const groups = allGroups.filter((g) => g.k === section.key && g.start >= focusFrom);
-  const confirmParas = kind === "confirm" ? (readBackOnScreen ? [] : turnParas) : paras;
+  const confirmParas = kind === "confirm" ? (readBackOnScreen || r?.tier === "strong" ? [] : turnParas) : spokenLines;
   const asideShown = asideParas.filter((line) => !trailing.includes(line));
   const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideShown, ...confirmParas]) : [...trailing, ...asideShown, ...confirmParas];
   const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
   // eslint-disable-next-line react-hooks/refs -- latest screen text for her tools
-  screenRef.current = [...trailing, ...asideShown, ...paras].join(" ");
+  screenRef.current = [...trailing, ...asideShown, ...confirmParas].join(" ");
   const speak: SpeakItem[] = rtMode ? [] : [
     { key: "s2:intro", text: `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
-    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideShown, ...paras].join(" "), turn: true },
+    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideShown, ...confirmParas].join(" "), turn: true },
   ];
   const showIntro = attachIntro && allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
   // QA 6:44 PM: the focused view (#63) is one exchange: their latest message, then her reply.
@@ -867,7 +909,7 @@ export function StanceChat(props: Props) {
     mergeChatLog(props.earlierLog ?? [], [
       ...entriesFromTranscript(transcript),
       ...asideParas.map((text, index) => ({ id: `aside:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
-      ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
+      ...spokenLines.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
       ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
     ]),
     cardText ? [{ sectionKey: section.key, text: cardText }] : [],
@@ -1052,7 +1094,7 @@ export function StanceChat(props: Props) {
 
           {kind === "confirm" ? (
             <>
-              {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r ? (
+              {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r && !asideHere ? (
                 <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined} data-logic-settled="">
                   <LogicCheckpoint
                     phase={r.tier === "strong" ? "strong" : "moderate"}
@@ -1127,7 +1169,7 @@ export function StanceChat(props: Props) {
             </Choices>
           ) : null}
 
-          {kind === "logic_result" && r ? (
+          {kind === "logic_result" && r && !asideHere ? (
             <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined}>
               <LogicCheckpoint
                 phase={r.tier}

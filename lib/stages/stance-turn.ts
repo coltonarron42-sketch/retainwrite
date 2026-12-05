@@ -25,6 +25,7 @@ export type StanceTurnKind =
   | "logic_opener"
   | "logic_result"
   | "locked_in"
+  | "recap"
   | "none";
 
 export type StanceTurnInput = {
@@ -33,6 +34,8 @@ export type StanceTurnInput = {
   status: string;
   hasLogic: boolean;
   logicRevealed: boolean;
+  /** Set after the lock, until they skip the recap or go deeper. */
+  recap?: "ask" | "deeper" | "done" | null;
 };
 
 /**
@@ -45,6 +48,7 @@ export function stanceTurnFor(
   s: StanceTurnInput,
   opts: { hasCard: boolean; personalized: boolean; hasBatch: boolean },
 ): StanceTurnKind {
+  if (s.recap === "ask" || s.recap === "deeper") return "recap";
   if (s.loopStep === "teach") {
     if (s.mode === "lesson") return opts.hasCard ? "teach_card" : "none";
     return "mirror";
