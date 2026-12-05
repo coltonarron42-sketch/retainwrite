@@ -442,6 +442,7 @@ export function StanceChat(props: Props) {
   const rtMode = rtFlag === true;
   const sendNowRef = useRef<(text: string, fromVoice?: boolean) => Promise<string>>(async () => "none");
   const screenRef = useRef("");
+  const savedResume = useRef("");
   const noteBusy = useRef(0);
   // A replacement waiting for "Want me to swap that in?" (section:turn, the new note).
   const swapRef = useRef<{ key: string; text: string } | null>(null);
@@ -525,6 +526,17 @@ export function StanceChat(props: Props) {
   const said = alreadyAnswered(transcript, section.key, paras0.join(" "));
   const paras = said ? (endsInQuestion ? [] : sectionResume(transcript, section.key, section.title, freeText)) : paras0;
   const ask = paras.join(" ");
+  // "Back to …" is only the live turn until it is written into the transcript.
+  // A reload then keeps it with the cards instead of dropping it.
+  const resumeShown = paras.find((line) => line.startsWith("Back to "));
+  if (resumeShown) {
+    const mark = `${section.key}:${resumeShown}`;
+    if (savedResume.current !== mark) {
+      savedResume.current = mark;
+      const tell = props.onVoiceLine;
+      queueMicrotask(() => tell?.("pau", resumeShown));
+    }
+  }
 
   async function send() {
     const text = idea.trim();
@@ -814,13 +826,14 @@ export function StanceChat(props: Props) {
   const focusFrom = focus.focused ? mountAt : 0;
   const groups = allGroups.filter((g) => g.k === section.key && g.start >= focusFrom);
   const confirmParas = kind === "confirm" ? (readBackOnScreen ? [] : turnParas) : paras;
-  const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideParas, ...confirmParas]) : [...trailing, ...asideParas, ...confirmParas];
+  const asideShown = asideParas.filter((line) => !trailing.includes(line));
+  const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideShown, ...confirmParas]) : [...trailing, ...asideShown, ...confirmParas];
   const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
   // eslint-disable-next-line react-hooks/refs -- latest screen text for her tools
-  screenRef.current = [...trailing, ...asideParas, ...paras].join(" ");
+  screenRef.current = [...trailing, ...asideShown, ...paras].join(" ");
   const speak: SpeakItem[] = rtMode ? [] : [
     { key: "s2:intro", text: `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
-    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideParas, ...paras].join(" "), turn: true },
+    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideShown, ...paras].join(" "), turn: true },
   ];
   const showIntro = attachIntro && allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
   // QA 6:44 PM: the focused view (#63) is one exchange: their latest message, then her reply.
@@ -853,6 +866,7 @@ export function StanceChat(props: Props) {
   const logEntries = settleLogicCards(
     mergeChatLog(props.earlierLog ?? [], [
       ...entriesFromTranscript(transcript),
+      ...asideParas.map((text, index) => ({ id: `aside:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
       ...paras.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
       ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
     ]),

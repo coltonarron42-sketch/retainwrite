@@ -114,7 +114,7 @@ function isConfirmReply(entry: ChatLogEntry): boolean {
   return isQuickConfirm(entry.text) || isPlainYes(entry.text) || /\block it in\b/i.test(entry.text);
 }
 
-function isReadBack(text: string): boolean {
+export function isReadBackLine(text: string): boolean {
   if (LOCK_ASK.test(text) && !READ_BACK.test(text)) return false;
   return READ_BACK.test(text);
 }
@@ -131,21 +131,55 @@ export function stage1Log(input: {
   turns: { role: string; text?: string; paras?: string[] }[];
   extra?: ChatLogEntry[];
 }): ChatLogEntry[] {
-  const assignment = chatEntry("you", input.assignment ?? "", "assignment");
-  const spoken = (input.extra ?? []).filter((entry) => entry.who === "you" && !isQuickConfirm(entry.text));
-  const turns = input.turns.flatMap((turn, index) => {
-    if (turn.role === "student" || turn.role === "you") {
-      const entry = chatEntry("you", turn.text ?? "", `c:${index}`);
-      return entry ? [entry] : [];
-    }
-    if (turn.role === "pau") {
-      const entry = chatEntry("pau", (turn.paras ?? []).join(" "), `c:${index}`);
-      return entry ? [entry] : [];
-    }
-    return [];
+  const assignmentText = clean(input.assignment ?? "");
+  const seen = new Set<string>();
+  const rows: ChatLogEntry[] = [];
+  const push = (entry: ChatLogEntry | null) => {
+    if (!entry) return;
+    const key = `${entry.who}|${entry.text.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push(entry);
+  };
+  if (assignmentText) push(chatEntry("you", assignmentText, "assignment"));
+  for (const entry of input.extra ?? []) {
+    if (entry.who === "you" && !isQuickConfirm(entry.text)) push(entry);
+  }
+  input.turns.forEach((turn, index) => {
+    if (turn.role === "student" || turn.role === "you") push(chatEntry("you", turn.text ?? "", `c:${index}`));
+    else if (turn.role === "pau") push(chatEntry("pau", (turn.paras ?? []).join(" "), `c:${index}`));
   });
   const later = (input.extra ?? []).filter((entry) => entry.who !== "you" || isQuickConfirm(entry.text));
-  return mergeChatLog([...(assignment ? [assignment] : []), ...spoken, ...turns], later);
+  return mergeChatLog(rows, later);
+}
+
+/**
+ * The read-back still leads the thread when the brief arrives after the student
+ * has already said "looks good". A second copy is not added.
+ */
+export function withReadBackTurn<T extends { role: string; paras?: string[]; text?: string }>(turns: T[], paras: string[]): T[] {
+  const text = clean(paras.join(" "));
+  if (!text) return turns;
+  if (turns.some((turn) => turn.role === "pau" && isReadBackLine((turn.paras ?? []).join(" ")))) return turns;
+  return [{ role: "pau", paras } as T, ...turns];
+}
+
+/** The saved Stage 2 log: transcript, logic cards, and an aside that must survive a reload. */
+export function persistedCoachingLog(input: {
+  earlier?: ChatLogEntry[];
+  transcript?: { who: string; text: string; k?: string }[];
+  asideParas?: string[] | null;
+  asideSectionKey?: string | null;
+  cards?: { sectionKey: string; text: string }[];
+}): ChatLogEntry[] {
+  const aside = (input.asideParas ?? []).flatMap((text, index) => {
+    const entry = chatEntry("pau", text, `aside:${input.asideSectionKey ?? "x"}:${index}`, input.asideSectionKey ?? null);
+    return entry ? [entry] : [];
+  });
+  return settleLogicCards(
+    mergeChatLog(input.earlier ?? [], [...entriesFromTranscript(input.transcript ?? []), ...aside]),
+    input.cards ?? [],
+  );
 }
 
 /** One line for a logic card: the words on the card, not the pressure-test opener. */
@@ -246,7 +280,7 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
     let student: ChatLogEntry | null = null;
     for (let j = i - 1; j >= 0; j--) {
       const line = entries[j]!;
-      if (!pau && line.who === "pau" && isReadBack(line.text)) pau = line;
+      if (!pau && line.who === "pau" && isReadBackLine(line.text)) pau = line;
       else if (pau && line.who === "you" && !isConfirmReply(line) && clean(line.text).split(" ").length >= 3) {
         student = line;
         break;
@@ -270,7 +304,7 @@ export function confirmedStudentPaste(entries: ChatLogEntry[], stage: 1 | 2): Pa
 export function sectionConfirmPaste(sectionKey: string, note: string | null | undefined): PasteOffer | null {
   const text = clean(note ?? "");
   if (!sectionKey || text.split(" ").length < 3) return null;
-  if (isConfirmReply({ id: "", who: "you", text }) || isReadBack(text) || text.startsWith("Your note:")) return null;
+  if (isConfirmReply({ id: "", who: "you", text }) || isReadBackLine(text) || text.startsWith("Your note:")) return null;
   return { field: "section", text, messageId: `confirm:${sectionKey}`, sectionKey };
 }
 
