@@ -43,22 +43,41 @@ export function chatEntry(who: ChatWho, text: string, id?: string, sectionKey?: 
   return { id: id ?? `${who}:${line.slice(0, 80)}`, who, text: line, sectionKey: sectionKey ?? null };
 }
 
-/** Saved lines first. A live line already saved is not added again. */
+function turnKey(who: string, text: string): string {
+  return `${who}|${text.toLowerCase()}`;
+}
+
+/**
+ * Saved lines first. A live copy of a turn already saved is not added again.
+ * A later turn that repeats the same words is its own line.
+ */
 export function mergeChatLog(saved: ChatLogEntry[], live: ChatLogEntry[]): ChatLogEntry[] {
   const out = saved.map((entry) => ({ ...entry, text: clean(entry.text) })).filter((entry) => entry.text);
-  const seen = new Set(out.map((entry) => `${entry.who}|${entry.text.toLowerCase()}`));
+  const savedCount = new Map<string, number>();
+  for (const entry of out) {
+    const key = turnKey(entry.who, entry.text);
+    savedCount.set(key, (savedCount.get(key) ?? 0) + 1);
+  }
+  const liveCount = new Map<string, number>();
   for (const entry of live) {
     const text = clean(entry.text);
     if (!text) continue;
-    const key = `${entry.who}|${text.toLowerCase()}`;
-    if (seen.has(key)) {
+    const key = turnKey(entry.who, text);
+    const seen = (liveCount.get(key) ?? 0) + 1;
+    liveCount.set(key, seen);
+    const kept = savedCount.get(key) ?? 0;
+    if (seen <= kept) {
       if (entry.sectionKey) {
-        const prior = out.find((row) => `${row.who}|${row.text.toLowerCase()}` === key);
+        let match = 0;
+        const prior = out.find((row) => {
+          if (turnKey(row.who, row.text) !== key) return false;
+          match += 1;
+          return match === seen;
+        });
         if (prior && !prior.sectionKey) prior.sectionKey = entry.sectionKey;
       }
       continue;
     }
-    seen.add(key);
     out.push({ ...entry, text, sectionKey: entry.sectionKey ?? null });
   }
   return out;
@@ -179,12 +198,17 @@ export function persistedCoachingLog(input: {
   asideSectionKey?: string | null;
   cards?: { sectionKey: string; text: string }[];
 }): ChatLogEntry[] {
+  const transcriptEntries = entriesFromTranscript(input.transcript ?? []);
   const aside = (input.asideParas ?? []).flatMap((text, index) => {
     const entry = chatEntry("pau", text, `aside:${input.asideSectionKey ?? "x"}:${index}`, input.asideSectionKey ?? null);
-    return entry ? [entry] : [];
+    if (!entry) return [];
+    const already = transcriptEntries.some(
+      (row) => row.who === entry.who && row.text.toLowerCase() === entry.text.toLowerCase() && (row.sectionKey ?? null) === (entry.sectionKey ?? null),
+    );
+    return already ? [] : [entry];
   });
   return settleLogicCards(
-    mergeChatLog(input.earlier ?? [], [...entriesFromTranscript(input.transcript ?? []), ...aside]),
+    mergeChatLog(input.earlier ?? [], [...transcriptEntries, ...aside]),
     input.cards ?? [],
   );
 }
@@ -277,12 +301,29 @@ function cardIdentity(sectionKey: string, text: string): string {
  * Each card stays where it first appeared. Fragments of that same card collapse
  * into its own line. A later card never rewrites an earlier one.
  */
+function isBackToLine(text: string): boolean {
+  return /^back to\b/i.test(clean(text));
+}
+
+/** A red card in the log or in the card list. A later moderate card does not clear it. */
+function strongCardSections(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const card of cards) {
+    if (card.text.includes(LOGIC_STRONG_HEADLINE)) keys.add(card.sectionKey);
+  }
+  for (const entry of entries) {
+    if (entry.sectionKey && entry.text.includes(LOGIC_STRONG_HEADLINE)) keys.add(entry.sectionKey);
+  }
+  return keys;
+}
+
 export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): ChatLogEntry[] {
   const seen = new Set<string>();
+  const strongSections = strongCardSections(entries, cards);
   const out: ChatLogEntry[] = [];
   for (const entry of entries) {
     const key = entry.sectionKey ?? "";
-    const strongHere = cards.some((card) => card.sectionKey === key && card.text.includes(LOGIC_STRONG_HEADLINE));
+    const strongHere = strongSections.has(key);
     if (strongHere && (entry.text.startsWith("Your note:") || /comfortable moving forward/i.test(entry.text))) continue;
     const match = key ? cards.find((card) => card.sectionKey === key && isLogicCardPiece(entry.text, card.text)) : undefined;
     if (match) {
@@ -306,6 +347,20 @@ export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: s
     if (at >= 0) out.splice(at + 1, 0, row);
     else out.push(row);
     seen.add(id);
+  }
+  return moveBackToBelowCard(out);
+}
+
+/** A Back-to line sitting directly above its card moves under the card. Later lines stay put. */
+function moveBackToBelowCard(entries: ChatLogEntry[]): ChatLogEntry[] {
+  const out = [...entries];
+  for (let i = 0; i < out.length - 1; i++) {
+    const here = out[i]!;
+    const next = out[i + 1]!;
+    if (!isBackToLine(here.text) || !next.id.startsWith("logic:")) continue;
+    if ((here.sectionKey ?? null) !== (next.sectionKey ?? null)) continue;
+    out[i] = next;
+    out[i + 1] = here;
   }
   return out;
 }

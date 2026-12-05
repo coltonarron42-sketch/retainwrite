@@ -867,7 +867,9 @@ export function StanceChat(props: Props) {
   // Locked sections and earlier turns live in the skeleton and "Past chat", never above the prompt.
   const focusFrom = focus.focused ? mountAt : 0;
   const groups = allGroups.filter((g) => g.k === section.key && g.start >= focusFrom);
-  const confirmParas = kind === "confirm" ? (readBackOnScreen || r?.tier === "strong" ? [] : turnParas) : spokenLines;
+  const backOnCard = onLogicCard ? spokenLines.filter((line) => line.startsWith("Back to ")) : [];
+  const cardSpoken = onLogicCard ? spokenLines.filter((line) => !line.startsWith("Back to ")) : spokenLines;
+  const confirmParas = kind === "confirm" ? (readBackOnScreen || r?.tier === "strong" ? [] : turnParas) : cardSpoken;
   const asideShown = asideParas.filter((line) => !trailing.includes(line));
   const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideShown, ...confirmParas]) : [...trailing, ...asideShown, ...confirmParas];
   const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
@@ -1195,6 +1197,11 @@ export function StanceChat(props: Props) {
               />
             </div>
           ) : null}
+          {backOnCard.map((line) => (
+            <p key={line} data-back-to className="text-[16px] leading-[1.6]">
+              {line}
+            </p>
+          ))}
 
           {props.thinNote ? (
             <p className="border-t border-ds-border pt-3" role="status" data-thin-note>

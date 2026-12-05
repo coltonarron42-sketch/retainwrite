@@ -74,6 +74,11 @@ describe("assignment card facts", () => {
     expect(sections).not.toContain(NOT_STATED);
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toContain("namedSectionsForCard");
-    expect(confirm).toContain('row.fieldKey === "loop_session"');
+    expect(confirm).toContain("data?.session");
+    const route = readFileSync("app/api/papers/[paperId]/autosave/route.ts", "utf8");
+    expect(route).toContain('row.field_key !== "loop_session"');
+    const fromSession = namedSectionsForCard({ sheetText: sheet, structural: null, sessionJson: JSON.stringify(session) });
+    expect(fromSession).toEqual(titles);
+    expect(namedSectionsForCard({ sheetText: sheet, structural: null, sessionJson: null })).toEqual([]);
   });
 });

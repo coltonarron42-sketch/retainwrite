@@ -154,12 +154,13 @@ export function PauPauConfirm({
     let cancelled = false;
     void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
       .then(async (res) => (res.ok ? res.json() : null))
-      .then((data: { drafts?: { fieldKey: string; text: string }[] } | null) => {
+      .then((data: { drafts?: { fieldKey: string; text: string }[]; session?: unknown } | null) => {
         if (cancelled) return;
+        const fromDrafts = data?.drafts?.find((row) => row.fieldKey === "loop_session")?.text ?? null;
         const titles = namedSectionsForCard({
           sheetText: sheetText ?? "",
           structural: reqRef.current.structuralRequirements?.value ?? null,
-          sessionJson: data?.drafts?.find((row) => row.fieldKey === "loop_session")?.text ?? null,
+          sessionJson: fromDrafts ?? (data?.session ? JSON.stringify(data.session) : null),
         });
         if (!titles.length) return;
         setNamedTitles((current) => (current.length ? current : titles));
