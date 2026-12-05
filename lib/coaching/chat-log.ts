@@ -142,14 +142,21 @@ export function stage1Log(input: {
     rows.push(entry);
   };
   if (assignmentText) push(chatEntry("you", assignmentText, "assignment"));
-  for (const entry of input.extra ?? []) {
-    if (entry.who === "you" && !isQuickConfirm(entry.text)) push(entry);
-  }
+  const extras = input.extra ?? [];
+  const youKept = extras.filter((entry) => entry.who === "you" && !isQuickConfirm(entry.text));
+  // A later chat line stays after the read-back. Only the assignment itself leads it.
+  const early = assignmentText
+    ? youKept.filter((entry) => clean(entry.text).toLowerCase() === assignmentText.toLowerCase())
+    : youKept.slice(0, 1);
+  const deferred = assignmentText
+    ? youKept.filter((entry) => clean(entry.text).toLowerCase() !== assignmentText.toLowerCase())
+    : youKept.slice(1);
+  for (const entry of early) push(entry);
   input.turns.forEach((turn, index) => {
     if (turn.role === "student" || turn.role === "you") push(chatEntry("you", turn.text ?? "", `c:${index}`));
     else if (turn.role === "pau") push(chatEntry("pau", (turn.paras ?? []).join(" "), `c:${index}`));
   });
-  const later = (input.extra ?? []).filter((entry) => entry.who !== "you" || isQuickConfirm(entry.text));
+  const later = [...extras.filter((entry) => entry.who !== "you" || isQuickConfirm(entry.text)), ...deferred];
   return mergeChatLog(rows, later);
 }
 
@@ -325,6 +332,11 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
     }
     if (!pau || !student) continue;
     if (offers.some((offer) => offer.messageId === pau.id)) continue;
+    const assignment = stage === 1 ? entries.find((entry) => entry.id === "assignment" && entry.who === "you") : undefined;
+    if (assignment && clean(assignment.text).split(" ").length >= 3) {
+      offers.push({ field: "assignment", text: assignment.text, messageId: pau.id, sectionKey: null });
+      continue;
+    }
     const field = fieldFor(pau.text, stage);
     const sectionKey = field === "section" ? (student.sectionKey ?? pau.sectionKey ?? null) : null;
     if (field === "section" && !sectionKey) continue;

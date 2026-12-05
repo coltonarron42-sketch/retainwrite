@@ -68,6 +68,44 @@ export function sessionForNamedTitles(input: { assignmentText: string; titles: s
   };
 }
 
+/** Titles saved on the loop session. The session itself stays free of card fields. */
+export function namedTitlesFromSession(session: unknown): string[] {
+  if (!session || typeof session !== "object") return [];
+  const sections = (session as { sections?: unknown }).sections;
+  if (!Array.isArray(sections)) return [];
+  const titles: string[] = [];
+  for (const item of sections) {
+    if (!item || typeof item !== "object") continue;
+    const title = String((item as { title?: unknown }).title ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (title) titles.push(title);
+  }
+  return titles;
+}
+
+/**
+ * Sections for the Stage 1 card after a reload. The sheet's own list wins.
+ * Otherwise the titles are the ones already saved on loop_session.
+ */
+export function namedSectionsForCard(input: {
+  sheetText?: string | null;
+  structural?: string[] | null;
+  sessionJson?: string | null;
+}): string[] {
+  const fromSheet = assignmentSections({
+    sheetText: input.sheetText ?? "",
+    structuralRequirements: input.structural ?? null,
+  });
+  if (fromSheet.length) return [];
+  if (!input.sessionJson) return [];
+  try {
+    return namedTitlesFromSession(JSON.parse(input.sessionJson));
+  } catch {
+    return [];
+  }
+}
+
 /** A section list the student typed, not a normal sentence. One short name counts. */
 export function utteranceNamesSections(text: string, titles: string[]): boolean {
   if (!titles.length) return false;

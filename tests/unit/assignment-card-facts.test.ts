@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AssignmentSummaryCard } from "@/components/stages/stage1/assignment-summary-card";
 import { extractedField, emptyRequirements } from "@/lib/assignment/schema";
+import { namedSectionsForCard, sessionForNamedTitles } from "@/lib/coaching/named-session";
+import { plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
 import { NOT_STATED, summaryCardFacts } from "@/lib/stage1/summary-card";
 
 describe("assignment card facts", () => {
@@ -38,5 +42,38 @@ describe("assignment card facts", () => {
     expect(sections).toContain("Introduction");
     expect(sections).toContain("Conclusion");
     expect(sections).not.toContain(NOT_STATED);
+  });
+
+  it("keeps sections named in chat on the card after the saved session reloads", () => {
+    const sheet = "Explain how the New Deal expanded federal power. Write 3 pages, double spaced.";
+    const said = "Introduction, Relief and the WPA, and Conclusion";
+    const titles = plansFromStudentSections(said).map((plan) => plan.title);
+    expect(titles).toEqual(["Introduction", "Relief and the WPA", "Conclusion"]);
+    const session = sessionForNamedTitles({ assignmentText: sheet, titles, utterance: said });
+    const saved = autosaveDraftRows({ fieldKey: "loop_session", text: said, session });
+    const raw = saved.find((row) => row.fieldKey === "loop_session")!.draftText;
+    expect(raw).not.toContain("structuralRequirements");
+    const restored = namedSectionsForCard({ sheetText: sheet, structural: null, sessionJson: raw });
+    expect(restored).toEqual(titles);
+    expect(namedSectionsForCard({ sheetText: sheet, structural: ["Introduction", "Conclusion"], sessionJson: raw })).toEqual([]);
+    const req = emptyRequirements();
+    req.formattingRules = extractedField(["double spaced"], 0.7, "double spaced");
+    const facts = summaryCardFacts(req, sheet, restored);
+    expect(facts.sections.map((section) => section.title)).toEqual(titles);
+    expect(facts.spacing).toBe("Double spaced");
+    const html = renderToStaticMarkup(
+      createElement(AssignmentSummaryCard, {
+        requirements: req,
+        sheetText: sheet,
+        namedSections: restored,
+        onConfirm: () => undefined,
+      }),
+    );
+    const sections = html.slice(html.indexOf(">Sections<"), html.indexOf(">Length<"));
+    expect(sections).toContain("Relief and the WPA");
+    expect(sections).not.toContain(NOT_STATED);
+    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
+    expect(confirm).toContain("namedSectionsForCard");
+    expect(confirm).toContain('row.fieldKey === "loop_session"');
   });
 });

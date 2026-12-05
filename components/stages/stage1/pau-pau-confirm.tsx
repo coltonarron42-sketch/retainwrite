@@ -8,7 +8,7 @@ import { DsButton } from "@/components/ui/ds-button";
 import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
 import { extractFileText } from "@/lib/assignment/client-extract";
 import { markFieldConfirmed } from "@/lib/assignment/confirm";
-import { sessionForNamedTitles, utteranceNamesSections } from "@/lib/coaching/named-session";
+import { namedSectionsForCard, sessionForNamedTitles, utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { isReadBackLine, withReadBackTurn } from "@/lib/coaching/chat-log";
 import { persistField } from "@/lib/papers/persist";
@@ -148,6 +148,27 @@ export function PauPauConfirm({
   useEffect(() => {
     reqRef.current = requirements;
   }, [requirements]);
+
+  // The names were saved on loop_session. The card reads them again after a reload.
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { drafts?: { fieldKey: string; text: string }[] } | null) => {
+        if (cancelled) return;
+        const titles = namedSectionsForCard({
+          sheetText: sheetText ?? "",
+          structural: reqRef.current.structuralRequirements?.value ?? null,
+          sessionJson: data?.drafts?.find((row) => row.fieldKey === "loop_session")?.text ?? null,
+        });
+        if (!titles.length) return;
+        setNamedTitles((current) => (current.length ? current : titles));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId, sheetText]);
 
   useEffect(() => {
     if (!sendRef) return;
