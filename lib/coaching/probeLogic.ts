@@ -53,18 +53,6 @@ export function afterContinueAnyway(): { loopStep: "confirm"; continued: true; s
   return { loopStep: "confirm", continued: true, status: "open", logicRevealed: true, showWarning: true };
 }
 
-/**
- * A later moderate check must not replace a red alert already on the section.
- * A new strong result, or a pass, still updates the saved check.
- */
-export function keepRedAlert<T extends { result: { tier: string } }>(
-  existing: T | null | undefined,
-  next: T | null | undefined,
-): T | null {
-  if (existing?.result.tier === "strong" && next?.result.tier === "moderate") return existing;
-  return next ?? null;
-}
-
 /** The confirm read-back is not written onto a section that has or had a Logic alert. */
 export function withoutAlertReadBack<T extends { who: string; text: string }>(lines: T[], hadAlert: boolean): T[] {
   if (!hadAlert) return lines;

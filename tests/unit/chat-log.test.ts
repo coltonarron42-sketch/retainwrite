@@ -358,7 +358,7 @@ describe("paste only the student's confirmed words", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
-    expect(loop).toContain("logicCardText(item.logic?.result)");
+    expect(loop).toContain("sectionLogicCards(item)");
     expect(readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8")).toContain("setStancePaste(offer.text)");
     expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain('!line.startsWith("Your note:")');
     expect(loop).toContain("fieldKey: CHAT_LOG_KEY");

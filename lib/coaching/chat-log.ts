@@ -218,7 +218,7 @@ export function persistedCoachingLog(input: {
   transcript?: { who: string; text: string; k?: string }[];
   asideParas?: string[] | null;
   asideSectionKey?: string | null;
-  cards?: { sectionKey: string; text: string }[];
+  cards?: { sectionKey: string; text: string; anchorId?: string | null }[];
 }): ChatLogEntry[] {
   const transcriptEntries = entriesFromTranscript(input.transcript ?? []);
   const aside = (input.asideParas ?? []).flatMap((text, index) => {
@@ -245,6 +245,44 @@ export function logicCardText(result: { tier?: string | null; reason?: string | 
 }
 
 /** A logic card's own words, so the thread shows the card and not only the resume line. */
+export type LogicAlert = { text: string; anchorId: string };
+
+/** The first strong alert keeps its anchor. A later check does not move it. */
+export function stampLogicAlert(
+  existing: LogicAlert | null | undefined,
+  logic: { tier?: string | null; reason?: string | null } | null | undefined,
+  anchorId: string | null,
+): LogicAlert | null {
+  if (existing?.text && existing.anchorId) return existing;
+  if (logic?.tier !== "strong" || !anchorId) return existing ?? null;
+  const text = logicCardText(logic);
+  if (!text) return existing ?? null;
+  return { text, anchorId };
+}
+
+/** Transcript id of the latest student line in this section. Stable while lines are only appended. */
+export function transcriptAnchorId(lines: { k?: string; who?: string }[], sectionKey: string): string | null {
+  let index = -1;
+  lines.forEach((line, i) => {
+    if (line.k === sectionKey && line.who === "you") index = i;
+  });
+  return index >= 0 ? `t:${sectionKey}:${index}` : null;
+}
+
+export function sectionLogicCards(section: {
+  key: string;
+  logic?: { result?: { tier?: string | null; reason?: string | null } | null } | null;
+  logicAlert?: LogicAlert | null;
+}): { sectionKey: string; text: string; anchorId?: string | null }[] {
+  const cards: { sectionKey: string; text: string; anchorId?: string | null }[] = [];
+  if (section.logicAlert?.text) {
+    cards.push({ sectionKey: section.key, text: section.logicAlert.text, anchorId: section.logicAlert.anchorId });
+  }
+  const current = logicCardText(section.logic?.result);
+  if (current && current !== section.logicAlert?.text) cards.push({ sectionKey: section.key, text: current });
+  return cards;
+}
+
 export function logicCardEntry(result: { tier?: string | null; reason?: string | null } | null | undefined, sectionKey?: string | null): ChatLogEntry | null {
   const text = logicCardText(result);
   if (!text || !result?.tier) return null;
@@ -339,7 +377,26 @@ function strongCardSections(entries: ChatLogEntry[], cards: { sectionKey: string
   return keys;
 }
 
-export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string }[]): ChatLogEntry[] {
+function placeAnchoredAlerts(
+  entries: ChatLogEntry[],
+  cards: { sectionKey: string; text: string; anchorId?: string | null }[],
+): ChatLogEntry[] {
+  let out = entries;
+  for (const card of cards) {
+    if (!card.anchorId || !card.text.includes(LOGIC_STRONG_HEADLINE)) continue;
+    if (!out.some((entry) => entry.id === card.anchorId)) continue;
+    const without = out.filter((entry) => !(entry.sectionKey === card.sectionKey && entry.text.includes(LOGIC_STRONG_HEADLINE)));
+    const anchorAt = without.findIndex((entry) => entry.id === card.anchorId);
+    if (anchorAt < 0) continue;
+    const row = chatEntry("pau", card.text, `logic-anchor:${card.sectionKey}`, card.sectionKey);
+    if (!row) continue;
+    without.splice(anchorAt + 1, 0, row);
+    out = without;
+  }
+  return out;
+}
+
+export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: string; text: string; anchorId?: string | null }[]): ChatLogEntry[] {
   const seen = new Set<string>();
   const strongSections = strongCardSections(entries, cards);
   const out: ChatLogEntry[] = [];
@@ -370,7 +427,7 @@ export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: s
     else out.push(row);
     seen.add(id);
   }
-  return moveBackToBelowCard(out);
+  return moveBackToBelowCard(placeAnchoredAlerts(out, cards));
 }
 
 /** A Back-to line sitting directly above its card moves under the card. Later lines stay put. */

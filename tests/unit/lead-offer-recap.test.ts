@@ -5,8 +5,10 @@ import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger
 import { RECAP_ASK, lockAdvance, lockSave, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
-import { keepRedAlert, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
+import { stampLogicAlert, transcriptAnchorId } from "@/lib/coaching/chat-log";
+import { withoutAlertReadBack } from "@/lib/coaching/probeLogic";
 import { noteReadBack } from "@/lib/coaching/researchCopy";
+import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 
 describe("research leads on demand", () => {
   it("does not treat a usable idea as a trigger", () => {
@@ -281,18 +283,23 @@ describe("red card log leftovers", () => {
     expect(third.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
   });
 
-  it("keeps the Logic alert after Continue anyway, a new claim, and two reloads", () => {
+  it("after Continue anyway a new claim gets a Pau reply and the alert stays anchored", () => {
     const sky = "The sky is green and that proves the New Deal expanded federal power.";
-    const nextClaim = "The New Deal worked because everyone got a job.";
+    const nextClaim = "The New Deal worked because everyone got a job and that shows the change.";
     const strongReason = "The sky is green doesn't prove the New Deal expanded federal power.";
     const moderateReason = "Claims about everyone are hard to back up.";
-    const strong: { result: { tier: "pass" | "moderate" | "strong"; reason: string } } = { result: { tier: "strong", reason: strongReason } };
-    const moderate: { result: { tier: "pass" | "moderate" | "strong"; reason: string } } = { result: { tier: "moderate", reason: moderateReason } };
-    expect(keepRedAlert(strong, moderate)).toBe(strong);
-    expect(keepRedAlert(strong, moderate)?.result.tier).toBe("strong");
+    const strong = logicCardText({ tier: "strong", reason: strongReason })!;
+    const moderate = logicCardText({ tier: "moderate", reason: moderateReason })!;
+    expect(strong).toContain(LOGIC_ALERT_LABEL);
+    expect(strong).toContain(LOGIC_STRONG_HEADLINE);
+    expect(strong).toContain(LOGIC_STRONG_DETAIL);
+    const firstTranscript = [{ who: "you", text: sky, k: "intro" }];
+    const anchor = transcriptAnchorId(firstTranscript, "intro");
+    const alert = stampLogicAlert(null, { tier: "strong", reason: strongReason }, anchor);
+    expect(alert?.anchorId).toBe("t:intro:0");
+    const kept = stampLogicAlert(alert, { tier: "moderate", reason: moderateReason }, "t:intro:2");
+    expect(kept).toEqual(alert);
     const readBack = noteReadBack(nextClaim);
-    expect(readBack).toMatch(/^Your note: /);
-    expect(readBack).toMatch(/Are you comfortable moving forward with this\?$/);
     const written = withoutAlertReadBack(
       [
         { who: "pau", text: readBack },
@@ -301,28 +308,41 @@ describe("red card log leftovers", () => {
       true,
     );
     expect(written.map((line) => line.text)).toEqual([nextClaim]);
-    const card = logicCardText(strong.result)!;
-    expect(card).toContain(LOGIC_ALERT_LABEL);
-    expect(card).toContain(LOGIC_STRONG_HEADLINE);
-    expect(card).toContain(LOGIC_STRONG_DETAIL);
     const transcript = [
       { who: "you", text: sky, k: "intro" },
       { who: "pick", text: "Continue anyway", k: "intro" },
-      ...written.map((line) => ({ ...line, k: "intro" })),
+      { who: "you", text: nextClaim, k: "intro" },
     ];
-    const cards = [{ sectionKey: "intro", text: card }];
+    const cards = [
+      { sectionKey: "intro", text: strong, anchorId: alert!.anchorId },
+      { sectionKey: "intro", text: moderate },
+    ];
     const first = persistedCoachingLog({ transcript, cards });
+    const reply = stanceTurnParas("logic_result", {
+      section: { key: "intro", title: "Introduction", needs: "", mode: "lesson", status: "open", concept: null, teachAspect: null, chosenLead: null, logic: { result: { tier: "moderate", reason: moderateReason, alternativeAngles: [] } } },
+      card: null,
+      mirrorAsk: "",
+      activeTrigger: null,
+    });
+    expect(reply.join(" ")).toMatch(/thought before you move on|real talk|wrinkle|second look/i);
+    expect(reply.join(" ")).toContain(moderateReason);
+    const alertAt = first.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE));
+    const skyAt = first.findIndex((entry) => entry.text === sky);
+    const claimAt = first.findIndex((entry) => entry.text === nextClaim);
+    const replyAt = first.findIndex((entry) => entry.text === moderate);
+    expect(alertAt).toBe(skyAt + 1);
+    expect(claimAt).toBeGreaterThan(alertAt);
+    expect(replyAt).toBeGreaterThan(claimAt);
     const second = persistedCoachingLog({ earlier: parseChatLog(serializeChatLog(first)), transcript, cards });
     const third = persistedCoachingLog({ earlier: parseChatLog(serializeChatLog(second)), transcript, cards });
-    expect(third.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
-    expect(third.some((entry) => entry.text.includes(LOGIC_ALERT_LABEL))).toBe(true);
+    expect(third.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(third.findIndex((entry) => entry.text === sky) + 1);
+    expect(third.findIndex((entry) => entry.text === moderate)).toBeGreaterThan(third.findIndex((entry) => entry.text === nextClaim));
     expect(third.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
-    expect(third.some((entry) => entry.text.startsWith("Your note:"))).toBe(false);
-    expect(third.some((entry) => entry.text === nextClaim)).toBe(true);
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
-    expect(loop).toContain("keepRedAlert");
-    expect(loop).toContain("withoutAlertReadBack");
-    expect(loop).toContain("LOGIC_STRONG_HEADLINE");
+    expect(loop).toContain("stampLogicAlert");
+    expect(loop).toContain("const loopStep = step.loopStep");
+    expect(loop).not.toContain("keepRedAlert");
+    expect(loop).not.toContain("keepAlert");
   });
 });
 
