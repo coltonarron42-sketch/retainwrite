@@ -25,7 +25,7 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { ReplayButton, SpeakNew } from "@/components/stages/stage1/voice";
-import type { AssignmentRequirements, ProvidedReading } from "@/lib/assignment/schema";
+import { extractedField, type AssignmentRequirements, type ProvidedReading } from "@/lib/assignment/schema";
 import { decisionQuestion, looksLikePastedReading, pastedReadingParas, mayNeedLookup, parseStance, summaryParas, withoutDarkWeb, type MaterialSummary, type ReadbackPlain } from "@/lib/stage1/paper-context";
 import {
   COACH_NAME,
@@ -127,6 +127,7 @@ export function PauPauConfirm({
 }: Props) {
   const materialShownRef = useRef(false);
   const [draft, setDraft] = useState("");
+  const [namedTitles, setNamedTitles] = useState<string[]>([]);
   const [pasteHeld, setPasteHeld] = useState(false);
   useEffect(() => {
     if (!insertText) return;
@@ -296,6 +297,8 @@ export function PauPauConfirm({
         return;
       }
       push({ role: "pau", paras: [namedSectionsAck(titles)] });
+      setNamedTitles(titles);
+      onChange({ ...reqRef.current, structuralRequirements: extractedField(titles, 0.9, text) });
       return;
     }
 
@@ -608,6 +611,7 @@ export function PauPauConfirm({
         <AssignmentSummaryCard
           requirements={requirements}
           sheetText={sheetText}
+          namedSections={namedTitles}
           onConfirm={onConfirm}
           confirming={confirming}
           confirmLabel={confirmLabel}
