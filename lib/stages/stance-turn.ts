@@ -57,7 +57,9 @@ export function stanceTurnFor(
   if (s.loopStep === "probe") return "probe";
   if (s.loopStep === "search") {
     if (!opts.personalized) return "name_lead";
-    return opts.hasBatch ? "pick_lead" : "none";
+    if (opts.hasBatch) return "pick_lead";
+    // No stored pages: stay on the idea turn. An empty search is not a card.
+    return "probe";
   }
   if (s.loopStep === "summarize") return "summarize";
   if (s.loopStep === "select") return "select";

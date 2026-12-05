@@ -23,8 +23,13 @@ export function nextOpenSection(sections: { status: string }[], index: number): 
  * Keep an in-progress section. If the restored index is locked (or missing)
  * and later work remains, open that work instead.
  */
-export function resumeCoachingIndex(sections: { status: string }[], index: number): number {
-  if (isOpenSection(sections[index])) return index;
+export function resumeCoachingIndex(
+  sections: { status: string; recap?: "ask" | "deeper" | "done" | null }[],
+  index: number,
+): number {
+  const here = sections[index];
+  if (here && (here.recap === "ask" || here.recap === "deeper")) return index;
+  if (isOpenSection(here)) return index;
   const next = nextOpenSection(sections, index);
   if (next >= 0) return next;
   return index >= 0 ? index : 0;

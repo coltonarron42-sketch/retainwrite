@@ -235,8 +235,8 @@ describe("three body idks never lock an empty note", () => {
       why: null,
       general: false,
     });
-    expect(titled[0]).toMatch(/^the New Deal covers /);
-    expect(titled[1]).toBe("The professor is testing whether you can show what the New Deal means in this section.");
+    expect(titled[0]).toMatch(/^The New Deal covers /);
+    expect(titled[1]).toBe("The New Deal is a set of federal programs.");
     const claim = recapDeeperLines({
       concept: "A claim",
       job: "Show one program.",

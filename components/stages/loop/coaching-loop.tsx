@@ -68,6 +68,7 @@ import {
   LOGIC_STRONG_HEADLINE,
   OFF_TOPIC_ASIDE,
   logicCheckFromNotes,
+  looksLikeLogicClaim,
   notesOnPrompt,
   type FinalizedLogic,
 } from "@/lib/coaching/logicCheck";
@@ -965,7 +966,7 @@ export function CoachingLoop({
       demoMode: !persist,
       northstar: pctxRef.current?.northstar ?? null,
     });
-    const exit = resumeAfterStanceLock({
+    let exit = resumeAfterStanceLock({
       legacyOutline,
       target: target.kind,
       sectionKey: target.kind === "section" ? sections[target.index]?.key ?? null : section.key,
@@ -993,6 +994,8 @@ export function CoachingLoop({
         recap: "ask",
         taught: { concept: recapTeach.concept, parts: recapTeach.parts, definition: recapTeach.definition },
       };
+      // Reload opens this recap, not the next section. Chips stay with the ask.
+      exit = { ...exit, resume: { ...exit.resume, sectionKey: section.key } };
     } else if (step.announceNext && target.kind === "section") {
       const next = sections[nextIndex];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
@@ -1420,7 +1423,7 @@ export function CoachingLoop({
     // A Grok Voice note arrives as text (the box is empty): same checks and gates.
     const note = opts?.text ?? idea;
     if (!session || !section) return;
-    if (!note.trim() || teachRequest(note)) return;
+    if (!note.trim() || (teachRequest(note) && !looksLikeLogicClaim(note))) return;
     const probe = probeForThinNote(note);
     setThinNote(probe);
     if (opts?.replace) replacingClaim.current = true;
@@ -1434,6 +1437,7 @@ export function CoachingLoop({
     const logic = checkNotes({ ...live, ...teach }, note, null);
     const step = applyProbeLogic(probedStep, logic);
     const hadAlert =
+      logic.result.tier === "strong" ||
       live.logic?.result.tier === "strong" ||
       Boolean(live.logicAlert) ||
       ((sessionRef.current ?? session).transcript ?? []).some((line) => line.k === section.key && line.text.includes(LOGIC_STRONG_HEADLINE));
@@ -1499,24 +1503,8 @@ export function CoachingLoop({
 
   function onNameLead(text: string, more: LoopLine[]) {
     if (!section || !text.trim()) return;
-    const name = text.trim();
-    if (isOwnIdeaLead(name, section.ideas)) {
-      updateSection(section.key, { loopStep: "confirm", sourceCard: null, chosenLead: section.chosenLead && !isOwnIdeaLead(section.chosenLead, section.ideas) ? section.chosenLead : null }, { transcript: withLines(more) });
-      return;
-    }
-    updateSection(
-      section.key,
-      {
-        chosenLead: name,
-        leadTier: "safe",
-        loopStep: "summarize",
-        sourceCard: cardFromLeadResearch({ name, idea: keptIdeas(section.ideas).join(" "), concept: section.concept, rubricRef: section.rubricRef }),
-        studentUse: "",
-      },
-      { transcript: withLines(more), shownAiLeads: rememberShownLeads([name]) },
-    );
-    log("section_lead_picked");
-    clearSent(idea);
+    // A typed idea is a note. It is never a source card, even on the lead turn.
+    void onProbeSave(more, { text });
   }
 
   function onPickLead(lead: PreparedLead, more: LoopLine[]) {
@@ -1576,8 +1564,31 @@ export function CoachingLoop({
     log("lead_offer_shown");
   }
 
+  function storedLeadCandidates(item: RuntimeSection) {
+    const base = sessionRef.current ?? session;
+    return exampleLeadBatch({
+      concept: item.concept,
+      assignmentText: base?.assignmentText ?? "",
+      studentIdea: keptIdeas(item.ideas).join(" "),
+      rubricRef: item.rubricRef,
+      section: { key: item.key, title: item.title },
+      materials: (pctxRef.current?.summaries ?? []).map((row) => ({
+        title: row.title,
+        points: row.points,
+        url: row.sources?.[0]?.url ?? null,
+        fromStudent: row.kind === "reading" || row.kind === "assignment",
+      })),
+    }).candidates;
+  }
+
   function onAcceptLeads(more: LoopLine[]) {
     if (!section) return;
+    // No stored pages: stay on the idea turn. Search terms alone are not a lead.
+    if (!storedLeadCandidates(section).length) {
+      updateSection(section.key, { leadOffer: "accepted" }, { transcript: withLines(more) });
+      log("lead_offer_accepted");
+      return;
+    }
     updateSection(section.key, { leadOffer: "accepted", loopStep: "search", searchStatus: "required" }, { transcript: withLines(more) });
     log("lead_offer_accepted");
   }
@@ -2217,7 +2228,7 @@ export function CoachingLoop({
               logicRevealed: section.logicRevealed,
               recap: section.recap,
             },
-            { hasCard: Boolean(card), personalized: Boolean(examples?.personalized), hasBatch: Boolean(batch) },
+            { hasCard: Boolean(card), personalized: Boolean(examples?.personalized), hasBatch: Boolean(batch) && (examples?.candidates.length ?? 0) > 0 },
           )}
           card={card}
           followUpCard={followUp?.kind === "teach_then_ask" ? followUp.card : null}
