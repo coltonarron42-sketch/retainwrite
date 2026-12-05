@@ -256,6 +256,16 @@ export function renameMissReply(text: string, current: RoadmapRow[]): string | n
   return `I couldn't find that section. The sections now are ${list}.`;
 }
 
+/** One title from a comma list. Oxford ", and " is stripped; inner "and" in a title is not. */
+function roadmapListPart(raw: string): string {
+  return raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:and|&)\s+/i, "")
+    .replace(/[.,;:]+$/, "")
+    .trim();
+}
+
 /**
  * Rename or reorder.
  * A list splits on commas, semicolons, and new lines. The word "and" stays inside a title.
@@ -274,7 +284,7 @@ export function adjustRoadmap(text: string, current: RoadmapRow[]): RoadmapRow[]
 
   const parts = raw
     .split(/[,;\n]+/)
-    .map((part) => part.replace(/\s+/g, " ").trim())
+    .map((part) => roadmapListPart(part))
     .filter(Boolean);
   if (!parts.length) return null;
   const plans = coachingSectionsFromTitles(parts, { exact: true });
