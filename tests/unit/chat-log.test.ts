@@ -464,6 +464,36 @@ describe("a live strong card is one log line", () => {
     expect(again.findIndex((entry) => entry.text.includes("Logic alert"))).toBeLessThan(again.findIndex((entry) => entry.text === back));
     expect(again.findIndex((entry) => entry.text === back)).toBeLessThan(again.findIndex((entry) => entry.text.includes("everyone got a job")));
   });
+
+  it("keeps the off-task aside and Back to your introduction after reload", () => {
+    const aside = "This doesn't yet speak to what the assignment asks.";
+    const back = "Back to your introduction. Your call is below.";
+    const strong = logicCardText({ tier: "strong", reason: "The sky is green doesn't prove the New Deal expanded federal power." })!;
+    const transcript = [
+      { who: "you", text: "The sky is green and that proves the New Deal expanded federal power.", k: "intro" },
+      { who: "pau", text: strong, k: "intro" },
+      { who: "you", text: "The Denver Broncos won the Super Bowl in 2016.", k: "intro" },
+      { who: "pau", text: aside, k: "intro" },
+      { who: "pau", text: back, k: "intro" },
+    ];
+    const saved = persistedCoachingLog({
+      transcript,
+      asideParas: [aside],
+      asideSectionKey: "intro",
+      cards: [{ sectionKey: "intro", text: strong }],
+    });
+    const again = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(saved)),
+      transcript,
+      asideParas: [aside],
+      asideSectionKey: "intro",
+      cards: [{ sectionKey: "intro", text: strong }],
+    });
+    expect(again.filter((entry) => entry.text === aside)).toHaveLength(1);
+    expect(again.filter((entry) => entry.text === back)).toHaveLength(1);
+    expect(again.findIndex((entry) => entry.text === aside)).toBeLessThan(again.findIndex((entry) => entry.text === back));
+    expect(again.some((entry) => entry.text.includes("Logic alert"))).toBe(true);
+  });
 });
 
 describe("a late Stage 1 brief still gets Paste", () => {
