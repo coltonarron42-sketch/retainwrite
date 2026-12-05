@@ -1040,9 +1040,23 @@ export function CoachingLoop({
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
     if (save.openPapers || exit.leaveToPapers) {
+      const readyResume = save.resume ?? exit.resume;
       openMyPapers({
         opening: () => setOpeningPapers(true),
         push: () => router.push("/app"),
+        beforePush:
+          persist && readyResume
+            ? async () => {
+                await syncChain.current;
+                await persistField(paperId, {
+                  fieldKey: "loop_session",
+                  text: JSON.stringify(savedSession),
+                  submitted: true,
+                  resume: readyResume,
+                  session: savedSession,
+                });
+              }
+            : undefined,
         save: () => {
           if (!persist) return Promise.resolve(true);
           const run = () =>
@@ -1051,7 +1065,7 @@ export function CoachingLoop({
               text: JSON.stringify(savedSession),
               submitted: true,
               session: savedSession,
-              resume: save.resume ?? exit.resume,
+              resume: readyResume,
             });
           const next = syncChain.current.then(run);
           syncChain.current = next.then(() => undefined);
@@ -1605,7 +1619,7 @@ export function CoachingLoop({
     log("lead_offer_declined");
   }
 
-  function onRecapChoice(choice: "next" | "deeper" | "teach", more: LoopLine[] = []) {
+  async function onRecapChoice(choice: "next" | "deeper" | "teach", more: LoopLine[] = []) {
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     if (choice === "deeper" || choice === "teach") {
@@ -1643,7 +1657,8 @@ export function CoachingLoop({
     commit(done);
     log("section_recap_next");
     if (persist) {
-      void persistField(paperId, {
+      await syncChain.current;
+      await persistField(paperId, {
         fieldKey: "loop_session",
         text: JSON.stringify(done),
         submitted: true,
@@ -2294,6 +2309,7 @@ export function CoachingLoop({
           }}
           onAside={onAside}
           promptText={realQuestion}
+          assignmentText={session.assignmentText}
           relatedText={[session.assignmentText, section?.title ?? ""].filter(Boolean).join(" ")}
           onVoiceLine={rememberVoice}
           earlierLog={earlierLog}

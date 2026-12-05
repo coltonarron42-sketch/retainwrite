@@ -209,6 +209,24 @@ function partsOf(teach: SectionTeach): string[] {
   return ["a definition", "the parts people usually name", "a moment it shows up"];
 }
 
+/** Live recap bubbles: canonical copy from sectionRecap, without the chip ask line. */
+export function recapScreenLines(input: {
+  recap?: "ask" | "deeper" | "done" | null;
+  concept: string | null | undefined;
+  title: string;
+  job: string;
+  assignment?: string | null;
+  rubricRef?: string | null;
+  taught?: StoredLesson | null;
+  decision?: { pick?: string | null; answer?: string | null } | null;
+}): string[] {
+  if (input.recap !== "ask" && input.recap !== "deeper") return [];
+  const teach = recapTeachFor(input);
+  if (!teach) return [];
+  const raw = input.recap === "deeper" ? recapDeeperLines(teach) : sectionRecapLines(teach);
+  return raw.filter((line) => line !== RECAP_ASK);
+}
+
 export function sectionRecapLines(teach: SectionTeach): string[] {
   const concept = clean(teach.concept);
   if (isPlaceholderConcept(concept) || PLACEHOLDER.test([concept, ...teach.parts, teach.definition, teach.why ?? ""].join(" "))) return [];
