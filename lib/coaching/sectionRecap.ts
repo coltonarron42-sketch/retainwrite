@@ -77,6 +77,14 @@ function realParts(parts: string[] | null | undefined): string[] | null {
   return given;
 }
 
+/** Parts of a real teach card: more than one, and none of them is the concept repeated. */
+function distinctParts(concept: string, parts: string[]): boolean {
+  const conceptKey = clean(concept).replace(/\.+$/, "").toLowerCase();
+  const keys = parts.map((part) => part.replace(/\.+$/, "").toLowerCase());
+  if (keys.length < 2 || new Set(keys).size !== keys.length) return false;
+  return keys.every((key) => key !== conceptKey);
+}
+
 function lessonFromCard(
   card: TeachCard,
   job: string,
@@ -85,16 +93,30 @@ function lessonFromCard(
 ): SectionTeach | null {
   if (isPlaceholderConcept(card.concept)) return null;
   const parts = realParts(card.qualities);
-  if (!parts) return null;
+  if (!parts || !distinctParts(card.concept, parts)) return null;
   const why = assignmentWhy(assignment, title, card.concept);
   const blob = [card.concept, card.definition, why ?? "", ...parts].join(" ");
   if (PLACEHOLDER.test(blob)) return null;
   return { concept: card.concept, job: clean(job), parts, definition: card.definition, why, general: false };
 }
 
+/** A stored concept counts only when it is a real teach card. The job prompt is not one. */
+function lessonFromKnownConcept(
+  concept: string | null | undefined,
+  ref: string,
+  job: string,
+  title: string,
+  assignment: string | null | undefined,
+): SectionTeach | null {
+  const name = clean(concept ?? "");
+  if (!name || isPlaceholderConcept(name)) return null;
+  const card = conceptTeachCard({ decision: { pick: name, answer: "" } }, ref);
+  return card ? lessonFromCard(card, job, title, assignment) : null;
+}
+
 /**
- * The recap for one section. A stored lesson or the same conceptTeachCard
- * the section opened with wins. A placeholder or generic headings are skipped.
+ * The recap for one section. Only a real teach card with real parts.
+ * A job prompt, a placeholder, or the generic unsure lesson is skipped.
  */
 export function recapTeachFor(input: {
   concept: string | null | undefined;
@@ -107,17 +129,11 @@ export function recapTeachFor(input: {
   /** Stage 1 pick, the same input conceptTeachCard uses when the section opens. */
   decision?: { pick?: string | null; answer?: string | null } | null;
 }): SectionTeach | null {
-  const storedConcept = clean(input.taught?.concept ?? "");
-  const storedParts = realParts(input.taught?.parts);
-  if (!isGenericUnsureLesson(input.taught) && !isPlaceholderConcept(storedConcept) && storedParts) {
-    const definition = clean(input.taught?.definition ?? "");
-    const why = assignmentWhy(input.assignment, input.title, storedConcept);
-    const blob = [storedConcept, definition, why ?? "", ...storedParts].join(" ");
-    if (!PLACEHOLDER.test(blob)) {
-      return { concept: storedConcept, job: clean(input.job), parts: storedParts, definition, why, general: false };
-    }
-  }
   const ref = input.rubricRef || "lesson_concept";
+  if (!isGenericUnsureLesson(input.taught)) {
+    const fromStored = lessonFromKnownConcept(input.taught?.concept, ref, input.job, input.title, input.assignment);
+    if (fromStored) return fromStored;
+  }
   const pick = clean(input.decision?.pick ?? "");
   if (pick) {
     const fromDecision = conceptTeachCard({ decision: { pick, answer: input.decision?.answer ?? "" } }, ref);
@@ -185,11 +201,13 @@ export function sectionRecapLines(teach: SectionTeach): string[] {
   const parts = partsOf(teach);
   if (parts.every((part) => GENERIC_PARTS.has(part.toLowerCase()))) return [];
   const tag = teach.general ? " (general background)" : "";
-  const line1 = `${conceptInPhrase(concept)} covers ${parts.join(", ")}${tag}.`;
+  const phrase = conceptInPhrase(concept);
+  const line1 = `${phrase} covers ${parts.join(", ")}${tag}.`;
   const why = clean(teach.why ?? "");
   const job = clean(teach.job);
-  const line2 = why || job || `The professor is testing whether you can show what ${concept} means in this section.`;
-  return [line1, line2 === FILLER ? `The professor is testing whether you can show what ${concept} means in this section.` : line2, RECAP_ASK];
+  const fallback = `The professor is testing whether you can show what ${phrase} means in this section.`;
+  const line2 = why || job || fallback;
+  return [line1, line2 === FILLER ? fallback : line2, RECAP_ASK];
 }
 
 /** Definition, one line per part, then one question. Not a quiz. */
@@ -199,7 +217,7 @@ export function recapDeeperLines(teach: SectionTeach): string[] {
   const definition = clean(teach.definition) || `${concept} is the idea this section has to make visible.`;
   const phrase = conceptInPhrase(concept);
   const parts = partsOf(teach).map((part) => `${part}: one piece of how ${phrase} works.`);
-  return [definition, ...parts, `Which part of ${concept} fits what this section has to do?`];
+  return [definition, ...parts, `Which part of ${phrase} fits what this section has to do?`];
 }
 
 export function recapChoice(text: string): "deeper" | "next" | "teach" {

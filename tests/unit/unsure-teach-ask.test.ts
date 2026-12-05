@@ -9,7 +9,7 @@ import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/c
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
-import { directionAsk, intentReply, jobStoredLesson, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { directionAsk, intentReply, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
 import { idkFollowUp } from "@/lib/coaching/leadOffer";
 import { RECAP_ASK, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { afterProbe } from "@/lib/stages/stance-turn";
@@ -163,47 +163,99 @@ describe("three body idks never lock an empty note", () => {
     expect(confirm).toContain("if (!kept.length) return;");
   });
 
-  it("does not recap the generic unsure lesson, and recaps each section's own job", () => {
+  it("a job teach or the generic unsure lesson sets no recap", () => {
+    const jobOnly = {
+      concept: "the assigned concept",
+      title: "Relief and the WPA",
+      job: "Show one program the New Deal used.",
+    };
+    expect(recapTeachFor(jobOnly)).toBeNull();
+    expect(recapTeachFor({ ...jobOnly, taught: unsureStoredLesson("Relief and the WPA") })).toBeNull();
     expect(recapTeachFor({
-      concept: "the assigned concept",
-      title: "Relief and the WPA",
-      job: "Show one program the New Deal used.",
-      taught: unsureStoredLesson("Relief and the WPA"),
+      ...jobOnly,
+      taught: {
+        concept: "Show one program the New Deal used",
+        parts: ["Show one program the New Deal used"],
+        definition: "Show one program the New Deal used is what this section has to make clear.",
+      },
     })).toBeNull();
-    const body = jobStoredLesson("Show one program the New Deal used.");
-    const close = jobStoredLesson("Pull the argument together and say why it matters.");
-    const bodyLines = sectionRecapLines(recapTeachFor({
-      concept: "the assigned concept",
-      title: "Relief and the WPA",
-      job: "Show one program the New Deal used.",
-      taught: body,
-    })!);
-    const closeLines = sectionRecapLines(recapTeachFor({
+    const otherJob = recapTeachFor({
       concept: "the assigned concept",
       title: "Conclusion",
       job: "Pull the argument together and say why it matters.",
-      taught: close,
-    })!);
+      taught: {
+        concept: "Pull the argument together and say why it matters",
+        parts: ["Pull the argument together and say why it matters"],
+        definition: "Pull the argument together and say why it matters is what this section has to make clear.",
+      },
+    });
+    expect(otherJob).toBeNull();
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const aside = loop.slice(loop.indexOf("async function onAside"), loop.indexOf("function onDiscuss"));
+    expect(aside).not.toContain("jobStoredLesson");
+    expect(aside).not.toContain("taught:");
+    expect(loop).not.toContain("unsureStoredLesson(section.title)");
+    expect(loop).not.toContain("jobStoredLesson");
+  });
+
+  it("a real teach card recaps distinct parts, and I'm ready on the last section opens My Papers", () => {
+    const body = recapTeachFor({
+      concept: "the assigned concept",
+      title: "Relief and the WPA",
+      job: "Show one program the New Deal used.",
+      decision: { pick: "servant leadership", answer: "" },
+    });
+    const close = recapTeachFor({
+      concept: "transformational leadership",
+      title: "Conclusion",
+      job: "Pull the argument together and say why it matters.",
+    });
+    expect(body).not.toBeNull();
+    expect(close).not.toBeNull();
+    expect(body!.parts.length).toBeGreaterThan(1);
+    expect(new Set(body!.parts.map((part) => part.toLowerCase())).size).toBe(body!.parts.length);
+    for (const part of body!.parts) expect(part.toLowerCase()).not.toBe(body!.concept.toLowerCase());
+    const bodyLines = sectionRecapLines(body!);
+    const closeLines = sectionRecapLines(close!);
+    expect(bodyLines[0]).toContain("Listening before deciding");
+    expect(bodyLines[0]).not.toContain("Show one program the New Deal used covers");
     expect(bodyLines[0]).not.toBe(closeLines[0]);
     expect(bodyLines.at(-1)).toBe(RECAP_ASK);
     expect(closeLines.at(-1)).toBe(RECAP_ASK);
     expect(bodyLines.join(" ") + closeLines.join(" ")).not.toMatch(/\bA claim\b/);
-    const deeper = recapDeeperLines(recapTeachFor({
-      concept: "the assigned concept",
-      title: "Relief and the WPA",
-      job: "Show one program the New Deal used.",
-      taught: body,
-    })!);
-    expect(deeper.join(" ")).toMatch(/how show one program the new deal used works/i);
-    expect(deeper.join(" ")).not.toMatch(/how A claim works/);
-    const loop = read("components/stages/loop/coaching-loop.tsx");
-    expect(loop).toContain("jobStoredLesson(section.needs)");
-    expect(loop).not.toContain("unsureStoredLesson(section.title)");
+    const deeper = recapDeeperLines(body!);
+    expect(deeper.join(" ")).toMatch(/how servant leadership works/i);
+    expect(deeper.join(" ")).not.toMatch(/how A claim works|how Show one program/i);
+    expect(deeper.at(-1)).toBe("Which part of servant leadership fits what this section has to do?");
+    const titled = sectionRecapLines({
+      concept: "The New Deal",
+      job: "",
+      parts: ["public works", "relief checks"],
+      definition: "The New Deal is a set of federal programs.",
+      why: null,
+      general: false,
+    });
+    expect(titled[0]).toMatch(/^the New Deal covers /);
+    expect(titled[1]).toBe("The professor is testing whether you can show what the New Deal means in this section.");
+    const claim = recapDeeperLines({
+      concept: "A claim",
+      job: "Show one program.",
+      parts: ["public works", "relief checks"],
+      definition: "A claim names a program, a change, or a result.",
+      why: null,
+      general: false,
+    });
+    expect(claim.at(-1)).toBe("Which part of a claim fits what this section has to do?");
     const chat = read("components/stages/loop/stance-chat.tsx");
     expect(chat).toContain('data-recap-deeper');
     expect(chat).toContain('data-recap-ready');
     expect(chat).toContain("Go deeper");
     expect(chat).toContain("I'm ready");
+    expect(chat).toContain('h.recapChoice?.("next", [])');
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const choice = loop.slice(loop.indexOf("function onRecapChoice"), loop.indexOf("async function onNamedSections"));
+    expect(choice).toContain('screen: "ready"');
+    expect(choice).toContain('router.push("/app")');
   });
 });
 

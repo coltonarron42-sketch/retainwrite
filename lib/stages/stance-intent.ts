@@ -180,19 +180,7 @@ export function unsureStoredLesson(title: string): { concept: string; parts: str
   };
 }
 
-/** A lesson from this section's own job. The concept reads inside "how X works". */
-export function jobStoredLesson(job: string): { concept: string; parts: string[]; definition: string } | null {
-  const need = String(job ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
-  if (need.length < 12 || /assigned concept/i.test(need) || /^this part has to make one point clear$/i.test(need)) return null;
-  const concept = need.replace(/^(A|An|The)\b/, (word) => word.toLowerCase());
-  return {
-    concept,
-    parts: [need],
-    definition: `${concept} is what this section has to make clear.`,
-  };
-}
-
-/** Teach the section's job, then ask. Not a lock, and not a sentence for their paper. */
+/** Teach the section's job, then ask. A prompt, not a stored concept, and not a sentence for their paper. */
 export function jobTeachAsk(title: string, job: string): string[] {
   const part = sectionInSentence(title || "this section");
   const need = String(job ?? "").replace(/\s+/g, " ").trim();
