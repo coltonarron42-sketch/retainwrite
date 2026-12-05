@@ -249,6 +249,105 @@ function takeFromEach(hits: StyleLesson[], key: "qualities" | "showsUpAs", max: 
   return out.slice(0, max);
 }
 
+const STYLE_HEADS: { phrase: string; concept: string }[] = [
+  ...STYLE_LESSONS.map((lesson) => ({ phrase: lesson.concept, concept: lesson.concept })),
+  { phrase: "transformational", concept: "transformational leadership" },
+  { phrase: "situational", concept: "situational leadership" },
+  { phrase: "servant", concept: "servant leadership" },
+].sort((a, b) => b.phrase.length - a.phrase.length);
+
+/** A known style named in this text, or null. Full concept phrases win over the short heads. */
+export function styleConceptFromText(text: string | null | undefined): string | null {
+  const hay = String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!hay) return null;
+  for (const head of STYLE_HEADS) {
+    const phrase = head.phrase.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`(?:^|[^a-z])${phrase}(?:[^a-z]|$)`, "i").test(hay)) return head.concept;
+  }
+  return null;
+}
+
+/**
+ * The concept for one section: the Stage 1 pick, else the topic answer, else the section's own title or job.
+ * Only a known style counts.
+ */
+export function resolveSectionConcept(input: {
+  pick?: string | null;
+  topic?: string | null;
+  title?: string | null;
+  job?: string | null;
+}): string | null {
+  return (
+    styleConceptFromText(input.pick) ??
+    styleConceptFromText(input.topic) ??
+    styleConceptFromText([input.title, input.job].filter(Boolean).join(" "))
+  );
+}
+
+/** Teach when the section resolves to a real style card. Otherwise the probe. */
+export function openingForSection(input: {
+  pick?: string | null;
+  topic?: string | null;
+  title?: string | null;
+  job?: string | null;
+  mode?: "lesson" | "memory" | null;
+}): { concept: string | null; loopStep: "teach" | "probe" } {
+  if (input.mode === "memory") return { concept: null, loopStep: "probe" };
+  const named = resolveSectionConcept(input);
+  if (!named) return { concept: null, loopStep: "probe" };
+  const card = conceptTeachCard({ decision: { pick: named, answer: "" } }, "lesson_concept");
+  if (!card) return { concept: null, loopStep: "probe" };
+  return { concept: card.concept, loopStep: "teach" };
+}
+
+const EXPLICIT_TEACH = /\b(?:teach me|(?:can|could|would) you teach|explain\b[^?]{0,80}\bto me)\b/i;
+const DEFINE_ASK = /^(?:please\s+)?(?:what(?:'s| is)|explain)(?:\s+(?:a|an|the))?\s+(.+?)\s*\?$/i;
+
+/**
+ * A request to be taught. A real note is not one.
+ * A define-ask is "what is / what's / explain [a|an|the] X?" with X at most five words.
+ * An explicit teach phrase ("teach me", "can you teach", "explain … to me") also counts.
+ */
+export function teachRequest(text: string): { concept: string | null } | null {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 240) return null;
+  if (EXPLICIT_TEACH.test(t)) return { concept: styleConceptFromText(t) };
+  const define = DEFINE_ASK.exec(t);
+  if (!define) return null;
+  const words = define[1].replace(/[.!?]+$/g, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 5) return null;
+  return { concept: styleConceptFromText(t) };
+}
+
+/** A saved teach opening stays. A fresh section with a resolved style opens on the teach card. */
+export function nextSectionOpening(section: {
+  title: string;
+  needs?: string | null;
+  mode?: "lesson" | "memory";
+  loopStep: string;
+  concept: string | null;
+  ideas?: string[] | null;
+  status?: string;
+  teachStatus?: string | null;
+}, ctx: { pick?: string | null; topic?: string | null } = {}): { concept: string | null; loopStep: string } {
+  const named = section.concept && !/\bassigned concept\b/i.test(section.concept) ? section.concept : null;
+  if (section.loopStep === "teach" && named) return { concept: section.concept, loopStep: "teach" };
+  const started = (section.ideas?.length ?? 0) > 0 || (section.status != null && section.status !== "open");
+  const alreadyTaught = section.teachStatus === "explored" || section.teachStatus === "skipped_known" || section.teachStatus === "skipped";
+  if (started || alreadyTaught || (section.loopStep !== "probe" && section.loopStep !== "teach")) {
+    return { concept: section.concept, loopStep: section.loopStep };
+  }
+  const opening = openingForSection({
+    pick: ctx.pick,
+    topic: ctx.topic,
+    title: section.title,
+    job: section.needs,
+    mode: section.mode,
+  });
+  if (opening.loopStep === "teach") return opening;
+  return { concept: section.concept, loopStep: section.loopStep };
+}
+
 export function conceptTeachCard(
   b: { decision?: { pick: string; answer?: string } | null; leader?: { pick: string } | null } | null,
   rubricRef: string,

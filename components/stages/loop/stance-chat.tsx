@@ -40,14 +40,14 @@ import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, keptIdeas, studentNoteRoute } from "@/lib/coaching/thin";
 import { explicitLeadAsk, idkFollowUp, leadOfferReply } from "@/lib/coaching/leadOffer";
 import { recapChoice } from "@/lib/coaching/sectionRecap";
-import { entriesFromTranscript, logicCardText, mergeChatLog, sectionConfirmPaste, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { entriesFromTranscript, mergeChatLog, sectionConfirmPaste, sectionLogicCards, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } from "@/lib/coaching/memoryTriggers";
 import { lessonLinkFor } from "@/lib/coaching/sourceCard";
-import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, type TeachCard } from "@/lib/coaching/teach";
+import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, teachRequest, type TeachCard } from "@/lib/coaching/teach";
 import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
@@ -106,10 +106,13 @@ export type StanceSectionView = {
       alternativeAngles: { question: string }[];
     };
   } | null;
+  logicAlert?: { text: string; anchorId: string } | null;
 };
 
 export type StanceHandlers = {
   teachAspect: (aspect: string, lines: LoopLine[]) => void;
+  /** A teach-me request. A known concept opens that card. Otherwise the job teach. Never saved as a note. */
+  teachAsk?: (lines: LoopLine[], concept: string | null) => void;
   teachSkip: (lines: LoopLine[]) => void;
   mirrorSave: (lines: LoopLine[], text?: string) => void | Promise<unknown>;
   /** Typed words saved as the note. fromTeach: typed over the teach chips; replace: typed over a choice turn (a revised claim). */
@@ -604,6 +607,12 @@ export function StanceChat(props: Props) {
     // A clear spoken yes ("Yes, lock it in") is the same as typing yes: same handler, same gate.
     const yes = isPlainYes(text) || (fromVoice && isSpokenYes(text));
     const choiceTurn = kind === "confirm" || kind === "logic_opener" || kind === "logic_result" || kind === "none";
+    const asked = !(choiceTurn && yes) ? teachRequest(text) : null;
+    if (asked) {
+      clearSent();
+      h.teachAsk?.([you(text)], asked.concept);
+      return "aside";
+    }
     // Over a waiting choice (Colton 11:45 PM): new ideas are discussion; a clear
     // replacement is saved only after "Want me to swap that in?" gets a yes.
     // Typed and spoken words take the same path (same gate).
@@ -916,7 +925,6 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
-  const cardText = logicCardText(section.logic?.result);
   const logEntries = settleLogicCards(
     mergeChatLog(props.earlierLog ?? [], [
       ...entriesFromTranscript(transcript),
@@ -924,7 +932,7 @@ export function StanceChat(props: Props) {
       ...spokenLines.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
       ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
     ]),
-    cardText ? [{ sectionKey: section.key, text: cardText }] : [],
+    sections.flatMap((item) => sectionLogicCards(item)),
   );
 
   if (props.lookAhead) {

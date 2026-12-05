@@ -25,7 +25,7 @@ import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/
 import { LEAD_OFFER, explicitLeadAsk, idkFollowUp, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
 import { isPlaceholderConcept, lockAdvance, lockSave, recapDeeperLines, recapTeachFor, sectionRecapLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { applyPaste, CHAT_LOG_KEY, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, sectionLogicCards, serializeChatLog, stampLogicAlert, transcriptAnchorId, type ChatLogEntry, type LogicAlert, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections, preferSessionOnReload, UNNAMED_SECTIONS_TEACH } from "@/lib/coaching/namedSections";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
@@ -33,7 +33,7 @@ import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sou
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
 import { buildStage2Roadmap, roadmapFromStoredSections, sectionsAfterJobCall, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
-import { afterContinueAnyway, applyProbeLogic, keepRedAlert, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
+import { afterContinueAnyway, applyProbeLogic, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
@@ -91,7 +91,7 @@ import {
   sectionContinueTarget,
 } from "@/lib/stages/advance";
 import type { StageProgressRow } from "@/lib/stages/assert";
-import { conceptTeachCard, contextTeachCard, defaultTeachCard, SOMETHING_ELSE, teachThenAsk, type TeachStatus } from "@/lib/coaching/teach";
+import { conceptTeachCard, contextTeachCard, defaultTeachCard, nextSectionOpening, openingForSection, SOMETHING_ELSE, teachRequest, teachThenAsk, type TeachStatus } from "@/lib/coaching/teach";
 import {
   checklistItem5Resolved,
   VOICE_NUDGE_EVENTS,
@@ -191,6 +191,8 @@ type RuntimeSection = {
   logic: FinalizedLogic | null;
   logicRevealed: boolean;
   continued: boolean;
+  /** The red alert, anchored to the student line that earned it. Never moved. */
+  logicAlert?: LogicAlert | null;
   /** One-time research-lead offer for this section. */
   leadOffer?: "open" | "accepted" | "declined" | null;
   /** After the lock: ask, a deeper beat, or done. */
@@ -279,16 +281,19 @@ function buildSections(extraction: LessonExtraction, assignmentText = "", sectio
     concept: s.kind === "intro" || s.kind === "conclusion" ? null : concept,
   }));
   return assignSectionModes(extraction.promptType, seeds).map((section) => {
+    const opening = openingForSection({ title: section.title, job: section.needs, mode: section.mode });
+    const concept = opening.concept ?? section.concept;
     const memory = section.mode === "memory";
     const teachStatus: TeachStatus | null =
-      !memory && !section.concept ? "not_applicable" : null;
+      opening.loopStep === "teach" ? null : !memory && !concept ? "not_applicable" : null;
     return {
       ...section,
+      concept,
       rubricRef: "lesson_concept",
       teachStatus,
       teachAspect: null,
       ideas: [],
-      loopStep: "probe",
+      loopStep: opening.loopStep,
       status: "open",
       searchStatus: offersLeadsByDefault({
         kind: section.kind,
@@ -673,35 +678,37 @@ export function CoachingLoop({
     writeScoped(storageName(paperId), JSON.stringify(session));
   }, [paperId, session]);
 
-  // The open teach card comes from the Stage 1 pick. The saved section often
-  // still says "the assigned concept". Keep the real lesson on the session.
+  // A resolved style opens on the teach card. A section already teaching stays there after reload.
   useEffect(() => {
     const base = sessionRef.current;
-    const pick = pctx?.decision?.pick;
-    if (!base || !pick) return;
-    const real = conceptTeachCard({ decision: { pick, answer: pctx?.decision?.answer ?? "" } }, "lesson_concept");
-    if (!real || isPlaceholderConcept(real.concept)) return;
-    const parts = real.qualities.slice(0, 3);
+    if (!base) return;
+    const pick = pctx?.decision?.pick ?? null;
+    const topic = pctx?.decision?.answer ?? pctx?.startingPoint?.ideas ?? null;
+    const real = pick ? conceptTeachCard({ decision: { pick, answer: pctx?.decision?.answer ?? "" } }, "lesson_concept") : null;
+    const parts = real?.qualities.slice(0, 3) ?? [];
     let changed = false;
     const sections = base.sections.map((item) => {
-      if (item.mode !== "lesson" || !item.concept || !isPlaceholderConcept(item.concept)) return item;
-      if (item.taught?.concept === real.concept && (item.taught.parts ?? []).join("|") === parts.join("|")) return item;
+      const nextOpen = nextSectionOpening(item, { pick, topic });
+      let updated = item;
+      if (nextOpen.loopStep === "teach" && nextOpen.concept && (item.loopStep !== "teach" || item.concept !== nextOpen.concept)) {
+        changed = true;
+        updated = { ...updated, concept: nextOpen.concept, loopStep: "teach", teachStatus: updated.teachStatus === "not_applicable" ? null : updated.teachStatus };
+      }
+      if (!real || isPlaceholderConcept(real.concept) || updated.mode !== "lesson" || !updated.concept || !isPlaceholderConcept(updated.concept)) return updated;
+      if (updated.taught?.concept === real.concept && (updated.taught.parts ?? []).join("|") === parts.join("|")) return updated;
       changed = true;
-      return { ...item, taught: { concept: real.concept, parts, definition: real.definition } };
+      return { ...updated, taught: { concept: real.concept, parts, definition: real.definition } };
     });
     if (!changed) return;
     const next = { ...base, sections };
     commit(next);
     if (!persist) return;
     void persistField(paperId, { fieldKey: "loop_session", text: JSON.stringify(next), submitted: true, session: next });
-  }, [paperId, persist, pctx?.decision?.pick, pctx?.decision?.answer, session]);
+  }, [paperId, persist, pctx?.decision?.pick, pctx?.decision?.answer, pctx?.startingPoint?.ideas, session]);
 
   useEffect(() => {
     if (!persist || !session) return;
-    const cards = session.sections.flatMap((item) => {
-      const text = logicCardText(item.logic?.result);
-      return text ? [{ sectionKey: item.key, text }] : [];
-    });
+    const cards = session.sections.flatMap((item) => sectionLogicCards(item));
     const merged = persistedCoachingLog({
       earlier: earlierLog,
       transcript: session.transcript ?? [],
@@ -1333,6 +1340,19 @@ export function CoachingLoop({
     setThinNote(null);
   }
 
+  function onTeachAsk(more: LoopLine[], concept: string | null) {
+    if (!section) return;
+    if (concept) {
+      updateSection(
+        section.key,
+        { concept, loopStep: "teach", teachStatus: section.teachStatus === "not_applicable" ? null : section.teachStatus },
+        { transcript: withLines(more) },
+      );
+      return;
+    }
+    void onAside("request_help", "probe", more, "job");
+  }
+
   function onTeachAspect(aspect: string, more: LoopLine[]) {
     if (!section) return;
     updateSection(
@@ -1400,7 +1420,7 @@ export function CoachingLoop({
     // A Grok Voice note arrives as text (the box is empty): same checks and gates.
     const note = opts?.text ?? idea;
     if (!session || !section) return;
-    if (!note.trim()) return;
+    if (!note.trim() || teachRequest(note)) return;
     const probe = probeForThinNote(note);
     setThinNote(probe);
     if (opts?.replace) replacingClaim.current = true;
@@ -1415,17 +1435,15 @@ export function CoachingLoop({
     const step = applyProbeLogic(probedStep, logic);
     const hadAlert =
       live.logic?.result.tier === "strong" ||
+      Boolean(live.logicAlert) ||
       ((sessionRef.current ?? session).transcript ?? []).some((line) => line.k === section.key && line.text.includes(LOGIC_STRONG_HEADLINE));
-    const held = keepRedAlert(live.logic, step.showWarning ? logic : null);
-    const keepAlert = Boolean(held && live.logic?.result.tier === "strong" && logic?.result.tier === "moderate");
     replacingClaim.current = false;
     const transcript = withLines(withoutAlertReadBack(more, hadAlert));
-    const logicPatch = keepAlert
-      ? { logic: held, logicRevealed: true as const, continued: true as const }
-      : step.showWarning
-        ? { logic, logicRevealed: true as const, continued: false }
-        : { logic: null, logicRevealed: false as const, continued: false };
-    const loopStep = keepAlert ? ("confirm" as const) : step.loopStep;
+    const logicAlert = stampLogicAlert(live.logicAlert, logic?.result, transcriptAnchorId(transcript, section.key));
+    const logicPatch = step.showWarning
+      ? { logic, logicRevealed: true as const, continued: false, logicAlert }
+      : { logic: null, logicRevealed: false as const, continued: false, logicAlert };
+    const loopStep = step.loopStep;
     const nextSession: Session = {
       ...session,
       transcript,
@@ -1445,11 +1463,10 @@ export function CoachingLoop({
         ideas: step.ideas,
         chosenLead: live.chosenLead && !isOwnIdeaLead(live.chosenLead, [note, ...live.ideas]) ? live.chosenLead : null,
         loopStep,
-        ...(keepAlert
-          ? { logic: held, logicRevealed: true, continued: true }
-          : step.showWarning
-            ? { logic, logicRevealed: true, continued: false }
-            : { logic: null, logicRevealed: false, continued: false }),
+        logicAlert,
+        ...(step.showWarning
+          ? { logic, logicRevealed: true, continued: false }
+          : { logic: null, logicRevealed: false, continued: false }),
       },
       {
         transcript,
@@ -1816,6 +1833,8 @@ export function CoachingLoop({
     const notes = lockedNotes.join(" ") || kept.join(" ");
     relevance.current = { key: `${section.key}:${notes}`, verdict: fetchRelevance(notes, section.title) };
     const logic = checkNotes(current, notes, null);
+    const transcript = withLines(more);
+    const logicAlert = stampLogicAlert(current.logicAlert, logic.result, transcriptAnchorId(transcript, section.key));
     const snap = buildConfirmSnapshot({
       sectionTitle: current.title,
       ideas: kept,
@@ -1831,6 +1850,7 @@ export function CoachingLoop({
         section.key,
         {
           logic,
+          logicAlert,
           logicRevealed: true,
           ideas: kept,
           lockedNotes,
@@ -1848,6 +1868,7 @@ export function CoachingLoop({
       {
         loopStep: "logic_check",
         logic,
+        logicAlert,
         logicRevealed: true,
         ideas: kept,
         lockedNotes,
@@ -2020,7 +2041,8 @@ export function CoachingLoop({
 
   const card =
     section?.mode === "lesson" && section.concept
-      ? conceptTeachCard(pctx, section.rubricRef) ??
+      ? conceptTeachCard({ decision: { pick: section.concept, answer: pctx?.decision?.answer ?? "" } }, section.rubricRef) ??
+        conceptTeachCard(pctx, section.rubricRef) ??
         // QA 10:21: before the paper context loads (or when it lost the pick), the lesson still
         // comes from THEIR words (thesis and notes), never the assignment's clause read back.
         conceptTeachCard({ decision: { pick: "", answer: [...session.answers.map((x) => x.text), ...session.sections.flatMap((x) => keptIdeas(x.ideas))].join(" ") }, leader: pctx?.leader ?? null }, section.rubricRef) ??
@@ -2287,6 +2309,7 @@ export function CoachingLoop({
           voiceNote={voice.note}
           handlers={{
             teachAspect: onTeachAspect,
+            teachAsk: onTeachAsk,
             teachSkip: onTeachSkip,
             mirrorSave: (more, text) => onMirrorSave(more, text),
             probeSave: (more, opts) => onProbeSave(more, opts),
