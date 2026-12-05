@@ -43,7 +43,10 @@ export function ChatLog({
     if (!showPaste) return [];
     const all = pasteOffers(entries, stage);
     if (activeSectionKey === undefined) return all;
-    if (!activeSectionKey) return all.filter((offer) => offer.field !== "section");
+    if (!activeSectionKey) {
+      if (stage === 2) return [];
+      return all.filter((offer) => offer.field !== "section");
+    }
     return all.filter((offer) => offer.sectionKey === activeSectionKey).slice(-1);
   })();
   if (!entries.length) return null;

@@ -266,11 +266,24 @@ describe("paste only the student's confirmed words", () => {
       chatEntry("you", "looks good", "y")!,
     ];
     expect(confirmedStudentPaste(lock, 2)).toBeNull();
-    const moving = confirmedStudentPaste([
-      chatEntry("you", note, "s", "sec-1")!,
-      chatEntry("pau", "Are you comfortable moving forward with this?", "p", "sec-1")!,
-      chatEntry("you", "looks good", "y", "sec-1")!,
-    ], 2);
+    expect(
+      confirmedStudentPaste(
+        [
+          chatEntry("you", note, "s", "sec-1")!,
+          chatEntry("pau", "Are you comfortable moving forward with this?", "p", "sec-1")!,
+          chatEntry("you", "looks good", "y", "sec-1")!,
+        ],
+        2,
+      ),
+    ).toBeNull();
+    const moving = confirmedStudentPaste(
+      [
+        chatEntry("you", note, "s", "sec-1")!,
+        chatEntry("pau", `Your note: ${note} Are you comfortable moving forward with this?`, "p", "sec-1")!,
+        chatEntry("you", "looks good", "y", "sec-1")!,
+      ],
+      2,
+    );
     expect(moving?.text).toBe(note);
     expect(moving?.sectionKey).toBe("sec-1");
     expect(moving?.text).not.toMatch(/comfortable moving forward/);

@@ -32,6 +32,8 @@ export const CHAT_LOG_KEY = "chat_log";
 const READ_BACK =
   /looks good|look right|sound right|did i (?:get|hear)|is that (?:it|right)|that what you|read(?:ing)? (?:that|it|this) back|if anything'?s off|here'?s what it'?s asking|in plain words|does the rest look|read-?back|your note:|comfortable moving forward|want to go with it for now/i;
 const LOCK_ASK = /\b(?:want to lock|lock it in)\b/i;
+const STAGE2_PASTE_READBACK =
+  /^Your note:|(?:so you said|reading that back|does that look right|did i (?:get|hear)|look right)\b/i;
 
 function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -161,8 +163,15 @@ export function isReadBackLine(text: string): boolean {
   return READ_BACK.test(text);
 }
 
+/** Stage 2 pastes only follow a real note read-back, not a lock or forward question alone. */
+export function isPasteReadBack(text: string, stage: 1 | 2): boolean {
+  if (LOCK_ASK.test(text) && !READ_BACK.test(text)) return false;
+  if (stage === 2) return STAGE2_PASTE_READBACK.test(text);
+  return READ_BACK.test(text);
+}
+
 function fieldFor(pauText: string, stage: 1 | 2): PasteField {
-  if (/\b(assignment|prompt|summary|read-?back|sheet|plain words|what it'?s asking)\b/i.test(pauText)) return "assignment";
+  if (stage === 1 && /\b(assignment|prompt|summary|read-?back|sheet|plain words|what it'?s asking)\b/i.test(pauText)) return "assignment";
   if (stage === 2) return "section";
   return "stance";
 }
@@ -459,8 +468,10 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
     let student: ChatLogEntry | null = null;
     for (let j = i - 1; j >= 0; j--) {
       const line = entries[j]!;
-      if (!pau && line.who === "pau" && isReadBackLine(line.text)) pau = line;
-      else if (pau && line.who === "you" && !isConfirmReply(line) && clean(line.text).split(" ").length >= 3) {
+      if (!pau && line.who === "pau" && isPasteReadBack(line.text, stage)) pau = line;
+      else if (pau && line.who === "you" && !isConfirmReply(line)) {
+        if (stage === 2 && (line.sectionKey ?? null) !== (pau.sectionKey ?? null)) continue;
+        if (clean(line.text).split(" ").length < 3) continue;
         student = line;
         break;
       }

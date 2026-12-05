@@ -296,6 +296,7 @@ export function PauPauConfirm({
       setPasteHeld(true);
       return;
     }
+    setPasteHeld(false);
 
     // The sheet named no sections. A list they type is saved on the session, not on the card.
     const sheetNamed = assignmentSections({
@@ -407,6 +408,11 @@ export function PauPauConfirm({
       if (result.intent === "confirm") {
         if (pauPauNextAsk(reqRef.current, after) === "topic") {
           push({ role: "pau", paras: ["Before we start I need the topic.", PAU_PAU_ASK_TEXT.topic], skip });
+          return;
+        }
+        if (isQuickConfirm(text)) {
+          if (skip) push({ role: "pau", paras: [result.reply], skip });
+          setPasteHeld(true);
           return;
         }
         if (skip) push({ role: "pau", paras: [result.reply], skip });
