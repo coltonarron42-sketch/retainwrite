@@ -40,14 +40,13 @@ import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, keptIdeas, studentNoteRoute } from "@/lib/coaching/thin";
 import { explicitLeadAsk, idkFollowUp, leadOfferReply } from "@/lib/coaching/leadOffer";
-import { recapChoice } from "@/lib/coaching/sectionRecap";
+import { recapChoice, recapScreenLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
 import { entriesFromTranscript, mergeChatLog, sectionConfirmPaste, sectionLogicCards, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } from "@/lib/coaching/memoryTriggers";
-import { lessonLinkFor } from "@/lib/coaching/sourceCard";
 import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, teachRequest, type TeachCard } from "@/lib/coaching/teach";
 import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
 import { nextOpenSection } from "@/lib/stages/resume-section";
@@ -108,6 +107,9 @@ export type StanceSectionView = {
     };
   } | null;
   logicAlert?: { text: string; anchorId: string } | null;
+  recap?: "ask" | "deeper" | "done" | null;
+  taught?: StoredLesson | null;
+  rubricRef?: string | null;
 };
 
 export type StanceHandlers = {
@@ -196,6 +198,7 @@ type Props = {
   promptText?: string;
   /** Assignment, section title, and earlier notes. */
   relatedText?: string;
+  assignmentText?: string;
   /** The Stage 1 options again as chips after "just tell me some options" (QA 6:03 AM). */
   asideChips?: string[];
   classify: (text: string, ask: string) => Promise<StanceIntent>;
@@ -365,13 +368,12 @@ function stanceTurnParasRaw(
       if (!kept.length && ctx.lastNote && (isVagueNote(ctx.lastNote) || unsureReply(ctx.lastNote))) {
         return jobTeachAsk(section.title, section.needs ?? "");
       }
-      const link = section.concept && !/^(the )?(assigned )?concept$/i.test(section.concept) ? `Lesson link: ${lessonLinkFor(section.concept)}` : null;
       const vague = Boolean(ctx.lastNote && isVagueNote(ctx.lastNote));
       const style = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
       const ask = confirmMovingForwardPrompt(null, style);
       const idea = [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "";
       const echo = idea && !vague ? noteReadBack(idea) : null;
-      return [echo ?? (vague ? VAGUE_CONFIRM : ask), ...(link ? [link] : [])];
+      return [echo ?? (vague ? VAGUE_CONFIRM : ask)];
     }
     case "logic_opener":
       return [logicOpenerText(ctx.seed, ctx.index)];
@@ -886,6 +888,19 @@ export function StanceChat(props: Props) {
     allGroups.push({ k: section.key, who: "pau", texts: trailing, start: Math.max(0, transcript.length - trailing.length) });
     trailing = [];
   }
+  const recapCanonical =
+    kind === "recap"
+      ? recapScreenLines({
+          recap: section.recap,
+          concept: section.concept,
+          title: section.title,
+          job: section.needs,
+          assignment: props.assignmentText ?? "",
+          rubricRef: section.rubricRef,
+          taught: section.taught,
+        })
+      : [];
+  const turnTrailing = recapCanonical.length ? recapCanonical : trailing;
   const attachIntro = !props.afterRoadmap;
   const introInCurrent = attachIntro && allGroups.length === 0 && !focus.focused;
   // PC-28 one idea at a time: only this section's turns, and on a return only what's said since.
@@ -895,14 +910,14 @@ export function StanceChat(props: Props) {
   const backOnCard = onLogicCard ? spokenLines.filter((line) => line.startsWith("Back to ")) : [];
   const cardSpoken = onLogicCard ? spokenLines.filter((line) => !line.startsWith("Back to ")) : spokenLines;
   const confirmParas = kind === "confirm" ? (readBackOnScreen || r?.tier === "strong" ? [] : turnParas) : cardSpoken;
-  const asideShown = asideParas.filter((line) => !trailing.includes(line));
-  const turnText = openerOpen ? withoutClosingQuestion([...trailing, ...asideShown, ...confirmParas]) : [...trailing, ...asideShown, ...confirmParas];
+  const asideShown = asideParas.filter((line) => !turnTrailing.includes(line));
+  const turnText = openerOpen ? withoutClosingQuestion([...turnTrailing, ...asideShown, ...confirmParas]) : [...turnTrailing, ...asideShown, ...confirmParas];
   const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
   // eslint-disable-next-line react-hooks/refs -- latest screen text for her tools
-  screenRef.current = [...trailing, ...asideShown, ...confirmParas].join(" ");
+  screenRef.current = [...turnTrailing, ...asideShown, ...confirmParas].join(" ");
   const speak: SpeakItem[] = rtMode ? [] : [
     { key: "s2:intro", text: `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
-    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...trailing, ...asideShown, ...confirmParas].join(" "), turn: true },
+    { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...turnTrailing, ...asideShown, ...confirmParas].join(" "), turn: true },
   ];
   const showIntro = attachIntro && allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
   // QA 6:44 PM: the focused view (#63) is one exchange: their latest message, then her reply.

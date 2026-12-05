@@ -148,13 +148,13 @@ describe("section recap placement", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(body).toContain("save.openPapers");
-    expect(body).toContain("resume: save.resume");
+    expect(body).toContain("save.resume ?? exit.resume");
     expect(body).toContain('router.push("/app")');
     expect(loop).toContain("Opening My Papers");
     expect(body).toContain("openMyPapers");
-    const papers = body.slice(body.indexOf("save.openPapers"), body.indexOf('router.push("/app")'));
-    expect(papers).not.toContain("await persistField");
-    expect(body.indexOf("save.openPapers")).toBeLessThan(body.indexOf('router.push("/app")'));
+    const papers = body.slice(body.indexOf("openMyPapers({"), body.indexOf("});", body.indexOf("openMyPapers({")) + 3);
+    expect(papers).toContain("beforePush:");
+    expect(body.indexOf("if (save.openPapers")).toBeLessThan(body.indexOf("openMyPapers({"));
   });
 
   it("makes line 1 sentence-case and line 2 the concept card, not the assignment", () => {
