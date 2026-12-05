@@ -1,6 +1,7 @@
 "use client";
 
 import { DsButton } from "@/components/ui/ds-button";
+import { leadTierLabel } from "@/lib/coaching/exampleLeads";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import {
   LEAD_GRADE_NOTE,
@@ -100,6 +101,11 @@ export function LeadBatchView({
               </p>
               <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{badgeLabel(lead)}</span>
             </div>
+            {lead.sourcePlace ? (
+              <p className="mt-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted" data-lead-tier={lead.sourcePlace}>
+                {leadTierLabel(lead.sourcePlace)}
+              </p>
+            ) : null}
             <p className="mt-1 text-[15px] text-ds-muted">Fits your rubric: {lead.whyFits}</p>
             {lead.highlightMoves?.length ? (
               <p className="mt-1 text-[15px] text-ds-muted">

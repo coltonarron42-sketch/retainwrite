@@ -39,6 +39,8 @@ export type LeadCandidate = {
   highlightMoves?: string[];
   gradeRiskNote?: string | null;
   whyOutsideBox?: string | null;
+  /** Where this real page came from. A lower tier is used only to fill a short batch. */
+  sourcePlace?: "student" | "scholarly" | "web";
 };
 
 export type PreparedLead = LeadCandidate & {
