@@ -22,7 +22,7 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
-import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
+import { LEAD_OFFER, explicitLeadAsk, idkFollowUp, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
 import { isPlaceholderConcept, lockAdvance, lockSave, recapDeeperLines, recapTeachFor, sectionRecapLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
@@ -131,7 +131,7 @@ import {
   stanceTurnFor,
   type LoopLine,
 } from "@/lib/stages/stance-turn";
-import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
+import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, jobTeachAsk, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureStoredLesson, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
 import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
@@ -1217,14 +1217,16 @@ export function CoachingLoop({
     return null;
   }
 
-  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") {
+  async function onAside(intent: StanceIntent, turn: IntentTurn, more: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction" | "job") {
     if (!session || !section) return;
     const said = more.filter((l) => l.who === "you").map((l) => l.text).join(" ");
     const ask = more.find((l) => l.who === "pau")?.text ?? "";
-    const unsure = forced === "unsure" || unsureReply(said);
+    const jobTurn = forced === "job";
+    const unsure = !jobTurn && (forced === "unsure" || unsureReply(said));
+    const taughtLesson = unsure ? unsureStoredLesson(section.title) : null;
     // "Ask me questions" stays in the chat. It does not open lead cards.
     // An unsure reply never reaches the model: that path invented their note.
-    const mode = forced === "vague" || forced === "off_task" || forced === "direction" || unsure ? null : (forced ?? answerModeFor(intent, said));
+    const mode = jobTurn || forced === "vague" || forced === "off_task" || forced === "direction" || unsure ? null : (forced ?? answerModeFor(intent, said));
     // "just tell me some options": the Stage 1 options again, as chips (QA 6:03 AM).
     const again = isOptionsRequest(said) ? optionsAgain(pctx?.options?.options, pctx?.options?.people) : null;
     setAnswering(true);
@@ -1235,7 +1237,9 @@ export function CoachingLoop({
       setAnswering(false);
     }
     setAsideChips(again ? again.chips : []);
-    const paras = forced === "vague"
+    const paras = jobTurn
+      ? jobTeachAsk(section.title, section.needs)
+      : forced === "vague"
       ? [THIN_NOTE]
       : unsure
         ? unsureTeachAsk(section.title)
@@ -1269,9 +1273,10 @@ export function CoachingLoop({
       aside: { k: section.key, at: transcript.length, paras, intent, offTask: forced === "off_task" },
       sections: session.sections.map((item) => {
         if (item.key !== section.key) return item;
-        if (askedForSources) return { ...item, loopStep: "search" as const, searchStatus: "required" as const };
-        if (moveToProbe) return { ...item, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" };
-        return item;
+        const taught = taughtLesson ? { taught: taughtLesson } : {};
+        if (askedForSources) return { ...item, ...taught, loopStep: "search" as const, searchStatus: "required" as const };
+        if (moveToProbe) return { ...item, ...taught, loopStep: "probe" as const, teachStatus: turn === "mirror" ? item.teachStatus : "explored" };
+        return { ...item, ...taught };
       }),
       events: [...session.events, `stance_${intent}`],
     };
@@ -1770,6 +1775,7 @@ export function CoachingLoop({
     // Every kept note stays at lock-in; an added reply never silently replaces the thesis (QA 8:31 AM).
     const current = base.sections.find((item) => item.key === section.key) ?? section;
     const kept = keptIdeas(current.ideas);
+    if (!kept.length) return;
     const lockedNotes = confirmedNotes(kept);
     // Check the sentence being locked. An earlier note they already replaced must not fail this lock.
     const notes = lockedNotes.join(" ") || kept.join(" ");

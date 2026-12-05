@@ -12,7 +12,7 @@ import { plausibleTopic } from "@/lib/assignment/plausible";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import { indefiniteArticle, withArticle } from "@/lib/copy/articles";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { isPlaceholderTopic } from "@/lib/assignment/parse-fallback";
+import { isPlaceholderTopic, lengthFromWords } from "@/lib/assignment/parse-fallback";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
@@ -676,6 +676,8 @@ export const PAU_PAU_ASK_TEXT: Record<PauPauAsk, string> = {
 export function lengthFromAnswer(text: string): { wordsMin?: number; wordsMax?: number; pagesMin?: number; pagesMax?: number; raw: string } | null {
   const raw = text.replace(/\s+/g, " ").trim();
   if (!raw) return null;
+  const spoken = lengthFromWords(raw);
+  if (spoken) return spoken;
   const nums = [...raw.replace(/(\d),(\d{3})/g, "$1$2").matchAll(/\d+/g)].map((m) => Number(m[0])).slice(0, 2);
   if (!nums.length) return { raw };
   const [a, b = nums[0]] = nums;

@@ -84,9 +84,13 @@ describe("E gate parity: transitions are the old ones", () => {
       for (const replacing of [true, false])
         for (const searchStatus of ["required", "not_needed"] as const) {
           const section = { ...base, searchStatus };
-          const oldIdeas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-          const oldStep = "confirm";
-          expect(afterProbe(section, idea, replacing)).toEqual({ ideas: oldIdeas, loopStep: oldStep });
+          const thin = Boolean(probeForThinNote(idea));
+          if (thin) {
+            expect(afterProbe(section, idea, replacing)).toEqual({ ideas: keptIdeas(section.ideas), loopStep: "probe" });
+          } else {
+            const oldIdeas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
+            expect(afterProbe(section, idea, replacing)).toEqual({ ideas: oldIdeas, loopStep: "confirm" });
+          }
         }
   });
   it("mirror save: same ideas, then probe", () => {

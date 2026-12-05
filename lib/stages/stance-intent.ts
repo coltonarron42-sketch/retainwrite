@@ -170,6 +170,26 @@ export function unsureTeachAsk(title: string): string[] {
   ];
 }
 
+/** The lesson behind the unsure teach, saved on the section so a later lock can recap it. */
+export function unsureStoredLesson(title: string): { concept: string; parts: string[]; definition: string } {
+  const part = sectionInSentence(title || "this section");
+  return {
+    concept: "A claim",
+    parts: ["a program", "a change", "a result"],
+    definition: `A claim in ${part} shows a program, a change, or a result.`,
+  };
+}
+
+/** Teach the section's job, then ask. Not a lock, and not a sentence for their paper. */
+export function jobTeachAsk(title: string, job: string): string[] {
+  const part = sectionInSentence(title || "this section");
+  const need = String(job ?? "").replace(/\s+/g, " ").trim();
+  const teach = need && !/assigned concept/i.test(need)
+    ? `${need} That's what ${part} has to make clear.`
+    : `This part has to make one point clear.`;
+  return [teach, "What's your idea, in your own words?"];
+}
+
 const TEACH_OPTION: Record<string, string> = {
   program: "a program",
   "a program": "a program",

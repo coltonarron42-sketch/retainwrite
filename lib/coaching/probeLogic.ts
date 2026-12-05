@@ -10,7 +10,7 @@ export type ProbeLogicResult = { result: { tier: "pass" | "moderate" | "strong" 
 
 export type ProbeSubmitStep = {
   ideas: string[];
-  loopStep: "confirm" | "search" | "logic_check";
+  loopStep: "confirm" | "search" | "logic_check" | "probe";
   logicRevealed: boolean;
   showWarning: boolean;
 };
@@ -19,11 +19,15 @@ export type ProbeSubmitStep = {
  * After the student submits their own-words idea: if the logic check is not a
  * pass, stay on this turn and reveal the two-tier panel. Never skip ahead to
  * numbered leads. A clean pass keeps the usual confirm / search step.
+ * An empty or unsure reply stays on the probe. It is not a lock.
  */
 export function applyProbeLogic(
-  step: { ideas: string[]; loopStep: "confirm" | "search" },
+  step: { ideas: string[]; loopStep: "confirm" | "search" | "probe" },
   logic: ProbeLogicResult | null,
 ): ProbeSubmitStep {
+  if (step.loopStep === "probe") {
+    return { ideas: step.ideas, loopStep: "probe", logicRevealed: false, showWarning: false };
+  }
   const tier = logic?.result.tier ?? "pass";
   if (tier !== "pass") {
     return { ideas: step.ideas, loopStep: "logic_check", logicRevealed: true, showWarning: true };
