@@ -170,7 +170,7 @@ export function unsureTeachAsk(title: string): string[] {
   ];
 }
 
-/** The lesson behind the unsure teach, saved on the section so a later lock can recap it. */
+/** The generic unsure teach. It is not a section-specific lesson and is not stored. */
 export function unsureStoredLesson(title: string): { concept: string; parts: string[]; definition: string } {
   const part = sectionInSentence(title || "this section");
   return {
@@ -180,7 +180,7 @@ export function unsureStoredLesson(title: string): { concept: string; parts: str
   };
 }
 
-/** Teach the section's job, then ask. Not a lock, and not a sentence for their paper. */
+/** Teach the section's job, then ask. A prompt, not a stored concept, and not a sentence for their paper. */
 export function jobTeachAsk(title: string, job: string): string[] {
   const part = sectionInSentence(title || "this section");
   const need = String(job ?? "").replace(/\s+/g, " ").trim();
