@@ -33,7 +33,7 @@ import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sou
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
 import { buildStage2Roadmap, roadmapFromStoredSections, sectionsAfterJobCall, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
-import { afterContinueAnyway, applyProbeLogic } from "@/lib/coaching/probeLogic";
+import { afterContinueAnyway, applyProbeLogic, keepRedAlert, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
@@ -119,6 +119,7 @@ import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-ch
 import type { SkeletonWords } from "@/components/stages/focus-panels";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
+import { openMyPapers } from "@/lib/stages/open-papers";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
 import {
@@ -474,6 +475,7 @@ export function CoachingLoop({
   const [thinState, setThinState] = useState<{ text: string; turn: string } | null>(null);
   const [active, setActive] = useState(0);
   const [moving, setMoving] = useState(false);
+  const [openingPapers, setOpeningPapers] = useState(false);
   const [outlineSaving, setOutlineSaving] = useState(false);
   // Server copies of each section's unsent Stage 2 note, from the last load.
   const unsentDrafts = useRef<Record<string, { text: string; updatedAt: string | null }>>({});
@@ -1009,8 +1011,46 @@ export function CoachingLoop({
     });
     setActive(step.activeIndex);
     const save = lockSave(step, section.key);
+    const savedSession = { ...base, sections, transcript, aside, activeIndex: save.activeIndex };
+    if (sections[active]?.recap === "ask") {
+      if (persist) {
+        await syncChain.current;
+        await persistField(paperId, {
+          fieldKey: "loop_session",
+          text: JSON.stringify(savedSession),
+          submitted: true,
+          resume: exit.resume,
+          session: savedSession,
+        });
+      }
+      return;
+    }
+    if (target.kind === "section" && sections[active]?.recap === "done") {
+      const next = sections[nextIndex];
+      if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
+    }
+    if (save.openPapers || exit.leaveToPapers) {
+      openMyPapers({
+        opening: () => setOpeningPapers(true),
+        push: () => router.push("/app"),
+        save: () => {
+          if (!persist) return Promise.resolve(true);
+          const run = () =>
+            persistField(paperId, {
+              fieldKey: "loop_session",
+              text: JSON.stringify(savedSession),
+              submitted: true,
+              session: savedSession,
+              resume: save.resume ?? exit.resume,
+            });
+          const next = syncChain.current.then(run);
+          syncChain.current = next.then(() => undefined);
+          return next;
+        },
+      });
+      return;
+    }
     if (persist) {
-      const savedSession = { ...base, sections, transcript, aside, activeIndex: save.activeIndex };
       await syncChain.current;
       await persistField(paperId, {
         fieldKey: "loop_session",
@@ -1019,24 +1059,6 @@ export function CoachingLoop({
         resume: exit.resume,
         session: savedSession,
       });
-      if (save.openPapers && save.resume) {
-        await persistField(paperId, {
-          fieldKey: "loop_session",
-          text: JSON.stringify(savedSession),
-          submitted: true,
-          session: savedSession,
-          resume: save.resume,
-        });
-      }
-    }
-    if (sections[active]?.recap === "ask") return;
-    if (target.kind === "section" && sections[active]?.recap === "done") {
-      const next = sections[nextIndex];
-      if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
-    }
-    if (save.openPapers || exit.leaveToPapers) {
-      router.push("/app");
-      return;
     }
     persistAndGo(result.progress, result.nextStage);
     if (stage >= 2 && stage <= 4 && session) {
@@ -1391,16 +1413,24 @@ export function CoachingLoop({
     const probedStep = opts?.append ? { ...probed, loopStep: "confirm" as const } : probed;
     const logic = checkNotes({ ...live, ...teach }, note, null);
     const step = applyProbeLogic(probedStep, logic);
+    const hadAlert =
+      live.logic?.result.tier === "strong" ||
+      ((sessionRef.current ?? session).transcript ?? []).some((line) => line.k === section.key && line.text.includes(LOGIC_STRONG_HEADLINE));
+    const held = keepRedAlert(live.logic, step.showWarning ? logic : null);
+    const keepAlert = Boolean(held && live.logic?.result.tier === "strong" && logic?.result.tier === "moderate");
     replacingClaim.current = false;
-    const transcript = withLines(more);
-    const logicPatch = step.showWarning
-      ? { logic, logicRevealed: true as const, continued: false }
-      : { logic: null, logicRevealed: false as const, continued: false };
+    const transcript = withLines(withoutAlertReadBack(more, hadAlert));
+    const logicPatch = keepAlert
+      ? { logic: held, logicRevealed: true as const, continued: true as const }
+      : step.showWarning
+        ? { logic, logicRevealed: true as const, continued: false }
+        : { logic: null, logicRevealed: false as const, continued: false };
+    const loopStep = keepAlert ? ("confirm" as const) : step.loopStep;
     const nextSession: Session = {
       ...session,
       transcript,
       sections: session.sections.map((item) =>
-        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep: step.loopStep, ...logicPatch } : item,
+        item.key === section.key ? { ...item, ...teach, ideas: step.ideas, loopStep, ...logicPatch } : item,
       ),
     };
     if (!(await saveLoop(nextSession, `stance:${section.key}`, note, { stage: 2, sectionKey: section.key }))) {
@@ -1414,10 +1444,12 @@ export function CoachingLoop({
         ...teach,
         ideas: step.ideas,
         chosenLead: live.chosenLead && !isOwnIdeaLead(live.chosenLead, [note, ...live.ideas]) ? live.chosenLead : null,
-        loopStep: step.loopStep,
-        ...(step.showWarning
-          ? { logic, logicRevealed: true, continued: false }
-          : { logic: null, logicRevealed: false, continued: false }),
+        loopStep,
+        ...(keepAlert
+          ? { logic: held, logicRevealed: true, continued: true }
+          : step.showWarning
+            ? { logic, logicRevealed: true, continued: false }
+            : { logic: null, logicRevealed: false, continued: false }),
       },
       {
         transcript,
@@ -2047,6 +2079,11 @@ export function CoachingLoop({
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
+      {openingPapers ? (
+        <p className="mb-4 text-sm font-medium text-rw-ink" role="status" data-opening-papers>
+          Opening My Papers
+        </p>
+      ) : null}
       {moving ? (
         <p className="mb-4 text-sm font-medium text-rw-ink" role="status">
           Opening the next stage…

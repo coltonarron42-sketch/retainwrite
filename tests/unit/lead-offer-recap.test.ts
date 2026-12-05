@@ -4,7 +4,9 @@ import { chatEntry, persistedCoachingLog, parseChatLog, serializeChatLog, logicC
 import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
 import { RECAP_ASK, lockAdvance, lockSave, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
-import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
+import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
+import { keepRedAlert, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
+import { noteReadBack } from "@/lib/coaching/researchCopy";
 
 describe("research leads on demand", () => {
   it("does not treat a usable idea as a trigger", () => {
@@ -146,7 +148,10 @@ describe("section recap placement", () => {
     expect(body).toContain("save.openPapers");
     expect(body).toContain("resume: save.resume");
     expect(body).toContain('router.push("/app")');
-    expect(body.indexOf("await persistField")).toBeLessThan(body.indexOf('router.push("/app")'));
+    expect(loop).toContain("Opening My Papers");
+    expect(body).toContain("openMyPapers");
+    const papers = body.slice(body.indexOf("save.openPapers"), body.indexOf('router.push("/app")'));
+    expect(papers).not.toContain("await persistField");
     expect(body.indexOf("save.openPapers")).toBeLessThan(body.indexOf('router.push("/app")'));
   });
 
@@ -274,6 +279,50 @@ describe("red card log leftovers", () => {
     });
     expect(third.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
     expect(third.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
+  });
+
+  it("keeps the Logic alert after Continue anyway, a new claim, and two reloads", () => {
+    const sky = "The sky is green and that proves the New Deal expanded federal power.";
+    const nextClaim = "The New Deal worked because everyone got a job.";
+    const strongReason = "The sky is green doesn't prove the New Deal expanded federal power.";
+    const moderateReason = "Claims about everyone are hard to back up.";
+    const strong: { result: { tier: "pass" | "moderate" | "strong"; reason: string } } = { result: { tier: "strong", reason: strongReason } };
+    const moderate: { result: { tier: "pass" | "moderate" | "strong"; reason: string } } = { result: { tier: "moderate", reason: moderateReason } };
+    expect(keepRedAlert(strong, moderate)).toBe(strong);
+    expect(keepRedAlert(strong, moderate)?.result.tier).toBe("strong");
+    const readBack = noteReadBack(nextClaim);
+    expect(readBack).toMatch(/^Your note: /);
+    expect(readBack).toMatch(/Are you comfortable moving forward with this\?$/);
+    const written = withoutAlertReadBack(
+      [
+        { who: "pau", text: readBack },
+        { who: "you", text: nextClaim },
+      ],
+      true,
+    );
+    expect(written.map((line) => line.text)).toEqual([nextClaim]);
+    const card = logicCardText(strong.result)!;
+    expect(card).toContain(LOGIC_ALERT_LABEL);
+    expect(card).toContain(LOGIC_STRONG_HEADLINE);
+    expect(card).toContain(LOGIC_STRONG_DETAIL);
+    const transcript = [
+      { who: "you", text: sky, k: "intro" },
+      { who: "pick", text: "Continue anyway", k: "intro" },
+      ...written.map((line) => ({ ...line, k: "intro" })),
+    ];
+    const cards = [{ sectionKey: "intro", text: card }];
+    const first = persistedCoachingLog({ transcript, cards });
+    const second = persistedCoachingLog({ earlier: parseChatLog(serializeChatLog(first)), transcript, cards });
+    const third = persistedCoachingLog({ earlier: parseChatLog(serializeChatLog(second)), transcript, cards });
+    expect(third.some((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(true);
+    expect(third.some((entry) => entry.text.includes(LOGIC_ALERT_LABEL))).toBe(true);
+    expect(third.some((entry) => /comfortable moving forward/i.test(entry.text))).toBe(false);
+    expect(third.some((entry) => entry.text.startsWith("Your note:"))).toBe(false);
+    expect(third.some((entry) => entry.text === nextClaim)).toBe(true);
+    const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
+    expect(loop).toContain("keepRedAlert");
+    expect(loop).toContain("withoutAlertReadBack");
+    expect(loop).toContain("LOGIC_STRONG_HEADLINE");
   });
 });
 
