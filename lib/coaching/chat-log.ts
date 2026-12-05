@@ -138,15 +138,16 @@ export function parseChatLog(raw: string | null | undefined): ChatLogEntry[] {
   }
 }
 
-export function entriesFromTranscript(lines: { who: string; text: string; k?: string }[]): ChatLogEntry[] {
+export function entriesFromTranscript(lines: { who: string; text: string; k?: string; id?: string }[]): ChatLogEntry[] {
   return lines.flatMap((line, index) => {
     const key = line.k ?? null;
+    const id = line.id ?? (line.who === "pick" ? `t:${key ?? "x"}:${index}:lock` : `t:${key ?? "x"}:${index}`);
     if (line.who === "pick" && /\block it in\b/i.test(line.text)) {
-      const picked = chatEntry("you", line.text, `t:${key ?? "x"}:${index}:lock`, key);
+      const picked = chatEntry("you", line.text, line.id ?? `t:${key ?? "x"}:${index}:lock`, key);
       return picked ? [picked] : [];
     }
     if (line.who !== "pau" && line.who !== "you") return [];
-    const entry = chatEntry(line.who, line.text, `t:${key ?? "x"}:${index}`, key);
+    const entry = chatEntry(line.who, line.text, id, key);
     return entry ? [entry] : [];
   });
 }
@@ -260,13 +261,13 @@ export function stampLogicAlert(
   return { text, anchorId };
 }
 
-/** Transcript id of the latest student line in this section. Stable while lines are only appended. */
-export function transcriptAnchorId(lines: { k?: string; who?: string }[], sectionKey: string): string | null {
-  let index = -1;
-  lines.forEach((line, i) => {
-    if (line.k === sectionKey && line.who === "you") index = i;
-  });
-  return index >= 0 ? `t:${sectionKey}:${index}` : null;
+/** The latest student line's own id. It does not move when older lines are trimmed. */
+export function transcriptAnchorId(lines: { k?: string; who?: string; id?: string }[], sectionKey: string): string | null {
+  let id: string | null = null;
+  for (const line of lines) {
+    if (line.k === sectionKey && line.who === "you" && line.id) id = line.id;
+  }
+  return id;
 }
 
 export function sectionLogicCards(section: {

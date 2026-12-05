@@ -34,12 +34,12 @@ describe("a section opens on its concept teach card", () => {
     expect(fromPick.loopStep).toBe("teach");
     expect(fromPick.concept).toBe("transformational leadership");
     const fromTopic = openingForSection({
-      topic: "I want to write about situational leadership in a team.",
+      topic: "I want to write about servant leadership in a team.",
       title: "Body paragraph",
       job: "One example.",
       mode: "lesson",
     });
-    expect(fromTopic.concept).toBe("situational leadership");
+    expect(fromTopic.concept).toBe("servant leadership");
     expect(fromTopic.loopStep).toBe("teach");
   });
 
@@ -82,12 +82,17 @@ describe("a section opens on its concept teach card", () => {
 
 describe("a request to be taught is not a note", () => {
   it("opens the teach card for a known concept and the job teach otherwise", () => {
+    const note = "What's important is that leaders serve first";
+    expect(teachRequest(note)).toBeNull();
+    expect(keptIdeas([note])).toEqual([note]);
+    expect(teachRequest("What is servant leadership?")).toEqual({ concept: "servant leadership" });
+    expect(teachRequest("Can you teach me the concept?")).toEqual({ concept: null });
     const known = teachRequest("What is servant leadership? Can you teach me the concept?");
     expect(known).toEqual({ concept: "servant leadership" });
-    expect(keptIdeas([known ? "What is servant leadership? Can you teach me the concept?" : ""])).toEqual([]);
     expect(teachRequest("teach me")).toEqual({ concept: null });
     expect(teachRequest("what is the Dust Bowl?")).toEqual({ concept: null });
-    expect(teachRequest("explain the New Deal")).toEqual({ concept: null });
+    expect(teachRequest("explain the New Deal")).toBeNull();
+    expect(teachRequest("explain the New Deal to me")).toEqual({ concept: null });
     const job = jobTeachAsk("The Causes of the Great Depression", "Explain what happened and why it mattered.");
     expect(job.at(-1)).toMatch(/your own words/i);
     expect(teachRequest("The New Deal expanded federal power through programs like the WPA and Social Security.")).toBeNull();

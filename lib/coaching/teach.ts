@@ -171,7 +171,7 @@ const STYLE_LESSONS: StyleLesson[] = [
     concept: "situational leadership",
     definition: "Leading by matching your style to how ready each person or team is: more direction when they're new, more freedom as they grow.",
     gist: "matches the style to how ready each person is",
-    qualities: ["Reading the team's readiness", "Direction for newer skills", "Coaching and supporting in between", "Delegation for a ready team"],
+    qualities: ["Reading the team's readiness", "Directing when skills are low", "Coaching and supporting in between", "Delegating once people are ready"],
     showsUpAs: ["Clear steps early in a change", "Handing off decisions as confidence grows"],
   },
   {
@@ -300,18 +300,22 @@ export function openingForSection(input: {
   return { concept: card.concept, loopStep: "teach" };
 }
 
-const ASKS_TEACH = /\b(?:teach me|(?:can|could|would) you teach)\b/i;
-const ASKS_DEFINE = /^(?:please )?(?:explain|what is|what'?s)\b/i;
+const EXPLICIT_TEACH = /\b(?:teach me|(?:can|could|would) you teach|explain\b[^?]{0,80}\bto me)\b/i;
+const DEFINE_ASK = /^(?:please\s+)?(?:what(?:'s| is)|explain)(?:\s+(?:a|an|the))?\s+(.+?)\s*\?$/i;
 
-/** A request to be taught. It is not a note. A known style routes to that teach card. */
+/**
+ * A request to be taught. A real note is not one.
+ * A define-ask is "what is / what's / explain [a|an|the] X?" with X at most five words.
+ * An explicit teach phrase ("teach me", "can you teach", "explain … to me") also counts.
+ */
 export function teachRequest(text: string): { concept: string | null } | null {
   const t = String(text ?? "").replace(/\s+/g, " ").trim();
   if (!t || t.length > 240) return null;
-  const asksTeach = ASKS_TEACH.test(t);
-  const asksDefine = ASKS_DEFINE.test(t);
-  if (!asksTeach && !asksDefine) return null;
-  if (asksDefine && !asksTeach && !/\?\s*$/.test(t) && t.split(/\s+/).length > 12) return null;
-  if (/^what'?s (?:happening|going on)\b/i.test(t) && !asksTeach) return null;
+  if (EXPLICIT_TEACH.test(t)) return { concept: styleConceptFromText(t) };
+  const define = DEFINE_ASK.exec(t);
+  if (!define) return null;
+  const words = define[1].replace(/[.!?]+$/g, "").trim().split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 5) return null;
   return { concept: styleConceptFromText(t) };
 }
 

@@ -112,11 +112,28 @@ export function nextOutlineIndex(sections: { key: string }[], done: string[]): n
 
 /** A line of the Stage 2/3 conversation, kept on the session so a reload rebuilds it. */
 /** "pick" is a tapped choice: shown as a small "Picked: …" chip, never as the student's words. */
-export type LoopLine = { k: string; who: "pau" | "you" | "pick"; text: string };
+export type LoopLine = { k: string; who: "pau" | "you" | "pick"; text: string; id?: string };
+
+function lineIdentity(line: { k: string; who: string; text: string }): string {
+  return `${line.k}\0${line.who}\0${line.text.replace(/\s+/g, " ").trim().toLowerCase()}`;
+}
+
+/** Fill missing ids once. A later trim of the transcript does not change an id already stored. */
+export function assignLineIds(lines: LoopLine[]): LoopLine[] {
+  const counts = new Map<string, number>();
+  return lines.map((line) => {
+    const n = (counts.get(lineIdentity(line)) ?? 0) + 1;
+    counts.set(lineIdentity(line), n);
+    if (line.id) return line;
+    const slug = line.text.replace(/\s+/g, " ").trim().toLowerCase().slice(0, 48);
+    return { ...line, id: `t:${line.k}:${line.who}:${n}:${slug}` };
+  });
+}
 
 export function appendLines(prev: LoopLine[] | undefined, lines: LoopLine[]): LoopLine[] {
   // Keep the saved session small: the last 80 lines are plenty to rebuild the chat.
-  return [...(prev ?? []), ...lines.filter((l) => l.text.trim())].slice(-80);
+  const stamped = assignLineIds([...(prev ?? []), ...lines.filter((l) => l.text.trim())]);
+  return stamped.slice(-80);
 }
 
 /** Dedupe notes by normalized text, first spelling kept. */
@@ -170,7 +187,7 @@ export function mergeTranscript(current: LoopLine[] | undefined, incoming: LoopL
     pauSeen.add(key);
     added.push(l);
   }
-  return [...prev, ...added].slice(-80);
+  return assignLineIds([...prev, ...added]).slice(-80);
 }
 
 /** Apply a section patch on the latest session, so a stale click can't drop a just-saved note. */
