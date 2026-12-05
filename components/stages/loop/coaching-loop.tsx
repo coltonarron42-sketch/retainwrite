@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { recapChoice, recapDeeperLines, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { assignmentWhy, recapChoice, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -939,10 +939,16 @@ export function CoachingLoop({
       ? { blocked: false as const, nextStage: 2, progress: stageProgress }
       : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
-    const recapLines = sectionRecapLines({
-      concept: section.concept,
-      parts: (pctxRef.current?.requirements?.rubricCriteria?.value ?? []).map((item) => item.name).filter(Boolean),
-    });
+    const taught = teachForSection({ concept: section.concept || section.title, rubricRef: section.rubricRef });
+    const recapTeach: SectionTeach = {
+      concept: taught.card.concept,
+      job: section.needs,
+      parts: taught.card.qualities.slice(0, 3),
+      definition: taught.card.definition,
+      why: assignmentWhy(base.assignmentText, section.title, taught.card.concept),
+      general: taught.general,
+    };
+    const recapLines = sectionRecapLines(recapTeach);
     transcript = appendLines(transcript, recapLines.map((text) => ({ k: section.key, who: "pau" as const, text })));
     sections[active] = { ...sections[active]!, recap: "ask" };
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
@@ -1482,11 +1488,19 @@ export function CoachingLoop({
     log("lead_offer_declined");
   }
 
-  function onRecapChoice(choice: "next" | "deeper") {
+  function onRecapChoice(choice: "next" | "deeper" | "teach") {
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
-    if (choice === "deeper" && section.recap !== "deeper") {
-      const lines = recapDeeperLines(section.concept);
+    if (choice === "deeper" || choice === "teach") {
+      const taught = teachForSection({ concept: section.concept || section.title, rubricRef: section.rubricRef });
+      const lines = recapDeeperLines({
+        concept: taught.card.concept,
+        job: section.needs,
+        parts: taught.card.qualities.slice(0, 3),
+        definition: taught.card.definition,
+        why: assignmentWhy(base.assignmentText, section.title, taught.card.concept),
+        general: taught.general,
+      });
       updateSection(section.key, { recap: "deeper" }, { transcript: withLines(lines.map((text) => ({ k: section.key, who: "pau" as const, text }))) });
       log("section_recap_deeper");
       return;

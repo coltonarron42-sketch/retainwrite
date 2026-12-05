@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chatEntry, persistedCoachingLog, parseChatLog, serializeChatLog, logicCardText, settleLogicCards } from "@/lib/coaching/chat-log";
 import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { RECAP_ASK, recapChoice, recapDeeperLines, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { RECAP_ASK, recapChoice, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
 import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 
 describe("research leads on demand", () => {
@@ -46,24 +46,60 @@ describe("research leads on demand", () => {
 });
 
 describe("section recap placement", () => {
-  it("is three short lines, generic, and asks before the next section", () => {
-    const lines = sectionRecapLines({ concept: "Federal power", parts: ["programs", "reach"] });
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toContain("Federal power");
-    expect(lines[0]).toContain("programs");
-    expect(lines[2]).toBe(RECAP_ASK);
-    expect(lines.join(" ")).not.toMatch(/The WPA put millions/);
-    const general = sectionRecapLines({ concept: "Federal power", parts: [] });
-    expect(general[0]).toMatch(/general background/i);
+  function teach(concept: string, job: string, why: string | null): SectionTeach {
+    const taught = teachForSection({ concept });
+    return {
+      concept: taught.card.concept,
+      job,
+      parts: taught.card.qualities.slice(0, 3),
+      definition: taught.card.definition,
+      why,
+      general: taught.general,
+    };
+  }
+
+  it("uses each section's own parts, not one paper-wide list", () => {
+    const intro = teach("transformational leadership", "The introduction hooks the reader and states the claim.", null);
+    const body = teach("servant leadership", "This part develops one piece of the argument.", null);
+    const introLines = sectionRecapLines(intro);
+    const bodyLines = sectionRecapLines(body);
+    expect(introLines[0]).toContain("shared vision");
+    expect(bodyLines[0]).toContain("Listening before deciding");
+    expect(introLines[0]).not.toBe(bodyLines[0]);
+    expect(introLines[0]).not.toContain("Content, Organization");
+    expect(introLines[2]).toBe(RECAP_ASK);
+    expect(introLines.join(" ")).not.toMatch(/The WPA put millions/);
   });
 
-  it("skips to the next section, and go deeper does not start the next teach", () => {
+  it("makes line 2 the section job or the assignment, not the fixed filler", () => {
+    const job = "The introduction hooks the reader and states the claim.";
+    const fromJob = sectionRecapLines(teach("Federal power", job, null));
+    expect(fromJob[1]).toBe(job);
+    expect(fromJob[1]).not.toBe("It is what this part of the paper has to make clear.");
+    const fromSheet = sectionRecapLines(
+      teach("Federal power", job, "The introduction is where the professor checks that the thesis is explicit."),
+    );
+    expect(fromSheet[1]).toContain("professor checks");
+  });
+
+  it("lists commonly taught parts and labels them general background", () => {
+    const general = sectionRecapLines(teach("Federal power", "This part develops one piece of the argument.", null));
+    expect(general[0]).toMatch(/general background/i);
+    expect(general[0]).toContain("covers");
+    expect(general[0]).not.toMatch(/is general background, not from the course materials/);
+  });
+
+  it("teaches on go deeper, and a question is not a silent skip", () => {
     expect(recapChoice("ready for the next section")).toBe("next");
     expect(recapChoice("skip")).toBe("next");
     expect(recapChoice("go deeper on the concept")).toBe("deeper");
-    const deeper = recapDeeperLines("Federal power");
+    expect(recapChoice("What does federal power mean here?")).toBe("teach");
+    const deeper = recapDeeperLines(teach("servant leadership", "This part develops one piece of the argument.", null));
+    expect(deeper[0].length).toBeGreaterThan(20);
+    expect(deeper.some((line) => line.includes("Listening before deciding"))).toBe(true);
+    expect(deeper.at(-1)).toMatch(/\?$/);
+    expect(deeper.join(" ")).not.toContain("name its parts");
     expect(deeper.join(" ")).not.toContain("Section 2");
-    expect(deeper.at(-1)).toBe(RECAP_ASK);
   });
 });
 
