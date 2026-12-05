@@ -52,9 +52,37 @@ export function teachForSection(input: { concept: string | null | undefined; rub
   return { card: known, general: false };
 }
 
+/** The lesson saved on the section after Pau taught it. Reloaded with the session. */
+export type StoredLesson = {
+  concept?: string | null;
+  parts?: string[] | null;
+  definition?: string | null;
+};
+
+function realParts(parts: string[] | null | undefined): string[] | null {
+  const given = (parts ?? []).map(clean).filter(Boolean).slice(0, 3);
+  if (!given.length || given.every((part) => GENERIC_PARTS.has(part.toLowerCase()))) return null;
+  return given;
+}
+
+function lessonFromCard(
+  card: TeachCard,
+  job: string,
+  title: string,
+  assignment: string | null | undefined,
+): SectionTeach | null {
+  if (isPlaceholderConcept(card.concept)) return null;
+  const parts = realParts(card.qualities);
+  if (!parts) return null;
+  const why = assignmentWhy(assignment, title, card.concept);
+  const blob = [card.concept, card.definition, why ?? "", ...parts].join(" ");
+  if (PLACEHOLDER.test(blob)) return null;
+  return { concept: card.concept, job: clean(job), parts, definition: card.definition, why, general: false };
+}
+
 /**
- * The recap for one section. Parts come from that section's taught concept.
- * A placeholder or the generic rubric headings produce no recap.
+ * The recap for one section. A stored lesson or the same conceptTeachCard
+ * the section opened with wins. A placeholder or generic headings are skipped.
  */
 export function recapTeachFor(input: {
   concept: string | null | undefined;
@@ -62,20 +90,59 @@ export function recapTeachFor(input: {
   job: string;
   assignment?: string | null;
   rubricRef?: string | null;
+  /** Lesson already saved on this section in the loop session. */
+  taught?: StoredLesson | null;
+  /** Stage 1 pick, the same input conceptTeachCard uses when the section opens. */
+  decision?: { pick?: string | null; answer?: string | null } | null;
 }): SectionTeach | null {
-  const taught = teachForSection({ concept: input.concept, rubricRef: input.rubricRef });
-  if (!taught) return null;
-  const parts = taught.card.qualities.map(clean).filter(Boolean).slice(0, 3);
-  const why = assignmentWhy(input.assignment, input.title, taught.card.concept);
-  const blob = [taught.card.concept, taught.card.definition, why ?? "", ...parts].join(" ");
-  if (PLACEHOLDER.test(blob)) return null;
+  const storedConcept = clean(input.taught?.concept ?? "");
+  const storedParts = realParts(input.taught?.parts);
+  if (!isPlaceholderConcept(storedConcept) && storedParts) {
+    const definition = clean(input.taught?.definition ?? "");
+    const why = assignmentWhy(input.assignment, input.title, storedConcept);
+    const blob = [storedConcept, definition, why ?? "", ...storedParts].join(" ");
+    if (!PLACEHOLDER.test(blob)) {
+      return { concept: storedConcept, job: clean(input.job), parts: storedParts, definition, why, general: false };
+    }
+  }
+  const ref = input.rubricRef || "lesson_concept";
+  const pick = clean(input.decision?.pick ?? "");
+  if (pick) {
+    const fromDecision = conceptTeachCard({ decision: { pick, answer: input.decision?.answer ?? "" } }, ref);
+    if (fromDecision) {
+      const built = lessonFromCard(fromDecision, input.job, input.title, input.assignment);
+      if (built) return built;
+    }
+  }
+  const taught = teachForSection({ concept: input.concept, rubricRef: ref });
+  return taught ? lessonFromCard(taught.card, input.job, input.title, input.assignment) : null;
+}
+
+/** Where a lock goes when the recap is shown, skipped, or finished. */
+export function lockAdvance(input: {
+  hasRecap: boolean;
+  target: "section" | "outline";
+  active: number;
+  nextIndex: number;
+}): { activeIndex: number; announceNext: boolean; goToPapers: boolean } {
+  if (input.hasRecap) return { activeIndex: input.active, announceNext: false, goToPapers: false };
+  if (input.target === "section") return { activeIndex: input.nextIndex, announceNext: true, goToPapers: false };
+  return { activeIndex: input.active, announceNext: false, goToPapers: true };
+}
+
+/** What the lock writes. A skipped recap saves the next section, or Ready on the last one. */
+export function lockSave(
+  step: { activeIndex: number; goToPapers: boolean },
+  sectionKey: string,
+): {
+  activeIndex: number;
+  resume: { stage: 2; sectionKey: string; screen: "ready" } | null;
+  openPapers: boolean;
+} {
   return {
-    concept: taught.card.concept,
-    job: clean(input.job),
-    parts,
-    definition: taught.card.definition,
-    why,
-    general: false,
+    activeIndex: step.activeIndex,
+    resume: step.goToPapers ? { stage: 2, sectionKey, screen: "ready" } : null,
+    openPapers: step.goToPapers,
   };
 }
 

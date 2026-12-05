@@ -23,7 +23,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { isPlaceholderConcept, lockAdvance, lockSave, recapDeeperLines, recapTeachFor, sectionRecapLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -194,6 +194,8 @@ type RuntimeSection = {
   leadOffer?: "open" | "accepted" | "declined" | null;
   /** After the lock: ask, a deeper beat, or done. */
   recap?: "ask" | "deeper" | "done" | null;
+  /** The lesson Pau taught for this section. Saved on the session so a reload can recap it. */
+  taught?: StoredLesson | null;
 };
 
 type Session = {
@@ -669,6 +671,29 @@ export function CoachingLoop({
     writeScoped(storageName(paperId), JSON.stringify(session));
   }, [paperId, session]);
 
+  // The open teach card comes from the Stage 1 pick. The saved section often
+  // still says "the assigned concept". Keep the real lesson on the session.
+  useEffect(() => {
+    const base = sessionRef.current;
+    const pick = pctx?.decision?.pick;
+    if (!base || !pick) return;
+    const real = conceptTeachCard({ decision: { pick, answer: pctx?.decision?.answer ?? "" } }, "lesson_concept");
+    if (!real || isPlaceholderConcept(real.concept)) return;
+    const parts = real.qualities.slice(0, 3);
+    let changed = false;
+    const sections = base.sections.map((item) => {
+      if (item.mode !== "lesson" || !item.concept || !isPlaceholderConcept(item.concept)) return item;
+      if (item.taught?.concept === real.concept && (item.taught.parts ?? []).join("|") === parts.join("|")) return item;
+      changed = true;
+      return { ...item, taught: { concept: real.concept, parts, definition: real.definition } };
+    });
+    if (!changed) return;
+    const next = { ...base, sections };
+    commit(next);
+    if (!persist) return;
+    void persistField(paperId, { fieldKey: "loop_session", text: JSON.stringify(next), submitted: true, session: next });
+  }, [paperId, persist, pctx?.decision?.pick, pctx?.decision?.answer, session]);
+
   useEffect(() => {
     if (!persist || !session) return;
     const cards = session.sections.flatMap((item) => {
@@ -940,17 +965,28 @@ export function CoachingLoop({
       ? { blocked: false as const, nextStage: 2, progress: stageProgress }
       : progressAfterLogicContinue(stageProgress, target.kind === "section" ? "section" : "outline");
     const nextIndex = target.kind === "section" ? target.index : active;
+    const hadLesson = Boolean(section.concept) || Boolean(section.taught?.concept);
     const recapTeach = recapTeachFor({
       concept: section.concept,
       title: section.title,
       job: section.needs,
       assignment: base.assignmentText,
       rubricRef: section.rubricRef,
+      taught: section.taught,
+      decision: hadLesson ? pctxRef.current?.decision ?? null : null,
     });
     const recapLines = recapTeach ? sectionRecapLines(recapTeach) : [];
-    if (recapLines.length) {
+    const step = lockAdvance({ hasRecap: recapLines.length > 0, target: target.kind, active, nextIndex });
+    if (recapLines.length && recapTeach) {
       transcript = appendLines(transcript, recapLines.map((text) => ({ k: section.key, who: "pau" as const, text })));
-      sections[active] = { ...sections[active]!, recap: "ask" };
+      sections[active] = {
+        ...sections[active]!,
+        recap: "ask",
+        taught: { concept: recapTeach.concept, parts: recapTeach.parts, definition: recapTeach.definition },
+      };
+    } else if (step.announceNext && target.kind === "section") {
+      const next = sections[nextIndex];
+      if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
     // "Continue anyway" after a flag: a short acknowledgement in her next turn.
     const ack =
@@ -964,16 +1000,17 @@ export function CoachingLoop({
       sections,
       transcript,
       aside,
-      activeIndex: active,
+      activeIndex: step.activeIndex,
       events: [
         ...base.events,
         choice === "continued" ? "logic_strong_continued" : "section_confirmed",
         ...(recapLines.length ? ["section_recap_shown"] : []),
       ],
     });
-    setActive(active);
+    setActive(step.activeIndex);
+    const save = lockSave(step, section.key);
     if (persist) {
-      const savedSession = { ...base, sections, transcript, aside, activeIndex: active };
+      const savedSession = { ...base, sections, transcript, aside, activeIndex: save.activeIndex };
       await syncChain.current;
       await persistField(paperId, {
         fieldKey: "loop_session",
@@ -982,13 +1019,22 @@ export function CoachingLoop({
         resume: exit.resume,
         session: savedSession,
       });
+      if (save.openPapers && save.resume) {
+        await persistField(paperId, {
+          fieldKey: "loop_session",
+          text: JSON.stringify(savedSession),
+          submitted: true,
+          session: savedSession,
+          resume: save.resume,
+        });
+      }
     }
     if (sections[active]?.recap === "ask") return;
     if (target.kind === "section" && sections[active]?.recap === "done") {
       const next = sections[nextIndex];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
-    if (exit.leaveToPapers) {
+    if (save.openPapers || exit.leaveToPapers) {
       router.push("/app");
       return;
     }
@@ -1495,12 +1541,15 @@ export function CoachingLoop({
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     if (choice === "deeper" || choice === "teach") {
+      const hadLesson = Boolean(section.concept) || Boolean(section.taught?.concept);
       const taught = recapTeachFor({
         concept: section.concept,
         title: section.title,
         job: section.needs,
         assignment: base.assignmentText,
         rubricRef: section.rubricRef,
+        taught: section.taught,
+        decision: hadLesson ? pctxRef.current?.decision ?? null : null,
       });
       const lines = taught ? recapDeeperLines(taught) : [];
       if (!lines.length) return;

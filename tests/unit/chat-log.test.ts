@@ -20,6 +20,7 @@ import {
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
 import { RECAP_ASK } from "@/lib/coaching/sectionRecap";
+import { mergeTranscript } from "@/lib/stages/stance-turn";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
@@ -68,6 +69,48 @@ describe("conversation log", () => {
     const reloaded = mergeChatLog(parseChatLog(serializeChatLog(once)), [intro, body, againIdk, offer, ...asks]);
     expect(reloaded.filter((entry) => entry.text === "idk")).toHaveLength(3);
     expect(reloaded.filter((entry) => entry.text === RECAP_ASK)).toHaveLength(3);
+  });
+
+  it("keeps three idk turns through a save and does not double a Pau line", () => {
+    const idk = (id: string) => chatEntry("you", "idk", id, "body")!;
+    const teach = "A claim in your introduction can show one of these. What's your idea, in your own words?";
+    const aside = "This doesn't yet speak to what the assignment asks.";
+    const transcript = [
+      { who: "you", text: "idk", k: "body" },
+      { who: "pau", text: teach, k: "body" },
+      { who: "you", text: "idk", k: "body" },
+      { who: "you", text: "idk", k: "body" },
+      { who: "pau", text: aside, k: "body" },
+    ];
+    const live = mergeChatLog([], [
+      ...entriesFromTranscript(transcript),
+      chatEntry("pau", teach, "now:body:0", "body")!,
+      chatEntry("pau", aside, "aside:body:0", "body")!,
+    ]);
+    expect(live.filter((entry) => entry.text === "idk")).toHaveLength(3);
+    expect(live.filter((entry) => entry.text === teach)).toHaveLength(1);
+    expect(live.filter((entry) => entry.text === aside)).toHaveLength(1);
+    const saved = persistedCoachingLog({ transcript, asideParas: [aside], asideSectionKey: "body" });
+    const again = persistedCoachingLog({
+      earlier: parseChatLog(serializeChatLog(saved)),
+      transcript,
+      asideParas: [aside],
+      asideSectionKey: "body",
+    });
+    expect(again.filter((entry) => entry.text === "idk")).toHaveLength(3);
+    expect(again.filter((entry) => entry.text === aside)).toHaveLength(1);
+    const kept = mergeTranscript(
+      [{ k: "body", who: "you", text: "idk" }, { k: "body", who: "pau", text: teach }],
+      [
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "pau", text: teach },
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "pau", text: teach },
+      ],
+    );
+    expect(kept.filter((line) => line.who === "you" && line.text === "idk")).toHaveLength(3);
+    expect(kept.filter((line) => line.text === teach)).toHaveLength(1);
   });
 
   it("offers a copyable, scrollable thread", () => {
