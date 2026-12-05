@@ -22,7 +22,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { assignmentWhy, recapChoice, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
+import { assignmentWhy, recapDeeperLines, sectionRecapLines, teachForSection, type SectionTeach } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -1488,7 +1488,7 @@ export function CoachingLoop({
     log("lead_offer_declined");
   }
 
-  function onRecapChoice(choice: "next" | "deeper" | "teach") {
+  function onRecapChoice(choice: "next" | "deeper" | "teach", more: LoopLine[] = []) {
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     if (choice === "deeper" || choice === "teach") {
@@ -1501,13 +1501,17 @@ export function CoachingLoop({
         why: assignmentWhy(base.assignmentText, section.title, taught.card.concept),
         general: taught.general,
       });
-      updateSection(section.key, { recap: "deeper" }, { transcript: withLines(lines.map((text) => ({ k: section.key, who: "pau" as const, text }))) });
+      updateSection(
+        section.key,
+        { recap: "deeper" },
+        { transcript: withLines([...more, ...lines.map((text): LoopLine => ({ k: section.key, who: "pau", text }))]) },
+      );
       log("section_recap_deeper");
       return;
     }
     const sections = base.sections.map((item) => (item.key === section.key ? { ...item, recap: "done" as const } : item));
     const target = sectionContinueTarget(sections, active);
-    let transcript = base.transcript ?? [];
+    let transcript = appendLines(base.transcript ?? [], more);
     if (target.kind === "section") {
       const next = sections[target.index];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
@@ -2205,7 +2209,7 @@ export function CoachingLoop({
             showLeadOffer: onShowLeadOffer,
             acceptLeads: onAcceptLeads,
             declineLeads: onDeclineLeads,
-            recapChoice: (choice) => onRecapChoice(choice),
+            recapChoice: (choice, lines) => onRecapChoice(choice, lines),
             logicOpener: onLogicOpener,
             logicResult: onLogicResult,
             skipSection: onSkipSection,
