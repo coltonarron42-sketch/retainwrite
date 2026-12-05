@@ -310,7 +310,9 @@ export function logicCheckFromNotes(input: {
   const onPrompt = typeof input.onPrompt === "boolean" ? input.onPrompt : notesOnPrompt(notes, promptText, proofContext(input));
   // A false proof is named even when the fragment never reaches the topic
   // (QA #172: "the sky is green and that proves" is the strong card, not a vague aside).
-  const badProof = unsupportedProof(notes, promptText, proofContext(input));
+  // A reading or an earlier note that happens to share a word does not make the premise relevant.
+  const proofSheet = [input.assignmentText, input.sectionTitle].filter(Boolean).join(" ");
+  const badProof = unsupportedProof(notes, promptText, proofSheet);
   if (badProof) {
     return {
       tier: "strong",
@@ -505,7 +507,12 @@ export function notesAddressAssignment(notes: string, assignment: string): boole
   if (timeCue(notes, assignment)) return true;
   const said = contentWords(notes).map(stem);
   const set = new Set(said);
-  return asked.map(stem).some((w) => set.has(w) || (w.length >= 4 && said.some((x) => x.length > w.length && x.includes(w))));
+  return asked.map(stem).some(
+    (w) =>
+      set.has(w) ||
+      (w.length >= 4 && said.some((x) => x.length > w.length && x.includes(w))) ||
+      (w.length >= 5 && said.some((x) => x.length >= 4 && w.startsWith(x))),
+  );
 }
 
 const TIME_PROMPT = /\b(start|starts|starting|bell|schedule|morning|early|earlier|later|time|times|hour|hours)\b/i;
@@ -643,7 +650,12 @@ export function notesOnPrompt(notes: string, prompt: string, sheet = ""): boolea
   if (timeCue(notes, prompt)) return true;
   const saidWords = [...said];
   // "asleep" is about "sleep": a topic stem inside a longer word counts.
-  const hit = (w: string) => !TOPIC_GENERIC.has(w) && (said.has(w) || (w.length >= 4 && saidWords.some((x) => x.length > w.length && x.includes(w))));
+  // "leaders" speaks to "leadership", and "serve" to "servant". The longer sheet word can start with the student's word.
+  const hit = (w: string) =>
+    !TOPIC_GENERIC.has(w) &&
+    (said.has(w) ||
+      (w.length >= 4 && saidWords.some((x) => x.length > w.length && x.includes(w))) ||
+      (w.length >= 5 && saidWords.some((x) => x.length >= 4 && w.startsWith(x))));
   for (const w of stems(prompt)) if (hit(w)) return true;
   for (const w of stems(sheet, SHEET_GENERIC)) if (hit(w)) return true;
   return false;

@@ -34,6 +34,7 @@ import {
   LOGIC_STRONG_HEADLINE,
   LOGIC_TWEAK,
   LOGIC_YES,
+  looksLikeLogicClaim,
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
@@ -520,6 +521,9 @@ export function StanceChat(props: Props) {
   const turnParas = stanceTurnParas(kind, { section, card, mirrorAsk: props.mirrorAsk, activeTrigger: props.activeTrigger, seed: paperId, index: active, count: sections.length, lastNote, purpose: purposeOnce });
   const logicAsk = logicOpenerText(paperId, active);
   const pau = (text: string): LoopLine => ({ k: section.key, who: "pau", text });
+  const teachRecord = card
+    ? [quickLessonLine(card.concept, card.definition), card.ask].filter((line) => line.trim()).map((text) => pau(text))
+    : [];
   const you = (text: string): LoopLine => ({ k: section.key, who: "you", text });
   // A tapped choice is app text: a "Picked: …" chip, never the student's words.
   const pick = (text: string): LoopLine => ({ k: section.key, who: "pick", text });
@@ -690,8 +694,9 @@ export function StanceChat(props: Props) {
     }
     if (choiceTurn && yes) {
       // handled below
-    } else {
+    } else if (!looksLikeLogicClaim(text)) {
       // Content, or something said TO Pau? Requests are never saved as notes.
+      // A false proof is not a request: it has to reach the logic check.
       const intent = await props.classify(text, ask);
       if (intent !== "content") {
         // On a Grok Voice call she answers it out loud; it is still never saved as a note.
@@ -735,7 +740,8 @@ export function StanceChat(props: Props) {
       }
       case "name_lead":
       case "pick_lead":
-        h.nameLead(text, [pau(paras[0] ?? ""), you(text)]);
+        // Typed words are the student's note, never a source to verify.
+        await h.probeSave([pau(paras[0] ?? ""), you(text)], { text });
         return "saved";
       case "summarize":
         if (h.useSource) {
@@ -1023,14 +1029,14 @@ export function StanceChat(props: Props) {
             <>
               <Choices label="Pick one">
                 {card.qualities.map((quality) => (
-                  <DsButton key={quality} type="button" size="sm" variant="secondary" onClick={() => h.teachAspect(quality, [pau(card.ask), pick(quality)])}>
+                  <DsButton key={quality} type="button" size="sm" variant="secondary" onClick={() => h.teachAspect(quality, [...teachRecord, pick(quality)])}>
                     {quality}
                   </DsButton>
                 ))}
-                <DsButton type="button" size="sm" variant="secondary" onClick={() => h.teachAspect(SOMETHING_ELSE, [pau(card.ask), pick(SOMETHING_ELSE)])}>
+                <DsButton type="button" size="sm" variant="secondary" onClick={() => h.teachAspect(SOMETHING_ELSE, [...teachRecord, pick(SOMETHING_ELSE)])}>
                   {SOMETHING_ELSE}
                 </DsButton>
-                <DsButton type="button" size="sm" variant="ghost" onClick={() => h.teachSkip([pau(card.ask), pick(KNOW_THIS_ONE)])}>
+                <DsButton type="button" size="sm" variant="ghost" onClick={() => h.teachSkip([...teachRecord, pick(KNOW_THIS_ONE)])}>
                   {KNOW_THIS_ONE}
                 </DsButton>
               </Choices>
@@ -1095,7 +1101,7 @@ export function StanceChat(props: Props) {
               <span aria-hidden className="inline-block h-3 w-3 shrink-0 rounded-full border-2 border-ds-border border-t-ds-accent motion-safe:animate-spin" />
               Finding search ideas…
             </p>
-          ) : kind === "pick_lead" && props.batch ? (
+          ) : kind === "pick_lead" && props.batch && (props.batch.ranked.length > 0 || props.batch.wildcard) ? (
             <LeadBatchView
               ranked={props.batch.ranked}
               wildcard={props.batch.wildcard}

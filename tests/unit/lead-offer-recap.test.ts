@@ -111,7 +111,7 @@ describe("section recap placement", () => {
       assignment: stored.assignmentText,
     });
     const lines = sectionRecapLines(recap!);
-    expect(lines[0]).toContain("servant leadership");
+    expect(lines[0]).toMatch(/servant leadership/i);
     expect(lines[0]).toContain("Listening before deciding");
     expect(lines.at(-1)).toBe(RECAP_ASK);
     expect(lines.join(" ")).not.toMatch(/assigned concept/i);
@@ -157,20 +157,25 @@ describe("section recap placement", () => {
     expect(body.indexOf("save.openPapers")).toBeLessThan(body.indexOf('router.push("/app")'));
   });
 
-  it("makes line 2 the section job or the assignment, not the fixed filler", () => {
+  it("makes line 1 sentence-case and line 2 the concept card, not the assignment", () => {
     const job = "This part develops one piece of the argument.";
-    const fromJob = sectionRecapLines(recapTeachFor({ concept: "servant leadership", title: "Body", job })!);
-    expect(fromJob[1]).toBe(job);
-    expect(fromJob[1]).not.toBe("It is what this part of the paper has to make clear.");
+    const card = recapTeachFor({ concept: "servant leadership", title: "Body", job })!;
+    const fromJob = sectionRecapLines(card);
+    expect(fromJob[0]?.[0]).toBe(fromJob[0]?.[0]?.toUpperCase());
+    expect(fromJob[0]).toMatch(/^Servant leadership covers /);
+    expect(fromJob[1]).toBe("A way of leading that puts other people's growth and needs ahead of the leader's status.");
+    expect(fromJob[1]).not.toBe(job);
     const fromSheet = sectionRecapLines(
       recapTeachFor({
         concept: "servant leadership",
         title: "Body",
         job,
-        assignment: "The servant leadership section is where the professor checks that the thesis is explicit.",
+        assignment: "The servant leadership section is where the professor checks that the thesis is explicit. The rest of the prompt is a long list of sources, formatting rules, and due dates that must not become the recap.",
       })!,
     );
-    expect(fromSheet[1]).toContain("professor checks");
+    expect(fromSheet[1]).toBe(fromJob[1]);
+    expect(fromSheet[1]).not.toContain("professor checks");
+    expect(fromSheet[1]).not.toContain("due dates");
     expect(fromSheet.at(-1)).toBe(RECAP_ASK);
   });
 

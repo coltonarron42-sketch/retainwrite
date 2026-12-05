@@ -10,15 +10,19 @@ export type SectionContinueTarget =
  * After a logic checkpoint that does not block, pick the next section
  * or a ready screen once every section is confirmed. The old Outline stage is not the student path.
  */
+function sectionSettled(status: string | undefined): boolean {
+  return status === "confirmed" || status === "skipped";
+}
+
 export function sectionContinueTarget(
   sections: { status: string }[],
   activeIndex: number,
 ): SectionContinueTarget {
   for (let index = activeIndex + 1; index < sections.length; index += 1) {
-    if (sections[index]?.status !== "confirmed") return { kind: "section", index };
+    if (!sectionSettled(sections[index]?.status)) return { kind: "section", index };
   }
   for (let index = 0; index < activeIndex; index += 1) {
-    if (sections[index]?.status !== "confirmed") return { kind: "section", index };
+    if (!sectionSettled(sections[index]?.status)) return { kind: "section", index };
   }
   return { kind: "outline" };
 }

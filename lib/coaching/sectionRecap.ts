@@ -189,6 +189,20 @@ export function assignmentWhy(assignment: string | null | undefined, title: stri
   return hit ? clean(hit) : null;
 }
 
+function sentenceCase(line: string): string {
+  const text = clean(line);
+  if (!text) return text;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The concept card's definition, one sentence. Not the assignment prompt. */
+function cardSentence(text: string): string {
+  const body = clean(text);
+  if (!body) return "";
+  const match = body.match(/^.*?[.!](?:\s|$)/);
+  return clean(match ? match[0] : body);
+}
+
 function partsOf(teach: SectionTeach): string[] {
   const given = teach.parts.map(clean).filter(Boolean).slice(0, 3);
   if (given.length) return given;
@@ -202,11 +216,9 @@ export function sectionRecapLines(teach: SectionTeach): string[] {
   if (parts.every((part) => GENERIC_PARTS.has(part.toLowerCase()))) return [];
   const tag = teach.general ? " (general background)" : "";
   const phrase = conceptInPhrase(concept);
-  const line1 = `${phrase} covers ${parts.join(", ")}${tag}.`;
-  const why = clean(teach.why ?? "");
-  const job = clean(teach.job);
+  const line1 = sentenceCase(`${phrase} covers ${parts.join(", ")}${tag}.`);
   const fallback = `The professor is testing whether you can show what ${phrase} means in this section.`;
-  const line2 = why || job || fallback;
+  const line2 = cardSentence(teach.definition) || fallback;
   return [line1, line2 === FILLER ? fallback : line2, RECAP_ASK];
 }
 
