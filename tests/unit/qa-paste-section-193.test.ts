@@ -8,15 +8,17 @@ import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 
 describe("QA #193 #194 #196 paste and section naming", () => {
-  it("#193 holds Begin coaching while assignment Paste is still available after looks good", () => {
+  it("#193 keeps Begin coaching enabled and does not auto-advance on typed looks good", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(intake).toContain("holdBeginForPaste");
-    expect(intake).toContain("holdBeginForPaste={holdBeginForPaste}");
-    expect(intake).toContain("setAssignmentPasteUsed(true)");
-    expect(confirm).toContain("holdForPaste={holdBeginForPaste}");
-    expect(confirm).toContain("onPasteHold?.(true)");
-    expect(readFileSync("components/stages/stage1/assignment-summary-card.tsx", "utf8")).toContain("holdForPaste");
+    const card = readFileSync("components/stages/stage1/assignment-summary-card.tsx", "utf8");
+    expect(intake).not.toContain("holdBeginForPaste");
+    expect(card).not.toContain("holdForPaste");
+    expect(card).not.toContain("Use Paste above first");
+    const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
+    expect(quick).toContain("setPasteHeld(true)");
+    expect(quick).not.toContain("onConfirm()");
+    expect(intake).toContain("setStancePaste(offer.text)");
   });
 
   it("#194 scopes Stage 2 paste to the current section and real read-backs", () => {
