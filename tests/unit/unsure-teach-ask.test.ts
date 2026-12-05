@@ -9,7 +9,10 @@ import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/c
 import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
-import { directionAsk, intentReply, pickedTeachOption, unsureReply, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { directionAsk, intentReply, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
+import { idkFollowUp } from "@/lib/coaching/leadOffer";
+import { RECAP_ASK, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
+import { afterProbe } from "@/lib/stages/stance-turn";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -111,6 +114,47 @@ describe("after the teach, the next note is read back before lock", () => {
     expect(probe).toContain("noteReadBack(text)");
     expect(probe).toContain("you(text), pau(noteReadBack(text))");
     expect(chat).toContain("Lock sits under the read-back");
+  });
+});
+
+describe("three body idks never lock an empty note", () => {
+  it("teaches, offers leads once, then teaches the job, and never offers a lock", () => {
+    expect(idkFollowUp({ kind: "body", offerShown: false, warmed: false })).toBe("unsure");
+    expect(idkFollowUp({ kind: "body", offerShown: false, warmed: true })).toBe("offer");
+    expect(idkFollowUp({ kind: "body", offerShown: true, warmed: true })).toBe("job");
+    const empty = { ideas: [] as string[], searchStatus: "not_needed" as const };
+    const saved = afterProbe(empty, "idk", false);
+    expect(saved).toEqual({ ideas: [], loopStep: "probe" });
+    expect(afterProbe(empty, "idk", false).loopStep).toBe("probe");
+    expect(afterProbe({ ...empty, ideas: saved.ideas }, "idk", false)).toEqual({ ideas: [], loopStep: "probe" });
+    expect(keptIdeas(["idk", "idk", "idk"])).toEqual([]);
+    const job = jobTeachAsk("Relief and the WPA", "Show one program the New Deal used.");
+    expect(job.join(" ")).not.toMatch(/outline|lock it in|sharpen/i);
+    expect(job.at(-1)).toMatch(/\?$/);
+    const chat = read("components/stages/loop/stance-chat.tsx");
+    expect(chat).toContain('kind === "confirm" && keptIdeas(section.ideas ?? []).length');
+    expect(chat).not.toContain("sharpen it in your outline");
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    const confirm = loop.slice(loop.indexOf("function onConfirm"), loop.indexOf("function onConfirm") + 400);
+    expect(confirm).toContain("if (!kept.length) return;");
+  });
+
+  it("stores the unsure teach and recaps it at lock", () => {
+    const taught = unsureStoredLesson("Relief and the WPA");
+    const recap = recapTeachFor({
+      concept: "the assigned concept",
+      title: "Relief and the WPA",
+      job: "Show one program the New Deal used.",
+      taught,
+    });
+    const lines = sectionRecapLines(recap!);
+    expect(lines.at(-1)).toBe(RECAP_ASK);
+    expect(lines.join(" ")).toMatch(/program/);
+    expect(lines.join(" ")).not.toMatch(/assigned concept/i);
+    expect(lines.join(" ")).not.toContain("A clear definition in your words");
+    const loop = read("components/stages/loop/coaching-loop.tsx");
+    expect(loop).toContain("unsureStoredLesson(section.title)");
+    expect(loop).toContain("taught: taughtLesson");
   });
 });
 

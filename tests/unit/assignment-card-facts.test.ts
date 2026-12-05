@@ -7,9 +7,34 @@ import { extractedField, emptyRequirements } from "@/lib/assignment/schema";
 import { namedSectionsForCard, sessionForNamedTitles } from "@/lib/coaching/named-session";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
+import { parseAssignmentFallback } from "@/lib/assignment/parse-fallback";
+import { lengthFromAnswer } from "@/lib/stage1/pau-pau";
 import { NOT_STATED, summaryCardFacts } from "@/lib/stage1/summary-card";
 
 describe("assignment card facts", () => {
+  it("reads number words as length, including a page and one and a half", () => {
+    const sheet = "Write about two pages, double spaced.";
+    const parsed = parseAssignmentFallback(sheet);
+    expect(parsed.length.value?.pagesMin).toBe(2);
+    expect(parsed.length.value?.pagesMax).toBe(2);
+    const facts = summaryCardFacts(parsed, sheet);
+    expect(facts.length).toBe("2 pages");
+    expect(facts.spacing).toBe("Double spaced");
+    const html = renderToStaticMarkup(
+      createElement(AssignmentSummaryCard, { requirements: parsed, sheetText: sheet, onConfirm: () => undefined }),
+    );
+    const length = html.slice(html.indexOf(">Length<"), html.indexOf(">Citation"));
+    expect(length).toContain("2 pages");
+    expect(length).not.toContain(NOT_STATED);
+    expect(lengthFromAnswer("about two pages")?.pagesMin).toBe(2);
+    expect(lengthFromAnswer("a page")?.pagesMin).toBe(1);
+    expect(lengthFromAnswer("half a page")?.pagesMin).toBe(0.5);
+    expect(lengthFromAnswer("one and a half pages")?.pagesMin).toBe(1.5);
+    expect(lengthFromAnswer("twenty words")?.wordsMin).toBe(20);
+    expect(lengthFromAnswer("eleven pages")?.pagesMin).toBe(11);
+    expect(parseAssignmentFallback("It needs to be 2 pages.").length.value?.pagesMin).toBe(2);
+  });
+
   it("records double spacing from the assignment", () => {
     const req = emptyRequirements();
     req.formattingRules = extractedField(["double spaced"], 0.7, "double spaced");

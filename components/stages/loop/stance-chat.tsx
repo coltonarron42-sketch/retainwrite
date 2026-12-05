@@ -37,8 +37,8 @@ import {
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
 import { isVagueNote } from "@/lib/coach/answer";
-import { hedgedVagueNote, studentNoteRoute } from "@/lib/coaching/thin";
-import { explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
+import { hedgedVagueNote, keptIdeas, studentNoteRoute } from "@/lib/coaching/thin";
+import { explicitLeadAsk, idkFollowUp, leadOfferReply } from "@/lib/coaching/leadOffer";
 import { recapChoice } from "@/lib/coaching/sectionRecap";
 import { entriesFromTranscript, logicCardText, mergeChatLog, sectionConfirmPaste, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { ChatLog } from "@/components/stages/chat-log";
@@ -197,7 +197,7 @@ type Props = {
   classify: (text: string, ask: string) => Promise<StanceIntent>;
   /** When the sheet named no sections, a typed list is saved before any other reply. */
   onNameSections?: (text: string) => Promise<boolean>;
-  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction") => void | Promise<void>;
+  onAside: (intent: StanceIntent, turn: IntentTurn, lines: LoopLine[], forced?: "vague" | "off_task" | "unsure" | "direction" | "job") => void | Promise<void>;
   /** A finished voice turn, stored with the paper. */
   onVoiceLine?: (who: "you" | "pau", text: string) => void;
   /** Pau is checking (relevance) before she answers. */
@@ -298,7 +298,7 @@ export function stanceTurnParas(
 }
 
 /** Praise that matches a vague note: honest, no hype (QA 11/23). */
-export const VAGUE_CONFIRM = "Okay, that's a start, and you can sharpen it in your outline. Want to go with it for now?";
+export const VAGUE_CONFIRM = "Okay, that's a start. Want to go with it for now?";
 
 /** One quip per section at most: even sections on the lead pick, odd ones on the logic opener. */
 export function quipSlotFor(index: number | undefined): "pick_lead" | "logic_opener" {
@@ -655,16 +655,14 @@ export function StanceChat(props: Props) {
     }
     if (!(choiceTurn && yes) && unsureReply(text)) {
       const warmed = transcript.some((line) => line.k === section.key && line.text.includes("a program, a change, or a result"));
-      const trigger = leadTrigger({ kind: section.kind, text, offerShown: Boolean(section.leadOffer), warmUpThisTurn: !warmed });
+      const follow = idkFollowUp({ kind: section.kind, offerShown: Boolean(section.leadOffer), warmed });
       clearSent();
-      if (trigger === "offer") {
+      if (follow === "offer") {
         h.showLeadOffer?.([you(text)]);
         return "aside";
       }
-      if (!warmed) {
-        props.onAside("content", turn, [pau(ask), you(text)], "unsure");
-        return "aside";
-      }
+      props.onAside("content", turn, [pau(ask), you(text)], follow === "unsure" ? "unsure" : "job");
+      return "aside";
     }
     if (!(choiceTurn && yes) && hedgedVagueNote(text) && !vaguePushed.current.has(section.key)) {
       vaguePushed.current.add(section.key);
@@ -1094,7 +1092,7 @@ export function StanceChat(props: Props) {
             />
           ) : null}
 
-          {kind === "confirm" ? (
+          {kind === "confirm" && keptIdeas(section.ideas ?? []).length ? (
             <>
               {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r && !asideHere ? (
                 <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined} data-logic-settled="">

@@ -30,7 +30,33 @@ function isFormatTopic(value: string): boolean {
 
 const NUMBER_WORDS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
 };
+
+const SPOKEN_NUMBER = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty";
+
+/** "about two pages", "a page", "half a page", "one and a half pages", "twenty words". */
+export function lengthFromWords(text: string): { wordsMin?: number; wordsMax?: number; pagesMin?: number; pagesMax?: number; raw: string } | null {
+  const raw = text.replace(/\s+/g, " ").trim();
+  if (!raw) return null;
+  const oneAndHalf = raw.match(/\b(?:one\s+and\s+a\s+half\s+pages?|a\s+page\s+and\s+a\s+half)\b/i);
+  if (oneAndHalf) return { pagesMin: 1.5, pagesMax: 1.5, raw: oneAndHalf[0] };
+  const half = raw.match(/\bhalf(?:\s+a)?\s+pages?\b/i);
+  if (half) return { pagesMin: 0.5, pagesMax: 0.5, raw: half[0] };
+  const aPage = raw.match(/\ba\s+pages?\b/i);
+  if (aPage) return { pagesMin: 1, pagesMax: 1, raw: aPage[0] };
+  const pages = raw.match(new RegExp(`\\b(${SPOKEN_NUMBER})\\s+pages?\\b`, "i"));
+  if (pages) {
+    const n = NUMBER_WORDS[pages[1]!.toLowerCase()];
+    if (n) return { pagesMin: n, pagesMax: n, raw: pages[0] };
+  }
+  const words = raw.match(new RegExp(`\\b(${SPOKEN_NUMBER})\\s+words?\\b`, "i"));
+  if (words) {
+    const n = NUMBER_WORDS[words[1]!.toLowerCase()];
+    if (n) return { wordsMin: n, wordsMax: n, raw: words[0] };
+  }
+  return null;
+}
 
 /**
  * Items after a "Label:" heading: the rest of that line split as a list, or
@@ -124,6 +150,9 @@ export function parseAssignmentFallback(
   } else if (pageSingle) {
     const n = Number(pageSingle[1]);
     length = { pagesMin: n, pagesMax: n, raw: pageSingle[0] };
+  } else {
+    const spoken = lengthFromWords(text);
+    if (spoken) length = { ...spoken };
   }
   length = applyPageWordEstimates(length);
   if (length.raw || length.pagesMin || length.wordsMin) {

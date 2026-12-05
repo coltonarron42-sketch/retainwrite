@@ -10,7 +10,8 @@
  * Pau only asks and reflects. Every note, outline line, and lead name in
  * the session is the student's own text.
  */
-import { keptIdeas } from "@/lib/coaching/thin";
+import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
+import { unsureReply } from "@/lib/stages/stance-intent";
 import { replaceClaim } from "@/lib/coaching/logicRevision";
 
 export type StanceTurnKind =
@@ -74,8 +75,12 @@ export function afterProbe(
   section: { ideas: string[]; searchStatus: "required" | "not_needed" },
   idea: string,
   replacing: boolean,
-): { ideas: string[]; loopStep: "confirm" | "search" } {
+): { ideas: string[]; loopStep: "confirm" | "search" | "probe" } {
+  if (probeForThinNote(idea) || unsureReply(idea)) {
+    return { ideas: keptIdeas(section.ideas), loopStep: "probe" };
+  }
   const ideas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
+  if (!keptIdeas(ideas).length) return { ideas: keptIdeas(section.ideas), loopStep: "probe" };
   // Their idea stays an idea. The next step is confirm and lock, not a source card of their sentence.
   return { ideas, loopStep: "confirm" };
 }

@@ -50,6 +50,14 @@ export function leadTrigger(input: {
   return "offer";
 }
 
+/** An idk never becomes a lock. Teach first, offer leads once, then teach the job. */
+export function idkFollowUp(input: { kind: string | null | undefined; offerShown: boolean; warmed: boolean }): "unsure" | "offer" | "job" {
+  const trigger = leadTrigger({ kind: input.kind, text: "idk", offerShown: input.offerShown, warmUpThisTurn: !input.warmed });
+  if (trigger === "offer") return "offer";
+  if (!input.warmed) return "unsure";
+  return "job";
+}
+
 export type LeadReply = "accept" | "decline" | "idea";
 
 /** A reply while the one-time offer is the question on screen. */
