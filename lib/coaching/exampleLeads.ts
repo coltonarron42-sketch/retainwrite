@@ -193,7 +193,7 @@ function realSourceLeads(
     return [{ title, summary, url, place, overlap }];
   });
   rows.sort((a, b) => sourcePlaceRank(b.place) - sourcePlaceRank(a.place) || b.overlap - a.overlap);
-  return rows.slice(0, 5).map((row) => {
+  return fillSourceTiers(rows).map((row) => {
     const label = row.place === "student" ? "From your materials." : row.place === "scholarly" ? "Scholarly page." : "Open web.";
     return {
       name: row.title,
@@ -204,8 +204,26 @@ function realSourceLeads(
       materialGrounded: row.place === "student" ? 1 : 0.3,
       documentation: 1,
       verification: row.url ? 1 : 0.6,
+      sourcePlace: row.place,
     };
   });
+}
+
+/** Three safe leads. A lower tier is used only when the tiers above cannot fill that many. */
+export function fillSourceTiers<T extends { place: "student" | "scholarly" | "web" }>(rows: T[], target = 3): T[] {
+  const picked: T[] = [];
+  for (const place of ["student", "scholarly", "web"] as const) {
+    if (picked.length >= target) break;
+    const tier = rows.filter((row) => row.place === place);
+    picked.push(...tier.slice(0, target - picked.length));
+  }
+  return picked;
+}
+
+export function leadTierLabel(place: "student" | "scholarly" | "web"): string {
+  if (place === "student") return "Your materials";
+  if (place === "scholarly") return "Scholarly";
+  return "Open web";
 }
 
 const NOTE_LEAD_IN = /^(i think( that)?|i believe( that)?|my point is( that)?|in my opinion,?|i feel( like)?|honestly,?|so,?|basically,?)\s+/i;
