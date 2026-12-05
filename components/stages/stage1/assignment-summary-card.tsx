@@ -19,6 +19,8 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 type Props = {
   requirements: AssignmentRequirements;
   sheetText?: string;
+  /** Sections the student named in chat, when the sheet left Sections blank. */
+  namedSections?: string[] | null;
   onConfirm: () => void;
   confirming?: boolean;
   confirmLabel?: string;
@@ -27,11 +29,12 @@ type Props = {
 export function AssignmentSummaryCard({
   requirements,
   sheetText,
+  namedSections,
   onConfirm,
   confirming,
   confirmLabel = BEGIN_COACHING,
 }: Props) {
-  const facts = summaryCardFacts(requirements, sheetText ?? "");
+  const facts = summaryCardFacts(requirements, sheetText ?? "", namedSections);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = btn.current;
@@ -81,6 +84,7 @@ export function AssignmentSummaryCard({
             ) : (
               <p className="mt-3 text-[16px] text-ds-muted">{NOT_STATED}</p>
             )}
+            {facts.spacing ? <p className="mt-1 text-[16px] leading-[1.4] text-ds-ink" data-assignment-spacing>{facts.spacing}</p> : null}
           </div>
           <div className="px-6 py-5 md:px-8">
             <p className={dsEyebrow}>Citation style</p>

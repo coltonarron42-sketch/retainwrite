@@ -77,6 +77,6 @@ describe("QA #110: named sections survive the save", () => {
     const block = chat.slice(chat.indexOf("A list they type"), chat.indexOf("setReplying(true)"));
     expect(block).toContain("namedSectionsAck");
     expect(block).toContain("persistField");
-    expect(block).not.toContain("onChange(");
+    expect(block).toContain("structuralRequirements");
   });
 });

@@ -22,6 +22,8 @@ export type SummaryCardFacts = {
   rubricCount: number | null;
   lengthMissing: boolean;
   citationMissing: boolean;
+  /** Double spacing when the assignment states it. */
+  spacing: string | null;
 };
 
 function pagesLabel(length: LengthValue): string | null {
@@ -53,6 +55,13 @@ export function lengthCardValue(length: LengthValue | null | undefined): { value
   return raw ? { value: raw, caption: null } : null;
 }
 
+/** Spacing the assignment itself states. Nothing is invented when it is silent. */
+export function spacingCardValue(rules: string[] | null | undefined, sheetText = ""): string | null {
+  const blob = [...(rules ?? []), sheetText].join(" ");
+  if (/\bdouble[- ]spaced\b/i.test(blob)) return "Double spaced";
+  return null;
+}
+
 export function citationCardValue(style: CitationStyle | string | null | undefined): string | null {
   const t = (style ?? "").toString().replace(/\s+/g, " ").trim();
   return t || null;
@@ -65,9 +74,9 @@ function knowsTitlePage(req: AssignmentRequirements): "required" | "not required
   return null;
 }
 
-export function summaryCardFacts(req: AssignmentRequirements, sheetText = ""): SummaryCardFacts {
+export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
   const title = (req.promptQuestion.value ?? req.topic.value ?? "").replace(/\s+/g, " ").trim() || null;
-  const sections = assignmentSectionsFromRequirements(req, { sheetText });
+  const sections = assignmentSectionsFromRequirements(req, { sheetText, namedByStudent: namedSections });
   const length = lengthCardValue(req.length.value);
   const citation = citationCardValue(req.citationStyle.value);
   const due = req.dueDate.value?.replace(/\s+/g, " ").trim() || null;
@@ -86,5 +95,6 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = ""): S
     rubricCount: rubricCount || null,
     lengthMissing: !length,
     citationMissing: !citation,
+    spacing: spacingCardValue(req.formattingRules.value, sheetText),
   };
 }
