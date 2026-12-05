@@ -130,6 +130,22 @@ export function lockAdvance(input: {
   return { activeIndex: input.active, announceNext: false, goToPapers: true };
 }
 
+/** What the lock writes. A skipped recap saves the next section, or Ready on the last one. */
+export function lockSave(
+  step: { activeIndex: number; goToPapers: boolean },
+  sectionKey: string,
+): {
+  activeIndex: number;
+  resume: { stage: 2; sectionKey: string; screen: "ready" } | null;
+  openPapers: boolean;
+} {
+  return {
+    activeIndex: step.activeIndex,
+    resume: step.goToPapers ? { stage: 2, sectionKey, screen: "ready" } : null,
+    openPapers: step.goToPapers,
+  };
+}
+
 /** A sentence from the assignment that actually talks about this section or its concept. */
 export function assignmentWhy(assignment: string | null | undefined, title: string, concept: string): string | null {
   const text = clean(assignment ?? "");

@@ -23,7 +23,7 @@ import { stage2StartingLine } from "@/lib/stage1/starting-point";
 import { assignmentSections, coachingSectionsFromTitles, savedSectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { offersLeadsByDefault, rubricTextRequiresSources } from "@/lib/coaching/leadPolicy";
 import { LEAD_OFFER, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
-import { isPlaceholderConcept, lockAdvance, recapDeeperLines, recapTeachFor, sectionRecapLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
+import { isPlaceholderConcept, lockAdvance, lockSave, recapDeeperLines, recapTeachFor, sectionRecapLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
 import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
 import { applyPaste, CHAT_LOG_KEY, logicCardText, parseChatLog, persistedCoachingLog, replyBoxAfterPaste, serializeChatLog, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { utteranceNamesSections } from "@/lib/coaching/named-session";
@@ -1008,8 +1008,9 @@ export function CoachingLoop({
       ],
     });
     setActive(step.activeIndex);
+    const save = lockSave(step, section.key);
     if (persist) {
-      const savedSession = { ...base, sections, transcript, aside, activeIndex: active };
+      const savedSession = { ...base, sections, transcript, aside, activeIndex: save.activeIndex };
       await syncChain.current;
       await persistField(paperId, {
         fieldKey: "loop_session",
@@ -1018,13 +1019,22 @@ export function CoachingLoop({
         resume: exit.resume,
         session: savedSession,
       });
+      if (save.openPapers && save.resume) {
+        await persistField(paperId, {
+          fieldKey: "loop_session",
+          text: JSON.stringify(savedSession),
+          submitted: true,
+          session: savedSession,
+          resume: save.resume,
+        });
+      }
     }
     if (sections[active]?.recap === "ask") return;
     if (target.kind === "section" && sections[active]?.recap === "done") {
       const next = sections[nextIndex];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
-    if (exit.leaveToPapers) {
+    if (save.openPapers || exit.leaveToPapers) {
       router.push("/app");
       return;
     }
