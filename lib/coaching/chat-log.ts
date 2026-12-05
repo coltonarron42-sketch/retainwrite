@@ -218,12 +218,47 @@ function cardWording(text: string): string {
   return clean(text).replace(/:\s*/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+const MODERATE_OPENERS = [
+  "a thought before you move on",
+  "okay, real talk before you keep going",
+  "one thing worth a second look",
+  "small thing before you move on",
+  "quick thought on this one",
+  "worth a look before you lock it",
+  "here's a wrinkle",
+  "one thing that caught my eye",
+];
+const WRITER_LINES = [
+  "your call. you're the writer.",
+  "totally up to you. it's your paper.",
+  "you decide. you know this paper better than i do.",
+  "your paper, your call.",
+  "up to you. i just have opinions.",
+  "keep it or change it. either way, it's your call.",
+  "you've got the final say here.",
+  "your words, your rules.",
+];
+
+function isModerateCard(text: string): boolean {
+  return text.includes(LOGIC_MODERATE_TITLE) && !text.includes(LOGIC_STRONG_HEADLINE);
+}
+
+/** Rotating moderate openers and writer closers are the same card as the canonical line. */
+function isModerateVariant(line: string, canonical: string): boolean {
+  if (!isModerateCard(canonical)) return false;
+  const low = line.toLowerCase();
+  if (WRITER_LINES.some((item) => low === item)) return true;
+  return MODERATE_OPENERS.some((item) => low.startsWith(item));
+}
+
 /** A line belongs to this card only: the same wording, or one piece of this card. A different card does not. */
 function isLogicCardPiece(text: string, canonical: string): boolean {
   const line = clean(text);
   const card = clean(canonical);
   if (!line || !card) return false;
+  if (line.startsWith("Your note:") || /comfortable moving forward/i.test(line)) return false;
   if (line === card || cardWording(line) === cardWording(card)) return true;
+  if (isModerateVariant(line, card)) return true;
   return cardPieces(card).includes(line);
 }
 
@@ -240,6 +275,8 @@ export function settleLogicCards(entries: ChatLogEntry[], cards: { sectionKey: s
   const out: ChatLogEntry[] = [];
   for (const entry of entries) {
     const key = entry.sectionKey ?? "";
+    const strongHere = cards.some((card) => card.sectionKey === key && card.text.includes(LOGIC_STRONG_HEADLINE));
+    if (strongHere && (entry.text.startsWith("Your note:") || /comfortable moving forward/i.test(entry.text))) continue;
     const match = key ? cards.find((card) => card.sectionKey === key && isLogicCardPiece(entry.text, card.text)) : undefined;
     if (match) {
       const id = cardIdentity(key, match.text);
