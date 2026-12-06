@@ -137,7 +137,7 @@ describe("roadmap update, one edit sentence, and a short paper note", () => {
     expect(ui).toContain("applyEdit(resolveRoadmapEdit(list, draft), false)");
     expect(ui).toContain('applyEdit(resolveRoadmapEdit(list, ""), true)');
     const loop = read("components/stages/loop/coaching-loop.tsx");
-    const revise = loop.slice(loop.indexOf("async function onRoadmapRevise"), loop.indexOf("async function onRoadmapConfirm"));
+    const revise = loop.slice(loop.indexOf("function onRoadmapRevise"), loop.indexOf("async function onRoadmapConfirm"));
     const confirm = loop.slice(loop.indexOf("async function onRoadmapConfirm"), loop.indexOf("function fetchRelevance"));
     expect(revise).toContain("roadmapConfirmed: false");
     expect(confirm).toContain("roadmapConfirmed: true");
