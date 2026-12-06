@@ -38,6 +38,7 @@ describe("roadmap waits for final section jobs", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("setTimeout(() => controller.abort(), 35_000)");
     expect(loop).toContain("sectionsAfterJobCall");
-    expect(loop).toContain("setRoadmapJobsPending(false)");
+    expect(loop).toContain("setRoadmapJobsPending");
+    expect(readFileSync("lib/stages/roadmap-revise.ts", "utf8")).toContain("onPending(false)");
   });
 });

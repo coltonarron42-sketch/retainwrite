@@ -121,6 +121,7 @@ import type { SkeletonWords } from "@/components/stages/focus-panels";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
 import { openMyPapers } from "@/lib/stages/open-papers";
+import { startRoadmapRevise } from "@/lib/stages/roadmap-revise";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
 import {
@@ -1738,22 +1739,23 @@ export function CoachingLoop({
     }
   }
 
-  async function onRoadmapRevise(rows: { title: string; job?: string }[]) {
+  function onRoadmapRevise(rows: { title: string; job?: string }[]) {
     const base = sessionRef.current ?? session;
     if (!base || !rows.length || base.roadmapConfirmed) return;
-    setRoadmapJobsPending(true);
-    try {
-      const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
-        (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
-      );
-      const sections = await jobsFromModel(built, base.sections);
-      const next: Session = { ...base, sections, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
-      if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
-      commit(next);
-      setActive(0);
-    } finally {
-      setRoadmapJobsPending(false);
-    }
+    const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
+      (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
+    );
+    const optimistic: Session = { ...base, sections: built, activeIndex: 0, roadmapConfirmed: false, lookAheadIndex: null };
+    startRoadmapRevise(optimistic, built, base.sections, {
+      persist: Boolean(persist),
+      jobsFromModel,
+      commit: (next) => {
+        commit(next);
+        setActive(0);
+      },
+      save: (next) => saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: next.sections[0]?.key }),
+      onPending: setRoadmapJobsPending,
+    });
   }
 
   async function onRoadmapConfirm(rows: { title: string; job?: string }[]) {
