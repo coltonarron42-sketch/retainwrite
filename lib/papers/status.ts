@@ -18,6 +18,7 @@ export function paperListStatus(
 ): string {
   const screen = paper.resume?.screen ?? "";
   if (opts?.emptySection) return "Drafting";
+  if (screen === "flow_checks") return "Flow checks";
   if (screen === "ready") return "Ready";
   if (
     opts?.hasDraft ||

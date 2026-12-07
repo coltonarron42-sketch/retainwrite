@@ -9,6 +9,13 @@ import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
+import {
+  continueDraftingHref,
+  continueDraftingLabel,
+  showContinueDrafting,
+} from "@/lib/drafting/continue-draft";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { ResumePointer } from "@/lib/papers/resume";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 type LiveProps = {
@@ -19,6 +26,8 @@ type LiveProps = {
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
+  resume?: ResumePointer | null;
+  draftSections?: DraftSectionRow[];
 };
 
 export function PaperHome(props: LiveProps) {
@@ -30,6 +39,8 @@ export function PaperHome(props: LiveProps) {
       stage={props.stage}
       rows={props.rows}
       drafts={props.drafts}
+      resume={props.resume}
+      draftSections={props.draftSections ?? []}
       live
     />
   );
@@ -73,6 +84,8 @@ function SkeletonPage({
   stage,
   rows,
   drafts,
+  resume = null,
+  draftSections = [],
   live,
 }: {
   paperId: string;
@@ -81,6 +94,8 @@ function SkeletonPage({
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
+  resume?: ResumePointer | null;
+  draftSections?: DraftSectionRow[];
   live: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -92,6 +107,19 @@ function SkeletonPage({
   const unfinished = rows.some((row) => !row.completed || emptied(row));
   const coachingHref = continueCoachingHref(paperId, stage, rows);
   const coachingLabel = stage <= 1 ? "Continue your assignment" : "Continue coaching";
+  const draftHref =
+    live && draftSections.length
+      ? continueDraftingHref(paperId, { sections: draftSections, drafts, resume })
+      : null;
+  const showDraft =
+    live &&
+    draftSections.length > 0 &&
+    showContinueDrafting({
+      sections: draftSections,
+      drafts,
+      resume,
+      listStatus: status,
+    });
 
   return (
     <main className="px-6 py-12 font-ds-sans md:px-16">
@@ -190,6 +218,11 @@ function SkeletonPage({
                 )}
               </ol>
             )}
+            {showDraft && draftHref ? (
+              <Link href={draftHref} className="ds-btn-primary mt-8 inline-flex" data-continue-drafting>
+                {continueDraftingLabel(resume)}
+              </Link>
+            ) : null}
             {stage <= 1 || unfinished || !rows.length ? (
               <Link href={coachingHref} className="ds-btn-secondary mt-8 inline-flex">
                 {coachingLabel}

@@ -68,7 +68,7 @@ export function emptyConfirmedTitles(
  * One empty section keeps the paper in drafting.
  */
 export function resumeScreenAfterEdit(
-  sections: { key: string; status?: string | null; ideas?: string[] | null }[],
+  sections: { key: string; status?: string | null; ideas?: string[] | null; kind?: string }[],
   drafts: Record<string, string | null | undefined>,
   editing: { key: string; text: string },
 ): "ready" | "drafting" {
