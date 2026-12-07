@@ -1,0 +1,111 @@
+// SOP: coaching only, never generate submission text
+
+import type { FlowChecksProgress, FlowFlag, FlagResolution, LocatedSentence } from "@/lib/flow-checks/types";
+import { sentenceContextWindow } from "@/lib/flow-checks/context";
+import { coachingSuggestion } from "@/lib/flow-checks/reasons";
+
+export function emptyFlowProgress(): FlowChecksProgress {
+  return { v: 1, resolved: {} };
+}
+
+export function parseFlowProgress(raw: string | null | undefined): FlowChecksProgress {
+  if (!raw?.trim()) return emptyFlowProgress();
+  try {
+    const parsed = JSON.parse(raw) as FlowChecksProgress;
+    if (parsed?.v !== 1 || !parsed.resolved || typeof parsed.resolved !== "object") return emptyFlowProgress();
+    return parsed;
+  } catch {
+    return emptyFlowProgress();
+  }
+}
+
+export function orderFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
+  const rank = new Map<string, number>();
+  for (const row of sentences) {
+    rank.set(`${row.sectionKey}:${row.sentenceIndex}`, row.globalIndex);
+  }
+  return [...flags].sort((a, b) => {
+    const left = rank.get(`${a.sectionKey}:${a.sentenceIndex}`) ?? 9999;
+    const right = rank.get(`${b.sectionKey}:${b.sentenceIndex}`) ?? 9999;
+    if (left !== right) return left - right;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export function nextUnresolvedFlag(flags: FlowFlag[], progress: FlowChecksProgress): FlowFlag | null {
+  for (const flag of flags) {
+    if (!progress.resolved[flag.id]) return flag;
+  }
+  return null;
+}
+
+export function markFlag(progress: FlowChecksProgress, flagId: string, resolution: FlagResolution): FlowChecksProgress {
+  return {
+    ...progress,
+    resolved: { ...progress.resolved, [flagId]: resolution },
+  };
+}
+
+export function allFlagsResolved(flags: FlowFlag[], progress: FlowChecksProgress): boolean {
+  if (!flags.length) return true;
+  return flags.every((flag) => Boolean(progress.resolved[flag.id]));
+}
+
+export type FlowPhase = "flag" | "exhausted" | "review" | "final_pass";
+
+export function flowPhase(flags: FlowFlag[], progress: FlowChecksProgress, mode: "work" | "review"): FlowPhase {
+  if (mode === "review") return "review";
+  if (!flags.length) return "exhausted";
+  const open = nextUnresolvedFlag(flags, progress);
+  if (open) return "flag";
+  if (!progress.finalPassDone) return "final_pass";
+  return "exhausted";
+}
+
+export const FLOW_EXHAUSTED_MESSAGE = "That's all I had.";
+export const FLOW_FINAL_PASS_LINE =
+  "Going through one last time... checking that flow. Looks good, let's move on.";
+
+export function completeFinalPass(progress: FlowChecksProgress): FlowChecksProgress {
+  return { ...progress, finalPassDone: true };
+}
+
+export function reviewItems(
+  flags: FlowFlag[],
+  progress: FlowChecksProgress,
+  sentences: LocatedSentence[],
+): { id: string; type: FlowFlag["type"]; reason: string; status: FlagResolution; sentence: string }[] {
+  return flags
+    .filter((flag) => progress.resolved[flag.id])
+    .map((flag) => ({
+      id: flag.id,
+      type: flag.type,
+      reason: flag.reason,
+      status: progress.resolved[flag.id]!,
+      sentence: sentenceContextWindow(sentences, flag).current,
+    }));
+}
+
+export function clientFlagView(
+  flag: FlowFlag,
+  sentences: LocatedSentence[],
+): {
+  id: string;
+  type: FlowFlag["type"];
+  reason: string;
+  suggestion: string | null;
+  sectionKey: string;
+  sectionTitle: string;
+  context: { prev?: string; current: string; next?: string };
+} {
+  const meta = sentences.find((row) => row.sectionKey === flag.sectionKey && row.sentenceIndex === flag.sentenceIndex);
+  return {
+    id: flag.id,
+    type: flag.type,
+    reason: flag.reason,
+    suggestion: coachingSuggestion(flag),
+    sectionKey: flag.sectionKey,
+    sectionTitle: meta?.sectionTitle ?? flag.sectionKey,
+    context: sentenceContextWindow(sentences, flag),
+  };
+}
