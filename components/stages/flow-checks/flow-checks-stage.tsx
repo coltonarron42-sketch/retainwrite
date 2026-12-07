@@ -101,7 +101,11 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   }
 
   if (loading && !session) {
-    return <p className="text-ds-muted">Loading flow checks…</p>;
+    return (
+      <p className="text-ds-muted" data-flow-reading>
+        Pau is reading your paper…
+      </p>
+    );
   }
 
   if (session?.phase === "review") {

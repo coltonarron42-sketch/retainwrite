@@ -10,19 +10,38 @@ import {
 } from "@/lib/demo/store";
 import { ExportActions } from "@/components/papers/export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
-import { continueDraftingLabel } from "@/lib/drafting/continue-draft";
-import { FLOW_CHECKS_SCREEN } from "@/lib/drafting/write-order";
+import { continueDraftingHref, continueDraftingLabel, showContinueDrafting } from "@/lib/drafting/continue-draft";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
 
-type Listed = DemoPaper & { has_draft?: boolean; empty_titles?: string[]; resume?: { screen?: string | null; sectionKey?: string | null } | null };
+type Listed = DemoPaper & {
+  has_draft?: boolean;
+  empty_titles?: string[];
+  draft_sections?: DraftSectionRow[];
+  resume?: { screen?: string | null; sectionKey?: string | null } | null;
+};
 
 function dashboardDraftHref(paper: Listed): string | null {
-  const resume = paper.resume;
-  if (resume?.screen === FLOW_CHECKS_SCREEN) return `/app/papers/${paper.id}/flow-checks`;
-  if (!paper.has_draft && resume?.screen !== "drafting") return null;
-  if (resume?.sectionKey) {
-    return `/app/papers/${paper.id}/draft?section=${encodeURIComponent(resume.sectionKey)}`;
+  const resume = paper.resume ?? null;
+  const listStatus = paperListStatus(paper, {
+    hasDraft: paper.has_draft,
+    emptySection: Boolean(paper.empty_titles?.length),
+  });
+  if (
+    !showContinueDrafting({
+      sections: paper.draft_sections ?? [],
+      drafts: {},
+      listStatus,
+      hasDraftFlag: paper.has_draft,
+      resume,
+    })
+  ) {
+    return null;
   }
-  return paperHomeHref(paper.id);
+  return continueDraftingHref(paper.id, {
+    sections: paper.draft_sections ?? [],
+    drafts: {},
+    resume,
+  });
 }
 
 type Props = {
@@ -106,7 +125,7 @@ export function Dashboard({
                     <Link href={dashboardDraftHref(paper)!} className="ds-btn-secondary" data-continue-drafting={paper.id}>
                       {continueDraftingLabel({
                         resume: paper.resume,
-                        sections: [],
+                        sections: paper.draft_sections ?? [],
                         drafts: {},
                         hasDraftFlag: paper.has_draft,
                       })}

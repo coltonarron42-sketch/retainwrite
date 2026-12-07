@@ -5,7 +5,14 @@ import type { DemoPaper } from "@/lib/demo/store";
 import { initialStageProgress } from "@/lib/stages/assert";
 import { createClient } from "@/lib/supabase/server";
 
-export type ListedPaper = DemoPaper & { has_draft: boolean; empty_titles: string[] };
+import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
+
+export type ListedPaper = DemoPaper & {
+  has_draft: boolean;
+  empty_titles: string[];
+  draft_sections: DraftSectionRow[];
+};
 
 export async function listAccountPapers(userId: string): Promise<ListedPaper[]> {
   const supabase = await createClient();
@@ -40,6 +47,24 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
       emptyKeys.set(paperId, keys);
     }
   }
+  const sessionByPaper = new Map<string, unknown>();
+  if (ids.length) {
+    const { data: sessions } = await supabase
+      .from("paper_autosaves")
+      .select("paper_id, draft_text")
+      .eq("user_id", userId)
+      .eq("field_key", "loop_session")
+      .in("paper_id", ids);
+    for (const row of sessions ?? []) {
+      const paperId = String(row.paper_id);
+      try {
+        sessionByPaper.set(paperId, row.draft_text ? JSON.parse(String(row.draft_text)) : null);
+      } catch {
+        sessionByPaper.set(paperId, null);
+      }
+    }
+  }
+
   const emptyTitles = new Map<string, string[]>();
   if (emptyKeys.size) {
     const { data: sessions } = await supabase
@@ -84,6 +109,7 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     })),
     has_draft: drafted.has(row.id),
     empty_titles: emptyTitles.get(row.id) ?? [],
+    draft_sections: draftSectionsFromSession(sessionByPaper.get(row.id) ?? null),
   }));
 }
 
@@ -185,6 +211,7 @@ export type PortalSection = {
   kind: string;
   status: string;
   ideas: string[];
+  lockedNotes?: string[];
   skeletonTitle?: string;
   skeletonSummary?: string;
   mode: "lesson" | "memory";
@@ -225,6 +252,9 @@ export function portalSections(value: unknown): { sections: PortalSection[]; pro
       kind: typeof row.kind === "string" ? row.kind : "body",
       status: typeof row.status === "string" ? row.status : "open",
       ideas: Array.isArray(row.ideas) ? row.ideas.filter((idea): idea is string => typeof idea === "string") : [],
+      lockedNotes: Array.isArray(row.lockedNotes)
+        ? row.lockedNotes.filter((note): note is string => typeof note === "string" && note.trim().length > 0)
+        : undefined,
       skeletonTitle: typeof row.skeletonTitle === "string" ? row.skeletonTitle : undefined,
       skeletonSummary: typeof row.skeletonSummary === "string" ? row.skeletonSummary : undefined,
       mode: row.mode === "memory" ? "memory" : "lesson",

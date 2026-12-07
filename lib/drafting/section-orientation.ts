@@ -38,7 +38,7 @@ export function bodySectionOrientation(input: {
   if (input.tone === "short") {
     return [where, teach, opener, invite].filter(Boolean);
   }
-  return [where, ...(prior ? [prior] : []), teach, opener, `Example (${example.label}): ${example.example}`, invite];
+  return [where, ...(prior ? [prior] : []), teach, opener, `${example.label}: ${example.example}`, invite];
 }
 
 export function orientationForKind(

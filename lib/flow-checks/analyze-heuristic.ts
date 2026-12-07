@@ -1,6 +1,8 @@
 // SOP: coaching only, never generate submission text
 
+import { partialCoachingPattern } from "@/lib/flow-checks/coaching-pattern";
 import { reasonForFlagType } from "@/lib/flow-checks/reasons";
+import { sectionKindOf } from "@/lib/drafting/section-kind";
 import type { FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
 
 const TRANSITION_OPENERS =
@@ -50,7 +52,8 @@ export function analyzeFlowHeuristic(input: {
       });
     }
 
-    if (thesisTokens.length && row.sentenceIndex > 0) {
+    const sectionKind = sectionKindOf(row.sectionKind);
+    if (thesisTokens.length && row.sentenceIndex > 0 && sectionKind !== "intro" && sectionKind !== "conclusion") {
       const hits = tokens(row.text).filter((t) => thesisTokens.includes(t)).length;
       if (hits === 0 && row.text.split(/\s+/).length >= 8) {
         flags.push({
@@ -59,7 +62,7 @@ export function analyzeFlowHeuristic(input: {
           sectionKey: row.sectionKey,
           sentenceIndex: row.sentenceIndex,
           reason: reasonForFlagType("thesis_support"),
-          conceptExample: "Name your thesis idea once, then show how this sentence supports it.",
+          conceptExample: partialCoachingPattern("thesis_support") ?? undefined,
         });
       }
     }
@@ -74,7 +77,7 @@ export function analyzeFlowHeuristic(input: {
           sectionKey: row.sectionKey,
           sentenceIndex: row.sentenceIndex,
           reason: reasonForFlagType("repeated_idea"),
-          conceptExample: "Say the new angle, or fold the repeated idea into a fresh line.",
+          conceptExample: partialCoachingPattern("repeated_idea") ?? undefined,
         });
       } else {
         seenPhrases.set(phrase, row.sectionKey);
@@ -88,7 +91,7 @@ export function analyzeFlowHeuristic(input: {
         sectionKey: row.sectionKey,
         sentenceIndex: row.sentenceIndex,
         reason: reasonForFlagType("logic_fit"),
-        conceptExample: "Set up the contrast first, then land your however line.",
+        conceptExample: partialCoachingPattern("logic_fit") ?? undefined,
       });
     }
   }

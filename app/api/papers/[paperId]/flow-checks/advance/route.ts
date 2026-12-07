@@ -10,15 +10,12 @@ import {
 } from "@/lib/flow-checks/progress";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import { FLOW_CHECKS_PROGRESS_KEY, PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
-import { FLOW_CHECKS_SCREEN } from "@/lib/drafting/write-order";
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/drafting/write-order";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
-import { sectionContentKey, paperDraftsFromRows } from "@/lib/papers/draft-box";
-import { portalSections } from "@/lib/papers/load";
+import { sectionContentKey } from "@/lib/papers/draft-box";
 import { readFlowAnalysis } from "@/lib/server/flow-checks/store";
-import { runFlowAnalysis } from "@/lib/server/flow-checks/run-analysis";
-import { writeFlowAnalysis } from "@/lib/server/flow-checks/store";
+import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -69,7 +66,6 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("paper_id", paperId)
     .eq("user_id", user.id);
 
-  const drafts = paperDraftsFromRows(saves ?? []);
   const sessionRow = (saves ?? []).find((row) => row.field_key === "loop_session");
   let session: unknown = null;
   try {
@@ -77,23 +73,16 @@ export async function POST(request: Request, ctx: Ctx) {
   } catch {
     session = null;
   }
-  const parsed = portalSections(session);
-  const sections = parsed.sections
-    .filter((s) => s.status === "confirmed")
-    .map((s) => ({
-      key: s.key,
-      title: (s.skeletonTitle || s.title).replace(/\s+/g, " ").trim(),
-      kind: s.kind,
-      status: s.status,
-      ideas: s.ideas,
-    }));
-  const thesis = parsed.sections.find((s) => s.kind === "intro")?.ideas?.find((idea) => idea.trim()) ?? "";
+  const paperCtx = flowPaperContextFromSaves(session, saves ?? []);
+  const { sections, sentences } = paperCtx;
+  const drafts = { ...paperCtx.drafts };
 
-  const sentences = flattenPaperSentences({ sections, drafts });
-  let analysis = await readFlowAnalysis(paperId, user.id);
+  const analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) {
-    analysis = await runFlowAnalysis({ sentences, thesis });
-    await writeFlowAnalysis(paperId, user.id, analysis);
+    return NextResponse.json(
+      { error: "Flow checks are still loading. Wait a moment and try again." },
+      { status: 409 },
+    );
   }
 
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
