@@ -285,7 +285,7 @@ export function DraftingStage({
       key: beatSection.key,
       title: beatSection.title,
       kind: beatSection.kind,
-      notes: beatSection.notes,
+      lockedNotes: beatSection.notes,
     });
     const beat = activeSentenceIndex(saved[beatSection.key] ?? [], intents);
     void fetch(`/api/papers/${paperId}/draft/orientation`, {
