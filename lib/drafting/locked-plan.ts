@@ -3,6 +3,7 @@
 
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { paragraphMinimum, type FrameworkParagraph, type ParagraphKind } from "@/lib/drafting/framework";
+import { sectionKindOf } from "@/lib/drafting/section-kind";
 
 export type LockedSection = {
   key: string;
@@ -14,9 +15,8 @@ export type LockedSection = {
 };
 
 function kindOf(kind: string): ParagraphKind {
-  if (kind === "intro" || kind === "conclusion" || kind === "counter") return kind;
-  if (kind === "counterargument") return "counter";
-  return "body";
+  const k = sectionKindOf(kind);
+  return k === "counter" ? "counter" : k;
 }
 
 /**

@@ -10,8 +10,20 @@ import {
 } from "@/lib/demo/store";
 import { ExportActions } from "@/components/papers/export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
+import { continueDraftingLabel } from "@/lib/drafting/continue-draft";
+import { FLOW_CHECKS_SCREEN } from "@/lib/drafting/write-order";
 
-type Listed = DemoPaper & { has_draft?: boolean; empty_titles?: string[] };
+type Listed = DemoPaper & { has_draft?: boolean; empty_titles?: string[]; resume?: { screen?: string | null; sectionKey?: string | null } | null };
+
+function dashboardDraftHref(paper: Listed): string | null {
+  const resume = paper.resume;
+  if (resume?.screen === FLOW_CHECKS_SCREEN) return `/app/papers/${paper.id}/flow-checks`;
+  if (!paper.has_draft && resume?.screen !== "drafting") return null;
+  if (resume?.sectionKey) {
+    return `/app/papers/${paper.id}/draft?section=${encodeURIComponent(resume.sectionKey)}`;
+  }
+  return paperHomeHref(paper.id);
+}
 
 type Props = {
   mode?: "live" | "demo";
@@ -90,6 +102,11 @@ export function Dashboard({
               </div>
               {mode === "live" ? (
                 <div className="flex shrink-0 flex-wrap gap-4">
+                  {dashboardDraftHref(paper) ? (
+                    <Link href={dashboardDraftHref(paper)!} className="ds-btn-secondary" data-continue-drafting={paper.id}>
+                      {continueDraftingLabel(paper.resume)}
+                    </Link>
+                  ) : null}
                   <ExportActions
                     paperId={paper.id}
                     emptyTitles={paper.empty_titles ?? []}

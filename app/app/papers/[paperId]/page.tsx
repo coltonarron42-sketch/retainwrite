@@ -30,6 +30,16 @@ export default async function PaperIndexPage({ params }: Props) {
       )
     : [];
 
+  const draftSections = portal.sections
+    .filter((s) => s.status === "confirmed")
+    .map((s) => ({
+      key: s.key,
+      title: (s.skeletonTitle || s.title).replace(/\s+/g, " ").trim(),
+      kind: s.kind,
+      status: s.status,
+      ideas: s.ideas,
+    }));
+
   return (
     <PaperHome
       mode="live"
@@ -42,6 +52,8 @@ export default async function PaperIndexPage({ params }: Props) {
       stage={portal.paper.current_stage}
       rows={rows}
       drafts={portal.drafts}
+      resume={portal.paper.resume}
+      draftSections={draftSections}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { requireUser } from "@/lib/auth/require-user";
-import { planFromLockedSections } from "@/lib/drafting/locked-plan";
+import { draftingSectionAllowed, planForDrafting } from "@/lib/drafting/write-order";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { editPageLabel } from "@/lib/papers/status";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
@@ -27,15 +27,17 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
   if (!target) redirect(`/app/papers/${paperId}`);
 
   const emptySection = emptyConfirmedTitles(portal.sections, portal.drafts).length > 0;
-  const paragraphs = planFromLockedSections(
-    locked.map((item) => ({
-      key: item.key,
-      title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),
-      kind: item.kind,
-      ideas: item.ideas,
-      status: "confirmed",
-    })),
-  );
+  const facts = locked.map((item) => ({
+    key: item.key,
+    title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),
+    kind: item.kind,
+    ideas: item.ideas,
+    status: "confirmed" as const,
+  }));
+  const paragraphs = planForDrafting(facts);
+  if (!draftingSectionAllowed({ key: target.key, kind: target.kind }, facts, portal.drafts)) {
+    redirect(`/app/papers/${paperId}`);
+  }
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 py-8 font-ds-sans">

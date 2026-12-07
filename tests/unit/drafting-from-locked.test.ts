@@ -1,0 +1,157 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  continueDraftingHref,
+  showContinueDrafting,
+} from "@/lib/drafting/continue-draft";
+import { clientSafeDraftPayload, ghostDraftFromLocked } from "@/lib/drafting/ghost-structure";
+import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
+import { bodySectionOrientation, orientationToneFromMessage } from "@/lib/drafting/section-orientation";
+import {
+  defaultDraftSectionKey,
+  draftingComplete,
+  draftingHappyPathKeys,
+  draftingInProgress,
+  draftingSectionOrder,
+  FLOW_CHECKS_SCREEN,
+  introDraftUnlocked,
+  planForDrafting,
+  resumeAfterDraftSave,
+  studentDraftText,
+} from "@/lib/drafting/write-order";
+
+const sections = [
+  { key: "intro", title: "Introduction", kind: "intro", status: "confirmed" as const, ideas: ["Thesis line."] },
+  { key: "body1", title: "Body one", kind: "body", status: "confirmed" as const, ideas: ["First body idea."] },
+  { key: "body2", title: "Body two", kind: "body", status: "confirmed" as const, ideas: ["Second body idea."] },
+  { key: "end", title: "Conclusion", kind: "conclusion", status: "confirmed" as const, ideas: ["Wrap it up."] },
+];
+
+describe("A1 Continue drafting on My Papers", () => {
+  it("shows a return path only when drafting has started", () => {
+    expect(
+      showContinueDrafting({
+        sections,
+        drafts: {},
+        listStatus: "Ready",
+      }),
+    ).toBe(false);
+    expect(
+      showContinueDrafting({
+        sections,
+        drafts: { body1: "A sentence." },
+        hasDraftFlag: true,
+        listStatus: "Drafting",
+      }),
+    ).toBe(true);
+    const href = continueDraftingHref("pid", {
+      sections,
+      drafts: { body1: "Done." },
+      resume: { stage: 2, sectionKey: "body2", screen: "drafting" },
+    });
+    expect(href).toBe("/app/papers/pid/draft?section=body2");
+    const dash = readFileSync("components/app/dashboard.tsx", "utf8");
+    expect(dash).toContain("data-continue-drafting");
+  });
+});
+
+describe("A2 drafting order", () => {
+  it("opens body first, intro after bodies, conclusion last", () => {
+    const order = draftingSectionOrder(sections).map((s) => s.key);
+    expect(order).toEqual(["body1", "body2", "intro", "end"]);
+    expect(defaultDraftSectionKey({ sections, drafts: {} })).toBe("body1");
+    expect(introDraftUnlocked(sections, {})).toBe(false);
+    expect(introDraftUnlocked(sections, { body1: "x", body2: "y" })).toBe(true);
+    expect(defaultDraftSectionKey({ sections, drafts: { body1: "x", body2: "y" } })).toBe("intro");
+    const plan = planForDrafting(sections);
+    expect(plan[0]?.key).toBe("body1");
+    expect(plan[plan.length - 1]?.key).toBe("end");
+  });
+
+  it("moves to Flow checks after the conclusion sentence", () => {
+    const drafts = { body1: "a", body2: "b", intro: "c", end: "Last sentence here." };
+    expect(draftingComplete(sections, drafts)).toBe(true);
+    expect(
+      resumeAfterDraftSave({
+        sections,
+        drafts: { body1: "a", body2: "b", intro: "c" },
+        editing: { key: "end", text: "Last sentence here." },
+      }),
+    ).toBe(FLOW_CHECKS_SCREEN);
+  });
+});
+
+describe("A3 no lock or length gate on skeleton drafting", () => {
+  it("does not require a Lock or paragraph-done control on Edit this section", () => {
+    const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
+    expect(stage).toContain("if (screenAfter === FLOW_CHECKS_SCREEN)");
+    expect(stage).toMatch(/!focusSection \? \(/);
+  });
+});
+
+describe("A4 Pau orientation", () => {
+  it("teaches then asks, with example not equal to student text", () => {
+    const lines = bodySectionOrientation({
+      sectionTitle: "Body one",
+      sectionIndex: 1,
+      totalSections: 4,
+      priorSectionTitle: "Body one",
+      lockedIdea: "Teen sleep improves with a later bell.",
+      priorSnippet: "Schools should start later.",
+      tone: "full",
+    });
+    expect(lines.some((l) => /Write the next sentence/i.test(l))).toBe(true);
+    expect(lines.some((l) => /Example/i.test(l))).toBe(true);
+    expect(lines.filter((l) => /Example/i.test(l)).join(" ")).not.toContain("Schools should start later.");
+    const short = bodySectionOrientation({
+      sectionTitle: "Body one",
+      sectionIndex: 0,
+      totalSections: 3,
+      lockedIdea: "Later bells help.",
+      tone: "short",
+    });
+    expect(short.length).toBeLessThan(lines.length);
+    expect(orientationToneFromMessage("less summary please")).toBe("short");
+  });
+});
+
+describe("A5 ghost draft structure stays server-side", () => {
+  it("builds intents and strips them from client payloads", () => {
+    const structure = ghostDraftFromLocked(sections);
+    expect(structure.sections.find((s) => s.sectionKey === "body1")?.intents[0]?.core).toMatch(/First body/i);
+    const safe = clientSafeDraftPayload({ ok: true, lines: ["hi"], ghostStructure: structure, intents: structure });
+    expect(safe).not.toHaveProperty("ghostStructure");
+    expect(safe).not.toHaveProperty("intents");
+    const route = readFileSync("app/api/papers/[paperId]/draft/orientation/route.ts", "utf8");
+    expect(route).toContain("clientSafeDraftPayload");
+    expect(route).toContain("ghostDraftFromLocked");
+  });
+});
+
+describe("A6 sentence navigation", () => {
+  it("stays on sentence one until it exists, then advances intents in order", () => {
+    expect(activeSentenceIndex([], ["a", "b"]).index).toBe(0);
+    expect(activeSentenceIndex(["First."], ["a", "b"]).index).toBe(1);
+    expect(draftingInProgress(sections, { body1: "text" })).toBe(true);
+  });
+});
+
+describe("happy path trace", () => {
+  it("Ready → body1 → body2 → intro → conclusion → Flow checks", () => {
+    const trace = draftingHappyPathKeys(sections);
+    expect(trace.openFirst).toBe("body1");
+    expect(trace.introAfterBodies).toBe(true);
+    expect(trace.conclusionLast).toBe(true);
+    let drafts: Record<string, string> = {};
+    const keys = ["body1", "body2", "intro", "end"];
+    for (const key of keys) {
+      drafts = { ...drafts, [key]: `${key} sentence.` };
+      const screen = resumeAfterDraftSave({ sections, drafts: {}, editing: { key, text: drafts[key]! } });
+      if (key !== "end") expect(screen).toBe("drafting");
+    }
+    expect(studentDraftText(drafts, "end")).toBeTruthy();
+    expect(resumeAfterDraftSave({ sections, drafts, editing: { key: "end", text: drafts.end! } })).toBe(
+      FLOW_CHECKS_SCREEN,
+    );
+  });
+});

@@ -20,6 +20,12 @@ import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheck
 import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
+import {
+  FLOW_CHECKS_SCREEN,
+  ideaIntentsForSection,
+  resumeAfterDraftSave,
+} from "@/lib/drafting/write-order";
+import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
 import { commitSentence } from "@/lib/drafting/sentences";
@@ -144,6 +150,7 @@ export function DraftingStage({
       ? resumeScreenAfterEdit(sectionFacts, savedDrafts, { key: boxSection, text: draft })
       : null;
   const showReady = editScreen ? editScreen === "ready" : keepReady;
+  const [orientation, setOrientation] = useState<string[]>([]);
   const draftStatus = useDraftSave({
     paperId,
     fieldKey: focusSection ? contentKey : draftWipKey(boxSection),
@@ -271,6 +278,43 @@ export function DraftingStage({
     if (screen === "milestone") milestoneHeading.current?.focus();
   }, [screen]);
 
+  useEffect(() => {
+    const beatSection = plan[index];
+    if (!focusSection || !beatSection || !sectionFacts.length) return;
+    const intents = ideaIntentsForSection({
+      key: beatSection.key,
+      title: beatSection.title,
+      kind: beatSection.kind,
+      notes: beatSection.notes,
+    });
+    const beat = activeSentenceIndex(saved[beatSection.key] ?? [], intents);
+    void fetch(`/api/papers/${paperId}/draft/orientation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sectionKey: beatSection.key,
+        sectionTitle: beatSection.title,
+        kind: beatSection.kind,
+        sectionIndex: index,
+        totalSections: plan.length,
+        lockedIdea: intents[beat.index] ?? intents[0] ?? "",
+        intentIndex: beat.index,
+        sections: sectionFacts.map((s) => ({
+          key: s.key,
+          title: s.key,
+          kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
+          status: s.status ?? "confirmed",
+          ideas: s.ideas ?? [],
+        })),
+      }),
+    })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { lines?: string[] } | null) => {
+        if (data?.lines?.length) setOrientation(data.lines);
+      })
+      .catch(() => undefined);
+  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections]);
+
   const current = plan[index];
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
@@ -346,12 +390,30 @@ export function DraftingStage({
       return;
     }
     if (focusSection) {
+      const text = draft.trim();
+      const prior = savedSectionText(savedDrafts[focusSection]);
+      const merged = prior ? `${prior} ${text}` : text;
+      const screenAfter = resumeAfterDraftSave({
+        sections: sectionFacts.map((s) => ({
+          key: s.key,
+          title: s.key,
+          kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
+          status: s.status ?? "confirmed",
+          ideas: s.ideas,
+        })),
+        drafts: savedDrafts,
+        editing: { key: focusSection, text: merged },
+      });
       if (persist) {
         const savedOk = await persistField(paperId, {
           fieldKey: sectionContentKey(focusSection),
-          text: draft,
+          text: merged,
           submitted: true,
-          resume: { stage: paperStage, sectionKey: current.key, screen: showReady ? "ready" : "drafting" },
+          resume: {
+            stage: paperStage,
+            sectionKey: current.key,
+            screen: screenAfter === FLOW_CHECKS_SCREEN ? FLOW_CHECKS_SCREEN : screenAfter === "ready" ? "ready" : "drafting",
+          },
         });
         if (!savedOk) {
           setError("Couldn't save this section. It is still in the box.");
@@ -360,6 +422,11 @@ export function DraftingStage({
       }
       setError(null);
       setDecline(false);
+      setDraft("");
+      if (screenAfter === FLOW_CHECKS_SCREEN) {
+        router.push(`/app/papers/${paperId}/flow-checks`);
+        return;
+      }
       return;
     }
     const editingLocked = Boolean(paragraphs?.length);
@@ -576,6 +643,13 @@ export function DraftingStage({
               </Button>
             </div>
           ) : null}
+          {focusSection && orientation.length ? (
+            <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-rw-ink/90" data-draft-orientation>
+              {orientation.map((line) => (
+                <p key={line.slice(0, 48)}>{line}</p>
+              ))}
+            </div>
+          ) : null}
           {step !== "opener" ? (
             <div className="text-sm text-rw-ink/80" data-draft-idea>
               {(() => {
@@ -666,9 +740,11 @@ export function DraftingStage({
                 <Button type="button" variant="outline" data-see-skeleton onClick={() => setScreen("review_all")}>
                   See the whole paper
                 </Button>
-                <Button type="button" variant="outline" onClick={() => void finishParagraph()}>
-                  {current.kind === "intro" ? "Check my intro" : "This paragraph is done"}
-                </Button>
+                {!focusSection ? (
+                  <Button type="button" variant="outline" onClick={() => void finishParagraph()}>
+                    {current.kind === "intro" ? "Check my intro" : "This paragraph is done"}
+                  </Button>
+                ) : null}
               </div>
               {checked ? <p className="text-sm text-rw-teal">{current.kind === "intro" ? ROUGH_INTRO_COPY : "Saved as your words. Tighten only if you want to."}</p> : null}
               {decline ? <p className="text-sm">{WRITE_FOR_ME_DECLINE}</p> : null}

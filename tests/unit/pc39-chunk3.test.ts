@@ -68,7 +68,7 @@ describe("locked-section drafting plan", () => {
     const route = read("app/app/papers/[paperId]/draft/page.tsx");
     expect(route).toContain("persistProgress={false}");
     expect(route).toContain('exitHref="/app"');
-    expect(route).toContain("planFromLockedSections");
+    expect(route).toContain("planForDrafting");
     expect(route).not.toContain("StageShell");
   });
 });
