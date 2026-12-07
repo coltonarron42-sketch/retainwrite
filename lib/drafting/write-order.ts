@@ -5,6 +5,7 @@ import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { savedSectionText } from "@/lib/papers/student-paper";
 import { isBodyLike, sectionKindOf, type DraftSectionKind } from "@/lib/drafting/section-kind";
 import type { FrameworkParagraph } from "@/lib/drafting/framework";
+import { ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { planFromLockedSections, type LockedSection } from "@/lib/drafting/locked-plan";
 
 export type DraftSectionRow = {
@@ -101,23 +102,26 @@ export function draftingInProgress(
   return anyDraft || anyText;
 }
 
-/** Every confirmed section has student draft text; conclusion included. */
+/** Every confirmed section covers its ghost sentence intents (not merely one sentence). */
 export function draftingComplete(
   sections: DraftSectionRow[],
   drafts: Record<string, string | null | undefined>,
 ): boolean {
+  const structure = ghostDraftFromLocked(sections);
   const locked = sections.filter((s) => (s.status ?? "confirmed") === "confirmed");
   if (!locked.length) return false;
-  return locked.every((s) => studentDraftText(drafts, s.key).length > 0);
+  return locked.every((row) => {
+    if (!Object.prototype.hasOwnProperty.call(drafts, row.key)) return false;
+    return sectionIntentsCovered(structure, row.key, studentDraftText(drafts, row.key));
+  });
 }
 
 export function resumeAfterDraftSave(input: {
   sections: DraftSectionRow[];
   drafts: Record<string, string | null | undefined>;
   editing: { key: string; text: string };
-}): "drafting" | "ready" | typeof FLOW_CHECKS_SCREEN {
+}): "drafting" | "ready" {
   const next = { ...input.drafts, [input.editing.key]: input.editing.text };
-  if (draftingComplete(input.sections, next)) return FLOW_CHECKS_SCREEN;
   const locked = input.sections.filter((s) => s.status === "confirmed");
   if (!locked.length) return "drafting";
   const any = locked.some((s) => studentDraftText(next, s.key).length > 0);

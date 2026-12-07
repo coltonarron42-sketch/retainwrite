@@ -53,6 +53,38 @@ export function suggestionCoreForIntent(
   return intent?.core ?? null;
 }
 
+function significantTokens(phrase: string): string[] {
+  return phrase
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 3);
+}
+
+/** Cheap check that student text touches this intent's core words. */
+export function intentHeuristicCovered(studentText: string, intentCore: string): boolean {
+  const tokens = significantTokens(intentCore);
+  if (!tokens.length) return studentText.trim().length > 0;
+  const hay = studentText.toLowerCase();
+  const hits = tokens.filter((token) => hay.includes(token)).length;
+  return hits >= Math.min(2, tokens.length);
+}
+
+/** Sentence count and per-intent heuristic must both pass. */
+export function sectionIntentsCovered(
+  structure: GhostDraftStructure,
+  sectionKey: string,
+  studentText: string,
+): boolean {
+  const section = structure.sections.find((s) => s.sectionKey === sectionKey);
+  if (!section) return false;
+  const intents = section.intents;
+  if (!intents.length) return studentText.trim().length > 0;
+  const sentences = splitSentences(studentText);
+  if (sentences.length < intents.length) return false;
+  return intents.every((intent) => intentHeuristicCovered(studentText, intent.core));
+}
+
 /** Client-facing payloads must not embed the structure. */
 export function clientSafeDraftPayload<T extends Record<string, unknown>>(payload: T): T {
   const copy = { ...payload };

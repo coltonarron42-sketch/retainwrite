@@ -21,10 +21,15 @@ import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExa
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
 import {
-  FLOW_CHECKS_SCREEN,
-  ideaIntentsForSection,
-  resumeAfterDraftSave,
-} from "@/lib/drafting/write-order";
+  CLOSING_OFFER_MESSAGE,
+  CLOSING_PRIMARY_LABEL,
+  CLOSING_SECONDARY_LABEL,
+  addSomethingChoice,
+  showConclusionClosingOffer,
+} from "@/lib/drafting/closing-offer";
+import { ghostDraftFromLocked } from "@/lib/drafting/ghost-structure";
+import { FLOW_CHECKS_SCREEN, ideaIntentsForSection, resumeAfterDraftSave } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
 import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
@@ -151,6 +156,11 @@ export function DraftingStage({
       : null;
   const showReady = editScreen ? editScreen === "ready" : keepReady;
   const [orientation, setOrientation] = useState<string[]>([]);
+  const [committedSectionText, setCommittedSectionText] = useState(() =>
+    focusSection ? savedSectionText(savedDrafts[focusSection]) : "",
+  );
+  const [closingOffer, setClosingOffer] = useState(false);
+  const [suppressPrompts, setSuppressPrompts] = useState(false);
   const draftStatus = useDraftSave({
     paperId,
     fieldKey: focusSection ? contentKey : draftWipKey(boxSection),
@@ -278,9 +288,19 @@ export function DraftingStage({
     if (screen === "milestone") milestoneHeading.current?.focus();
   }, [screen]);
 
+  function draftRowsFromFacts(): DraftSectionRow[] {
+    return sectionFacts.map((s) => ({
+      key: s.key,
+      title: s.key,
+      kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
+      status: s.status ?? "confirmed",
+      ideas: s.ideas,
+    }));
+  }
+
   useEffect(() => {
     const beatSection = plan[index];
-    if (!focusSection || !beatSection || !sectionFacts.length) return;
+    if (!focusSection || !beatSection || !sectionFacts.length || suppressPrompts || closingOffer) return;
     const intents = ideaIntentsForSection({
       key: beatSection.key,
       title: beatSection.title,
@@ -313,7 +333,7 @@ export function DraftingStage({
         if (data?.lines?.length) setOrientation(data.lines);
       })
       .catch(() => undefined);
-  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections]);
+  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections, suppressPrompts, closingOffer]);
 
   const current = plan[index];
   const sentences = current ? saved[current.key] ?? [] : [];
@@ -391,16 +411,11 @@ export function DraftingStage({
     }
     if (focusSection) {
       const text = draft.trim();
-      const prior = savedSectionText(savedDrafts[focusSection]);
+      const prior = committedSectionText || savedSectionText(savedDrafts[focusSection]);
       const merged = prior ? `${prior} ${text}` : text;
+      const rows = draftRowsFromFacts();
       const screenAfter = resumeAfterDraftSave({
-        sections: sectionFacts.map((s) => ({
-          key: s.key,
-          title: s.key,
-          kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
-          status: s.status ?? "confirmed",
-          ideas: s.ideas,
-        })),
+        sections: rows,
         drafts: savedDrafts,
         editing: { key: focusSection, text: merged },
       });
@@ -412,7 +427,7 @@ export function DraftingStage({
           resume: {
             stage: paperStage,
             sectionKey: current.key,
-            screen: screenAfter === FLOW_CHECKS_SCREEN ? FLOW_CHECKS_SCREEN : screenAfter === "ready" ? "ready" : "drafting",
+            screen: screenAfter === "ready" ? "ready" : "drafting",
           },
         });
         if (!savedOk) {
@@ -420,12 +435,21 @@ export function DraftingStage({
           return;
         }
       }
+      setCommittedSectionText(merged);
       setError(null);
       setDecline(false);
       setDraft("");
-      if (screenAfter === FLOW_CHECKS_SCREEN) {
-        router.push(`/app/papers/${paperId}/flow-checks`);
-        return;
+      const structure = ghostDraftFromLocked(rows);
+      if (
+        showConclusionClosingOffer({
+          sectionKey: focusSection,
+          kind: current.kind,
+          structure,
+          sectionText: merged,
+          suppressPrompts,
+        })
+      ) {
+        setClosingOffer(true);
       }
       return;
     }
@@ -643,7 +667,49 @@ export function DraftingStage({
               </Button>
             </div>
           ) : null}
-          {focusSection && orientation.length ? (
+          {focusSection && committedSectionText ? (
+            <p className="text-sm text-rw-ink/80" data-draft-committed>
+              {committedSectionText}
+            </p>
+          ) : null}
+          {closingOffer && focusSection ? (
+            <div className="space-y-3 rounded-xl bg-white p-4 text-sm" data-draft-closing-offer>
+              <p>{CLOSING_OFFER_MESSAGE}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  data-check-flow
+                  onClick={async () => {
+                    const sectionKey = focusSection;
+                    if (persist) {
+                      await persistField(paperId, {
+                        fieldKey: sectionContentKey(sectionKey),
+                        text: committedSectionText,
+                        submitted: true,
+                        resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
+                      });
+                    }
+                    router.push(`/app/papers/${paperId}/flow-checks`);
+                  }}
+                >
+                  {CLOSING_PRIMARY_LABEL}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-add-something
+                  onClick={() => {
+                    const next = addSomethingChoice();
+                    setSuppressPrompts(next.suppressPrompts);
+                    setClosingOffer(false);
+                  }}
+                >
+                  {CLOSING_SECONDARY_LABEL}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {focusSection && orientation.length && !suppressPrompts && !closingOffer ? (
             <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-rw-ink/90" data-draft-orientation>
               {orientation.map((line) => (
                 <p key={line.slice(0, 48)}>{line}</p>

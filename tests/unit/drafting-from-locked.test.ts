@@ -4,7 +4,12 @@ import {
   continueDraftingHref,
   showContinueDrafting,
 } from "@/lib/drafting/continue-draft";
-import { clientSafeDraftPayload, ghostDraftFromLocked } from "@/lib/drafting/ghost-structure";
+import {
+  CLOSING_OFFER_MESSAGE,
+  addSomethingChoice,
+  showConclusionClosingOffer,
+} from "@/lib/drafting/closing-offer";
+import { clientSafeDraftPayload, ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
 import { bodySectionOrientation, orientationToneFromMessage } from "@/lib/drafting/section-orientation";
 import {
@@ -13,7 +18,6 @@ import {
   draftingHappyPathKeys,
   draftingInProgress,
   draftingSectionOrder,
-  FLOW_CHECKS_SCREEN,
   introDraftUnlocked,
   planForDrafting,
   resumeAfterDraftSave,
@@ -68,24 +72,81 @@ describe("A2 drafting order", () => {
     expect(plan[plan.length - 1]?.key).toBe("end");
   });
 
-  it("moves to Flow checks after the conclusion sentence", () => {
-    const drafts = { body1: "a", body2: "b", intro: "c", end: "Last sentence here." };
-    expect(draftingComplete(sections, drafts)).toBe(true);
+  it("does not treat a single conclusion sentence as fully drafted", () => {
+    const dualEnd = [
+      ...sections.slice(0, 3),
+      {
+        key: "end",
+        title: "Conclusion",
+        kind: "conclusion",
+        status: "confirmed" as const,
+        ideas: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
+      },
+    ];
+    const structure = ghostDraftFromLocked(dualEnd);
+    expect(sectionIntentsCovered(structure, "end", "Only one sentence here.")).toBe(false);
     expect(
       resumeAfterDraftSave({
-        sections,
-        drafts: { body1: "a", body2: "b", intro: "c" },
-        editing: { key: "end", text: "Last sentence here." },
+        sections: dualEnd,
+        drafts: { body1: "First body idea written out.", body2: "Second body idea written out.", intro: "Thesis line expanded." },
+        editing: { key: "end", text: "Only one sentence here." },
       }),
-    ).toBe(FLOW_CHECKS_SCREEN);
+    ).toBe("drafting");
+    const saveBlock = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").slice(
+      readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").indexOf("if (focusSection)"),
+      readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").indexOf("const editingLocked"),
+    );
+    expect(saveBlock).not.toContain("flow-checks");
   });
 });
 
 describe("A3 no lock or length gate on skeleton drafting", () => {
   it("does not require a Lock or paragraph-done control on Edit this section", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(stage).toContain("if (screenAfter === FLOW_CHECKS_SCREEN)");
     expect(stage).toMatch(/!focusSection \? \(/);
+    expect(stage).toContain("data-check-flow");
+    expect(stage).not.toMatch(/if \(focusSection\)[\s\S]*?flow-checks[\s\S]*?const editingLocked/);
+  });
+});
+
+describe("conclusion intent completion and closing offer", () => {
+  const dualEnd = [
+    { key: "body1", title: "Body one", kind: "body", status: "confirmed" as const, ideas: ["First body idea."] },
+    {
+      key: "end",
+      title: "Conclusion",
+      kind: "conclusion",
+      status: "confirmed" as const,
+      ideas: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
+    },
+  ];
+
+  it("shows the closing offer only when every conclusion intent is covered", () => {
+    const structure = ghostDraftFromLocked(dualEnd);
+    const partial = "I restate the thesis clearly in my own words.";
+    expect(showConclusionClosingOffer({ sectionKey: "end", kind: "conclusion", structure, sectionText: partial, suppressPrompts: false })).toBe(
+      false,
+    );
+    const full =
+      "I restate the thesis clearly in my own words. Teenagers benefit from more sleep every school night.";
+    expect(sectionIntentsCovered(structure, "end", full)).toBe(true);
+    expect(showConclusionClosingOffer({ sectionKey: "end", kind: "conclusion", structure, sectionText: full, suppressPrompts: false })).toBe(
+      true,
+    );
+    expect(CLOSING_OFFER_MESSAGE).toMatch(/check for flow/i);
+    const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
+    expect(stage).toContain("data-draft-closing-offer");
+  });
+
+  it("Add something keeps drafting without auto flow navigation", () => {
+    expect(addSomethingChoice()).toEqual({ screen: "drafting", suppressPrompts: true });
+    const structure = ghostDraftFromLocked(dualEnd);
+    const full =
+      "I restate the thesis clearly in my own words. Teenagers benefit from more sleep every school night.";
+    expect(
+      showConclusionClosingOffer({ sectionKey: "end", kind: "conclusion", structure, sectionText: full, suppressPrompts: true }),
+    ).toBe(false);
+    expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("data-add-something");
   });
 });
 
@@ -137,21 +198,18 @@ describe("A6 sentence navigation", () => {
 });
 
 describe("happy path trace", () => {
-  it("Ready → body1 → body2 → intro → conclusion → Flow checks", () => {
+  it("Ready → bodies → intro → conclusion intents covered (no auto flow redirect)", () => {
     const trace = draftingHappyPathKeys(sections);
     expect(trace.openFirst).toBe("body1");
     expect(trace.introAfterBodies).toBe(true);
     expect(trace.conclusionLast).toBe(true);
-    let drafts: Record<string, string> = {};
-    const keys = ["body1", "body2", "intro", "end"];
-    for (const key of keys) {
-      drafts = { ...drafts, [key]: `${key} sentence.` };
-      const screen = resumeAfterDraftSave({ sections, drafts: {}, editing: { key, text: drafts[key]! } });
-      if (key !== "end") expect(screen).toBe("drafting");
-    }
-    expect(studentDraftText(drafts, "end")).toBeTruthy();
-    expect(resumeAfterDraftSave({ sections, drafts, editing: { key: "end", text: drafts.end! } })).toBe(
-      FLOW_CHECKS_SCREEN,
-    );
+    const drafts: Record<string, string> = {
+      body1: "My first body idea is spelled out here.",
+      body2: "My second body idea is spelled out here.",
+      intro: "Thesis line is spelled out here clearly.",
+      end: "Wrap it up with a clear landing for the reader.",
+    };
+    expect(draftingComplete(sections, drafts)).toBe(true);
+    expect(resumeAfterDraftSave({ sections, drafts: {}, editing: { key: "end", text: drafts.end! } })).toBe("drafting");
   });
 });
