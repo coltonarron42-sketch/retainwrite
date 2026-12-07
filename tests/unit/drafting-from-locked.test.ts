@@ -55,6 +55,13 @@ describe("A1 Continue drafting on My Papers", () => {
       resume: { stage: 2, sectionKey: "body2", screen: "drafting" },
     });
     expect(href).toBe("/app/papers/pid/draft?section=body2");
+    expect(
+      continueDraftingHref("pid", {
+        sections,
+        drafts: {},
+        resume: { stage: 5, sectionKey: "end" },
+      }),
+    ).toBe("/app/papers/pid/draft?section=body1");
     const dash = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(dash).toContain("data-continue-drafting");
   });
@@ -242,7 +249,7 @@ describe("happy path trace", () => {
       body1: "My first body idea is spelled out here.",
       body2: "My second body idea is spelled out here.",
       intro: "Thesis line is spelled out here clearly.",
-      end: "Wrap it up with a clear landing for the reader.",
+      end: "Wrap it up with a clear landing for the reader. That is why this point still matters today.",
     };
     expect(draftingComplete(sections, drafts)).toBe(true);
     expect(resumeAfterDraftSave({ sections, drafts: {}, editing: { key: "end", text: drafts.end! } })).toBe("drafting");

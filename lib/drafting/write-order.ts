@@ -69,6 +69,20 @@ export function planForDrafting(sections: LockedSection[]): FrameworkParagraph[]
   return planFromLockedSections(ordered);
 }
 
+/** First body-like section in roadmap drafting order (Start drafting target). */
+export function firstBodyDraftKey(
+  sections: DraftSectionRow[],
+  drafts: Record<string, string | null | undefined>,
+): string | null {
+  const order = draftingSectionOrder(sections);
+  for (const row of order) {
+    if (!isBodyLike(row.kind)) continue;
+    if (!draftingSectionAllowed(row, sections, drafts)) continue;
+    return row.key;
+  }
+  return null;
+}
+
 export function defaultDraftSectionKey(input: {
   sections: DraftSectionRow[];
   drafts: Record<string, string | null | undefined>;

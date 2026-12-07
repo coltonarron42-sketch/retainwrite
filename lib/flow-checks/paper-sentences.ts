@@ -19,6 +19,7 @@ export function flattenPaperSentences(input: {
         globalIndex,
         sectionKey: section.key,
         sectionTitle: section.title,
+        sectionKind: section.kind,
         sentenceIndex,
         text: sentences[sentenceIndex] ?? "",
       });

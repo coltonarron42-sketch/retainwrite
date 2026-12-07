@@ -2,6 +2,7 @@ import "server-only";
 
 import { MODEL_FAST, grokChatJson } from "@/lib/ai/grok";
 import { analyzeFlowHeuristic } from "@/lib/flow-checks/analyze-heuristic";
+import { normalizeFlowFlags } from "@/lib/flow-checks/flag-sanitize";
 import { orderFlowFlags } from "@/lib/flow-checks/progress";
 import { reasonForFlagType } from "@/lib/flow-checks/reasons";
 import type { FlowAnalysis, FlowFlag, FlowFlagType, LocatedSentence } from "@/lib/flow-checks/types";
@@ -26,11 +27,11 @@ async function analyzeWithModel(input: {
     system: [
       "You review a student paper for flow only. Return flags, never replacement sentences.",
       "Flag types: transition, thesis_support, repeated_idea, choppy_order, logic_fit.",
-      "Each flag needs sectionKey, sentenceIndex, short reason, optional transitionHint or conceptExample (coaching only, not pasteable prose).",
+      "Each flag needs sectionKey, sentenceIndex, short reason, optional transitionHint or conceptExample as a partial pattern with blanks (___), never a full pasteable sentence.",
     ].join(" "),
     user: `Thesis: ${input.thesis.slice(0, 400)}\n\nSentences:\n${corpus.slice(0, 6000)}`,
     reasoningEffort: "none",
-    timeoutMs: 12_000,
+    timeoutMs: 8_000,
     jsonSchema: {
       name: "flow_flags",
       schema: {
@@ -80,9 +81,11 @@ async function analyzeWithModel(input: {
 export async function runFlowAnalysis(input: {
   sentences: LocatedSentence[];
   thesis: string;
+  sectionKinds: Record<string, string>;
 }): Promise<FlowAnalysis> {
   const modeled = await analyzeWithModel(input);
-  const flags = modeled?.length ? modeled : analyzeFlowHeuristic(input);
+  const raw = modeled?.length ? modeled : analyzeFlowHeuristic(input);
+  const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds);
   const ordered = orderFlowFlags(flags, input.sentences);
   return { v: 1, flags: ordered, at: Date.now() };
 }

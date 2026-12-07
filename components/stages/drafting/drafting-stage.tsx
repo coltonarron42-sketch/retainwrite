@@ -2,6 +2,7 @@
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,6 +59,7 @@ type Props = {
     kind: string;
     mode: "lesson" | "memory";
     ideas: string[];
+    lockedNotes?: string[];
     chosenLead: string | null;
     teachAspect: string | null;
   }[];
@@ -318,7 +320,12 @@ export function DraftingStage({
         kind: meta?.kind ?? "body",
         status: s.status ?? "confirmed",
         ideas: s.ideas,
-        lockedNotes: meta ? confirmedNotes(meta.ideas) : confirmedNotes(s.ideas),
+        lockedNotes:
+          meta?.lockedNotes?.length
+            ? meta.lockedNotes
+            : meta
+              ? confirmedNotes(meta.ideas)
+              : confirmedNotes(s.ideas ?? []),
       };
     });
   }
@@ -669,6 +676,11 @@ export function DraftingStage({
           ? PARAGRAPH_SHAPES.counter.line
           : PARAGRAPH_SHAPES.body.line;
   const relation: ConnectorRelation = current.kind === "conclusion" ? "looking_back" : "sequence";
+  const activeSectionKey = focusSection ?? plan[index]?.key ?? "";
+  const progressIndex =
+    focusSection != null
+      ? plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection)
+      : index;
 
   return (
     <div className={reduceMotion ? "" : "transition-opacity"}>
@@ -680,22 +692,43 @@ export function DraftingStage({
         ))}
       </div>
       <nav aria-label="Paper progress" className="mb-4">
-        {draftProgressLabel(index, plan.length, showReady) ? (
-          <p className="sr-only">{draftProgressLabel(index, plan.length, showReady)}</p>
+        {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, showReady) ? (
+          <p className="sr-only">{draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, showReady)}</p>
         ) : null}
-        <button
-          type="button"
-          className="flex h-2 w-full gap-1 opacity-40"
-          onClick={() => setScreen(nextDraftScreen("zoomed_in", "ghost_tap"))}
-        >
-          {skeleton.map((block) => (
-            <span
-              key={block.key}
-              aria-label={block.label}
-              className={`h-2 flex-1 rounded-full ${block.status === "drafted" ? "bg-rw-teal" : "bg-rw-ink/20"}`}
-            />
-          ))}
-        </button>
+        {focusSection ? (
+          <div className="flex h-2 w-full gap-1">
+            {skeleton.map((block) => (
+              <Link
+                key={block.key}
+                href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(block.key)}`}
+                aria-label={block.label}
+                aria-current={block.key === activeSectionKey ? "step" : undefined}
+                className={`h-2 flex-1 rounded-full ${
+                  block.key === activeSectionKey
+                    ? "bg-rw-teal"
+                    : block.status === "drafted"
+                      ? "bg-rw-teal/60"
+                      : "bg-rw-ink/20"
+                }`}
+                data-draft-section-tab={block.key}
+              />
+            ))}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="flex h-2 w-full gap-1 opacity-40"
+            onClick={() => setScreen(nextDraftScreen("zoomed_in", "ghost_tap"))}
+          >
+            {skeleton.map((block) => (
+              <span
+                key={block.key}
+                aria-label={block.label}
+                className={`h-2 flex-1 rounded-full ${block.status === "drafted" ? "bg-rw-teal" : "bg-rw-ink/20"}`}
+              />
+            ))}
+          </button>
+        )}
       </nav>
 
       {screen === "zoomed_in" || screen === "jump_edit" ? (
@@ -801,11 +834,21 @@ export function DraftingStage({
                 const ideas = current.notes.filter(Boolean);
                 const at = Math.min(ideaCursor, Math.max(0, ideas.length - 1));
                 const idea = ideas[at] ?? "";
-                const meta = sections.find((item) => item.key === current.sectionKey);
-                const choice = [meta?.chosenLead, meta?.teachAspect].filter(Boolean).join(" · ");
+                const meta = sections.find((item) => item.key === current.sectionKey || item.key === current.key);
+                const choice = [meta?.chosenLead, meta?.teachAspect]
+                  .filter(
+                    (part): part is string =>
+                      typeof part === "string" && part.trim().length > 0 && !/^something else$/i.test(part.trim()),
+                  )
+                  .join(" · ");
+                const showChoice =
+                  Boolean(choice) &&
+                  focusSection != null &&
+                  (current.sectionKey === focusSection || current.key === focusSection) &&
+                  meta?.key === focusSection;
                 return (
                   <>
-                    {choice ? <p data-draft-choice>You chose {choice}.</p> : null}
+                    {showChoice ? <p data-draft-choice>You chose {choice}.</p> : null}
                     {idea && !lockedSeed ? <p>Idea {ORDINALS[at] ?? String(at + 1)}: {idea}</p> : null}
                     <p data-draft-job>{shapeLine}</p>
                     {ideas.length > 1 && at < ideas.length - 1 ? (

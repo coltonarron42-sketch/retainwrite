@@ -19,11 +19,5 @@ export function coachingSuggestion(flag: FlowFlag): string | null {
   if (flag.conceptExample?.trim()) {
     return `Consider how we could write it like this: ${flag.conceptExample.trim()}`;
   }
-  if (flag.type === "transition") {
-    return "You could bridge sections with a line that points back, then forward.";
-  }
-  if (flag.type === "thesis_support" || flag.type === "repeated_idea" || flag.type === "logic_fit") {
-    return "Consider how we could write it like this: name the link in your own words, then show it in one short line.";
-  }
   return null;
 }

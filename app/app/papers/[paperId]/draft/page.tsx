@@ -76,6 +76,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
             kind: item.kind,
             mode: item.mode,
             ideas: item.ideas,
+            lockedNotes: item.lockedNotes,
             chosenLead: item.chosenLead,
             teachAspect: item.teachAspect,
           }))}

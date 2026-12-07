@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
-import { paperDraftsFromRows } from "@/lib/papers/draft-box";
-import { portalSections } from "@/lib/papers/load";
 import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
+import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { runFlowAnalysis } from "@/lib/server/flow-checks/run-analysis";
 import { createClient } from "@/lib/supabase/server";
 
@@ -60,29 +58,17 @@ export async function POST(request: Request, ctx: Ctx) {
       .maybeSingle(),
   ]);
 
-  const drafts = paperDraftsFromRows(saves ?? []);
   let session: unknown = null;
   try {
     session = sessionRow?.draft_text ? JSON.parse(sessionRow.draft_text) : null;
   } catch {
     session = null;
   }
-  const parsed = portalSections(session);
-  const sections = parsed.sections
-    .filter((s) => s.status === "confirmed")
-    .map((s) => ({
-      key: s.key,
-      title: (s.skeletonTitle || s.title).replace(/\s+/g, " ").trim(),
-      kind: s.kind,
-      status: s.status,
-      ideas: s.ideas,
-    }));
-  const thesis = parsed.sections.find((s) => s.kind === "intro")?.ideas?.find((idea) => idea.trim()) ?? "";
-
-  const sentences = flattenPaperSentences({ sections, drafts });
+  const paperCtx = flowPaperContextFromSaves(session, saves ?? []);
+  const { sentences, thesis, sectionKinds } = paperCtx;
   let analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) {
-    analysis = await runFlowAnalysis({ sentences, thesis });
+    analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds });
     await writeFlowAnalysis(paperId, user.id, analysis);
   }
 

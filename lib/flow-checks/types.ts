@@ -43,6 +43,7 @@ export type LocatedSentence = {
   globalIndex: number;
   sectionKey: string;
   sectionTitle: string;
+  sectionKind: string;
   sentenceIndex: number;
   text: string;
 };

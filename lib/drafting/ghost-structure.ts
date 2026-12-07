@@ -2,7 +2,8 @@
 // Internal sentence intents for Pau suggestions. Never sent to the client.
 
 import { splitSentences } from "@/lib/text/sentences";
-import { ideaIntentsForSection, type DraftSectionRow } from "@/lib/drafting/write-order";
+import { intentTextsForGhost } from "@/lib/drafting/section-intents";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
 
 export type GhostSentenceIntent = {
   id: string;
@@ -23,7 +24,7 @@ export function ghostDraftFromLocked(sections: DraftSectionRow[]): GhostDraftStr
   const locked = sections.filter((s) => (s.status ?? "confirmed") === "confirmed");
   return {
     sections: locked.map((row) => {
-      const ideas = ideaIntentsForSection(row);
+      const ideas = intentTextsForGhost(row);
       const intents = ideas.map((text, index) => ({
         id: `${row.key}:${index}`,
         core: extractCore(text),

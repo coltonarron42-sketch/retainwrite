@@ -4,9 +4,22 @@ import type { ResumePointer } from "@/lib/papers/resume";
 import {
   defaultDraftSectionKey,
   draftingInProgress,
+  firstBodyDraftKey,
   FLOW_CHECKS_SCREEN,
   type DraftSectionRow,
 } from "@/lib/drafting/write-order";
+
+function draftingSessionStarted(input: {
+  sections: DraftSectionRow[];
+  drafts: Record<string, string | null | undefined>;
+  resume?: ResumePointer | null;
+}): boolean {
+  return (
+    draftingInProgress(input.sections, input.drafts) ||
+    input.resume?.screen === "drafting" ||
+    input.resume?.screen === FLOW_CHECKS_SCREEN
+  );
+}
 
 export function continueDraftingLabel(input: {
   resume?: ResumePointer | null;
@@ -42,11 +55,15 @@ export function continueDraftingHref(paperId: string, input: {
   if (input.resume?.screen === FLOW_CHECKS_SCREEN) {
     return `/app/papers/${paperId}/flow-checks`;
   }
-  const key = defaultDraftSectionKey({
+  const started = draftingSessionStarted(input);
+  let key = defaultDraftSectionKey({
     sections: input.sections,
     drafts: input.drafts,
-    resumeSectionKey: input.resume?.sectionKey,
+    resumeSectionKey: started ? input.resume?.sectionKey : null,
   });
+  if (!started) {
+    key = firstBodyDraftKey(input.sections, input.drafts) ?? key;
+  }
   if (!key) return `/app/papers/${paperId}`;
   return `/app/papers/${paperId}/draft?section=${encodeURIComponent(key)}`;
 }

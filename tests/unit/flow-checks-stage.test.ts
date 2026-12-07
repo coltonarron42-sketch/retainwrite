@@ -89,6 +89,7 @@ describe("A4 fix saves to own section key and skip advances", () => {
     expect(nextUnresolvedFlag(flags, progress)?.id).toBe("f2");
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).toContain("sectionContentKey(flag.sectionKey)");
+    expect(advance).not.toContain("runFlowAnalysis");
   });
 });
 

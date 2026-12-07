@@ -101,5 +101,6 @@ describe("drafting QA #243 orientation copy", () => {
     expect(joined).not.toMatch(/Teach:/i);
     expect(joined).not.toContain("Teenagers need more sleep because school starts too early");
     expect(joined).toMatch(/your own words/i);
+    expect(joined).not.toMatch(/^Example \(Example of/m);
   });
 });
