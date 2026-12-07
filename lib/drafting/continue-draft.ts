@@ -8,8 +8,18 @@ import {
   type DraftSectionRow,
 } from "@/lib/drafting/write-order";
 
-export function continueDraftingLabel(resume?: ResumePointer | null): string {
-  return resume?.screen === FLOW_CHECKS_SCREEN ? "Continue flow checks" : "Continue drafting";
+export function continueDraftingLabel(input: {
+  resume?: ResumePointer | null;
+  sections: DraftSectionRow[];
+  drafts: Record<string, string | null | undefined>;
+  hasDraftFlag?: boolean;
+}): string {
+  if (input.resume?.screen === FLOW_CHECKS_SCREEN) return "Continue flow checks";
+  const started =
+    input.hasDraftFlag ||
+    input.resume?.screen === "drafting" ||
+    draftingInProgress(input.sections, input.drafts);
+  return started ? "Continue drafting" : "Start drafting";
 }
 
 export function showContinueDrafting(input: {
@@ -19,11 +29,9 @@ export function showContinueDrafting(input: {
   resume?: ResumePointer | null;
   listStatus: string;
 }): boolean {
-  if (input.resume?.screen === FLOW_CHECKS_SCREEN) return true;
-  if (input.resume?.screen === "drafting") return true;
-  if (input.hasDraftFlag) return true;
-  if (draftingInProgress(input.sections, input.drafts)) return true;
-  return false;
+  if (!input.sections.length) return false;
+  if (input.listStatus !== "Ready" && input.listStatus !== "Drafting") return false;
+  return true;
 }
 
 export function continueDraftingHref(paperId: string, input: {

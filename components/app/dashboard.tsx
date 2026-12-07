@@ -104,7 +104,12 @@ export function Dashboard({
                 <div className="flex shrink-0 flex-wrap gap-4">
                   {dashboardDraftHref(paper) ? (
                     <Link href={dashboardDraftHref(paper)!} className="ds-btn-secondary" data-continue-drafting={paper.id}>
-                      {continueDraftingLabel(paper.resume)}
+                      {continueDraftingLabel({
+                        resume: paper.resume,
+                        sections: [],
+                        drafts: {},
+                        hasDraftFlag: paper.has_draft,
+                      })}
                     </Link>
                   ) : null}
                   <ExportActions
