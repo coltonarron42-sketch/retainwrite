@@ -32,6 +32,7 @@ import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-st
 import { FLOW_CHECKS_SCREEN, ideaIntentsForSection, resumeAfterDraftSave } from "@/lib/drafting/write-order";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
+import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
 import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
@@ -145,25 +146,28 @@ export function DraftingStage({
     const row = (paragraphs ?? []).find((item) => item.key === focusSection || item.sectionKey === focusSection);
     return confirmedNotes(row?.notes)[0] ?? "";
   })();
+  const initialSectionSaved = focusSection
+    ? savedSectionText(typeof savedContent === "string" ? savedContent : savedDrafts[focusSection])
+    : "";
   const boxSeed = draftBoxText(lockedSeed, savedContent);
-  const [draft, setDraft] = useState(boxSeed);
+  const [draft, setDraft] = useState(() => (focusSection ? "" : boxSeed));
   const boxTouched = useRef(false);
   const boxSection = focusSection || plan[index]?.key || "section";
-  const contentKey = sectionContentKey(boxSection);
+  const contentKey = sectionContentKey(focusSection ?? boxSection);
+  const wipKey = draftWipKey(focusSection ?? boxSection);
   const editScreen =
     focusSection && sectionFacts.length
       ? resumeScreenAfterEdit(sectionFacts, savedDrafts, { key: boxSection, text: draft })
       : null;
   const showReady = editScreen ? editScreen === "ready" : keepReady;
   const [orientation, setOrientation] = useState<string[]>([]);
-  const [committedSectionText, setCommittedSectionText] = useState(() =>
-    focusSection ? savedSectionText(savedDrafts[focusSection]) : "",
-  );
+  const [committedSectionText, setCommittedSectionText] = useState(() => initialSectionSaved);
+  const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
   const [closingOffer, setClosingOffer] = useState(false);
   const [suppressPrompts, setSuppressPrompts] = useState(false);
   const draftStatus = useDraftSave({
     paperId,
-    fieldKey: focusSection ? contentKey : draftWipKey(boxSection),
+    fieldKey: focusSection ? wipKey : draftWipKey(boxSection),
     text: draft,
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: showReady ? "ready" : "drafting" },
@@ -186,6 +190,23 @@ export function DraftingStage({
   const milestoneHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    setLocalSectionDrafts(savedDrafts);
+  }, [savedDrafts]);
+
+  useEffect(() => {
+    if (!focusSection) return;
+    boxTouched.current = false;
+    const saved = savedSectionText(typeof savedContent === "string" ? savedContent : savedDrafts[focusSection]);
+    setCommittedSectionText(saved);
+    setDraft("");
+    setClosingOffer(false);
+    setSuppressPrompts(false);
+    setOrientation([]);
+    const found = plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection);
+    if (found >= 0) setIndex(found);
+  }, [focusSection, savedContent, savedDrafts, plan]);
+
+  useEffect(() => {
     setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (persist) {
       void fetch(`/api/papers/${paperId}/autosave`)
@@ -204,10 +225,10 @@ export function DraftingStage({
             return next;
           });
           if (focusSection && !boxTouched.current) {
-            const content = drafts.find((row) => row.fieldKey === sectionContentKey(focusSection));
             const wip = drafts.find((row) => row.fieldKey === draftWipKey(focusSection));
-            const row = content ?? wip;
-            if (row) setDraft(savedSectionText(row.text));
+            if (wip) setDraft(savedSectionText(wip.text));
+            const content = drafts.find((row) => row.fieldKey === sectionContentKey(focusSection));
+            if (content) setCommittedSectionText(savedSectionText(content.text));
           }
         })
         .catch(() => undefined);
@@ -289,14 +310,29 @@ export function DraftingStage({
   }, [screen]);
 
   function draftRowsFromFacts(): DraftSectionRow[] {
-    return sectionFacts.map((s) => ({
-      key: s.key,
-      title: s.key,
-      kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
-      status: s.status ?? "confirmed",
-      ideas: s.ideas,
-    }));
+    return sectionFacts.map((s) => {
+      const meta = sections.find((row) => row.key === s.key);
+      return {
+        key: s.key,
+        title: meta?.title ?? s.key,
+        kind: meta?.kind ?? "body",
+        status: s.status ?? "confirmed",
+        ideas: s.ideas,
+        lockedNotes: meta ? confirmedNotes(meta.ideas) : confirmedNotes(s.ideas),
+      };
+    });
   }
+
+  function sectionProse(sectionKey: string): string {
+    if (focusSection === sectionKey) {
+      const base = committedSectionText;
+      const extra = draft.trim();
+      return extra ? (base ? `${base} ${extra}` : extra) : base;
+    }
+    return savedSectionText(localSectionDrafts[sectionKey]);
+  }
+
+  const confirmedSectionCount = sectionFacts.filter((s) => (s.status ?? "confirmed") === "confirmed").length;
 
   useEffect(() => {
     const beatSection = plan[index];
@@ -309,8 +345,9 @@ export function DraftingStage({
     });
     const rows = draftRowsFromFacts();
     const structure = ghostDraftFromLocked(rows);
-    const sectionText = committedSectionText || savedSectionText(savedDrafts[beatSection.key] ?? "");
+    const sectionText = sectionProse(beatSection.key);
     const intentIndex = promptIntentIndex(structure, beatSection.key, sectionText);
+    const planIndex = plan.findIndex((row) => row.key === beatSection.key);
     void fetch(`/api/papers/${paperId}/draft/orientation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -318,16 +355,16 @@ export function DraftingStage({
         sectionKey: beatSection.key,
         sectionTitle: beatSection.title,
         kind: beatSection.kind,
-        sectionIndex: index,
-        totalSections: plan.length,
+        sectionIndex: planIndex >= 0 ? planIndex : index,
+        totalSections: confirmedSectionCount || plan.length,
         lockedIdea: intents[intentIndex] ?? intents[0] ?? "",
         intentIndex,
-        sections: sectionFacts.map((s) => ({
-          key: s.key,
-          title: s.key,
-          kind: sections.find((row) => row.key === s.key)?.kind ?? "body",
-          status: s.status ?? "confirmed",
-          ideas: s.ideas ?? [],
+        sections: draftRowsFromFacts().map((row) => ({
+          key: row.key,
+          title: row.title,
+          kind: row.kind,
+          status: row.status ?? "confirmed",
+          ideas: row.ideas ?? [],
         })),
       }),
     })
@@ -336,13 +373,28 @@ export function DraftingStage({
         if (data?.lines?.length) setOrientation(data.lines);
       })
       .catch(() => undefined);
-  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections, suppressPrompts, closingOffer, committedSectionText, savedDrafts]);
+  }, [
+    focusSection,
+    paperId,
+    index,
+    plan,
+    saved,
+    sectionFacts,
+    sections,
+    suppressPrompts,
+    closingOffer,
+    committedSectionText,
+    draft,
+    localSectionDrafts,
+    confirmedSectionCount,
+  ]);
 
   async function goToFlowChecks(sectionKey: string) {
+    const text = sectionProse(sectionKey);
     if (persist) {
       await persistField(paperId, {
         fieldKey: sectionContentKey(sectionKey),
-        text: committedSectionText,
+        text,
         submitted: true,
         resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
       });
@@ -353,17 +405,15 @@ export function DraftingStage({
   const current = plan[index];
   const flowChecksLinkVisible = useMemo(() => {
     if (!focusSection || !current || !suppressPrompts) return false;
-    const prior = committedSectionText || savedSectionText(savedDrafts[focusSection] ?? "");
-    const sectionText = draft.trim() ? (prior ? `${prior} ${draft.trim()}` : draft.trim()) : prior;
     const structure = ghostDraftFromLocked(draftRowsFromFacts());
     return showFlowChecksLink({
       sectionKey: focusSection,
       kind: current.kind,
       structure,
-      sectionText,
+      sectionText: sectionProse(focusSection),
       suppressPrompts,
     });
-  }, [focusSection, current, suppressPrompts, committedSectionText, savedDrafts, draft, sectionFacts, sections]);
+  }, [focusSection, current, suppressPrompts, committedSectionText, draft, localSectionDrafts, sectionFacts, sections]);
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
     id: `${current?.key ?? "p"}-${ideaIndex}`,
@@ -415,15 +465,24 @@ export function DraftingStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperId, current?.key, noteKey]);
   const skeleton = buildSkeleton(
-    plan.map((row) => ({
-      key: row.key,
-      title: row.title,
-      notes: row.notes,
-      sentences: saved[row.key] ?? [],
-    })),
+    plan.map((row) => {
+      const prose = focusSection ? sectionProse(row.key) : (saved[row.key] ?? []).join(" ");
+      return {
+        key: row.key,
+        title: row.title,
+        notes: row.notes,
+        sentences: focusSection
+          ? prose.trim()
+            ? prose.split(/\n/).filter(Boolean)
+            : []
+          : (saved[row.key] ?? []),
+      };
+    }),
   );
 
   if (!current) return null;
+
+  const readyNextLabel = readyForNextSectionLabel(plan, index);
 
   async function saveSentence() {
     if (!current || !draft.trim()) return;
@@ -439,12 +498,12 @@ export function DraftingStage({
     }
     if (focusSection) {
       const text = draft.trim();
-      const prior = committedSectionText || savedSectionText(savedDrafts[focusSection]);
+      const prior = committedSectionText;
       const merged = prior ? `${prior} ${text}` : text;
       const rows = draftRowsFromFacts();
       const screenAfter = resumeAfterDraftSave({
         sections: rows,
-        drafts: savedDrafts,
+        drafts: { ...localSectionDrafts, [focusSection]: merged },
         editing: { key: focusSection, text: merged },
       });
       if (persist) {
@@ -454,7 +513,7 @@ export function DraftingStage({
           submitted: true,
           resume: {
             stage: paperStage,
-            sectionKey: current.key,
+            sectionKey: focusSection,
             screen: screenAfter === "ready" ? "ready" : "drafting",
           },
         });
@@ -462,7 +521,14 @@ export function DraftingStage({
           setError("Couldn't save this section. It is still in the box.");
           return;
         }
+        await persistField(paperId, {
+          fieldKey: draftWipKey(focusSection),
+          text: "",
+          submitted: false,
+          resume: { stage: paperStage, sectionKey: focusSection, screen: screenAfter === "ready" ? "ready" : "drafting" },
+        });
       }
+      setLocalSectionDrafts((prev) => ({ ...prev, [focusSection]: merged }));
       setCommittedSectionText(merged);
       setError(null);
       setDecline(false);
@@ -791,7 +857,9 @@ export function DraftingStage({
                   {CLOSING_PRIMARY_LABEL}
                 </button>
               ) : null}
-              <p className="text-xs text-rw-ink/75">{wordCount([...sentences, draft].join(" "))} words</p>
+              <p className="text-xs text-rw-ink/75">
+                {wordCount((focusSection ? sectionProse(focusSection) : [...sentences, draft].join(" ")))} words
+              </p>
               {sentences.length > 0 ? (
                 <div>
                   <p className="text-xs text-rw-ink/75">Words that can help connect this:</p>
@@ -856,10 +924,8 @@ export function DraftingStage({
             </h2>
             <p className="sr-only">{current.title} is done. Here is your paper so far.</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" onClick={openNext}>
-                {plan[index + 1]?.kind === "conclusion"
-                  ? "Ready for your conclusion?"
-                  : `Ready for section ${ORDINALS[index + 1] ?? index + 2}?`}
+              <Button type="button" onClick={openNext} disabled={!readyNextLabel}>
+                {readyNextLabel ?? "Continue"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setScreen("review_all")}>
                 Do you want to review?
@@ -872,31 +938,48 @@ export function DraftingStage({
       {screen === "review_all" ? (
         <section className="space-y-3">
           <h2 className="font-display text-2xl">Review all</h2>
-          {plan.map((row, rowIndex) => {
-            const drafted = (saved[row.key] ?? []).length > 0;
+          {plan.map((row) => {
+            const prose = focusSection
+              ? sectionProse(row.key)
+              : (saved[row.key] ?? []).join(" ");
+            const drafted = Boolean(prose.trim());
             return (
               <article key={row.key} className="rounded-xl bg-white p-4 text-sm">
                 <h3 className="font-medium">{row.title}</h3>
                 {drafted ? (
-                  <button
-                    type="button"
-                    className="mt-2 text-left text-rw-teal"
-                    onClick={() => {
-                      setJumpBack(index);
-                      setIndex(rowIndex);
-                      setScreen("jump_edit");
-                      setStep("draft");
-                    }}
-                  >
-                    {(saved[row.key] ?? []).join(" ")}
-                  </button>
+                  focusSection ? (
+                    <a
+                      href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(row.key)}`}
+                      className="mt-2 block whitespace-pre-wrap text-left text-rw-teal"
+                      data-review-section={row.key}
+                    >
+                      {prose}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-2 whitespace-pre-wrap text-left text-rw-teal"
+                      onClick={() => {
+                        setJumpBack(index);
+                        setIndex(plan.findIndex((item) => item.key === row.key));
+                        setScreen("jump_edit");
+                        setStep("draft");
+                      }}
+                    >
+                      {prose}
+                    </button>
+                  )
                 ) : (
-                  <p className="mt-2 text-rw-ink/75">{row.notes.slice(0, 1).join(" ").split(/\s+/).slice(0, 12).join(" ") || "Not drafted yet"}</p>
+                  <p className="mt-2 text-rw-ink/75">Not drafted yet</p>
                 )}
               </article>
             );
           })}
-          <Button type="button" onClick={openNext}>Ready for section {ORDINALS[index + 1] ?? "next"}?</Button>
+          {readyNextLabel && !focusSection ? (
+            <Button type="button" onClick={openNext}>
+              {readyNextLabel}
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
@@ -907,7 +990,9 @@ export function DraftingStage({
           {plan.map((row) => (
             <article key={row.key} className="rounded-xl bg-white p-4 text-sm">
               <h3 className="font-medium">{row.title}</h3>
-              <p className="mt-2">{(saved[row.key] ?? []).join(" ")}</p>
+              <p className="mt-2 whitespace-pre-wrap">
+                {focusSection ? sectionProse(row.key) : (saved[row.key] ?? []).join(" ")}
+              </p>
             </article>
           ))}
           <p className="text-sm">{plan.length} paragraphs · {wordCount(Object.values(saved).flat().join(" "))} words you wrote</p>

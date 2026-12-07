@@ -220,7 +220,7 @@ function SkeletonPage({
             )}
             {showDraft && draftHref ? (
               <Link href={draftHref} className="ds-btn-primary mt-8 inline-flex" data-continue-drafting>
-                {continueDraftingLabel(resume)}
+                {continueDraftingLabel({ resume, sections: draftSections, drafts, hasDraftFlag: Object.keys(drafts).length > 0 })}
               </Link>
             ) : null}
             {stage <= 1 || unfinished || !rows.length ? (

@@ -61,7 +61,7 @@ describe("an edit is the section", () => {
 
   it("Saved is the section content key, and an example stays out of the box", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(stage).toContain("fieldKey: focusSection ? contentKey : draftWipKey(boxSection)");
+    expect(stage).toContain("fieldKey: focusSection ? wipKey : draftWipKey(boxSection)");
     expect(stage).toContain("sectionContentKey(focusSection)");
     expect(stage).toContain("setExample(labeledExample(current.kind))");
     expect(stage).not.toContain("setDraft(example");

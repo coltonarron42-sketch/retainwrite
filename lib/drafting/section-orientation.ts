@@ -30,13 +30,9 @@ export function bodySectionOrientation(input: {
     : input.priorSectionTitle
       ? `You just finished ${input.priorSectionTitle}.`
       : null;
-  const idea = input.suggestionCore?.trim() || input.lockedIdea.trim();
-  const teach = idea
-    ? `Your locked idea here is about ${idea}. Teach: one claim in this section, then a line that shows it.`
-    : `Teach: one claim in this section, then a line that shows it.`;
-  const opener = idea
-    ? `You could open the next sentence by naming the piece you care about, then tying it to ${idea.split(/\s+/).slice(0, 6).join(" ")}.`
-    : "You could open by naming what this section will show, then why it matters.";
+  const teach =
+    "Make one clear claim in this section, then add a sentence that shows it. Use your locked idea in your own words.";
+  const opener = "You could open by naming what this section will show, then why it matters.";
   const example = labeledExample("body");
   const invite = "Write the next sentence in your own words.";
   if (input.tone === "short") {
@@ -54,14 +50,14 @@ export function orientationForKind(
   if (k === "intro") {
     return [
       `We're opening ${input.sectionTitle}.`,
-      "Teach: a short scene or fact that sets up your main point.",
+      "Open with a short scene or fact that sets up your main point.",
       "Write your first intro sentence in your own words.",
     ];
   }
   if (k === "conclusion") {
     return [
       `Last section: ${input.sectionTitle}.`,
-      "Teach: look back at what you showed, then land why it matters.",
+      "Look back at what you showed, then land why it matters.",
       "Write your closing sentence in your own words.",
     ];
   }

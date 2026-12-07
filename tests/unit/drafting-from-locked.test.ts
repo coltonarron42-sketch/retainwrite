@@ -33,14 +33,14 @@ const sections = [
 ];
 
 describe("A1 Continue drafting on My Papers", () => {
-  it("shows a return path only when drafting has started", () => {
+  it("shows a return path for Ready or Drafting papers with locked sections", () => {
     expect(
       showContinueDrafting({
         sections,
         drafts: {},
         listStatus: "Ready",
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       showContinueDrafting({
         sections,
