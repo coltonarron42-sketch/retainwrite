@@ -22,15 +22,15 @@ import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framewor
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
 import {
   CLOSING_OFFER_MESSAGE,
-  CLOSING_PRIMARY_LABEL,
   CLOSING_SECONDARY_LABEL,
   addSomethingChoice,
   showConclusionClosingOffer,
+  showFlowChecksLink,
+  CLOSING_PRIMARY_LABEL,
 } from "@/lib/drafting/closing-offer";
-import { ghostDraftFromLocked } from "@/lib/drafting/ghost-structure";
+import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
 import { FLOW_CHECKS_SCREEN, ideaIntentsForSection, resumeAfterDraftSave } from "@/lib/drafting/write-order";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
-import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
 import { commitSentence } from "@/lib/drafting/sentences";
@@ -307,7 +307,10 @@ export function DraftingStage({
       kind: beatSection.kind,
       lockedNotes: beatSection.notes,
     });
-    const beat = activeSentenceIndex(saved[beatSection.key] ?? [], intents);
+    const rows = draftRowsFromFacts();
+    const structure = ghostDraftFromLocked(rows);
+    const sectionText = committedSectionText || savedSectionText(savedDrafts[beatSection.key] ?? "");
+    const intentIndex = promptIntentIndex(structure, beatSection.key, sectionText);
     void fetch(`/api/papers/${paperId}/draft/orientation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -317,8 +320,8 @@ export function DraftingStage({
         kind: beatSection.kind,
         sectionIndex: index,
         totalSections: plan.length,
-        lockedIdea: intents[beat.index] ?? intents[0] ?? "",
-        intentIndex: beat.index,
+        lockedIdea: intents[intentIndex] ?? intents[0] ?? "",
+        intentIndex,
         sections: sectionFacts.map((s) => ({
           key: s.key,
           title: s.key,
@@ -333,9 +336,34 @@ export function DraftingStage({
         if (data?.lines?.length) setOrientation(data.lines);
       })
       .catch(() => undefined);
-  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections, suppressPrompts, closingOffer]);
+  }, [focusSection, paperId, index, plan, saved, sectionFacts, sections, suppressPrompts, closingOffer, committedSectionText, savedDrafts]);
+
+  async function goToFlowChecks(sectionKey: string) {
+    if (persist) {
+      await persistField(paperId, {
+        fieldKey: sectionContentKey(sectionKey),
+        text: committedSectionText,
+        submitted: true,
+        resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
+      });
+    }
+    router.push(`/app/papers/${paperId}/flow-checks`);
+  }
 
   const current = plan[index];
+  const flowChecksLinkVisible = useMemo(() => {
+    if (!focusSection || !current || !suppressPrompts) return false;
+    const prior = committedSectionText || savedSectionText(savedDrafts[focusSection] ?? "");
+    const sectionText = draft.trim() ? (prior ? `${prior} ${draft.trim()}` : draft.trim()) : prior;
+    const structure = ghostDraftFromLocked(draftRowsFromFacts());
+    return showFlowChecksLink({
+      sectionKey: focusSection,
+      kind: current.kind,
+      structure,
+      sectionText,
+      suppressPrompts,
+    });
+  }, [focusSection, current, suppressPrompts, committedSectionText, savedDrafts, draft, sectionFacts, sections]);
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
     id: `${current?.key ?? "p"}-${ideaIndex}`,
@@ -676,22 +704,7 @@ export function DraftingStage({
             <div className="space-y-3 rounded-xl bg-white p-4 text-sm" data-draft-closing-offer>
               <p>{CLOSING_OFFER_MESSAGE}</p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  data-check-flow
-                  onClick={async () => {
-                    const sectionKey = focusSection;
-                    if (persist) {
-                      await persistField(paperId, {
-                        fieldKey: sectionContentKey(sectionKey),
-                        text: committedSectionText,
-                        submitted: true,
-                        resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
-                      });
-                    }
-                    router.push(`/app/papers/${paperId}/flow-checks`);
-                  }}
-                >
+                <Button type="button" data-check-flow onClick={() => void goToFlowChecks(focusSection)}>
                   {CLOSING_PRIMARY_LABEL}
                 </Button>
                 <Button
@@ -768,6 +781,16 @@ export function DraftingStage({
                 className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"
               />
               <SaveStatus status={draftStatus} />
+              {flowChecksLinkVisible && focusSection ? (
+                <button
+                  type="button"
+                  className="text-sm text-rw-teal underline"
+                  data-flow-checks-link
+                  onClick={() => void goToFlowChecks(focusSection)}
+                >
+                  {CLOSING_PRIMARY_LABEL}
+                </button>
+              ) : null}
               <p className="text-xs text-rw-ink/75">{wordCount([...sentences, draft].join(" "))} words</p>
               {sentences.length > 0 ? (
                 <div>

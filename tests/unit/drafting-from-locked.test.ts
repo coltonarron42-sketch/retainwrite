@@ -8,6 +8,7 @@ import {
   CLOSING_OFFER_MESSAGE,
   addSomethingChoice,
   showConclusionClosingOffer,
+  showFlowChecksLink,
 } from "@/lib/drafting/closing-offer";
 import { clientSafeDraftPayload, ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { activeSentenceIndex } from "@/lib/drafting/sentence-beat";
@@ -81,6 +82,7 @@ describe("A2 drafting order", () => {
         kind: "conclusion",
         status: "confirmed" as const,
         ideas: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
+        lockedNotes: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
       },
     ];
     const structure = ghostDraftFromLocked(dualEnd);
@@ -118,6 +120,7 @@ describe("conclusion intent completion and closing offer", () => {
       kind: "conclusion",
       status: "confirmed" as const,
       ideas: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
+      lockedNotes: ["Restate the thesis clearly.", "Teenagers benefit from more sleep."],
     },
   ];
 
@@ -147,6 +150,38 @@ describe("conclusion intent completion and closing offer", () => {
       showConclusionClosingOffer({ sectionKey: "end", kind: "conclusion", structure, sectionText: full, suppressPrompts: true }),
     ).toBe(false);
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("data-add-something");
+  });
+
+  it("shows the closing offer for a fully paraphrased conclusion with enough sentences", () => {
+    const structure = ghostDraftFromLocked(dualEnd);
+    const paraphrased =
+      "To wrap up, my main point still stands after everything above. Starting classes later would help adolescents rest properly.";
+    expect(sectionIntentsCovered(structure, "end", paraphrased)).toBe(true);
+    expect(
+      showConclusionClosingOffer({
+        sectionKey: "end",
+        kind: "conclusion",
+        structure,
+        sectionText: paraphrased,
+        suppressPrompts: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("shows a secondary flow-check link after Add something when sentence count is satisfied", () => {
+    const structure = ghostDraftFromLocked(dualEnd);
+    const paraphrased =
+      "To wrap up, my main point still stands after everything above. Starting classes later would help adolescents rest properly.";
+    expect(
+      showFlowChecksLink({
+        sectionKey: "end",
+        kind: "conclusion",
+        structure,
+        sectionText: paraphrased,
+        suppressPrompts: true,
+      }),
+    ).toBe(true);
+    expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("data-flow-checks-link");
   });
 });
 

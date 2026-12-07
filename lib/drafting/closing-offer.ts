@@ -38,3 +38,16 @@ export function showConclusionClosingOffer(input: {
 export function addSomethingChoice(): { screen: "drafting"; suppressPrompts: true } {
   return { screen: "drafting", suppressPrompts: true };
 }
+
+/** After Add something, never block flow checks when sentence count is satisfied. */
+export function showFlowChecksLink(input: {
+  sectionKey: string;
+  kind: string;
+  structure: GhostDraftStructure;
+  sectionText: string;
+  suppressPrompts: boolean;
+}): boolean {
+  if (!input.suppressPrompts) return false;
+  if (sectionKindOf(input.kind) !== "conclusion") return false;
+  return sectionIntentsCovered(input.structure, input.sectionKey, input.sectionText);
+}
