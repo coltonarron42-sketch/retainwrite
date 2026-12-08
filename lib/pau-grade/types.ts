@@ -22,6 +22,8 @@ export type PauGradeSectionResult = {
 
 export type PauGradeBasis = "rubric" | "student_goals";
 
+export type PauGradeGradeSource = "model" | "heuristic";
+
 export type PauGradeSnapshot = {
   v: 1;
   at: number;
@@ -31,6 +33,9 @@ export type PauGradeSnapshot = {
   sections: PauGradeSectionResult[];
   /** Per-section fingerprint of saved student text at grade time. */
   sectionHashes?: Record<string, string>;
+  gradeSource?: PauGradeGradeSource;
+  /** Set when gradeSource is heuristic. */
+  fallbackReason?: string;
 };
 
 export type PauGradeHistory = {

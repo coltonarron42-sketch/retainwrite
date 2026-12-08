@@ -31,10 +31,20 @@ export function hintHasBlankPlaceholder(text: string): boolean {
   return /\b___\b|\[your\b|\[\s*\]/i.test(text) || /\.{3}\s*$/.test(text.trim());
 }
 
+/** Imperative coaching lines are not pasteable example sentences (#254 / #265). */
+export function hintIsImperativeInstruction(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (/^(imagine|think about|consider|try|describe|picture|visualize)\b/i.test(trimmed)) return true;
+  if (/\b(imagine describing|think about how|consider writing|try writing|describe how)\b/i.test(trimmed)) return true;
+  return false;
+}
+
 /** True when the hint is not a complete enough example sentence. */
 export function hintSentenceInvalid(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed || hintHasBlankPlaceholder(trimmed)) return true;
+  if (hintIsImperativeInstruction(trimmed)) return true;
   const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length < 6) return true;
   if (!/[.!?]$/.test(trimmed)) return true;

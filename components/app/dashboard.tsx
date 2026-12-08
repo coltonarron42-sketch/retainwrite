@@ -135,11 +135,24 @@ export function Dashboard({
                       })}
                     </Link>
                   ) : null}
-                  <ExportActions
-                    paperId={paper.id}
-                    emptyTitles={paper.empty_titles ?? []}
-                    labels={{ docx: "Word", pdf: "PDF" }}
-                  />
+                  {paper.latest_grade_percent != null ? (
+                    <Link
+                      href={`/app/papers/${paper.id}/pau-grade`}
+                      className="ds-btn-secondary"
+                      data-paper-grade-link={paper.id}
+                    >
+                      View grade
+                    </Link>
+                  ) : null}
+                  {paper.latest_grade_percent != null || dashboardDraftHref(paper) || paper.has_draft ? (
+                    <div data-paper-export={paper.latest_grade_percent != null ? "graded" : undefined}>
+                      <ExportActions
+                        paperId={paper.id}
+                        emptyTitles={paper.empty_titles ?? []}
+                        labels={{ docx: "Word", pdf: "PDF" }}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </li>

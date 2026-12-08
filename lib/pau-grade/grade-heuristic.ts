@@ -33,8 +33,8 @@ export function gradePaperHeuristic(input: {
         return {
           sectionKey: section.key,
           title: section.title,
-          scorePercent: 12,
-          note: "This section is missing student text, so it scores low until you write it.",
+          scorePercent: 0,
+          note: "This section is empty (0%) until you add your own words.",
           meetsBar: false,
           helpOnly,
           improvementHint: improvementHintForSection({
@@ -82,5 +82,6 @@ export function gradePaperHeuristic(input: {
     reasoning,
     basis,
     sections: sectionResults,
+    gradeSource: "heuristic",
   };
 }
