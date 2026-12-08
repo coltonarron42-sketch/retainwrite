@@ -7,11 +7,16 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
+import { lookupModeledSectionRow, type ModeledSectionRow } from "@/lib/pau-grade/resolve-modeled-section";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
 import { studentDraftText } from "@/lib/drafting/write-order";
 
 const MEETS_BAR = 85;
+
+function logPauGradeFallback(reason: string, detail?: Record<string, unknown>): void {
+  console.info("[pau-grade] heuristic fallback", { reason, ...detail });
+}
 
 type SectionInput = { key: string; title: string; kind: string; status: string };
 
@@ -72,11 +77,14 @@ async function gradeWithModel(input: {
       },
     },
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    logPauGradeFallback("model_response_not_ok", { reason: "reason" in res ? res.reason : "unknown" });
+    return null;
+  }
   try {
     const parsed = JSON.parse(res.text) as {
       reasoning?: string;
-      sections?: { sectionKey: string; scorePercent: number; note: string; improvementExample?: string }[];
+      sections?: ModeledSectionRow[];
     };
     const sentences = flattenPaperSentences({
       sections: input.sections.map((s) => ({
@@ -88,42 +96,74 @@ async function gradeWithModel(input: {
       })),
       drafts: input.drafts,
     });
-    const byKey = new Map(parsed.sections?.map((row) => [row.sectionKey, row]));
-    const sectionResults: PauGradeSectionResult[] = input.sections
+    const modeledRows = parsed.sections ?? [];
+    const byKey = new Map(modeledRows.map((row) => [row.sectionKey, row]));
+    const confirmed = input.sections
       .filter((s) => s.status === "confirmed")
-      .filter((s) => !scoreKeys || scoreKeys.has(s.key))
-      .map((section) => {
-        const text = studentDraftText(input.drafts, section.key);
-        const modeled = byKey.get(section.key);
-        if (!text.trim()) {
-          return gradePaperHeuristic({
-            sections: input.sections,
-            drafts: input.drafts,
-            requirements: input.requirements,
-            thesis: input.thesis,
-            sentences,
-            storyAngle: input.storyAngle,
-          }).sections.find((row) => row.sectionKey === section.key)!;
-        }
-        const scorePercent = Math.max(0, Math.min(100, Math.round(modeled?.scorePercent ?? 60)));
-        const meetsBar = scorePercent >= MEETS_BAR;
-        const row: PauGradeSectionResult = {
-          sectionKey: section.key,
-          title: section.title,
-          scorePercent,
-          note: modeled?.note?.trim() || (meetsBar ? "Meets the bar." : "Room to strengthen this section."),
-          meetsBar,
-        };
-        if (!meetsBar) {
-          row.improvementHint = improvementHintForSection({
-            kind: section.kind,
-            thesis: input.thesis,
-            sentences,
-            modelExample: modeled?.improvementExample,
-          });
-        }
-        return row;
+      .filter((s) => !scoreKeys || scoreKeys.has(s.key));
+    let indexFallbacks = 0;
+    let missingRows = 0;
+    const sectionResults: PauGradeSectionResult[] = confirmed.map((section, index) => {
+      const text = studentDraftText(input.drafts, section.key);
+      if (!text.trim()) {
+        return gradePaperHeuristic({
+          sections: input.sections,
+          drafts: input.drafts,
+          requirements: input.requirements,
+          thesis: input.thesis,
+          sentences,
+          storyAngle: input.storyAngle,
+        }).sections.find((row) => row.sectionKey === section.key)!;
+      }
+      const lookup = lookupModeledSectionRow(section.key, index, modeledRows, byKey);
+      if (lookup.matchedBy === "index" && !byKey.has(section.key)) indexFallbacks += 1;
+      const modeled = lookup.row;
+      if (!modeled) {
+        missingRows += 1;
+        logPauGradeFallback("section_row_missing", { sectionKey: section.key, modeledCount: modeledRows.length });
+        return gradePaperHeuristic({
+          sections: input.sections,
+          drafts: input.drafts,
+          requirements: input.requirements,
+          thesis: input.thesis,
+          sentences,
+          storyAngle: input.storyAngle,
+        }).sections.find((row) => row.sectionKey === section.key)!;
+      }
+      const scorePercent = Math.max(0, Math.min(100, Math.round(modeled.scorePercent ?? 0)));
+      const meetsBar = scorePercent >= MEETS_BAR;
+      const row: PauGradeSectionResult = {
+        sectionKey: section.key,
+        title: section.title,
+        scorePercent,
+        note: modeled.note?.trim() || (meetsBar ? "Meets the bar." : "Room to strengthen this section."),
+        meetsBar,
+      };
+      if (!meetsBar) {
+        row.improvementHint = improvementHintForSection({
+          kind: section.kind,
+          thesis: input.thesis,
+          sentences,
+          modelExample: modeled.improvementExample,
+        });
+      }
+      return row;
+    });
+
+    if (!sectionResults.length) {
+      logPauGradeFallback("no_sections_scored");
+      return null;
+    }
+    if (indexFallbacks > 0) {
+      console.info("[pau-grade] modeled section key mismatch; used index fallback", {
+        indexFallbacks,
+        modeledKeys: modeledRows.map((row) => row.sectionKey),
       });
+    }
+    if (missingRows === confirmed.length) {
+      logPauGradeFallback("all_sections_unmatched", { modeledCount: modeledRows.length });
+      return null;
+    }
 
     return {
       v: 1,
@@ -132,8 +172,10 @@ async function gradeWithModel(input: {
       reasoning: parsed.reasoning?.trim() || "Graded on your written sections.",
       basis: input.basis,
       sections: sectionResults,
+      gradeSource: "model",
     };
-  } catch {
+  } catch (error) {
+    logPauGradeFallback("model_json_parse_error", { message: String((error as Error)?.message ?? error).slice(0, 120) });
     return null;
   }
 }
@@ -179,5 +221,11 @@ export async function runPauGrade(input: {
     goalLines,
     sectionKeysToScore: scoreKeys,
   });
-  return modeled ?? fallback;
+  if (modeled) return modeled;
+  logPauGradeFallback("grade_with_model_null", { partial: Boolean(scoreKeys?.length) });
+  return {
+    ...fallback,
+    gradeSource: "heuristic",
+    fallbackReason: "grade_with_model_null",
+  };
 }

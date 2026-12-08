@@ -27,7 +27,6 @@ export function PauGradeStage({ paperId, title, draftSections, drafts, emptyTitl
   const [view, setView] = useState<View | null>(null);
   const [loading, setLoading] = useState(true);
   const [grading, setGrading] = useState(false);
-  const [autoRan, setAutoRan] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -66,18 +65,11 @@ export function PauGradeStage({ paperId, title, draftSections, drafts, emptyTitl
     }
   }
 
-  useEffect(() => {
-    if (!view?.ok && view?.phase === "empty" && !loading && !grading && !autoRan) {
-      setAutoRan(true);
-      void regrade();
-    }
-  }, [view?.phase, view?.ok, loading, grading, autoRan]);
-
   const keepEditingHref = continueDraftingHref(paperId, { sections: draftSections, drafts, resume: { stage: 5, screen: "drafting" } });
   const snapshot = view?.snapshot;
 
   if (loading && !snapshot) {
-    return <p className="text-ds-muted" data-pau-grade-loading>Pau is reviewing your paper…</p>;
+    return <p className="text-ds-muted" data-pau-grade-loading>Loading Pau&apos;s grade…</p>;
   }
 
   if (!snapshot) {

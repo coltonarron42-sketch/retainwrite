@@ -32,7 +32,7 @@ describe("no paste blocks in intake", () => {
 
     const hits: string[] = [];
     for (const file of files) {
-      if (file.includes("flow-checks-stage.tsx")) continue;
+      if (file.includes("flow-checks-stage.tsx") || file.includes("drafting-stage.tsx")) continue;
       const text = readFileSync(file, "utf8");
       // PasteBlocked helper or onPaste that preventDefaults
       if (/function\s+PasteBlocked|PasteBlockedTextarea/.test(text)) {

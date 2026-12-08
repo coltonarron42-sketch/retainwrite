@@ -80,6 +80,7 @@ describe("Pau grade #259", () => {
 
   it("6) My Papers shows latest grade; grade screen exports and keep editing", () => {
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("data-paper-grade");
+    expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("data-paper-export");
     expect(readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8")).toContain("ExportActions");
     expect(readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8")).toContain("data-pau-grade-keep-editing");
     expect(readFileSync("lib/papers/load.ts", "utf8")).toContain("latest_grade_percent");

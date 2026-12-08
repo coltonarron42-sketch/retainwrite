@@ -1,7 +1,7 @@
 "use client";
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,7 @@ import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
+import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { wordCount } from "@/lib/utils";
 
 type Props = {
@@ -91,6 +92,8 @@ type Props = {
   /** Confirmed sections, so a save can put the paper back to Ready when every one has text. */
   sectionFacts?: { key: string; status?: string | null; ideas?: string[] | null }[];
   savedDrafts?: Record<string, string | null | undefined>;
+  /** Pau grade examples that must not be pasted into this section's draft. */
+  blockedCoachingExamples?: string[];
 };
 
 type Saved = Record<string, string[]>;
@@ -128,6 +131,7 @@ export function DraftingStage({
   savedContent,
   sectionFacts = [],
   savedDrafts = {},
+  blockedCoachingExamples = [],
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -189,6 +193,7 @@ export function DraftingStage({
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
   const [checked, setChecked] = useState(false);
   const [promptCursor, setPromptCursor] = useState(0);
+  const [coachingPasteError, setCoachingPasteError] = useState<string | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [jumpBack, setJumpBack] = useState<number | null>(null);
@@ -941,11 +946,24 @@ export function DraftingStage({
                 value={draft}
                 onChange={(event) => {
                   boxTouched.current = true;
+                  setCoachingPasteError(null);
                   setDraft(event.target.value);
+                }}
+                onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
+                  const pasted = event.clipboardData.getData("text");
+                  if (textMatchesCoachingExample(pasted, blockedCoachingExamples)) {
+                    event.preventDefault();
+                    setCoachingPasteError("Type your own words — don't paste the example.");
+                  }
                 }}
                 placeholder="Start here. It doesn't need to be perfect."
                 className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"
               />
+              {coachingPasteError ? (
+                <p className="text-sm text-red-700" data-draft-coaching-paste-block>
+                  {coachingPasteError}
+                </p>
+              ) : null}
               <SaveStatus status={draftStatus} />
               {flowChecksLinkVisible && focusSection ? (
                 <button
