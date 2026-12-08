@@ -13,11 +13,14 @@ export async function persistField(
     submitted?: boolean;
     resume?: ResumePointer;
     session?: unknown;
+    sentenceCommit?: SentenceCommitPayload;
   },
 ): Promise<boolean> {
   const result = await persistFieldResult(paperId, input);
   return result.ok;
 }
+
+export type SentenceCommitPayload = { text: string; sourceIdeaIds?: string[] };
 
 export async function persistFieldResult(
   paperId: string,
@@ -27,6 +30,7 @@ export async function persistFieldResult(
     submitted?: boolean;
     resume?: ResumePointer;
     session?: unknown;
+    sentenceCommit?: SentenceCommitPayload;
   },
 ): Promise<PersistFieldResult> {
   if (signedOut()) return { ok: false };

@@ -79,8 +79,9 @@ describe("PC-32 ghost script: server-only, never serialized (Colton t221u)", () 
     expect(isServerOnlyField(GHOST_FIELD)).toBe(true);
     expect(isServerOnlyField("loop_session")).toBe(false);
     const route = src("app/api/papers/[paperId]/autosave/route.ts");
-    expect(route).toContain('.filter((row) => row.field_key !== "loop_session" && !isServerOnlyField(row.field_key))');
-    expect(route).toContain('if (isServerOnlyField(body.fieldKey)) return NextResponse.json({ error: "Invalid body" }, { status: 400 });');
+    expect(route).toMatch(/loop_session[\s\S]*isServerOnlyField/);
+    expect(route).toContain("isSentenceStorageFieldKey");
+    expect(route).toMatch(/isServerOnlyField\(body\.fieldKey\)[\s\S]*Invalid body/);
   });
   it("the autosave GET filter drops the ghost row from what the browser gets", () => {
     const rows = [

@@ -29,6 +29,7 @@ import {
   showFlowChecksLink,
   CLOSING_PRIMARY_LABEL,
 } from "@/lib/drafting/closing-offer";
+import { sourceIdeaIdsForCoachingCommit } from "@/lib/drafting/coaching-sentence-meta";
 import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
 import { showDraftingFlowRecheck } from "@/lib/drafting/flow-recheck";
 import {
@@ -580,6 +581,7 @@ export function DraftingStage({
         return;
       }
       const rows = draftRowsFromFacts();
+      const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(rows, focusSection, prior);
       const screenAfter = resumeAfterDraftSave({
         sections: rows,
         drafts: { ...localSectionDrafts, [focusSection]: merged },
@@ -590,6 +592,7 @@ export function DraftingStage({
           fieldKey: sectionContentKey(focusSection),
           text: merged,
           submitted: true,
+          sentenceCommit: { text, sourceIdeaIds },
           resume: {
             stage: paperStage,
             sectionKey: focusSection,
@@ -656,6 +659,8 @@ export function DraftingStage({
     }
     const nextSentences = commitSentence(saved[current.key] ?? [], sentence);
     const committed = nextSentences.join("\n");
+    const proseBefore = (saved[current.key] ?? []).join("\n");
+    const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(draftRowsFromFacts(), current.key, proseBefore);
     if (coachingPasteBlocked(committed)) {
       setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
       return;
@@ -665,6 +670,7 @@ export function DraftingStage({
         fieldKey: `draft:${current.key}`,
         text: committed,
         submitted: true,
+        sentenceCommit: { text: sentence, sourceIdeaIds },
         resume: { stage: paperStage, sectionKey: current.key, screen: "drafting" },
       });
       if (!savedResult.ok) {

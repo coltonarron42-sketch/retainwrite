@@ -15,6 +15,8 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
+import { sectionSentencesKey } from "@/lib/papers/sentence-records";
+import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib/papers/section-sentence-save";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
@@ -135,6 +137,7 @@ export async function POST(request: Request, ctx: Ctx) {
       if (!updatedGuard.ok) {
         return NextResponse.json({ error: updatedGuard.error }, { status: 400 });
       }
+      const nowFix = new Date().toISOString();
       await supabase.from("paper_autosaves").upsert(
         {
           paper_id: paperId,
@@ -142,7 +145,25 @@ export async function POST(request: Request, ctx: Ctx) {
           field_key: fieldKey,
           draft_text: updated,
           submitted: true,
-          updated_at: new Date().toISOString(),
+          updated_at: nowFix,
+        },
+        { onConflict: "paper_id,field_key" },
+      );
+      const sentencesKey = sectionSentencesKey(flag.sectionKey);
+      const sentenceRow = (saves ?? []).find((row) => row.field_key === sentencesKey);
+      const sentenceStore = sentenceStoreAfterSectionProseUpdate({
+        existingStoreRaw: sentenceRow?.draft_text ?? null,
+        updatedPlainText: updated,
+      });
+      const sentenceWrite = sentenceAutosaveRow(flag.sectionKey, sentenceStore);
+      await supabase.from("paper_autosaves").upsert(
+        {
+          paper_id: paperId,
+          user_id: user.id,
+          field_key: sentenceWrite.fieldKey,
+          draft_text: sentenceWrite.draftText,
+          submitted: true,
+          updated_at: nowFix,
         },
         { onConflict: "paper_id,field_key" },
       );
