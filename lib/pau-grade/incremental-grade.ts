@@ -1,16 +1,16 @@
 // SOP: coaching only, never generate submission text
 
-import type { PauGradeSectionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
+import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
+import type { PauGradeSectionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 export function mergeIncrementalPauGrade(input: {
   prior: PauGradeSnapshot;
   scoredSections: PauGradeSectionResult[];
   changedSectionKeys: string[];
   currentHashes: Record<string, string>;
-  reasoning?: string;
-  /** When true, saved overall reasoning is kept even if scoredSections carried new model text. */
-  keepPriorReasoning?: boolean;
+  drafts: Record<string, string | null | undefined>;
+  modelReasoning?: string;
 }): PauGradeSnapshot {
   const changed = new Set(input.changedSectionKeys);
   const byKey = new Map(input.scoredSections.map((row) => [row.sectionKey, row]));
@@ -22,9 +22,11 @@ export function mergeIncrementalPauGrade(input: {
     v: 1,
     at: Date.now(),
     totalPercent: rollupSectionScores(sections.map((row) => row.scorePercent)),
-    reasoning: input.keepPriorReasoning
-      ? input.prior.reasoning
-      : input.reasoning?.trim() || input.prior.reasoning,
+    reasoning: pauGradeOverallReasoning({
+      modelReasoning: input.modelReasoning ?? input.prior.reasoning,
+      sections,
+      drafts: input.drafts,
+    }),
     basis: input.prior.basis,
     sections,
     sectionHashes: input.currentHashes,

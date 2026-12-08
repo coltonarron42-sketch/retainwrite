@@ -152,7 +152,8 @@ export async function POST(_request: Request, ctx: Ctx) {
             scoredSections: partial.sections,
             changedSectionKeys: changed,
             currentHashes,
-            keepPriorReasoning: true,
+            drafts,
+            modelReasoning: partial.reasoning,
           }),
           changed,
         );
@@ -165,7 +166,8 @@ export async function POST(_request: Request, ctx: Ctx) {
               scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
               changedSectionKeys: changed,
               currentHashes,
-              keepPriorReasoning: true,
+              drafts,
+              modelReasoning: partial.reasoning,
             }),
             changed,
           );

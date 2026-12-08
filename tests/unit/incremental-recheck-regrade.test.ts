@@ -246,7 +246,8 @@ describe("incremental Pau regrade #259", () => {
       scoredSections: [rescored],
       changedSectionKeys: ["body1"],
       currentHashes: sectionTextHashes(gradeSections, draftsB),
-      reasoning: "Updated body",
+      drafts: draftsB,
+      modelReasoning: "Updated body",
     });
     expect(merged.sections.find((row) => row.sectionKey === "body2")?.note).toBe("body2 stable");
     expect(merged.sections.find((row) => row.sectionKey === "body1")?.note).toBe("body1 improved");

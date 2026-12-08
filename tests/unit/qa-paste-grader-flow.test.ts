@@ -95,7 +95,57 @@ describe("QA paste guard, grader incremental, flow open", () => {
     ).toContain("Your Introduction is empty (0%).");
   });
 
-  it("#266 incremental merge keeps prior reasoning and dedupes only changed section hints", () => {
+  it("#266 incremental regrade names empty unchanged intro in overall reasoning", () => {
+    const prior: PauGradeSnapshot = {
+      v: 1,
+      at: 1,
+      totalPercent: 40,
+      reasoning: "Body one needs a stronger link to the thesis.",
+      basis: "student_goals",
+      sectionHashes: { intro: "empty", body1: "old" },
+      sections: [
+        {
+          sectionKey: "intro",
+          title: "Introduction",
+          scorePercent: 0,
+          note: "empty",
+          meetsBar: false,
+        },
+        {
+          sectionKey: "body1",
+          title: "Body one",
+          scorePercent: 50,
+          note: "n",
+          meetsBar: false,
+        },
+      ],
+    };
+    const scored = [
+      {
+        sectionKey: "body1",
+        title: "Body one",
+        scorePercent: 60,
+        note: "better",
+        meetsBar: false,
+      },
+    ];
+    const drafts = {
+      intro: "",
+      body1: "Schools need later start times because teens are tired every single morning.",
+    };
+    const merged = mergeIncrementalPauGrade({
+      prior,
+      scoredSections: scored,
+      changedSectionKeys: ["body1"],
+      currentHashes: { intro: "empty", body1: "new" },
+      drafts,
+      modelReasoning: "The body paragraph shows more specific evidence.",
+    });
+    expect(merged.reasoning).toContain("Your Introduction is empty (0%).");
+    expect(merged.sections.find((row) => row.sectionKey === "intro")?.scorePercent).toBe(0);
+  });
+
+  it("#266 incremental merge dedupes only changed section hints", () => {
     const duplicate =
       "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.";
     const prior: PauGradeSnapshot = {
@@ -154,9 +204,9 @@ describe("QA paste guard, grader incremental, flow open", () => {
       scoredSections: scored,
       changedSectionKeys: ["body1"],
       currentHashes: { body1: "a2", intro: "b" },
-      keepPriorReasoning: true,
+      drafts: { body1: "Some student words here for scoring.", intro: "Intro draft text." },
+      modelReasoning: prior.reasoning,
     });
-    expect(merged.reasoning).toBe(prior.reasoning);
     expect(merged.sections.find((row) => row.sectionKey === "intro")?.improvementHint?.exampleSentence).toBe(duplicate);
     const deduped = dedupeImprovementHintsForSections({
       snapshot: merged,
@@ -169,9 +219,8 @@ describe("QA paste guard, grader incremental, flow open", () => {
       sentences: [],
     });
     expect(deduped.sections[0]?.improvementHint?.exampleSentence).not.toBe(duplicate);
-    expect(deduped.reasoning).toBe(prior.reasoning);
-    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("keepPriorReasoning");
-    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).not.toContain("graderVersion");
+    expect(readFileSync("lib/pau-grade/incremental-grade.ts", "utf8")).toContain("pauGradeOverallReasoning");
+    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("drafts,");
   });
 
   it("#261 first flow open reuses stored analysis when hashes match", () => {
