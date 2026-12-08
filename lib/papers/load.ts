@@ -1,4 +1,5 @@
 import { assignmentRequirementsSchema, type AssignmentRequirements } from "@/lib/assignment/schema";
+import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { DemoPaper } from "@/lib/demo/store";
@@ -210,11 +211,7 @@ export async function loadAccountPaper(userId: string, paperId: string): Promise
     },
     requirements: parsed?.success ? parsed.data : null,
     rawText: assignment?.raw_text ?? "",
-    storyAnswer:
-      assignment &&
-      typeof (assignment.story_angle as { text?: string } | null)?.text === "string"
-        ? (assignment.story_angle as { text: string }).text
-        : null,
+    storyAnswer: assignment ? storyAngleFromAssignment(assignment.story_angle) || null : null,
   };
 }
 

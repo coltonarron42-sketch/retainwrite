@@ -4,7 +4,9 @@ import { normalizeFlowFlag } from "@/lib/flow-checks/flag-sanitize";
 import type { FlowFlag } from "@/lib/flow-checks/types";
 
 describe("drafting polish #257", () => {
-  it("1) locked intro redirects to next body instead of paper home", () => {
+  it("1) locked intro shows a visible hint and redirects to next body instead of paper home", () => {
+    expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("data-draft-intro-locked-hint");
+    expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("title={lockedHint}");
     const page = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
     expect(page).toContain("defaultDraftSectionKey");
     expect(page).toContain("&locked=");
