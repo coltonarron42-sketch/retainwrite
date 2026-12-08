@@ -1,7 +1,7 @@
 "use client";
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/
 import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
+import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 import { isCoachingPastePersistError, persistField, persistFieldResult } from "@/lib/papers/persist";
 import { draftBoxText, draftWipKey, sectionContentKey } from "@/lib/papers/draft-box";
 import { resumeScreenAfterEdit, savedSectionText } from "@/lib/papers/student-paper";
@@ -209,7 +210,7 @@ export function DraftingStage({
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: showReady ? "ready" : "drafting" },
     allowPersist: (text) => !coachingPasteBlocked(text),
-    onPersistBlocked: () => setCoachingPasteError("Type your own words — don't paste the example."),
+    onPersistBlocked: () => setCoachingPasteError(COACHING_PASTE_SAVE_ERROR),
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -575,7 +576,7 @@ export function DraftingStage({
       const prior = committedSectionText;
       const merged = prior ? `${prior} ${text}` : text;
       if (coachingPasteBlocked(merged) || coachingPasteBlocked(text)) {
-        setCoachingPasteError("Type your own words — don't paste the example.");
+        setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
         return;
       }
       const rows = draftRowsFromFacts();
@@ -597,7 +598,7 @@ export function DraftingStage({
         });
         if (!saved.ok) {
           if (isCoachingPastePersistError(saved.error)) {
-            setCoachingPasteError("Type your own words — don't paste the example.");
+            setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
             return;
           }
           setError("Couldn't save this section. It is still in the box.");
@@ -629,6 +630,11 @@ export function DraftingStage({
       }
       return;
     }
+    const sentence = draft.trim();
+    if (coachingPasteBlocked(sentence)) {
+      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+      return;
+    }
     const editingLocked = Boolean(paragraphs?.length);
     const statuses = plan.map((row) => ({
       key: row.key,
@@ -648,15 +654,24 @@ export function DraftingStage({
       setError("Couldn't save this sentence. It is still in the box.");
       return;
     }
-    const nextSentences = commitSentence(saved[current.key] ?? [], draft.trim());
+    const nextSentences = commitSentence(saved[current.key] ?? [], sentence);
+    const committed = nextSentences.join("\n");
+    if (coachingPasteBlocked(committed)) {
+      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+      return;
+    }
     if (persist) {
-      const savedOk = await persistField(paperId, {
+      const savedResult = await persistFieldResult(paperId, {
         fieldKey: `draft:${current.key}`,
-        text: nextSentences.join("\n"),
+        text: committed,
         submitted: true,
         resume: { stage: paperStage, sectionKey: current.key, screen: "drafting" },
       });
-      if (!savedOk) {
+      if (!savedResult.ok) {
+        if (isCoachingPastePersistError(savedResult.error)) {
+          setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+          return;
+        }
         setError("Couldn't save this sentence. It is still in the box.");
         return;
       }
@@ -694,10 +709,15 @@ export function DraftingStage({
       return;
     }
     const last = index >= plan.length - 1;
+    const sectionText = focusSection ? draft : (saved[current.key] ?? []).join("\n");
+    if (coachingPasteBlocked(sectionText)) {
+      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+      return;
+    }
     if (persist) {
-      const savedOk = await persistField(paperId, {
+      const savedResult = await persistFieldResult(paperId, {
         fieldKey: `draft:${current.key}`,
-        text: focusSection ? draft : (saved[current.key] ?? []).join("\n"),
+        text: sectionText,
         submitted: true,
         resume: {
           stage: paperStage,
@@ -705,7 +725,11 @@ export function DraftingStage({
           screen: focusSection ? (showReady ? "ready" : "drafting") : last ? "ready" : "drafting",
         },
       });
-      if (!savedOk) {
+      if (!savedResult.ok) {
+        if (isCoachingPastePersistError(savedResult.error)) {
+          setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+          return;
+        }
         setError("Couldn't save this section. It is still here.");
         return;
       }
@@ -998,13 +1022,6 @@ export function DraftingStage({
                   boxTouched.current = true;
                   setCoachingPasteError(null);
                   setDraft(event.target.value);
-                }}
-                onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
-                  const pasted = event.clipboardData.getData("text");
-                  if (coachingPasteBlocked(pasted)) {
-                    event.preventDefault();
-                    setCoachingPasteError("Type your own words — don't paste the example.");
-                  }
                 }}
                 placeholder="Start here. It doesn't need to be perfect."
                 className="caret-ds-ink rounded-none border-x-0 border-t-0 border-b-2 border-b-ds-amber bg-transparent shadow-none focus-visible:ring-ds-accent"

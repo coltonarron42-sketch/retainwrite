@@ -64,7 +64,7 @@ describe("QA paste guard, grader incremental, flow open", () => {
     expect(isStudentSectionDraftField("loop_session")).toBe(false);
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toContain("persistFieldResult");
-    expect(stage).toContain(COACHING_PASTE_SAVE_ERROR);
+    expect(stage).toContain("COACHING_PASTE_SAVE_ERROR");
   });
 
   it("#266 fresh grade overall reasoning names each empty section", () => {

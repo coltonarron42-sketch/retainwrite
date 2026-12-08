@@ -15,6 +15,8 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
+import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
+import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { createClient } from "@/lib/supabase/server";
@@ -113,9 +115,26 @@ export async function POST(request: Request, ctx: Ctx) {
     if (body.action === "fix") {
       const replacement = body.text?.trim();
       if (!replacement) return NextResponse.json({ error: "Missing text" }, { status: 400 });
+      const fieldKey = sectionContentKey(flag.sectionKey);
+      const coachingBlocklist = await loadCoachingPasteBlocklist(paperId, user.id);
+      const replacementGuard = validateSectionDraftAutosave({
+        fieldKey,
+        text: replacement,
+        blocklist: coachingBlocklist,
+      });
+      if (!replacementGuard.ok) {
+        return NextResponse.json({ error: replacementGuard.error }, { status: 400 });
+      }
       const sectionText = studentDraftText(drafts, flag.sectionKey);
       const updated = replaceSectionSentence(sectionText, flag.sentenceIndex, replacement);
-      const fieldKey = sectionContentKey(flag.sectionKey);
+      const updatedGuard = validateSectionDraftAutosave({
+        fieldKey,
+        text: updated,
+        blocklist: coachingBlocklist,
+      });
+      if (!updatedGuard.ok) {
+        return NextResponse.json({ error: updatedGuard.error }, { status: 400 });
+      }
       await supabase.from("paper_autosaves").upsert(
         {
           paper_id: paperId,
