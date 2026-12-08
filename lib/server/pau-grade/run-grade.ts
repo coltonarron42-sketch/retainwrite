@@ -7,6 +7,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
+import { buildPauGradeModelUserPrompt, pauGradeModelSystemPrompt } from "@/lib/pau-grade/model-grade-prompt";
 import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { lookupModeledSectionRow, type ModeledSectionRow } from "@/lib/pau-grade/resolve-modeled-section";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
@@ -31,25 +32,29 @@ async function gradeWithModel(input: {
   rubricLines: string[];
   goalLines: string[];
   sectionKeysToScore?: string[];
+  priorSnapshot?: PauGradeSnapshot | null;
 }): Promise<PauGradeSnapshot | null> {
   const scoreKeys = input.sectionKeysToScore ? new Set(input.sectionKeysToScore) : null;
-  const corpus = input.sections
-    .filter((section) => !scoreKeys || scoreKeys.has(section.key))
-    .map((section) => {
-      const text = studentDraftText(input.drafts, section.key);
-      return `[${section.key}] ${section.title}\n${text.slice(0, 1200)}`;
-    })
-    .join("\n\n");
   const basisText =
     input.basis === "rubric"
       ? `Rubric:\n${input.rubricLines.join("\n")}`
       : `Student goals:\n${input.goalLines.join("\n")}`;
 
+  const user = buildPauGradeModelUserPrompt({
+    sections: input.sections,
+    drafts: input.drafts,
+    thesis: input.thesis,
+    storyAngle: input.storyAngle,
+    basisText,
+    sectionKeysToScore: input.sectionKeysToScore,
+    priorSnapshot: input.priorSnapshot,
+  });
+
   const res = await grokChatJson({
     model: MODEL_FAST,
-    system:
-      "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.",
-    user: `${basisText}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${corpus.slice(0, 6000)}`,
+    system: pauGradeModelSystemPrompt(input.sectionKeysToScore),
+    user,
+    temperature: 0,
     reasoningEffort: "none",
     timeoutMs: 10_000,
     jsonSchema: {
@@ -167,13 +172,32 @@ async function gradeWithModel(input: {
       return null;
     }
 
+    const allSectionsForReasoning = scoreKeys
+      ? input.sections
+          .filter((s) => s.status === "confirmed")
+          .map((section) => {
+            const scored = sectionResults.find((row) => row.sectionKey === section.key);
+            if (scored) return scored;
+            const prior = input.priorSnapshot?.sections.find((row) => row.sectionKey === section.key);
+            if (prior) return prior;
+            return gradePaperHeuristic({
+              sections: input.sections,
+              drafts: input.drafts,
+              requirements: input.requirements,
+              thesis: input.thesis,
+              sentences,
+              storyAngle: input.storyAngle,
+            }).sections.find((row) => row.sectionKey === section.key)!;
+          })
+      : sectionResults;
+
     return {
       v: 1,
       at: Date.now(),
-      totalPercent: rollupSectionScores(sectionResults.map((s) => s.scorePercent)),
+      totalPercent: rollupSectionScores(allSectionsForReasoning.map((s) => s.scorePercent)),
       reasoning: pauGradeOverallReasoning({
         modelReasoning: parsed.reasoning,
-        sections: sectionResults,
+        sections: allSectionsForReasoning,
         drafts: input.drafts,
       }),
       basis: input.basis,
@@ -188,6 +212,7 @@ async function gradeWithModel(input: {
 
 export type RunPauGradeOptions = {
   sectionKeysToScore?: string[];
+  priorSnapshot?: PauGradeSnapshot | null;
   gradeWithModelFn?: typeof gradeWithModel;
 };
 
@@ -226,6 +251,7 @@ export async function runPauGrade(input: {
     rubricLines,
     goalLines,
     sectionKeysToScore: scoreKeys,
+    priorSnapshot: opts?.priorSnapshot,
   });
   if (modeled) return modeled;
   logPauGradeFallback("grade_with_model_null", { partial: Boolean(scoreKeys?.length) });
