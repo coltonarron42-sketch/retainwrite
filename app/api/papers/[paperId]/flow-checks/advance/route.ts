@@ -13,8 +13,9 @@ import { FLOW_CHECKS_PROGRESS_KEY, PAU_GRADE_SCREEN } from "@/lib/flow-checks/ty
 import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/drafting/write-order";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
+import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
-import { readFlowAnalysis } from "@/lib/server/flow-checks/store";
+import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -77,7 +78,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const { sections, sentences } = paperCtx;
   const drafts = { ...paperCtx.drafts };
 
-  const analysis = await readFlowAnalysis(paperId, user.id);
+  let analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) {
     return NextResponse.json(
       { error: "Flow checks are still loading. Wait a moment and try again." },
@@ -127,6 +128,13 @@ export async function POST(request: Request, ctx: Ctx) {
         { onConflict: "paper_id,field_key" },
       );
       drafts[flag.sectionKey] = updated;
+      analysis = {
+        ...analysis,
+        sectionHashes: {
+          ...(analysis.sectionHashes ?? {}),
+          [flag.sectionKey]: hashSectionSavedText(updated),
+        },
+      };
     }
     progress = markFlag(progress, flag.id, body.action === "fix" ? "fixed" : "skipped");
   }
@@ -143,6 +151,9 @@ export async function POST(request: Request, ctx: Ctx) {
     },
     { onConflict: "paper_id,field_key" },
   );
+  if (body.action === "fix") {
+    await writeFlowAnalysis(paperId, user.id, analysis);
+  }
   await supabase
     .from("papers")
     .update({

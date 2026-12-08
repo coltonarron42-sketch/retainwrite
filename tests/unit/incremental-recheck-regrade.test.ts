@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -11,6 +12,7 @@ import {
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import { emptyFlowProgress, markFlag } from "@/lib/flow-checks/progress";
 import type { FlowAnalysis, FlowFlag } from "@/lib/flow-checks/types";
+import { replaceSectionSentence } from "@/lib/flow-checks/fix";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
@@ -136,6 +138,51 @@ describe("incremental flow checks #261", () => {
     expect([...new Set(seenKeys)]).toEqual(["body1"]);
   });
 
+  it("flow fix updates section hash so reopen keeps resolutions and flag ids", () => {
+    const flag: FlowFlag = {
+      id: "body1-flag",
+      type: "choppy_order",
+      sectionKey: "body1",
+      sentenceIndex: 0,
+      reason: "short",
+    };
+    const introFlag: FlowFlag = {
+      id: "intro-flag",
+      type: "transition",
+      sectionKey: "intro",
+      sentenceIndex: 0,
+      reason: "intro",
+    };
+    let analysis: FlowAnalysis = {
+      v: 1,
+      at: 1,
+      flags: [flag, introFlag],
+      sectionHashes: sectionTextHashes(sections, draftsA),
+    };
+    const fixedBody = replaceSectionSentence(
+      draftsA.body1,
+      0,
+      "Schools need later start times because teens are tired and cannot focus early.",
+    );
+    const draftsAfterFix = { ...draftsA, body1: fixedBody };
+    analysis = {
+      ...analysis,
+      sectionHashes: {
+        ...analysis.sectionHashes!,
+        body1: hashSectionSavedText(fixedBody),
+      },
+    };
+    const progress = markFlag(emptyFlowProgress(), flag.id, "fixed");
+    expect(changedSectionKeys(analysis.sectionHashes, sectionTextHashes(sections, draftsAfterFix))).toEqual([]);
+    const priorIds = analysis.flags.map((row) => row.id);
+    expect(progress.resolved[flag.id]).toBe("fixed");
+    expect(analysis.flags.map((row) => row.id)).toEqual(priorIds);
+
+    const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
+    expect(advance).toContain("hashSectionSavedText(updated)");
+    expect(advance).toMatch(/body\.action === "fix"[\s\S]*writeFlowAnalysis/);
+  });
+
   it("open route re-analyzes changed sections once with no background overwrite", () => {
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
     expect(open).toContain("changedSectionKeys");
@@ -144,6 +191,29 @@ describe("incremental flow checks #261", () => {
     expect(open).toContain("writeFlowProgress");
     expect(open).not.toMatch(/void runFlowAnalysis/);
     expect(open.match(/await writeFlowAnalysis/g)?.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+function collectClientSourceFiles(dir: string, acc: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const stat = statSync(path);
+    if (stat.isDirectory()) collectClientSourceFiles(path, acc);
+    else if (path.endsWith(".tsx") || path.endsWith(".ts")) acc.push(path);
+  }
+  return acc;
+}
+
+describe("section-text-hash stays server-only", () => {
+  it("is not imported by client components or app pages", () => {
+    const roots = ["components", join("app", "app")];
+    for (const root of roots) {
+      for (const file of collectClientSourceFiles(root)) {
+        const src = readFileSync(file, "utf8");
+        expect(src, file).not.toContain("section-text-hash");
+        expect(src, file).not.toMatch(/from ["']node:crypto["']/);
+      }
+    }
   });
 });
 
