@@ -10,15 +10,20 @@ export function ExportActions({
   paperId,
   emptyTitles,
   labels = { docx: "Export Word", pdf: "Export PDF" },
+  withGrade = false,
 }: {
   paperId: string;
   emptyTitles: string[];
   labels?: { docx: string; pdf: string };
+  withGrade?: boolean;
 }) {
   const [format, setFormat] = useState<Format | null>(null);
   const note = emptySectionNote(emptyTitles);
+  const gradeQuery = withGrade ? "&withGrade=1" : "";
   const href = (next: Format) =>
-    next === "docx" ? `/api/papers/${paperId}/export?format=docx` : `/api/papers/${paperId}/export?format=pdf`;
+    next === "docx"
+      ? `/api/papers/${paperId}/export?format=docx${gradeQuery}`
+      : `/api/papers/${paperId}/export?format=pdf${gradeQuery}`;
 
   function start(next: Format) {
     if (note) {

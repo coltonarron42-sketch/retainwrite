@@ -119,7 +119,7 @@ export function PauGradeStage({ paperId, title, draftSections, drafts, emptyTitl
         <Link href={keepEditingHref} className="ds-btn-secondary" data-pau-grade-keep-editing>
           Keep editing
         </Link>
-        <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
+        <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} withGrade />
       </div>
       <Link href="/app" className="ds-focus inline-block text-[16px] font-semibold text-ds-ink">
         Your papers

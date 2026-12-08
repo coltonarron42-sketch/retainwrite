@@ -7,6 +7,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
+import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { lookupModeledSectionRow, type ModeledSectionRow } from "@/lib/pau-grade/resolve-modeled-section";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
@@ -103,6 +104,7 @@ async function gradeWithModel(input: {
       .filter((s) => !scoreKeys || scoreKeys.has(s.key));
     let indexFallbacks = 0;
     let missingRows = 0;
+    const usedExamples = new Set<string>();
     const sectionResults: PauGradeSectionResult[] = confirmed.map((section, index) => {
       const text = studentDraftText(input.drafts, section.key);
       if (!text.trim()) {
@@ -145,6 +147,8 @@ async function gradeWithModel(input: {
           thesis: input.thesis,
           sentences,
           modelExample: modeled.improvementExample,
+          sectionIndex: index,
+          usedExamples,
         });
       }
       return row;
@@ -169,7 +173,11 @@ async function gradeWithModel(input: {
       v: 1,
       at: Date.now(),
       totalPercent: rollupSectionScores(sectionResults.map((s) => s.scorePercent)),
-      reasoning: parsed.reasoning?.trim() || "Graded on your written sections.",
+      reasoning: pauGradeOverallReasoning({
+        modelReasoning: parsed.reasoning,
+        sections: sectionResults,
+        drafts: input.drafts,
+      }),
       basis: input.basis,
       sections: sectionResults,
       gradeSource: "model",

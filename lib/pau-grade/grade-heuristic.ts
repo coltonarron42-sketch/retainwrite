@@ -2,6 +2,7 @@ import { studentDraftText } from "@/lib/drafting/write-order";
 import { wordCount } from "@/lib/utils";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
+import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
@@ -18,9 +19,10 @@ export function gradePaperHeuristic(input: {
   storyAngle: string;
 }): PauGradeSnapshot {
   const { basis, rubricLines, goalLines } = gradingBasisFromRequirements(input.requirements);
+  const usedExamples = new Set<string>();
   const sectionResults: PauGradeSectionResult[] = input.sections
     .filter((s) => s.status === "confirmed")
-    .map((section) => {
+    .map((section, sectionIndex) => {
       const text = studentDraftText(input.drafts, section.key);
       const words = wordCount(text);
       if (!text.trim()) {
@@ -41,6 +43,8 @@ export function gradePaperHeuristic(input: {
             kind: section.kind,
             thesis: input.thesis,
             sentences: input.sentences,
+            sectionIndex,
+            usedExamples,
           }),
         };
       }
@@ -64,16 +68,22 @@ export function gradePaperHeuristic(input: {
           kind: section.kind,
           thesis: input.thesis,
           sentences: input.sentences,
+          sectionIndex,
+          usedExamples,
         });
       }
       return row;
     });
 
   const totalPercent = rollupSectionScores(sectionResults.map((s) => s.scorePercent));
-  const reasoning =
-    basis === "rubric"
-      ? `Graded against the assignment rubric (${rubricLines.length} criteria). Total is the average of section scores on text you wrote.`
-      : `Graded against your stated goals from intake. Total is the average of section scores on text you wrote.`;
+  const reasoning = pauGradeOverallReasoning({
+    modelReasoning:
+      basis === "rubric"
+        ? `Graded against the assignment rubric (${rubricLines.length} criteria). Total is the average of section scores on text you wrote.`
+        : `Graded against your stated goals from intake. Total is the average of section scores on text you wrote.`,
+    sections: sectionResults,
+    drafts: input.drafts,
+  });
 
   return {
     v: 1,

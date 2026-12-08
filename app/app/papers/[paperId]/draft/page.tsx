@@ -2,10 +2,14 @@ import { notFound, redirect } from "next/navigation";
 import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { requireUser } from "@/lib/auth/require-user";
 import { defaultDraftSectionKey, draftingSectionAllowed, planForDrafting } from "@/lib/drafting/write-order";
-import { latestSnapshot } from "@/lib/pau-grade/client-view";
-import { protectedPauGradeExamplesForSection } from "@/lib/pau-grade/protected-examples";
+import {
+  coachingPasteBlocklist,
+  flowCheckExamplesFromAnalysis,
+  pauGradeExamplesFromHistory,
+} from "@/lib/papers/coaching-paste-blocklist";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
+import { readFlowAnalysis } from "@/lib/server/flow-checks/store";
 import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
 
 type Props = {
@@ -53,8 +57,15 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
     lockedSection && lockedSection.key !== target.key
       ? `${(lockedSection.skeletonTitle || lockedSection.title).replace(/\s+/g, " ").trim()} unlocks after every body section has your words. You're on ${(target.skeletonTitle || target.title).replace(/\s+/g, " ").trim()} now.`
       : null;
-  const gradeSnapshot = latestSnapshot(await readPauGradeHistory(paperId, access.session.id));
-  const blockedCoachingExamples = protectedPauGradeExamplesForSection(gradeSnapshot, target.key);
+  const [gradeHistory, flowAnalysis] = await Promise.all([
+    readPauGradeHistory(paperId, access.session.id),
+    readFlowAnalysis(paperId, access.session.id),
+  ]);
+  const blockedCoachingExamples = coachingPasteBlocklist([
+    pauGradeExamplesFromHistory(gradeHistory),
+    flowCheckExamplesFromAnalysis(flowAnalysis),
+  ]);
+  const hasStoredFlowAnalysis = Boolean(flowAnalysis);
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 py-8 font-ds-sans">
@@ -86,6 +97,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           stageLabel="Drafting"
           lockedTabNote={lockedTabNote}
           blockedCoachingExamples={blockedCoachingExamples}
+          hasStoredFlowAnalysis={hasStoredFlowAnalysis}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),
