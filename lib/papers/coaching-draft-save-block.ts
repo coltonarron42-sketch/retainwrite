@@ -2,7 +2,8 @@
 
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 
-export const COACHING_PASTE_SAVE_ERROR = "Type your own words — don't paste the example.";
+export const COACHING_PASTE_SAVE_ERROR =
+  "Let's do this in your own words. You can't just copy my example.";
 
 /** Committed section text (`draft:intro`) or in-progress wip (`draft:intro:wip`). */
 export function isStudentSectionDraftField(fieldKey: string): boolean {

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { FLOW_EXHAUSTED_MESSAGE } from "@/lib/flow-checks/progress";
+import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 
 type FlagView = {
   id: string;
@@ -45,6 +46,16 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
+
+  useEffect(() => {
+    void fetch(`/api/papers/${paperId}/coaching-examples`)
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { examples?: string[] } | null) => {
+        if (data?.examples?.length) setCoachingBlocklist(data.examples);
+      })
+      .catch(() => undefined);
+  }, [paperId]);
 
   const load = useCallback(async (mode: "work" | "review" = "work") => {
     setLoading(true);
@@ -71,16 +82,8 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     void load("work");
   }, [load]);
 
-  function shownExamples(flag: FlagView | undefined): string[] {
-    return [flag?.exampleSentence].filter((row): row is string => Boolean(row?.trim()));
-  }
-
-  function onRevisionPaste(event: ClipboardEvent<HTMLTextAreaElement>, flag: FlagView) {
-    const pasted = event.clipboardData.getData("text");
-    if (textMatchesCoachingExample(pasted, shownExamples(flag))) {
-      event.preventDefault();
-      setError("Type your own words — don't paste the example.");
-    }
+  function coachingCopyBlocked(text: string): boolean {
+    return textMatchesCoachingExample(text, coachingBlocklist);
   }
 
   async function advance(action: "fix" | "skip" | "final_pass_done" | "grade") {
@@ -92,8 +95,8 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         setError("Write your sentence before saving.");
         return;
       }
-      if (textMatchesCoachingExample(draft, shownExamples(session.flag))) {
-        setError("Type your own words — don't paste the example.");
+      if (coachingCopyBlocked(draft)) {
+        setError(COACHING_PASTE_SAVE_ERROR);
         return;
       }
       body.flagId = session.flag.id;
@@ -107,12 +110,16 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = (await res.json()) as SessionView & { href?: string };
+    const data = (await res.json()) as SessionView & { href?: string; error?: string };
     if (action === "grade" && data.href) {
       router.push(data.href);
       return;
     }
     if (!res.ok) {
+      if (data.error === COACHING_PASTE_SAVE_ERROR) {
+        setError(COACHING_PASTE_SAVE_ERROR);
+        return;
+      }
       setError("Couldn't save. Your words are still in the box.");
       return;
     }
@@ -226,7 +233,6 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          onPaste={(event) => onRevisionPaste(event, flag)}
           className="mt-2"
           rows={3}
           data-flow-edit
