@@ -146,7 +146,7 @@ describe("QA production fixes #261 #265 #266 #267", () => {
       sections: [{ sectionKey: "intro", title: "Intro", scorePercent: 0, note: "empty", meetsBar: false }],
       drafts: { intro: "", body1: "Body text here." },
     });
-    expect(reasoning).toMatch(/Intro is empty \(0%\)/i);
+    expect(reasoning).toMatch(/Your Intro is empty \(0%\)/i);
     expect(reasoning).not.toMatch(/lacks a clear hook/i);
   });
 
@@ -168,7 +168,7 @@ describe("QA production fixes #261 #265 #266 #267", () => {
       v: 1,
       at: 1,
       totalPercent: 40,
-      reasoning: "Graded section by section. Intro is empty (0%).",
+      reasoning: "Graded section by section. Your Intro is empty (0%).",
       basis: "student_goals",
       sections: [{ sectionKey: "intro", title: "Intro", scorePercent: 0, note: "Empty.", meetsBar: false }],
     };

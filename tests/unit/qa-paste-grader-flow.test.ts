@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
 import { textMatchesCoachingExample, normalizeExampleMatchText } from "@/lib/flow-checks/example-paste-guard";
 import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
+import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
+import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
+import { emptyRequirements } from "@/lib/assignment/schema";
+import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
 import type { PauGradeHistory, PauGradeSnapshot } from "@/lib/pau-grade/types";
 import {
@@ -61,6 +65,34 @@ describe("QA paste guard, grader incremental, flow open", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toContain("persistFieldResult");
     expect(stage).toContain(COACHING_PASTE_SAVE_ERROR);
+  });
+
+  it("#266 fresh grade overall reasoning names each empty section", () => {
+    const gradeSections = [
+      { key: "intro", title: "Introduction", kind: "intro", status: "confirmed" as const },
+      { key: "body1", title: "Body one", kind: "body", status: "confirmed" as const },
+    ];
+    const drafts = { intro: "", body1: "Schools need later start times because teens are tired every morning." };
+    const sentences = flattenPaperSentences({
+      sections: gradeSections.map((s) => ({ ...s, ideas: ["Schools should start later."] })),
+      drafts,
+    });
+    const snap = gradePaperHeuristic({
+      sections: gradeSections,
+      drafts,
+      requirements: emptyRequirements(),
+      thesis: "Schools should start later.",
+      sentences,
+      storyAngle: "",
+    });
+    expect(snap.reasoning).toContain("Your Introduction is empty (0%).");
+    expect(
+      pauGradeOverallReasoning({
+        modelReasoning: "Model summary.",
+        sections: snap.sections,
+        drafts,
+      }),
+    ).toContain("Your Introduction is empty (0%).");
   });
 
   it("#266 incremental merge keeps prior reasoning and dedupes only changed section hints", () => {

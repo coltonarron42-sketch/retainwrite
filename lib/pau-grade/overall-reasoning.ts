@@ -13,10 +13,7 @@ export function pauGradeOverallReasoning(input: {
     return input.modelReasoning?.trim() || "Graded on your written sections.";
   }
   const names = empty.map((row) => row.title.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const named =
-    names.length === 1
-      ? `${names[0]} is empty (0%).`
-      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are empty (0%).`;
+  const named = names.map((name) => `Your ${name} is empty (0%).`).join(" ");
   const model = input.modelReasoning?.trim();
   if (!model) {
     return `Graded section by section. ${named} Add your own words in empty sections; other sections are scored on text you saved.`;
