@@ -26,6 +26,26 @@ Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/sta
 
 **Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background. The Stage 1 ideas / starting-point question (t221u/t222u / PC-32) is superseded by t268u (Nov 29, 2026): Stage 1 is assignment capture, a clear summary, and a single Begin coaching button. The research conversation starts after that, in Stage 2. A philosophy appendix that places DISSECT at the end of Stage 1, or that puts search only in later stages, is superseded by t268u + t294u + t295u: Stage 2 opens on the roadmap, then section-by-section research and lock, then drafting from the skeleton. The six-stage student path (Outline, Sources, Revise as required stops) is not the locked portal.
 
+## Current stage order after Stage 3 drafting (Colton, Dec 8, 2026)
+
+Colton’s **Stage 3** means drafting from locked ideas — product/code **Stage 5 – Drafting** (see Stage Mapping above), not Stage 3 Outline.
+
+**Locked core path order (Colton, Dec 6):** drafting → Flow checks → Pau’s Grade → AI check → final export.
+
+Owner decisions:
+
+1. **Sentence-storage data prerequisite** — Sentence-level draft storage with sentence-to-source-idea links; the data prerequisite for the Living Skeleton. Scoped but **held** until Colton confirms it is time to build. No DB migration without Colton’s OK.
+2. **Flow checks** — Immediate next stage after Stage 3 (drafting). **Status (Dec 8, 2026):** Built and live on `main` (merged [PR #248](https://github.com/coltonarron42-sketch/retainwrite/pull/248), with later fixes): flag walk per sentence, fix or skip, then resume toward grade/export.
+3. **Pau’s Grade** — Comes **only after** Flow checks is complete. Pau’s Grade is **not** recommended or surfaced to the student before Flow checks finishes. Students can **always** manually request Pau’s Grade at any time.
+4. **Formatting** — Parked for a future interview. Do not build it.
+5. **Export** — Offers PDF, Word, and copy-pasteable text; format-flexible according to the rubric.
+6. **Living Skeleton UI** — Parked with Design until after the sentence-storage data prerequisite.
+7. **Grade-delivery email** — Parked. Grades show in **My Papers** first.
+
+**Pau’s role (governing principle):** Pau is given the **role, duty, and understanding of each section** as a guiding light, with full autonomy. The single hard line: **Pau never writes the student’s paper.**
+
+**AI check:** Named in the Dec 6 path; today it exists only as the standalone **`/ai-checker`** tool, not as a wired step after Pau’s Grade inside the paper flow.
+
 ## North Star: the coaching loop (Colton, Nov 24 12:04 AM)
 The six-step list below is historical. It is not the current path. The current path is the assignment and a clear summary, Begin coaching, a Stage 2 roadmap, then one section at a time, then drafting from the locked ideas.
 
@@ -68,7 +88,10 @@ Help students write better papers by coaching them through a structured process 
 - **Admin** — Passcode creation for free unlimited access (testing and Angie).
 
 ## 4. Main User Journey (Happy Path)
-Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas → Export.
+
+**Current (Dec 8, 2026):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas (drafting) → **Flow checks** → **Pau’s Grade** → optional **AI check** (today: standalone `/ai-checker` only) → **Export** (PDF, Word, copy-pasteable text).
+
+**Superseded (happy-path ending, through Nov 30):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas → Export. That drafting-then-Export ending is superseded by the stage order in **Current stage order after Stage 3 drafting (Colton, Dec 8, 2026)** above and the Dec 6 core path (drafting, Flow checks, Pau’s Grade, AI check, final export).
 
 ## 5. Out of Scope for Now
 - Full blog publishing system
