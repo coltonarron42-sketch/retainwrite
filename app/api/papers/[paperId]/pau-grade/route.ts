@@ -145,7 +145,10 @@ export async function POST(_request: Request, ctx: Ctx) {
     const changed = changedSectionKeys(latestSnapshot.sectionHashes, currentHashes);
     if (changed.length > 0) {
       try {
-        const partial = await runPauGrade(gradeInput, { sectionKeysToScore: changed });
+        const partial = await runPauGrade(gradeInput, {
+          sectionKeysToScore: changed,
+          priorSnapshot: latestSnapshot,
+        });
         snapshot = dedupe(
           mergeIncrementalPauGrade({
             prior: latestSnapshot,

@@ -28,6 +28,8 @@ export type GrokChatOpts = {
   model: typeof MODEL_FAST | typeof MODEL_STRONG;
   system: string;
   user: string;
+  /** When set, passed to the API (e.g. 0 for deterministic grading). */
+  temperature?: number;
   reasoningEffort?: "none" | "low" | "high";
   jsonSchema?: {
     name: string;
@@ -81,6 +83,7 @@ export async function grokChatJson(opts: GrokChatOpts): Promise<
                 },
               }
             : { type: "json_object" },
+          ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
           // xAI reads reasoning effort from the request body. It was only sent as
           // a header before, which the API ignores, so grok-4.7 ran at its
           // default "high" effort and every assignment read hit the timeout.
