@@ -26,25 +26,36 @@ Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/sta
 
 **Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background. The Stage 1 ideas / starting-point question (t221u/t222u / PC-32) is superseded by t268u (Nov 29, 2026): Stage 1 is assignment capture, a clear summary, and a single Begin coaching button. The research conversation starts after that, in Stage 2. A philosophy appendix that places DISSECT at the end of Stage 1, or that puts search only in later stages, is superseded by t268u + t294u + t295u: Stage 2 opens on the roadmap, then section-by-section research and lock, then drafting from the skeleton. The six-stage student path (Outline, Sources, Revise as required stops) is not the locked portal.
 
-## Current stage order after Stage 3 drafting (Colton, Dec 8, 2026)
+## Stage order after Stage 3 drafting (Colton, Dec 8, 2026)
 
 Colton’s **Stage 3** means drafting from locked ideas — product/code **Stage 5 – Drafting** (see Stage Mapping above), not Stage 3 Outline.
 
-**Locked core path order (Colton, Dec 6):** drafting → Flow checks → Pau’s Grade → AI check → final export.
+1. **Sentence-storage data prerequisite** — Ordered sentence records, a sentence-to-source-idea link, and used ideas stay recoverable. This is a **holding-pen** item, ready to issue.
+2. **Flow checks** — Scoped below. It is the **immediate next build after the data prerequisite**.
+3. **Pau’s Grade** — Scoped via QA acceptance criteria. It is **NEVER** recommended or surfaced until Flow checks is complete. Students can manually request it anytime, but the app does **not** prompt for it before Flow checks. It includes the citation audit nugget below.
+4. **AI check** — Comes after Pau’s Grade in the path. It currently exists only as the standalone **`/ai-checker`** page and needs to be integrated into the paper flow.
+5. **Formatting** — Parked, with its own future interview. Note that **automatic formatting and citations are now the last step OF Flow checks**. That is distinct from this parked Formatting stage, which is about deeper formatting control.
+6. **Export** — PDF, Word, and copy-pasteable text, format-flexible by rubric.
+7. **Living Skeleton UI** — Parked with Design, after the data prerequisite.
+8. **Grade-delivery email** — Parked. **My Papers** first.
 
-Owner decisions:
+**Factual note (code today, Dec 8, 2026):** A first Flow checks version and Pau’s Grade already ship on `main` (e.g. merged [PR #248](https://github.com/coltonarron42-sketch/retainwrite/pull/248) and follow-ons). That does not change the **build order** above: sentence-storage data first, then the full Flow checks scope below, then Pau’s Grade per QA criteria with gating intact.
 
-1. **Sentence-storage data prerequisite** — Sentence-level draft storage with sentence-to-source-idea links; the data prerequisite for the Living Skeleton. Scoped but **held** until Colton confirms it is time to build. No DB migration without Colton’s OK.
-2. **Flow checks** — Immediate next stage after Stage 3 (drafting). **Status (Dec 8, 2026):** Built and live on `main` (merged [PR #248](https://github.com/coltonarron42-sketch/retainwrite/pull/248), with later fixes): flag walk per sentence, fix or skip, then resume toward grade/export.
-3. **Pau’s Grade** — Comes **only after** Flow checks is complete. Pau’s Grade is **not** recommended or surfaced to the student before Flow checks finishes. Students can **always** manually request Pau’s Grade at any time.
-4. **Formatting** — Parked for a future interview. Do not build it.
-5. **Export** — Offers PDF, Word, and copy-pasteable text; format-flexible according to the rubric.
-6. **Living Skeleton UI** — Parked with Design until after the sentence-storage data prerequisite.
-7. **Grade-delivery email** — Parked. Grades show in **My Papers** first.
+## Flow checks scope (full build-out)
 
-**Pau’s role (governing principle):** Pau is given the **role, duty, and understanding of each section** as a guiding light, with full autonomy. The single hard line: **Pau never writes the student’s paper.**
+Flow checks is a **proofing pass** after drafting completes (body sections, then intro, then conclusion, ending at the last sentence of the conclusion). Pau has already analyzed the paper and surfaces each flag one at a time, like Word’s spell/grammar checker. Each flag shows the flagged spot with surrounding sentences for context. The default is a short reason matched to the flag type: a transition flag gets a transition suggestion, and a concept flag gets “consider how we could write it” framing. She expands only if the student asks or the flag demands it. She never rewrites the student’s sentence. The student fixes or skips, and Pau advances automatically, with no extra confirm button. If the student leaves mid-pass, they resume at the next open flag. When the flags run out, Pau declares the paper flow-clean and moves to the next stage, with no rehashing of fixes already made.
 
-**AI check:** Named in the Dec 6 path; today it exists only as the standalone **`/ai-checker`** tool, not as a wired step after Pau’s Grade inside the paper flow.
+Flow checks covers: transitions between sentences and sections, logic fit, repeated ideas, choppy order, the intro promise matching the conclusion, and each section linking back to the thesis.
+
+**Last step of Flow checks — automatic formatting and citations:** after the proofing pass, Flow checks triggers formatting and citation insertion as its final step. Pau asks “Ready for correct formatting?” The student confirms, then the system automatically applies the rubric’s required format (APA, double spacing, Times New Roman, or whatever the assignment specifies), inserts in-text citations from the saved citation data, generates the bibliography/references page, and creates the title page. All of this is done for the student based on the saved citation data.
+
+## Pau’s Grade citation audit
+
+Pau’s Grade always reviews citations as a **second check** of the work Flow checks did. It flags any in-text citation not listed in the bibliography, and any bibliography entry with no in-text reference. This is part of Pau’s Grade’s audit pass, not a separate stage.
+
+## Governing principle
+
+Pau gets the **role, duty, and understanding of each section** as a guiding light, with full autonomy inside it. The single hard line: **Pau never writes the student’s paper.** All stage specs are role-and-outcome descriptions, not mandatory dialogue scripts.
 
 ## North Star: the coaching loop (Colton, Nov 24 12:04 AM)
 The six-step list below is historical. It is not the current path. The current path is the assignment and a clear summary, Begin coaching, a Stage 2 roadmap, then one section at a time, then drafting from the locked ideas.
@@ -89,9 +100,9 @@ Help students write better papers by coaching them through a structured process 
 
 ## 4. Main User Journey (Happy Path)
 
-**Current (Dec 8, 2026):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas (drafting) → **Flow checks** → **Pau’s Grade** → optional **AI check** (today: standalone `/ai-checker` only) → **Export** (PDF, Word, copy-pasteable text).
+**Current (Dec 8, 2026):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas (drafting) → **Flow checks** (proofing pass, then automatic formatting and citations) → **Pau’s Grade** (with citation audit) → **AI check** → **Export** (PDF, Word, copy-pasteable text).
 
-**Superseded (happy-path ending, through Nov 30):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas → Export. That drafting-then-Export ending is superseded by the stage order in **Current stage order after Stage 3 drafting (Colton, Dec 8, 2026)** above and the Dec 6 core path (drafting, Flow checks, Pau’s Grade, AI check, final export).
+**Superseded (happy-path ending, through Nov 30):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas → Export. That drafting-then-Export ending is superseded by **Stage order after Stage 3 drafting (Colton, Dec 8, 2026)** above (drafting → Flow checks → Pau’s Grade → AI check → Export).
 
 ## 5. Out of Scope for Now
 - Full blog publishing system
