@@ -7,7 +7,10 @@ export const PAU_GRADE_MODEL_SYSTEM =
   "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.";
 
 export const PAU_GRADE_INCREMENTAL_SYSTEM_SUFFIX =
-  " On a partial regrade you receive the whole paper for context but must return rows only for the section keys marked SCORE. Each section to score includes its previous score and note: change the score only when the edited text clearly makes that section better or worse, and say in the note what changed about the writing.";
+  " On a partial regrade you receive the whole paper for context but must return rows only for the section keys marked SCORE. Each section to score includes its previous score and note: change the score only when the edited text clearly makes that section better or worse. Write a fresh note for every SCORE section about the student's current text in that section. The note must not repeat the previous note word for word, must not describe content that is no longer accurate, and must say briefly what the edit changed or that it did not clearly change how well the section meets the bar. The score may stay the same.";
+
+export const PAU_GRADE_NOTE_RETRY_USER_PREFIX =
+  "IMPORTANT: Your last notes repeated the previous notes word for word for these sections. Write a NEW note for each listed SCORE section about the student's CURRENT text only. Do not copy the previous note. Say what the edit changed or that the edit did not clearly change how well the section meets the bar. You may keep the same score.";
 
 type SectionInput = { key: string; title: string; kind: string; status: string };
 
@@ -19,6 +22,7 @@ export function buildPauGradeModelUserPrompt(input: {
   basisText: string;
   sectionKeysToScore?: string[];
   priorSnapshot?: PauGradeSnapshot | null;
+  noteRetrySectionKeys?: string[];
 }): string {
   const scoreKeys = input.sectionKeysToScore?.length ? new Set(input.sectionKeysToScore) : null;
   const priorByKey = new Map(
@@ -51,7 +55,12 @@ export function buildPauGradeModelUserPrompt(input: {
       ? `\nReturn section rows only for these keys: ${[...scoreKeys].join(", ")}.\n`
       : "";
 
-  return `${input.basisText}${scoreList}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${sectionBlocks.slice(0, 6000)}`;
+  const retryBanner =
+    input.noteRetrySectionKeys?.length
+      ? `\n${PAU_GRADE_NOTE_RETRY_USER_PREFIX} Section keys: ${input.noteRetrySectionKeys.join(", ")}.\n`
+      : "";
+
+  return `${input.basisText}${scoreList}${retryBanner}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${sectionBlocks.slice(0, 6000)}`;
 }
 
 export function pauGradeModelSystemPrompt(sectionKeysToScore?: string[]): string {

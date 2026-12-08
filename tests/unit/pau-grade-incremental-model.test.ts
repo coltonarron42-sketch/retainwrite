@@ -78,7 +78,7 @@ describe("Pau incremental model grading stability", () => {
     expect(prompt).toContain("[intro] Introduction (context only");
     expect(prompt).toContain("Teenagers need more sleep");
     expect(prompt).toContain("Return section rows only for these keys: body1");
-    expect(pauGradeModelSystemPrompt(["body1"])).toMatch(/previous score and note/i);
+    expect(pauGradeModelSystemPrompt(["body1"])).toMatch(/fresh note/i);
   });
 
   it("(b) merge keeps unchanged section scores and notes", () => {
