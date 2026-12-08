@@ -1,17 +1,76 @@
 // SOP: coaching only, never generate submission text
 
-const PATTERNS: Record<string, string> = {
-  thesis_support: "Because ___, this shows ___ in your own words.",
-  repeated_idea: "Instead of repeating ___, add ___ or merge the ideas.",
-  logic_fit: "First ___, then however ___ — in your own words.",
-  choppy_order: "Expand with ___ so the line connects to the one before.",
-  transition: "After ___, this section can open with ___ …",
+import type { FlowFlagType } from "@/lib/flow-checks/types";
+import type { LocatedSentence } from "@/lib/flow-checks/types";
+
+/** Owner lead-in for concept-style flags (not transition). */
+export const COACHING_CONCEPT_LEAD_IN = "Consider how we could write it like this:";
+
+/** Where the subject sits vs where support or the bridge sits, per flag type. */
+export const COACHING_STRUCTURE_NOTES: Record<FlowFlagType, string> = {
+  transition: "The subject names what you are leaving behind; the bridge to the next section sits in the rest of the line.",
+  thesis_support: "Your main claim stays the subject; the detail that proves it is the support in the same sentence.",
+  repeated_idea: "Put the fresh angle in the subject; fold or replace the repeated idea in the support.",
+  choppy_order: "Lead with what came before in the subject; use the next phrase to connect this line forward.",
+  logic_fit: "State the setup in the subject; let the turn word carry the contrast in the support.",
 };
 
-export function partialCoachingPattern(type: string, raw?: string | null): string | null {
-  const pattern = PATTERNS[type];
-  if (pattern) return pattern;
-  if (!raw?.trim()) return null;
-  if (/\b___\b/.test(raw)) return raw.trim();
-  return null;
+/** Complete coaching sentences on a neutral topic (not the student's paper). */
+export const OFF_TOPIC_COACHING_EXAMPLES: Record<FlowFlagType, string> = {
+  transition:
+    "After the seedlings took root in the first bed, the next plot needed compost before we planted the beans.",
+  thesis_support:
+    "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.",
+  repeated_idea:
+    "Instead of repeating the lunch menu, she added how the chef sources herbs from the hillside garden.",
+  choppy_order: "The gears slipped on the uphill climb, which is why the rider shifted before the crest.",
+  logic_fit: "First the choir held the low note, however the soprano lifted the phrase at the chorus.",
+};
+
+export function hintHasBlankPlaceholder(text: string): boolean {
+  return /\b___\b|\[your\b|\[\s*\]/i.test(text) || /\.{3}\s*$/.test(text.trim());
+}
+
+/** True when the hint is not a complete enough example sentence. */
+export function hintSentenceInvalid(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || hintHasBlankPlaceholder(trimmed)) return true;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 6) return true;
+  if (!/[.!?]$/.test(trimmed)) return true;
+  return false;
+}
+
+function significantTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 3);
+}
+
+/** Overlap with thesis or student sentences → treat as on-topic (non-copyable in UI). */
+export function exampleOverlapsStudentTopic(
+  example: string,
+  thesis: string,
+  sentences: LocatedSentence[],
+): boolean {
+  const hay = new Set([
+    ...significantTokens(thesis),
+    ...sentences.flatMap((row) => significantTokens(row.text)),
+  ]);
+  if (!hay.size) return false;
+  const ex = significantTokens(example);
+  const hits = ex.filter((token) => hay.has(token)).length;
+  return hits >= 2;
+}
+
+export function sanitizeCoachingExample(type: FlowFlagType, raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!hintSentenceInvalid(trimmed)) return trimmed;
+  return OFF_TOPIC_COACHING_EXAMPLES[type];
+}
+
+export function coachingStructureNote(type: FlowFlagType): string {
+  return COACHING_STRUCTURE_NOTES[type];
 }

@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import { partialCoachingPattern } from "@/lib/flow-checks/coaching-pattern";
+import { OFF_TOPIC_COACHING_EXAMPLES } from "@/lib/flow-checks/coaching-pattern";
 import { reasonForFlagType } from "@/lib/flow-checks/reasons";
 import { sectionKindOf } from "@/lib/drafting/section-kind";
 import type { FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
@@ -38,7 +38,7 @@ export function analyzeFlowHeuristic(input: {
         sectionKey: row.sectionKey,
         sentenceIndex: row.sentenceIndex,
         reason: reasonForFlagType("transition"),
-        transitionHint: "Bridge from the last section with a quick look back, then your next point.",
+        transitionHint: OFF_TOPIC_COACHING_EXAMPLES.transition,
       });
     }
 
@@ -49,6 +49,7 @@ export function analyzeFlowHeuristic(input: {
         sectionKey: row.sectionKey,
         sentenceIndex: row.sentenceIndex,
         reason: reasonForFlagType("choppy_order"),
+        conceptExample: OFF_TOPIC_COACHING_EXAMPLES.choppy_order,
       });
     }
 
@@ -62,7 +63,7 @@ export function analyzeFlowHeuristic(input: {
           sectionKey: row.sectionKey,
           sentenceIndex: row.sentenceIndex,
           reason: reasonForFlagType("thesis_support"),
-          conceptExample: partialCoachingPattern("thesis_support") ?? undefined,
+          conceptExample: OFF_TOPIC_COACHING_EXAMPLES.thesis_support,
         });
       }
     }
@@ -77,7 +78,7 @@ export function analyzeFlowHeuristic(input: {
           sectionKey: row.sectionKey,
           sentenceIndex: row.sentenceIndex,
           reason: reasonForFlagType("repeated_idea"),
-          conceptExample: partialCoachingPattern("repeated_idea") ?? undefined,
+          conceptExample: OFF_TOPIC_COACHING_EXAMPLES.repeated_idea,
         });
       } else {
         seenPhrases.set(phrase, row.sectionKey);
@@ -91,7 +92,7 @@ export function analyzeFlowHeuristic(input: {
         sectionKey: row.sectionKey,
         sentenceIndex: row.sentenceIndex,
         reason: reasonForFlagType("logic_fit"),
-        conceptExample: partialCoachingPattern("logic_fit") ?? undefined,
+        conceptExample: OFF_TOPIC_COACHING_EXAMPLES.logic_fit,
       });
     }
   }

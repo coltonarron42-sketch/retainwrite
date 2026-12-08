@@ -20,8 +20,12 @@ export type FlowFlag = {
   reason: string;
   /** Transition suggestion only. Never a replacement sentence for the student. */
   transitionHint?: string;
-  /** Short coaching example framing, not paste-ready prose. */
+  /** Complete coaching example sentence (never blanks). */
   conceptExample?: string;
+  /** Subject vs support placement for this flag. */
+  structureNote?: string;
+  /** When true, UI must block copy/paste of the example. */
+  exampleOnTopic?: boolean;
 };
 
 export type FlowAnalysis = {

@@ -27,7 +27,7 @@ async function analyzeWithModel(input: {
     system: [
       "You review a student paper for flow only. Return flags, never replacement sentences.",
       "Flag types: transition, thesis_support, repeated_idea, choppy_order, logic_fit.",
-      "Each flag needs sectionKey, sentenceIndex, short reason, optional transitionHint or conceptExample as a partial pattern with blanks (___), never a full pasteable sentence.",
+      "Each flag needs sectionKey, sentenceIndex, short reason. For transition use transitionHint as one complete example sentence on a different topic than the student paper. For other types use conceptExample as one complete coaching sentence on a neutral off-topic (not the student's subject), never blanks or ___ placeholders.",
     ].join(" "),
     user: `Thesis: ${input.thesis.slice(0, 400)}\n\nSentences:\n${corpus.slice(0, 6000)}`,
     reasoningEffort: "none",
@@ -85,7 +85,7 @@ export async function runFlowAnalysis(input: {
 }): Promise<FlowAnalysis> {
   const modeled = await analyzeWithModel(input);
   const raw = modeled?.length ? modeled : analyzeFlowHeuristic(input);
-  const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds);
+  const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
   const ordered = orderFlowFlags(flags, input.sentences);
   return { v: 1, flags: ordered, at: Date.now() };
 }

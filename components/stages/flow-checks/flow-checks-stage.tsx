@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ClipboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { FLOW_EXHAUSTED_MESSAGE } from "@/lib/flow-checks/progress";
 
 type FlagView = {
@@ -12,6 +13,10 @@ type FlagView = {
   type: string;
   reason: string;
   suggestion: string | null;
+  structureNote: string | null;
+  leadIn: string | null;
+  exampleSentence: string | null;
+  exampleProtected: boolean;
   sectionKey: string;
   sectionTitle: string;
   context: { prev?: string; current: string; next?: string };
@@ -66,6 +71,18 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     void load("work");
   }, [load]);
 
+  function shownExamples(flag: FlagView | undefined): string[] {
+    return [flag?.exampleSentence].filter((row): row is string => Boolean(row?.trim()));
+  }
+
+  function onRevisionPaste(event: ClipboardEvent<HTMLTextAreaElement>, flag: FlagView) {
+    const pasted = event.clipboardData.getData("text");
+    if (textMatchesCoachingExample(pasted, shownExamples(flag))) {
+      event.preventDefault();
+      setError("Type your own words — don't paste the example.");
+    }
+  }
+
   async function advance(action: "fix" | "skip" | "final_pass_done" | "grade") {
     setError(null);
     const body: Record<string, string> = { action };
@@ -73,6 +90,10 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       if (!session?.flag?.id) return;
       if (!draft.trim()) {
         setError("Write your sentence before saving.");
+        return;
+      }
+      if (textMatchesCoachingExample(draft, shownExamples(session.flag))) {
+        setError("Type your own words — don't paste the example.");
         return;
       }
       body.flagId = session.flag.id;
@@ -175,7 +196,24 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     <section className="space-y-4" data-flow-flag>
       <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
       <p className="text-ds-ink">{flag.reason}</p>
-      {flag.suggestion ? <p className="text-sm text-ds-muted">{flag.suggestion}</p> : null}
+      {flag.structureNote ? (
+        <p className="text-sm text-ds-muted" data-flow-structure>
+          {flag.structureNote}
+        </p>
+      ) : null}
+      {flag.leadIn ? <p className="text-sm text-ds-muted">{flag.leadIn}</p> : null}
+      {flag.exampleSentence ? (
+        <p
+          className={`text-sm text-ds-muted ${flag.exampleProtected ? "select-none" : ""}`}
+          data-flow-example
+          data-flow-example-protected={flag.exampleProtected ? "true" : undefined}
+          onCopy={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+          onCut={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+          onContextMenu={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+        >
+          {flag.exampleSentence}
+        </p>
+      ) : null}
       <div className="space-y-2 rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-[15px] leading-[1.6]" data-flow-context>
         {flag.context.prev ? <p className="text-ds-muted">{flag.context.prev}</p> : null}
         <p className="font-medium text-ds-ink" data-flow-flagged-sentence>
@@ -188,6 +226,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onPaste={(event) => onRevisionPaste(event, flag)}
           className="mt-2"
           rows={3}
           data-flow-edit
