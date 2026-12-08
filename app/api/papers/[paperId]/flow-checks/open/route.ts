@@ -68,7 +68,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const { sentences, thesis, sectionKinds } = paperCtx;
   let analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) {
-    analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds });
+    analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 });
     await writeFlowAnalysis(paperId, user.id, analysis);
   }
 

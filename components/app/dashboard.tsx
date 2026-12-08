@@ -17,6 +17,7 @@ type Listed = DemoPaper & {
   has_draft?: boolean;
   empty_titles?: string[];
   draft_sections?: DraftSectionRow[];
+  latest_grade_percent?: number | null;
   resume?: { screen?: string | null; sectionKey?: string | null } | null;
 };
 
@@ -108,7 +109,7 @@ export function Dashboard({
                 >
                   {paper.title || "Untitled paper"}
                 </Link>
-                <p className="mt-2 inline-flex items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
+                <p className="mt-2 inline-flex flex-wrap items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
                   {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) }) === "Ready" ? (
                     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="text-ds-sage">
                       <path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -117,6 +118,9 @@ export function Dashboard({
                     <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
                   )}
                   {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) })}
+                  {paper.latest_grade_percent != null ? (
+                    <span data-paper-grade> · Pau&apos;s grade: {paper.latest_grade_percent}%</span>
+                  ) : null}
                 </p>
               </div>
               {mode === "live" ? (

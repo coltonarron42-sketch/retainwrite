@@ -14,13 +14,12 @@ describe("edit page status label", () => {
     expect(editPageLabel({ current_stage: 2, resume: null })).toBe("Research");
   });
 
-  it("passes the real status into the edit page and does not hardcode Drafting there", () => {
+  it("shows Drafting on the per-section edit page even when the paper is Ready (#257)", () => {
     const page = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(page).toContain("editPageLabel");
-    expect(page).toContain("stageLabel=");
-    expect(stage).toContain('data-edit-status');
-    expect(stage).toContain('showReady ? "Ready" : stageLabel');
-    expect(stage).not.toContain(">Drafting</p>");
+    expect(page).toContain('stageLabel="Drafting"');
+    expect(page).toContain("keepReady={false}");
+    expect(stage).toContain("statusEyebrow");
+    expect(stage).toContain('focusSection ? "Drafting"');
   });
 });

@@ -125,7 +125,7 @@ describe("A7 pau_grade resume and route", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).toContain("PAU_GRADE_SCREEN");
     expect(advance).toContain("/pau-grade");
-    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("Pau's grade");
+    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
   });
 });
 
@@ -150,6 +150,16 @@ describe("A9 zero flags", () => {
   });
 });
 
+describe("flow checks open caches analysis once", () => {
+  it("awaits a single analysis write and never overwrites an existing cache on reopen", () => {
+    const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
+    expect(open.match(/await writeFlowAnalysis/g)?.length).toBe(1);
+    expect(open).toMatch(/let analysis = await readFlowAnalysis/);
+    expect(open).toMatch(/if \(!analysis\) \{[\s\S]*await runFlowAnalysis[\s\S]*writeFlowAnalysis/);
+    expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toContain("export function runFlowAnalysisHeuristic");
+  });
+});
+
 describe("client payload omits analysis internals", () => {
   it("strips analysis and ghost keys from API payloads", () => {
     const safe = clientSafeFlowChecksPayload({
@@ -164,6 +174,10 @@ describe("client payload omits analysis internals", () => {
     expect(safe).not.toHaveProperty("rawFlags");
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
     expect(open).toContain("buildFlowSessionView");
+    expect(open).toMatch(/if \(!analysis\)/);
+    expect(open).toMatch(/await runFlowAnalysis/);
+    expect(open).not.toMatch(/void runFlowAnalysis/);
+    expect(open).not.toContain("runFlowAnalysisHeuristic({");
     expect(readFileSync("lib/flow-checks/types.ts", "utf8")).toContain("server:flow_checks_analysis");
   });
 });

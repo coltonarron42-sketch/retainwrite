@@ -7,11 +7,15 @@ import { createClient } from "@/lib/supabase/server";
 
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import { parsePauGradeHistory } from "@/lib/pau-grade/history";
+import { latestSnapshot } from "@/lib/pau-grade/client-view";
+import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 
 export type ListedPaper = DemoPaper & {
   has_draft: boolean;
   empty_titles: string[];
   draft_sections: DraftSectionRow[];
+  latest_grade_percent: number | null;
 };
 
 export async function listAccountPapers(userId: string): Promise<ListedPaper[]> {
@@ -48,19 +52,27 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     }
   }
   const sessionByPaper = new Map<string, unknown>();
+  const gradeByPaper = new Map<string, number | null>();
   if (ids.length) {
     const { data: sessions } = await supabase
       .from("paper_autosaves")
-      .select("paper_id, draft_text")
+      .select("paper_id, draft_text, field_key")
       .eq("user_id", userId)
-      .eq("field_key", "loop_session")
+      .in("field_key", ["loop_session", PAU_GRADE_HISTORY_KEY])
       .in("paper_id", ids);
     for (const row of sessions ?? []) {
       const paperId = String(row.paper_id);
-      try {
-        sessionByPaper.set(paperId, row.draft_text ? JSON.parse(String(row.draft_text)) : null);
-      } catch {
-        sessionByPaper.set(paperId, null);
+      const key = String(row.field_key ?? "");
+      if (key === "loop_session") {
+        try {
+          sessionByPaper.set(paperId, row.draft_text ? JSON.parse(String(row.draft_text)) : null);
+        } catch {
+          sessionByPaper.set(paperId, null);
+        }
+      }
+      if (key === PAU_GRADE_HISTORY_KEY) {
+        const snap = latestSnapshot(parsePauGradeHistory(String(row.draft_text ?? "")));
+        gradeByPaper.set(paperId, snap?.totalPercent ?? null);
       }
     }
   }
@@ -110,6 +122,7 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     has_draft: drafted.has(row.id),
     empty_titles: emptyTitles.get(row.id) ?? [],
     draft_sections: draftSectionsFromSession(sessionByPaper.get(row.id) ?? null),
+    latest_grade_percent: gradeByPaper.get(row.id) ?? null,
   }));
 }
 

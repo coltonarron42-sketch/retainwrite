@@ -1,0 +1,108 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
+import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
+import { hasSupabaseConfig } from "@/lib/env";
+import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
+import { ensureUserPaper } from "@/lib/papers/account";
+import { paperDraftsFromRows } from "@/lib/papers/draft-box";
+import { portalSections } from "@/lib/papers/load";
+import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
+import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
+import { createClient } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ paperId: string }> };
+
+export async function GET(_request: Request, ctx: Ctx) {
+  const { paperId } = await ctx.params;
+  if (!z.string().uuid().safeParse(paperId).success) {
+    return NextResponse.json({ error: "Invalid paper id" }, { status: 400 });
+  }
+  if (!hasSupabaseConfig()) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const ensured = await ensureUserPaper(supabase, user.id, paperId);
+  if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
+
+  const history = await readPauGradeHistory(paperId, user.id);
+  const view = clientPauGradeView(history);
+  if (!view.ok) return NextResponse.json({ ok: false, phase: "empty" });
+  return NextResponse.json(clientSafePauGradePayload(view));
+}
+
+export async function POST(_request: Request, ctx: Ctx) {
+  const { paperId } = await ctx.params;
+  if (!z.string().uuid().safeParse(paperId).success) {
+    return NextResponse.json({ error: "Invalid paper id" }, { status: 400 });
+  }
+  if (!hasSupabaseConfig()) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const ensured = await ensureUserPaper(supabase, user.id, paperId);
+  if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
+
+  const [{ data: saves }, { data: assignment }, { data: paperRow }] = await Promise.all([
+    supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", user.id),
+    supabase.from("assignments").select("requirements, story_angle").eq("paper_id", paperId).eq("user_id", user.id).maybeSingle(),
+    supabase.from("papers").select("current_stage").eq("id", paperId).eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  let session: unknown = null;
+  const sessionRow = (saves ?? []).find((row) => row.field_key === "loop_session");
+  try {
+    session = sessionRow?.draft_text ? JSON.parse(sessionRow.draft_text) : null;
+  } catch {
+    session = null;
+  }
+  const parsed = portalSections(session);
+  const sections = parsed.sections
+    .filter((s) => s.status === "confirmed")
+    .map((s) => ({
+      key: s.key,
+      title: (s.skeletonTitle || s.title).replace(/\s+/g, " ").trim(),
+      kind: s.kind,
+      status: s.status,
+    }));
+  const intro = parsed.sections.find((s) => s.kind === "intro");
+  const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
+  const drafts = paperDraftsFromRows(saves ?? []);
+  const requirementsParsed = assignment?.requirements
+    ? assignmentRequirementsSchema.safeParse(assignment.requirements)
+    : null;
+  const requirements = requirementsParsed?.success ? requirementsParsed.data : null;
+
+  const snapshot = await runPauGrade({
+    sections,
+    drafts,
+    requirements,
+    thesis,
+    storyAngle: assignment?.story_angle?.trim() ?? "",
+  });
+  const history = await appendPauGradeSnapshot(paperId, user.id, snapshot);
+  const stage = (paperRow?.current_stage as number | null) ?? 5;
+  await supabase
+    .from("papers")
+    .update({
+      resume: { stage, screen: PAU_GRADE_SCREEN },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", paperId)
+    .eq("user_id", user.id);
+
+  const view = clientPauGradeView(history);
+  return NextResponse.json(clientSafePauGradePayload(view.ok ? view : { ok: true, snapshot, historyCount: history.snapshots.length }));
+}
