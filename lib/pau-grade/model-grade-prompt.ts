@@ -7,7 +7,10 @@ export const PAU_GRADE_MODEL_SYSTEM =
   "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.";
 
 export const PAU_GRADE_INCREMENTAL_SYSTEM_SUFFIX =
-  " On a partial regrade you receive the whole paper for context but must return rows only for the section keys marked SCORE. Each section to score includes its previous score and note: change the score only when the edited text clearly makes that section better or worse. Write a fresh note for every SCORE section about the student's current text in that section. The note must not repeat the previous note word for word, must not describe content that is no longer accurate, and must say briefly what the edit changed or that it did not clearly change how well the section meets the bar. The score may stay the same.";
+  " On a partial regrade you receive the whole paper for context but must return rows only for the section keys marked SCORE. Each section to score includes its previous score, note, and when available previous text: compare previous text to current text, describe only what actually changed, and do not claim words or ideas that are not in the current text. When previous text is unavailable, describe the current text only and do not say what was added or removed. Change the score only when the edited text clearly makes that section better or worse. Write a fresh note for every SCORE section. The note must not repeat the previous note word for word, must not describe content that is no longer accurate, and must say briefly what the edit changed or that it did not clearly change how well the section meets the bar. The score may stay the same.";
+
+export const PAU_GRADE_PREVIOUS_TEXT_UNAVAILABLE =
+  "Previous text: (unavailable — describe the current text only; do not claim what was added or removed)";
 
 export const PAU_GRADE_NOTE_RETRY_USER_PREFIX =
   "IMPORTANT: Your last notes repeated the previous notes word for word for these sections. Write a NEW note for each listed SCORE section about the student's CURRENT text only. Do not copy the previous note. Say what the edit changed or that the edit did not clearly change how well the section meets the bar. You may keep the same score.";
@@ -40,13 +43,22 @@ export function buildPauGradeModelUserPrompt(input: {
         return `${header}\n${text}`;
       }
       const prior = priorByKey.get(section.key);
-      const priorLines =
-        scoreKeys && prior
-          ? `Previous score: ${prior.scorePercent}\nPrevious note: ${prior.note.replace(/\s+/g, " ").trim()}`
-          : scoreKeys
-            ? "Previous score: (none)\nPrevious note: (none)"
-            : "";
-      return priorLines ? `${header}\n${priorLines}\n${text}` : `${header}\n${text}`;
+      const priorStoredText = input.priorSnapshot?.sectionTexts?.[section.key];
+      let priorLines = "";
+      if (scoreKeys) {
+        if (prior) {
+          priorLines = `Previous score: ${prior.scorePercent}\nPrevious note: ${prior.note.replace(/\s+/g, " ").trim()}`;
+        } else {
+          priorLines = "Previous score: (none)\nPrevious note: (none)";
+        }
+        if (priorStoredText !== undefined && priorStoredText.trim()) {
+          priorLines += `\nPrevious text: ${priorStoredText.replace(/\s+/g, " ").trim().slice(0, 800)}`;
+        } else if (scoreKeys.has(section.key)) {
+          priorLines += `\n${PAU_GRADE_PREVIOUS_TEXT_UNAVAILABLE}`;
+        }
+      }
+      const body = scoreKeys && priorLines ? `${priorLines}\nCurrent text: ${text}` : text;
+      return `${header}\n${body}`;
     })
     .join("\n\n");
 

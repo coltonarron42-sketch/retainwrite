@@ -144,6 +144,7 @@ describe("incremental fresh notes after edit", () => {
         "servant-leadership": "new hash",
         intro: "i",
       }),
+      sectionMeta: sections,
       drafts: {
         "servant-leadership": "Three sentences now.",
         intro: "",

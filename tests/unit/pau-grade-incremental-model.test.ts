@@ -95,6 +95,7 @@ describe("Pau incremental model grading stability", () => {
       ],
       changedSectionKeys: ["body1"],
       currentHashes: sectionTextHashes(sections, draftsB),
+      sectionMeta: sections,
       drafts: draftsB,
       modelReasoning: "Body one improved slightly.",
     });
@@ -115,7 +116,7 @@ describe("Pau incremental model grading stability", () => {
   it("(d) no-change regrade reuses saved snapshot", async () => {
     const route = readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8");
     expect(route).toMatch(/changed\.length > 0[\s\S]*runPauGrade/);
-    expect(route).toMatch(/snapshot = \{ \.\.\.latestSnapshot, at: Date\.now\(\) \}/);
+    expect(route).toContain("backfillSnapshotSectionTexts");
     const hashes = sectionTextHashes(sections, draftsA);
     expect(changedSectionKeys(prior.sectionHashes!, hashes)).toEqual([]);
   });

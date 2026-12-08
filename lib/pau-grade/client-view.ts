@@ -1,3 +1,4 @@
+import { clientSafePauGradeSnapshot } from "@/lib/pau-grade/section-texts";
 import type { PauGradeHistory, PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 export type ClientPauGradeView = {
@@ -16,7 +17,7 @@ export function clientPauGradeView(history: PauGradeHistory): ClientPauGradeView
   if (!snapshot) return { ok: false };
   return {
     ok: true,
-    snapshot,
+    snapshot: clientSafePauGradeSnapshot(snapshot),
     historyCount: history.snapshots.length,
   };
 }
@@ -28,5 +29,8 @@ export function clientSafePauGradePayload<T extends Record<string, unknown>>(pay
     ghostDraft?: unknown;
     rawModel?: unknown;
   };
+  if (safe.snapshot && typeof safe.snapshot === "object") {
+    safe.snapshot = clientSafePauGradeSnapshot(safe.snapshot as PauGradeSnapshot);
+  }
   return safe;
 }
