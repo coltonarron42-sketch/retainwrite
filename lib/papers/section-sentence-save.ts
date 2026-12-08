@@ -78,7 +78,7 @@ export function nextSentenceStoreForSectionSave(input: {
     }
     return appendSentenceRecord(store, {
       text: commitText,
-      sourceIdeaIds: input.sentenceCommit.sourceIdeaIds,
+      sourceIdeaIds: input.sentenceCommit?.sourceIdeaIds,
     });
   }
   return reconcileSentenceStoreWithPlainText(store, input.fullPlainText);
