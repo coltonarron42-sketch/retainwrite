@@ -2,6 +2,7 @@
 
 import type { FlowAnalysis } from "@/lib/flow-checks/types";
 import type { PauGradeHistory } from "@/lib/pau-grade/types";
+import { coachingExampleStringsFromSection, coachingExampleStringsFromValue } from "@/lib/papers/coaching-example-harvest";
 
 function pushExample(set: Set<string>, raw: string | null | undefined): void {
   const trimmed = raw?.trim();
@@ -12,6 +13,7 @@ export function pauGradeExamplesFromHistory(history: PauGradeHistory | null | un
   const out = new Set<string>();
   for (const snapshot of history?.snapshots ?? []) {
     for (const section of snapshot.sections) {
+      for (const example of coachingExampleStringsFromSection(section)) out.add(example);
       pushExample(out, section.improvementHint?.exampleSentence);
     }
   }

@@ -31,12 +31,21 @@ export function hintHasBlankPlaceholder(text: string): boolean {
   return /\b___\b|\[your\b|\[\s*\]/i.test(text) || /\.{3}\s*$/.test(text.trim());
 }
 
+const ADVICE_LINE_LEAD =
+  /^(?:always|never|make sure|be sure|try|don't|do not|you should|you must|you need to|you have to)\b/i;
+
+/** Sentence-initial imperative / coaching verb (declarative examples start with a subject). */
+const IMPERATIVE_VERB_LEAD =
+  /^(?:introduce|open|state|explain|show|describe|discuss|argue|hook|close|summarize|summarise|develop|tell|give|write|start|begin|end|present|outline|support|address|examine|explore|analyze|analyse|define|establish|preview|connect|tie|pull|make|say|set|lay|wrap|compare|contrast|name|use|keep|add|include|focus|build|restate|clarify|highlight|illustrate|demonstrate|prove|defend|challenge|acknowledge|concede|refute|link|frame|ground|mention|note|offer|provide|identify|consider|reflect|remind|cover|trace|follow|lead|finish|conclude|bring|draw|avoid|cite|ensure|remember|review|check)\b/i;
+
 /** Imperative coaching lines are not pasteable example sentences (#254 / #265). */
 export function hintIsImperativeInstruction(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return true;
+  if (ADVICE_LINE_LEAD.test(trimmed)) return true;
   if (/^(imagine|think about|consider|try|describe|picture|visualize)\b/i.test(trimmed)) return true;
-  if (/\b(imagine describing|think about how|consider writing|try writing|describe how)\b/i.test(trimmed)) return true;
+  if (/\b(imagine describing|think about how|consider writing|try writing|describe how|make sure|be sure|you should)\b/i.test(trimmed)) return true;
+  if (IMPERATIVE_VERB_LEAD.test(trimmed)) return true;
   return false;
 }
 

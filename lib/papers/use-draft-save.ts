@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { writeLocalDraft } from "@/lib/papers/local-draft";
-import { persistField } from "@/lib/papers/persist";
+import { isCoachingPastePersistError, persistFieldResult } from "@/lib/papers/persist";
 import { onSignedOut, signedOut } from "@/lib/session/signedOut";
 import { DRAFT_SAVE_DELAY_MS, type ResumePointer } from "@/lib/papers/resume";
 
@@ -28,6 +28,9 @@ export function useDraftSave(input: {
   resume?: ResumePointer;
   /** Also keep a same-browser copy on every change (instant reload restore). */
   localCopy?: boolean;
+  /** When false, skip autosave (e.g. pasted coaching example). */
+  allowPersist?: (text: string) => boolean;
+  onPersistBlocked?: () => void;
 }): SaveStatusValue {
   const [status, setStatusRaw] = useState<SaveStatusValue>("idle");
   // QA 3:51 (React #185): this runs on every keystroke. A same-value set still queues a render
@@ -63,15 +66,25 @@ export function useDraftSave(input: {
     setStatus("idle");
     const timer = window.setTimeout(() => {
       const current = latest.current;
+      if (current.allowPersist && !current.allowPersist(current.text)) {
+        current.onPersistBlocked?.();
+        setStatus("idle");
+        return;
+      }
       setStatus("saving");
-      void persistField(current.paperId, {
+      void persistFieldResult(current.paperId, {
         fieldKey: current.fieldKey,
         text: current.text,
         submitted: false,
         resume: current.resume,
-      }).then((ok) => {
-        if (ok) baseline.current = { fieldKey: current.fieldKey, text: current.text };
-        setStatus(ok ? "saved" : "idle");
+      }).then((result) => {
+        if (!result.ok) {
+          if (isCoachingPastePersistError(result.error)) current.onPersistBlocked?.();
+          setStatus("idle");
+          return;
+        }
+        baseline.current = { fieldKey: current.fieldKey, text: current.text };
+        setStatus("saved");
       });
     }, DRAFT_SAVE_DELAY_MS);
     const off = onSignedOut(() => window.clearTimeout(timer));
@@ -85,13 +98,24 @@ export function useDraftSave(input: {
     function flush() {
       const current = latest.current;
       if (!draftFlushNeeded(current, baseline.current, signedOut())) return;
+      if (current.allowPersist && !current.allowPersist(current.text)) {
+        current.onPersistBlocked?.();
+        return;
+      }
       setStatus("saving");
-      void persistField(current.paperId, {
+      void persistFieldResult(current.paperId, {
         fieldKey: current.fieldKey,
         text: current.text,
         submitted: false,
         resume: current.resume,
-      }).then((ok) => setStatus(ok ? "saved" : "idle"));
+      }).then((result) => {
+        if (!result.ok) {
+          if (isCoachingPastePersistError(result.error)) current.onPersistBlocked?.();
+          setStatus("idle");
+          return;
+        }
+        setStatus("saved");
+      });
     }
     function onHide() {
       if (document.visibilityState === "hidden") flush();

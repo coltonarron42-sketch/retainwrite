@@ -5,6 +5,8 @@ import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
+import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
+import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
 
 export const runtime = "nodejs";
@@ -107,6 +109,15 @@ export async function POST(request: Request, ctx: Ctx) {
   }
   // Reserved server-only keys can't be written (or overwritten) from the browser.
   if (isServerOnlyField(body.fieldKey)) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  const coachingBlocklist = await loadCoachingPasteBlocklist(paperId, auth.userId);
+  const draftGuard = validateSectionDraftAutosave({
+    fieldKey: body.fieldKey,
+    text: body.text,
+    blocklist: coachingBlocklist,
+  });
+  if (!draftGuard.ok) {
+    return NextResponse.json({ error: draftGuard.error }, { status: 400 });
+  }
   const now = new Date().toISOString();
   // One row per field. loop_session is only the session JSON, so an utterance
   // on that same key cannot overwrite it.

@@ -28,9 +28,16 @@ export function improvementHintForSection(input: {
   const trimmed = input.modelExample?.trim() ?? "";
   const used = input.usedExamples ?? new Set<string>();
   const index = input.sectionIndex ?? 0;
-  const exampleSentence = !trimmed || hintSentenceInvalid(trimmed)
-    ? rotatedOffTopicExample(type, index, used)
-    : sanitizeCoachingExample(type, input.modelExample);
+  let exampleSentence: string;
+  if (!trimmed || hintSentenceInvalid(trimmed)) {
+    exampleSentence = rotatedOffTopicExample(type, index, used);
+  } else {
+    const sanitized = sanitizeCoachingExample(type, input.modelExample);
+    exampleSentence =
+      !hintSentenceInvalid(sanitized) && used.has(sanitized)
+        ? rotatedOffTopicExample(type, index, used)
+        : sanitized;
+  }
   if (!hintSentenceInvalid(exampleSentence)) used.add(exampleSentence);
   return {
     structureNote: coachingStructureNote(type),

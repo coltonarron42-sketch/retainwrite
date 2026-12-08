@@ -2,7 +2,11 @@
 
 export function normalizeExampleMatchText(text: string): string {
   return text
+    .normalize("NFKC")
     .toLowerCase()
+    .replace(/\u2026/g, " ")
+    .replace(/[''‚‛`]/g, "'")
+    .replace(/[""„‟]/g, '"')
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

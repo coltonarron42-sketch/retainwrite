@@ -1,5 +1,8 @@
+import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 import type { ResumePointer } from "@/lib/papers/resume";
 import { markSignedOut, signedOut } from "@/lib/session/signedOut";
+
+export type PersistFieldResult = { ok: true } | { ok: false; error?: string };
 
 /** Wait for the server before the UI moves on. False means do not advance. */
 export async function persistField(
@@ -12,7 +15,21 @@ export async function persistField(
     session?: unknown;
   },
 ): Promise<boolean> {
-  if (signedOut()) return false;
+  const result = await persistFieldResult(paperId, input);
+  return result.ok;
+}
+
+export async function persistFieldResult(
+  paperId: string,
+  input: {
+    fieldKey: string;
+    text: string;
+    submitted?: boolean;
+    resume?: ResumePointer;
+    session?: unknown;
+  },
+): Promise<PersistFieldResult> {
+  if (signedOut()) return { ok: false };
   try {
     const res = await fetch(`/api/papers/${paperId}/autosave`, {
       method: "POST",
@@ -22,8 +39,17 @@ export async function persistField(
     });
     // Session gone: stop every later autosave instead of repeating the 401.
     if (res.status === 401) markSignedOut();
-    return res.ok;
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+      const error = payload?.error?.trim() || undefined;
+      return { ok: false, error };
+    }
+    return { ok: true };
   } catch {
-    return false;
+    return { ok: false };
   }
+}
+
+export function isCoachingPastePersistError(error: string | undefined): boolean {
+  return error === COACHING_PASTE_SAVE_ERROR;
 }

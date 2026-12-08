@@ -10,7 +10,9 @@ import { portalSections } from "@/lib/papers/load";
 import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
+import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
 import { mergeIncrementalPauGrade, snapshotWithSectionHashes } from "@/lib/pau-grade/incremental-grade";
+import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
@@ -99,62 +101,80 @@ export async function POST(_request: Request, ctx: Ctx) {
     storyAngle,
   };
 
+  const sentences = flattenPaperSentences({
+    sections: sections.map((s) => ({ ...s, ideas: [] })),
+    drafts,
+  });
   const currentHashes = sectionTextHashes(sections, drafts);
   const priorHistory = await readPauGradeHistory(paperId, user.id);
   const latestSnapshot = priorHistory.snapshots.at(-1) ?? null;
 
+  const dedupeMeta = {
+    sectionMeta: sections,
+    thesis,
+    sentences,
+  };
+
+  const dedupe = (raw: PauGradeSnapshot, keysToRefresh: string[]) =>
+    keysToRefresh.length
+      ? dedupeImprovementHintsForSections({
+          snapshot: raw,
+          sectionKeysToRefresh: keysToRefresh,
+          ...dedupeMeta,
+        })
+      : raw;
+
   const scoreFull = async () => {
     try {
-      const graded = await runPauGrade(gradeInput);
-      return snapshotWithSectionHashes(graded, currentHashes);
+      return await runPauGrade(gradeInput);
     } catch {
-      const sentences = flattenPaperSentences({
-        sections: sections.map((s) => ({ ...s, ideas: [] })),
-        drafts,
-      });
-      return snapshotWithSectionHashes(gradePaperHeuristic({ ...gradeInput, sentences }), currentHashes);
+      return gradePaperHeuristic({ ...gradeInput, sentences });
     }
   };
 
-  let snapshot;
-  if (latestSnapshot?.sectionHashes) {
+  let snapshot: PauGradeSnapshot;
+
+  if (!latestSnapshot?.sectionHashes) {
+    try {
+      const keys = sections.map((s) => s.key);
+      snapshot = dedupe(snapshotWithSectionHashes(await scoreFull(), currentHashes), keys);
+    } catch {
+      return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+    }
+  } else {
     const changed = changedSectionKeys(latestSnapshot.sectionHashes, currentHashes);
     if (changed.length > 0) {
       try {
         const partial = await runPauGrade(gradeInput, { sectionKeysToScore: changed });
-        snapshot = mergeIncrementalPauGrade({
-          prior: latestSnapshot,
-          scoredSections: partial.sections,
-          changedSectionKeys: changed,
-          currentHashes,
-          reasoning: partial.reasoning,
-        });
-      } catch {
-        try {
-          const sentences = flattenPaperSentences({
-            sections: sections.map((s) => ({ ...s, ideas: [] })),
-            drafts,
-          });
-          const partial = gradePaperHeuristic({ ...gradeInput, sentences });
-          snapshot = mergeIncrementalPauGrade({
+        snapshot = dedupe(
+          mergeIncrementalPauGrade({
             prior: latestSnapshot,
-            scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
+            scoredSections: partial.sections,
             changedSectionKeys: changed,
             currentHashes,
-            reasoning: partial.reasoning,
-          });
+            keepPriorReasoning: true,
+          }),
+          changed,
+        );
+      } catch {
+        try {
+          const partial = gradePaperHeuristic({ ...gradeInput, sentences });
+          snapshot = dedupe(
+            mergeIncrementalPauGrade({
+              prior: latestSnapshot,
+              scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
+              changedSectionKeys: changed,
+              currentHashes,
+              keepPriorReasoning: true,
+            }),
+            changed,
+          );
         } catch {
           return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
         }
       }
     } else {
-      snapshot = snapshotWithSectionHashes({ ...latestSnapshot, at: Date.now() }, currentHashes);
-    }
-  } else {
-    try {
-      snapshot = await scoreFull();
-    } catch {
-      return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+      snapshot = { ...latestSnapshot, at: Date.now() };
     }
   }
 

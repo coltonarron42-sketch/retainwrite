@@ -21,6 +21,19 @@ const sections = [
 
 describe("Pau grade polish #265–#267", () => {
   it("#265 rejects imperative improvement examples and sanitizes to off-topic sentences", () => {
+    const conclusionAdvice =
+      "Always restate the thesis in the conclusion and cite the concrete examples you gave earlier.";
+    expect(hintIsImperativeInstruction(conclusionAdvice)).toBe(true);
+    expect(hintSentenceInvalid(conclusionAdvice)).toBe(true);
+    const conclusionHint = improvementHintForSection({
+      kind: "conclusion",
+      thesis: "Schools should start later.",
+      sentences: [],
+      modelExample: conclusionAdvice,
+    });
+    expect(conclusionHint.exampleSentence).not.toMatch(/^always\b/i);
+    expect(conclusionHint.exampleSentence).toMatch(/[.!?]$/);
+
     const bad = "Imagine describing how schools could start later for teen sleep.";
     expect(hintIsImperativeInstruction(bad)).toBe(true);
     expect(hintSentenceInvalid(bad)).toBe(true);
@@ -67,7 +80,7 @@ describe("Pau grade polish #265–#267", () => {
     };
     expect(protectedPauGradeExamplesForSection(snap, "body1")).toEqual([onTopic]);
     const draftPage = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
-    expect(draftPage).toContain("coachingPasteBlocklist");
+    expect(draftPage).toContain("loadCoachingPasteBlocklist");
     expect(draftPage).toContain("blockedCoachingExamples");
     const drafting = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(drafting).toContain("textMatchesCoachingExample");
@@ -93,6 +106,7 @@ describe("Pau grade polish #265–#267", () => {
     const intro = snap.sections.find((row) => row.sectionKey === "intro");
     expect(intro?.scorePercent).toBe(0);
     expect(intro?.note).toMatch(/empty \(0%\)/i);
+    expect(snap.reasoning).toMatch(/Your Intro is empty \(0%\)/i);
     expect(snap.gradeSource).toBe("heuristic");
   });
 
