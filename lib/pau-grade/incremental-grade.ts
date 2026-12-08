@@ -1,5 +1,6 @@
 // SOP: coaching only, never generate submission text
 
+import { sectionTextsFromDrafts } from "@/lib/pau-grade/section-texts";
 import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSectionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -9,6 +10,7 @@ export function mergeIncrementalPauGrade(input: {
   scoredSections: PauGradeSectionResult[];
   changedSectionKeys: string[];
   currentHashes: Record<string, string>;
+  sectionMeta: { key: string; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
   modelReasoning?: string;
 }): PauGradeSnapshot {
@@ -30,6 +32,7 @@ export function mergeIncrementalPauGrade(input: {
     basis: input.prior.basis,
     sections,
     sectionHashes: input.currentHashes,
+    sectionTexts: sectionTextsFromDrafts(input.sectionMeta, input.drafts),
   };
 }
 

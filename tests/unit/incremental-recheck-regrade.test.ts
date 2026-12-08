@@ -246,6 +246,7 @@ describe("incremental Pau regrade #259", () => {
       scoredSections: [rescored],
       changedSectionKeys: ["body1"],
       currentHashes: sectionTextHashes(gradeSections, draftsB),
+      sectionMeta: gradeSections,
       drafts: draftsB,
       modelReasoning: "Updated body",
     });

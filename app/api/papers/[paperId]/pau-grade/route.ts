@@ -11,7 +11,11 @@ import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
-import { mergeIncrementalPauGrade, snapshotWithSectionHashes } from "@/lib/pau-grade/incremental-grade";
+import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
+import {
+  backfillSnapshotSectionTexts,
+  snapshotWithSectionFingerprints,
+} from "@/lib/pau-grade/section-texts";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
@@ -115,14 +119,18 @@ export async function POST(_request: Request, ctx: Ctx) {
     sentences,
   };
 
+  const attachFingerprints = (raw: PauGradeSnapshot) => snapshotWithSectionFingerprints(raw, sections, drafts);
+
   const dedupe = (raw: PauGradeSnapshot, keysToRefresh: string[]) =>
-    keysToRefresh.length
-      ? dedupeImprovementHintsForSections({
-          snapshot: raw,
-          sectionKeysToRefresh: keysToRefresh,
-          ...dedupeMeta,
-        })
-      : raw;
+    attachFingerprints(
+      keysToRefresh.length
+        ? dedupeImprovementHintsForSections({
+            snapshot: raw,
+            sectionKeysToRefresh: keysToRefresh,
+            ...dedupeMeta,
+          })
+        : raw,
+    );
 
   const scoreFull = async () => {
     try {
@@ -137,7 +145,7 @@ export async function POST(_request: Request, ctx: Ctx) {
   if (!latestSnapshot?.sectionHashes) {
     try {
       const keys = sections.map((s) => s.key);
-      snapshot = dedupe(snapshotWithSectionHashes(await scoreFull(), currentHashes), keys);
+      snapshot = dedupe(await scoreFull(), keys);
     } catch {
       return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
     }
@@ -155,6 +163,7 @@ export async function POST(_request: Request, ctx: Ctx) {
             scoredSections: partial.sections,
             changedSectionKeys: changed,
             currentHashes,
+            sectionMeta: sections,
             drafts,
             modelReasoning: partial.reasoning,
           }),
@@ -169,6 +178,7 @@ export async function POST(_request: Request, ctx: Ctx) {
               scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
               changedSectionKeys: changed,
               currentHashes,
+              sectionMeta: sections,
               drafts,
               modelReasoning: partial.reasoning,
             }),
@@ -179,7 +189,7 @@ export async function POST(_request: Request, ctx: Ctx) {
         }
       }
     } else {
-      snapshot = { ...latestSnapshot, at: Date.now() };
+      snapshot = backfillSnapshotSectionTexts({ ...latestSnapshot, at: Date.now() }, sections, drafts);
     }
   }
 

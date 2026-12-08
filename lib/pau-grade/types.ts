@@ -33,6 +33,8 @@ export type PauGradeSnapshot = {
   sections: PauGradeSectionResult[];
   /** Per-section fingerprint of saved student text at grade time. */
   sectionHashes?: Record<string, string>;
+  /** Server-only: student text graded per section (not sent to the client). */
+  sectionTexts?: Record<string, string>;
   gradeSource?: PauGradeGradeSource;
   /** Set when gradeSource is heuristic. */
   fallbackReason?: string;
