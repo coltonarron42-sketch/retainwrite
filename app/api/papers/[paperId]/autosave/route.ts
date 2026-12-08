@@ -8,6 +8,13 @@ import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
+import { isSentenceStorageFieldKey, sectionSentencesKey } from "@/lib/papers/sentence-records";
+import {
+  isSectionContentSave,
+  nextSentenceStoreForSectionSave,
+  sectionKeyFromContentFieldKey,
+  sentenceAutosaveRow,
+} from "@/lib/papers/section-sentence-save";
 
 export const runtime = "nodejs";
 
@@ -26,6 +33,12 @@ const bodySchema = z.object({
     })
     .optional(),
   session: z.unknown().optional(),
+  sentenceCommit: z
+    .object({
+      text: z.string().max(10_000),
+      sourceIdeaIds: z.array(z.string().max(120)).max(20).optional(),
+    })
+    .optional(),
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
@@ -85,7 +98,12 @@ export async function GET(_request: Request, ctx: Ctx) {
   return NextResponse.json({
     drafts: rows
       // Server-only rows (the ghost script) never reach the browser (Colton t221u).
-      .filter((row) => row.field_key !== "loop_session" && !isServerOnlyField(row.field_key))
+      .filter(
+        (row) =>
+          row.field_key !== "loop_session" &&
+          !isServerOnlyField(row.field_key) &&
+          !isSentenceStorageFieldKey(String(row.field_key ?? "")),
+      )
       .map((row) => ({
         fieldKey: row.field_key,
         text: row.draft_text,
@@ -108,7 +126,9 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   // Reserved server-only keys can't be written (or overwritten) from the browser.
-  if (isServerOnlyField(body.fieldKey)) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  if (isServerOnlyField(body.fieldKey) || isSentenceStorageFieldKey(body.fieldKey)) {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
   const coachingBlocklist = await loadCoachingPasteBlocklist(paperId, auth.userId);
   const draftGuard = validateSectionDraftAutosave({
     fieldKey: body.fieldKey,
@@ -130,7 +150,35 @@ export async function POST(request: Request, ctx: Ctx) {
   if (body.fieldKey === "loop_session" && !draftRows.length) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
-  const writes: PromiseLike<{ label: string; error: { code?: string; message: string } | null }>[] = draftRows.map((row) =>
+  let rowsToWrite = draftRows;
+  const sectionKey = sectionKeyFromContentFieldKey(body.fieldKey);
+  if (sectionKey && body.submitted && isSectionContentSave(body.fieldKey)) {
+    const sentencesKey = sectionSentencesKey(sectionKey);
+    const { data: existing } = await auth.supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", auth.userId)
+      .eq("field_key", sentencesKey)
+      .maybeSingle();
+    const store = nextSentenceStoreForSectionSave({
+      existingStoreRaw: existing?.draft_text ?? null,
+      legacyPlainText: body.sentenceCommit ? "" : body.text,
+      sentenceCommit: body.sentenceCommit,
+      fullPlainText: body.text,
+    });
+    const sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);
+    rowsToWrite = [
+      ...draftRows,
+      {
+        fieldKey: sentenceRowWrite.fieldKey,
+        draftText: sentenceRowWrite.draftText,
+        submitted: sentenceRowWrite.submitted,
+      },
+    ];
+  }
+
+  const writes: PromiseLike<{ label: string; error: { code?: string; message: string } | null }>[] = rowsToWrite.map((row) =>
     auth.supabase
       .from("paper_autosaves")
       .upsert(

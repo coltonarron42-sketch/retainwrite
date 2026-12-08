@@ -15,6 +15,11 @@ export function draftWipKey(sectionKey: string): string {
   return `draft:${sectionKey}:wip`;
 }
 
+/** Ordered sentence records with source-idea links (PC-46). Not used for section prose display. */
+export function isSectionDraftAuxKey(key: string): boolean {
+  return key.endsWith(":wip") || key.endsWith(":sentences");
+}
+
 /**
  * Split autosave rows into committed sentences and the open box.
  * A missing wip key means the box was never saved. An empty wip string means the student cleared it.
@@ -29,9 +34,11 @@ export function sectionDraftsFromSaves(rows: SavedDraftRow[]): {
     const key = String(row.field_key ?? row.fieldKey ?? "");
     const text = String(row.draft_text ?? row.text ?? "");
     if (!key.startsWith("draft:")) continue;
-    if (key.endsWith(":wip")) {
-      const sectionKey = key.slice("draft:".length, -":wip".length);
-      if (sectionKey) wip[sectionKey] = text;
+    if (isSectionDraftAuxKey(key)) {
+      if (key.endsWith(":wip")) {
+        const sectionKey = key.slice("draft:".length, -":wip".length);
+        if (sectionKey) wip[sectionKey] = text;
+      }
       continue;
     }
     const sectionKey = key.slice("draft:".length);

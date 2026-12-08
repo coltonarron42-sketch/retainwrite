@@ -42,7 +42,7 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     for (const row of saves ?? []) {
       const key = String(row.field_key ?? "");
       const paperId = String(row.paper_id);
-      if (!key.startsWith("draft:") || key.endsWith(":wip")) continue;
+      if (!key.startsWith("draft:") || key.endsWith(":wip") || key.endsWith(":sentences")) continue;
       drafted.add(paperId);
       if (String(row.draft_text ?? "").trim()) continue;
       const sectionKey = key.slice("draft:".length);
