@@ -9,6 +9,8 @@ export function mergeIncrementalPauGrade(input: {
   changedSectionKeys: string[];
   currentHashes: Record<string, string>;
   reasoning?: string;
+  /** When true, saved overall reasoning is kept even if scoredSections carried new model text. */
+  keepPriorReasoning?: boolean;
 }): PauGradeSnapshot {
   const changed = new Set(input.changedSectionKeys);
   const byKey = new Map(input.scoredSections.map((row) => [row.sectionKey, row]));
@@ -20,7 +22,9 @@ export function mergeIncrementalPauGrade(input: {
     v: 1,
     at: Date.now(),
     totalPercent: rollupSectionScores(sections.map((row) => row.scorePercent)),
-    reasoning: input.reasoning?.trim() || input.prior.reasoning,
+    reasoning: input.keepPriorReasoning
+      ? input.prior.reasoning
+      : input.reasoning?.trim() || input.prior.reasoning,
     basis: input.prior.basis,
     sections,
     sectionHashes: input.currentHashes,

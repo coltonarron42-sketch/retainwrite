@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { writeLocalDraft } from "@/lib/papers/local-draft";
-import { persistField } from "@/lib/papers/persist";
+import { isCoachingPastePersistError, persistFieldResult } from "@/lib/papers/persist";
 import { onSignedOut, signedOut } from "@/lib/session/signedOut";
 import { DRAFT_SAVE_DELAY_MS, type ResumePointer } from "@/lib/papers/resume";
 
@@ -72,14 +72,19 @@ export function useDraftSave(input: {
         return;
       }
       setStatus("saving");
-      void persistField(current.paperId, {
+      void persistFieldResult(current.paperId, {
         fieldKey: current.fieldKey,
         text: current.text,
         submitted: false,
         resume: current.resume,
-      }).then((ok) => {
-        if (ok) baseline.current = { fieldKey: current.fieldKey, text: current.text };
-        setStatus(ok ? "saved" : "idle");
+      }).then((result) => {
+        if (!result.ok) {
+          if (isCoachingPastePersistError(result.error)) current.onPersistBlocked?.();
+          setStatus("idle");
+          return;
+        }
+        baseline.current = { fieldKey: current.fieldKey, text: current.text };
+        setStatus("saved");
       });
     }, DRAFT_SAVE_DELAY_MS);
     const off = onSignedOut(() => window.clearTimeout(timer));
@@ -98,12 +103,19 @@ export function useDraftSave(input: {
         return;
       }
       setStatus("saving");
-      void persistField(current.paperId, {
+      void persistFieldResult(current.paperId, {
         fieldKey: current.fieldKey,
         text: current.text,
         submitted: false,
         resume: current.resume,
-      }).then((ok) => setStatus(ok ? "saved" : "idle"));
+      }).then((result) => {
+        if (!result.ok) {
+          if (isCoachingPastePersistError(result.error)) current.onPersistBlocked?.();
+          setStatus("idle");
+          return;
+        }
+        setStatus("saved");
+      });
     }
     function onHide() {
       if (document.visibilityState === "hidden") flush();

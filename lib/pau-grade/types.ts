@@ -37,7 +37,6 @@ export type PauGradeSnapshot = {
   /** Set when gradeSource is heuristic. */
   fallbackReason?: string;
   /** Logic version; older snapshots trigger a full re-grade. */
-  graderVersion?: number;
 };
 
 export type PauGradeHistory = {

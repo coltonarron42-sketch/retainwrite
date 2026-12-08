@@ -10,9 +10,8 @@ import { portalSections } from "@/lib/papers/load";
 import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
-import { finalizePauGradeSnapshot } from "@/lib/pau-grade/finalize-snapshot";
+import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
 import { mergeIncrementalPauGrade, snapshotWithSectionHashes } from "@/lib/pau-grade/incremental-grade";
-import { snapshotNeedsFullRegrade } from "@/lib/pau-grade/grader-version";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
@@ -110,14 +109,20 @@ export async function POST(_request: Request, ctx: Ctx) {
   const priorHistory = await readPauGradeHistory(paperId, user.id);
   const latestSnapshot = priorHistory.snapshots.at(-1) ?? null;
 
-  const finalize = (raw: PauGradeSnapshot) =>
-    finalizePauGradeSnapshot({
-      snapshot: snapshotWithSectionHashes(raw, currentHashes),
-      sectionMeta: sections,
-      drafts,
-      thesis,
-      sentences,
-    });
+  const dedupeMeta = {
+    sectionMeta: sections,
+    thesis,
+    sentences,
+  };
+
+  const dedupe = (raw: PauGradeSnapshot, keysToRefresh: string[]) =>
+    keysToRefresh.length
+      ? dedupeImprovementHintsForSections({
+          snapshot: raw,
+          sectionKeysToRefresh: keysToRefresh,
+          ...dedupeMeta,
+        })
+      : raw;
 
   const scoreFull = async () => {
     try {
@@ -128,12 +133,11 @@ export async function POST(_request: Request, ctx: Ctx) {
   };
 
   let snapshot: PauGradeSnapshot;
-  const needsFullRegrade =
-    !latestSnapshot?.sectionHashes || snapshotNeedsFullRegrade(latestSnapshot?.graderVersion);
 
-  if (needsFullRegrade) {
+  if (!latestSnapshot?.sectionHashes) {
     try {
-      snapshot = finalize(await scoreFull());
+      const keys = sections.map((s) => s.key);
+      snapshot = dedupe(snapshotWithSectionHashes(await scoreFull(), currentHashes), keys);
     } catch {
       return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
     }
@@ -142,33 +146,35 @@ export async function POST(_request: Request, ctx: Ctx) {
     if (changed.length > 0) {
       try {
         const partial = await runPauGrade(gradeInput, { sectionKeysToScore: changed });
-        snapshot = finalize(
+        snapshot = dedupe(
           mergeIncrementalPauGrade({
             prior: latestSnapshot,
             scoredSections: partial.sections,
             changedSectionKeys: changed,
             currentHashes,
-            reasoning: partial.reasoning,
+            keepPriorReasoning: true,
           }),
+          changed,
         );
       } catch {
         try {
           const partial = gradePaperHeuristic({ ...gradeInput, sentences });
-          snapshot = finalize(
+          snapshot = dedupe(
             mergeIncrementalPauGrade({
               prior: latestSnapshot,
               scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
               changedSectionKeys: changed,
               currentHashes,
-              reasoning: partial.reasoning,
+              keepPriorReasoning: true,
             }),
+            changed,
           );
         } catch {
           return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
         }
       }
     } else {
-      snapshot = finalize({ ...latestSnapshot, at: Date.now() });
+      snapshot = { ...latestSnapshot, at: Date.now() };
     }
   }
 

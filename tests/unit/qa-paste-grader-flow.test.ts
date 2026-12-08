@@ -2,16 +2,21 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
 import { textMatchesCoachingExample, normalizeExampleMatchText } from "@/lib/flow-checks/example-paste-guard";
-import { finalizePauGradeSnapshot } from "@/lib/pau-grade/finalize-snapshot";
-import { PAU_GRADER_VERSION, snapshotNeedsFullRegrade } from "@/lib/pau-grade/grader-version";
+import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
+import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
 import type { PauGradeHistory, PauGradeSnapshot } from "@/lib/pau-grade/types";
+import {
+  COACHING_PASTE_SAVE_ERROR,
+  isStudentSectionDraftField,
+  validateSectionDraftAutosave,
+} from "@/lib/papers/coaching-draft-save-block";
 import { coachingExampleStringsFromSection } from "@/lib/papers/coaching-example-harvest";
 import { pauGradeExamplesFromHistory } from "@/lib/papers/coaching-paste-blocklist";
 
 const legacyExample =
   "Imagine describing one senior citizen's story of finding community at a weekly chess club in the park.";
 
-describe("QA paste guard, grader version, flow open", () => {
+describe("QA paste guard, grader incremental, flow open", () => {
   it("#265 harvests pre-#268 snapshot hint field and matches pasted text", () => {
     const legacySection = {
       sectionKey: "body1",
@@ -37,41 +42,104 @@ describe("QA paste guard, grader version, flow open", () => {
     expect(normalizeExampleMatchText(pasted)).toContain("park");
     expect(textMatchesCoachingExample(pasted, blocklist)).toBe(true);
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("coaching-examples");
-    expect(readFileSync("lib/papers/use-draft-save.ts", "utf8")).toContain("allowPersist");
+    expect(readFileSync("lib/papers/use-draft-save.ts", "utf8")).toContain("persistFieldResult");
+    expect(readFileSync("app/api/papers/[paperId]/autosave/route.ts", "utf8")).toContain("validateSectionDraftAutosave");
   });
 
-  it("#266 graderVersion bump forces full regrade path and finalize dedupes", () => {
-    expect(snapshotNeedsFullRegrade(1)).toBe(true);
-    expect(snapshotNeedsFullRegrade(PAU_GRADER_VERSION)).toBe(false);
-    const stale: PauGradeSnapshot = {
+  it("#265 client and server reject coaching example on save/autosave", () => {
+    const blocklist = [legacyExample];
+    expect(validateSectionDraftAutosave({ fieldKey: "draft:body1", text: legacyExample, blocklist })).toEqual({
+      ok: false,
+      error: COACHING_PASTE_SAVE_ERROR,
+    });
+    expect(validateSectionDraftAutosave({ fieldKey: "draft:body1:wip", text: legacyExample, blocklist })).toEqual({
+      ok: false,
+      error: COACHING_PASTE_SAVE_ERROR,
+    });
+    expect(isStudentSectionDraftField("draft:intro")).toBe(true);
+    expect(isStudentSectionDraftField("loop_session")).toBe(false);
+    const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
+    expect(stage).toContain("persistFieldResult");
+    expect(stage).toContain(COACHING_PASTE_SAVE_ERROR);
+  });
+
+  it("#266 incremental merge keeps prior reasoning and dedupes only changed section hints", () => {
+    const duplicate =
+      "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.";
+    const prior: PauGradeSnapshot = {
       v: 1,
       at: 1,
-      graderVersion: 1,
       totalPercent: 50,
-      reasoning: "The intro lacks a hook.",
+      reasoning: "Frozen overall reasoning from first grade.",
       basis: "student_goals",
       sectionHashes: { body1: "a", intro: "b" },
       sections: [
-        { sectionKey: "body1", title: "B1", scorePercent: 50, note: "n", meetsBar: false, improvementHint: { structureNote: "s", leadIn: "l", exampleSentence: "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.", exampleProtected: false } },
-        { sectionKey: "intro", title: "I", scorePercent: 0, note: "empty", meetsBar: false, improvementHint: { structureNote: "s", leadIn: "l", exampleSentence: "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.", exampleProtected: false } },
+        {
+          sectionKey: "body1",
+          title: "B1",
+          scorePercent: 50,
+          note: "n",
+          meetsBar: false,
+          improvementHint: {
+            structureNote: "s",
+            leadIn: "l",
+            exampleSentence: duplicate,
+            exampleProtected: false,
+          },
+        },
+        {
+          sectionKey: "intro",
+          title: "I",
+          scorePercent: 40,
+          note: "n2",
+          meetsBar: false,
+          improvementHint: {
+            structureNote: "s",
+            leadIn: "l",
+            exampleSentence: duplicate,
+            exampleProtected: false,
+          },
+        },
       ],
     };
-    const finalized = finalizePauGradeSnapshot({
-      snapshot: stale,
+    const scored = [
+      {
+        sectionKey: "body1",
+        title: "B1",
+        scorePercent: 55,
+        note: "new",
+        meetsBar: false,
+        improvementHint: {
+          structureNote: "s",
+          leadIn: "l",
+          exampleSentence: duplicate,
+          exampleProtected: false,
+        },
+      },
+    ];
+    const merged = mergeIncrementalPauGrade({
+      prior,
+      scoredSections: scored,
+      changedSectionKeys: ["body1"],
+      currentHashes: { body1: "a2", intro: "b" },
+      keepPriorReasoning: true,
+    });
+    expect(merged.reasoning).toBe(prior.reasoning);
+    expect(merged.sections.find((row) => row.sectionKey === "intro")?.improvementHint?.exampleSentence).toBe(duplicate);
+    const deduped = dedupeImprovementHintsForSections({
+      snapshot: merged,
+      sectionKeysToRefresh: ["body1"],
       sectionMeta: [
         { key: "body1", kind: "body" },
         { key: "intro", kind: "intro" },
       ],
-      drafts: { body1: "Some text here.", intro: "" },
       thesis: "T",
       sentences: [],
     });
-    expect(finalized.graderVersion).toBe(PAU_GRADER_VERSION);
-    expect(finalized.sections[0]?.improvementHint?.exampleSentence).not.toBe(
-      finalized.sections[1]?.improvementHint?.exampleSentence,
-    );
-    expect(finalized.reasoning).toMatch(/empty \(0%\)/i);
-    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("snapshotNeedsFullRegrade");
+    expect(deduped.sections[0]?.improvementHint?.exampleSentence).not.toBe(duplicate);
+    expect(deduped.reasoning).toBe(prior.reasoning);
+    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("keepPriorReasoning");
+    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).not.toContain("graderVersion");
   });
 
   it("#261 first flow open reuses stored analysis when hashes match", () => {

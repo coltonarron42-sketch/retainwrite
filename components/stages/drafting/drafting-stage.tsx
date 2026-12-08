@@ -45,7 +45,7 @@ import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/
 import { commitSentence } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
-import { persistField } from "@/lib/papers/persist";
+import { isCoachingPastePersistError, persistField, persistFieldResult } from "@/lib/papers/persist";
 import { draftBoxText, draftWipKey, sectionContentKey } from "@/lib/papers/draft-box";
 import { resumeScreenAfterEdit, savedSectionText } from "@/lib/papers/student-paper";
 import { draftProgressLabel } from "@/lib/drafting/progress-label";
@@ -585,7 +585,7 @@ export function DraftingStage({
         editing: { key: focusSection, text: merged },
       });
       if (persist) {
-        const savedOk = await persistField(paperId, {
+        const saved = await persistFieldResult(paperId, {
           fieldKey: sectionContentKey(focusSection),
           text: merged,
           submitted: true,
@@ -595,7 +595,11 @@ export function DraftingStage({
             screen: screenAfter === "ready" ? "ready" : "drafting",
           },
         });
-        if (!savedOk) {
+        if (!saved.ok) {
+          if (isCoachingPastePersistError(saved.error)) {
+            setCoachingPasteError("Type your own words — don't paste the example.");
+            return;
+          }
           setError("Couldn't save this section. It is still in the box.");
           return;
         }
