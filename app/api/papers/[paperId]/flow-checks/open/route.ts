@@ -114,6 +114,10 @@ export async function POST(request: Request, ctx: Ctx) {
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
   const progress = progressWrite ?? parseFlowProgress(progressRow?.draft_text);
 
+  if (!analysis) {
+    return NextResponse.json({ error: "Flow analysis unavailable." }, { status: 500 });
+  }
+
   return NextResponse.json(
     buildFlowSessionView({
       analysis,
