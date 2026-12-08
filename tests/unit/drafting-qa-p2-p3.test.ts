@@ -7,8 +7,8 @@ import { bodySectionOrientation } from "@/lib/drafting/section-orientation";
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import { paperListStatus } from "@/lib/papers/status";
 import { flagReasonAllowed, normalizeFlowFlag } from "@/lib/flow-checks/flag-sanitize";
-import { coachingSuggestion } from "@/lib/flow-checks/reasons";
-import { partialCoachingPattern } from "@/lib/flow-checks/coaching-pattern";
+import { sanitizeCoachingExample } from "@/lib/flow-checks/coaching-pattern";
+import { coachingSuggestion, clientCoachingView } from "@/lib/flow-checks/reasons";
 import type { FlowFlag } from "@/lib/flow-checks/types";
 
 const sections = [
@@ -99,21 +99,22 @@ describe("QA #253 flow checks fix path", () => {
   });
 });
 
-describe("QA #254 coaching patterns", () => {
-  it("keeps owner framing with partial patterns only", () => {
-    const pattern = partialCoachingPattern("thesis_support");
-    expect(pattern).toMatch(/___/);
+describe("QA #254 coaching hints", () => {
+  it("keeps owner lead-in with complete example sentences (no blanks)", () => {
+    const example = sanitizeCoachingExample("thesis_support", null);
+    expect(example).not.toMatch(/___/);
     const flag: FlowFlag = {
       id: "t",
       type: "thesis_support",
       sectionKey: "body1",
       sentenceIndex: 0,
       reason: "needs support",
-      conceptExample: pattern ?? undefined,
+      conceptExample: example,
+      structureNote: "Claim in subject; proof in support.",
     };
-    const line = coachingSuggestion(flag);
-    expect(line).toMatch(/Consider how we could write it like this:/);
-    expect(line).toMatch(/___/);
+    expect(clientCoachingView(flag).leadIn).toMatch(/Consider how we could write it like this:/);
+    expect(coachingSuggestion(flag)).toMatch(/Consider how we could write it like this:/);
+    expect(coachingSuggestion(flag)).not.toMatch(/___/);
   });
 
   it("drops repeats thesis late in paper on intro sentences", () => {
@@ -134,7 +135,7 @@ describe("QA #254 coaching patterns", () => {
     };
     expect(flagReasonAllowed(bad, sentence)).toBe(false);
     expect(
-      normalizeFlowFlag(bad, [sentence], { intro: "intro" }),
+      normalizeFlowFlag(bad, [sentence], { intro: "intro" }, "Schools should start later."),
     ).toBeNull();
   });
 });

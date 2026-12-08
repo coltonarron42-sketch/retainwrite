@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 /**
  * Acceptance (e): no paste-blocking preventDefault on intake text fields.
+ * Flow checks may block pasting a shown coaching example only (see flow-checks-stage).
  * File drop-zones may still preventDefault on drag events for uploads.
  */
 const ROOTS = ["app", "components"];
@@ -31,6 +32,7 @@ describe("no paste blocks in intake", () => {
 
     const hits: string[] = [];
     for (const file of files) {
+      if (file.includes("flow-checks-stage.tsx")) continue;
       const text = readFileSync(file, "utf8");
       // PasteBlocked helper or onPaste that preventDefaults
       if (/function\s+PasteBlocked|PasteBlockedTextarea/.test(text)) {

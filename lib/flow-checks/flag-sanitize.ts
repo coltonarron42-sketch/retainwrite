@@ -1,6 +1,10 @@
 // SOP: coaching only, never generate submission text
 
-import { partialCoachingPattern } from "@/lib/flow-checks/coaching-pattern";
+import {
+  coachingStructureNote,
+  exampleOverlapsStudentTopic,
+  sanitizeCoachingExample,
+} from "@/lib/flow-checks/coaching-pattern";
 import { reasonForFlagType } from "@/lib/flow-checks/reasons";
 import { sectionKindOf } from "@/lib/drafting/section-kind";
 import type { FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
@@ -15,27 +19,45 @@ export function flagReasonAllowed(flag: FlowFlag, sentence: LocatedSentence | un
   return true;
 }
 
+function attachCoachingFields(
+  flag: FlowFlag,
+  example: string,
+  thesis: string,
+  sentences: LocatedSentence[],
+): FlowFlag {
+  const exampleOnTopic = exampleOverlapsStudentTopic(example, thesis, sentences);
+  const structureNote = coachingStructureNote(flag.type);
+  if (flag.type === "transition") {
+    return {
+      ...flag,
+      transitionHint: example,
+      structureNote,
+      exampleOnTopic,
+    };
+  }
+  return {
+    ...flag,
+    conceptExample: example,
+    structureNote,
+    exampleOnTopic,
+  };
+}
+
 export function normalizeFlowFlag(
   flag: FlowFlag,
   sentences: LocatedSentence[],
-  sectionKinds: Record<string, string>,
+  _sectionKinds: Record<string, string>,
+  thesis: string,
 ): FlowFlag | null {
   const sentence = sentences.find(
     (row) => row.sectionKey === flag.sectionKey && row.sentenceIndex === flag.sentenceIndex,
   );
   if (!flagReasonAllowed(flag, sentence)) return null;
-  const kind = sectionKinds[flag.sectionKey] ?? "body";
-  const pattern =
-    partialCoachingPattern(flag.type, flag.conceptExample) ??
-    partialCoachingPattern(flag.type, null);
+  const raw = flag.type === "transition" ? flag.transitionHint : flag.conceptExample;
+  const example = sanitizeCoachingExample(flag.type, raw);
   return {
-    ...flag,
+    ...attachCoachingFields(flag, example, thesis, sentences),
     reason: flag.reason?.trim() || reasonForFlagType(flag.type),
-    transitionHint:
-      flag.type === "transition"
-        ? flag.transitionHint?.trim() || "Bridge from the last section with a quick look back, then your next point."
-        : undefined,
-    conceptExample: flag.type !== "transition" ? pattern ?? undefined : undefined,
   };
 }
 
@@ -43,8 +65,9 @@ export function normalizeFlowFlags(
   flags: FlowFlag[],
   sentences: LocatedSentence[],
   sectionKinds: Record<string, string>,
+  thesis: string,
 ): FlowFlag[] {
   return flags
-    .map((flag) => normalizeFlowFlag(flag, sentences, sectionKinds))
+    .map((flag) => normalizeFlowFlag(flag, sentences, sectionKinds, thesis))
     .filter((flag): flag is FlowFlag => Boolean(flag));
 }

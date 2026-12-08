@@ -2,7 +2,7 @@
 
 import type { FlowChecksProgress, FlowFlag, FlagResolution, LocatedSentence } from "@/lib/flow-checks/types";
 import { sentenceContextWindow } from "@/lib/flow-checks/context";
-import { coachingSuggestion } from "@/lib/flow-checks/reasons";
+import { clientCoachingView, coachingSuggestion } from "@/lib/flow-checks/reasons";
 
 export function emptyFlowProgress(): FlowChecksProgress {
   return { v: 1, resolved: {} };
@@ -94,16 +94,25 @@ export function clientFlagView(
   type: FlowFlag["type"];
   reason: string;
   suggestion: string | null;
+  structureNote: string | null;
+  leadIn: string | null;
+  exampleSentence: string | null;
+  exampleProtected: boolean;
   sectionKey: string;
   sectionTitle: string;
   context: { prev?: string; current: string; next?: string };
 } {
   const meta = sentences.find((row) => row.sectionKey === flag.sectionKey && row.sentenceIndex === flag.sentenceIndex);
+  const coaching = clientCoachingView(flag);
   return {
     id: flag.id,
     type: flag.type,
     reason: flag.reason,
     suggestion: coachingSuggestion(flag),
+    structureNote: coaching.structureNote,
+    leadIn: coaching.leadIn,
+    exampleSentence: coaching.exampleSentence,
+    exampleProtected: coaching.protectExample,
     sectionKey: flag.sectionKey,
     sectionTitle: meta?.sectionTitle ?? flag.sectionKey,
     context: sentenceContextWindow(sentences, flag),
