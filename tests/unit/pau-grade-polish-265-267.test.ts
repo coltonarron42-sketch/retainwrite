@@ -29,7 +29,6 @@ describe("Pau grade polish #265–#267", () => {
       kind: "conclusion",
       thesis: "Schools should start later.",
       sentences: [],
-      modelExample: conclusionAdvice,
     });
     expect(conclusionHint.exampleSentence).not.toMatch(/^always\b/i);
     expect(conclusionHint.exampleSentence).toMatch(/[.!?]$/);
@@ -48,9 +47,9 @@ describe("Pau grade polish #265–#267", () => {
       kind: "body",
       thesis: "Schools should start later.",
       sentences,
-      modelExample: bad,
     });
     expect(hint.exampleSentence).not.toMatch(/^imagine/i);
+    expect(hint.exampleSentence).not.toBe(bad);
   });
 
   it("#265 protected on-topic examples are passed to drafting paste guard", () => {

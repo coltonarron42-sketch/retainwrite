@@ -55,7 +55,7 @@ describe("Pau grade #259", () => {
   });
 
   it("3) improvement hints follow flow coaching rules", () => {
-    const hint = improvementHintForSection({ kind: "body", thesis: "sleep", sentences: [], modelExample: null });
+    const hint = improvementHintForSection({ kind: "body", thesis: "sleep", sentences: [] });
     expect(hint.leadIn).toMatch(/Consider how we could write it like this:/);
     expect(hint.structureNote.length).toBeGreaterThan(10);
     expect(hint.exampleSentence.split(/\s+/).length).toBeGreaterThanOrEqual(6);

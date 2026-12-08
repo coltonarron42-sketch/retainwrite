@@ -84,6 +84,17 @@ export function exampleOverlapsStudentTopic(
   return hits >= 2;
 }
 
+/** Declarative, subject-led coaching examples suitable for the Pau grade pool. */
+export function isCuratedCoachingPoolSentence(text: string): boolean {
+  const trimmed = text.trim();
+  if (hintSentenceInvalid(trimmed)) return false;
+  return /^(?:this|that|these|those|the|a|an|it|they|each|every|its|because|after|instead|first|when|while|although|if|since|as|one|two|three|she|he|we|they|my|our|their|his|her)\b/i.test(
+    trimmed,
+  );
+}
+
+export const CURATED_OFF_TOPIC_COACHING_POOL = Object.values(OFF_TOPIC_COACHING_EXAMPLES);
+
 export function sanitizeCoachingExample(type: FlowFlagType, raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? "";
   if (!hintSentenceInvalid(trimmed)) return trimmed;

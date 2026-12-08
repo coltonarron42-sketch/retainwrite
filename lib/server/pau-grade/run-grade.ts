@@ -48,7 +48,7 @@ async function gradeWithModel(input: {
   const res = await grokChatJson({
     model: MODEL_FAST,
     system:
-      "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences for the student. improvementExample must be a complete off-topic coaching sentence when score < 85.",
+      "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.",
     user: `${basisText}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${corpus.slice(0, 6000)}`,
     reasoningEffort: "none",
     timeoutMs: 10_000,
@@ -70,7 +70,6 @@ async function gradeWithModel(input: {
                 sectionKey: { type: "string" },
                 scorePercent: { type: "integer" },
                 note: { type: "string" },
-                improvementExample: { type: "string" },
               },
             },
           },
@@ -146,7 +145,6 @@ async function gradeWithModel(input: {
           kind: section.kind,
           thesis: input.thesis,
           sentences,
-          modelExample: modeled.improvementExample,
           sectionIndex: index,
           usedExamples,
         });
