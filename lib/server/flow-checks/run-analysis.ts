@@ -18,6 +18,7 @@ const FLAG_TYPES: FlowFlagType[] = [
 async function analyzeWithModel(input: {
   sentences: LocatedSentence[];
   thesis: string;
+  timeoutMs?: number;
 }): Promise<FlowFlag[] | null> {
   const corpus = input.sentences
     .map((row) => `[${row.sectionKey}#${row.sentenceIndex}] ${row.text}`)
@@ -31,7 +32,7 @@ async function analyzeWithModel(input: {
     ].join(" "),
     user: `Thesis: ${input.thesis.slice(0, 400)}\n\nSentences:\n${corpus.slice(0, 6000)}`,
     reasoningEffort: "none",
-    timeoutMs: 8_000,
+    timeoutMs: input.timeoutMs ?? 8_000,
     jsonSchema: {
       name: "flow_flags",
       schema: {
@@ -78,12 +79,27 @@ async function analyzeWithModel(input: {
   }
 }
 
-export async function runFlowAnalysis(input: {
+/** Fast first paint for flow checks open (heuristic only). */
+export function runFlowAnalysisHeuristic(input: {
   sentences: LocatedSentence[];
   thesis: string;
   sectionKinds: Record<string, string>;
-}): Promise<FlowAnalysis> {
-  const modeled = await analyzeWithModel(input);
+}): FlowAnalysis {
+  const raw = analyzeFlowHeuristic(input);
+  const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
+  const ordered = orderFlowFlags(flags, input.sentences);
+  return { v: 1, flags: ordered, at: Date.now() };
+}
+
+export async function runFlowAnalysis(
+  input: {
+    sentences: LocatedSentence[];
+    thesis: string;
+    sectionKinds: Record<string, string>;
+  },
+  opts?: { modelTimeoutMs?: number },
+): Promise<FlowAnalysis> {
+  const modeled = await analyzeWithModel({ sentences: input.sentences, thesis: input.thesis, timeoutMs: opts?.modelTimeoutMs });
   const raw = modeled?.length ? modeled : analyzeFlowHeuristic(input);
   const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
   const ordered = orderFlowFlags(flags, input.sentences);

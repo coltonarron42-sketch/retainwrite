@@ -30,8 +30,14 @@ import {
   CLOSING_PRIMARY_LABEL,
 } from "@/lib/drafting/closing-offer";
 import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
-import { FLOW_CHECKS_SCREEN, ideaIntentsForSection, resumeAfterDraftSave } from "@/lib/drafting/write-order";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import {
+  draftingSectionAllowed,
+  FLOW_CHECKS_SCREEN,
+  ideaIntentsForSection,
+  resumeAfterDraftSave,
+  studentDraftText,
+  type DraftSectionRow,
+} from "@/lib/drafting/write-order";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
@@ -78,6 +84,8 @@ type Props = {
   keepReady?: boolean;
   /** Matches the paper's real status. Ready is never shown as Drafting. */
   stageLabel?: string;
+  /** Shown when a locked tab redirected the student to another section. */
+  lockedTabNote?: string | null;
   /** Saved section text. Absent until this section has been saved. An empty string is a cleared section. */
   savedContent?: string | null;
   /** Confirmed sections, so a save can put the paper back to Ready when every one has text. */
@@ -115,6 +123,7 @@ export function DraftingStage({
   persistProgress = true,
   keepReady = false,
   stageLabel = "Drafting",
+  lockedTabNote = null,
   savedContent,
   sectionFacts = [],
   savedDrafts = {},
@@ -161,7 +170,8 @@ export function DraftingStage({
     focusSection && sectionFacts.length
       ? resumeScreenAfterEdit(sectionFacts, savedDrafts, { key: boxSection, text: draft })
       : null;
-  const showReady = editScreen ? editScreen === "ready" : keepReady;
+  const showReady = focusSection ? false : editScreen ? editScreen === "ready" : keepReady;
+  const statusEyebrow = focusSection ? "Drafting" : showReady ? "Ready" : stageLabel;
   const [orientation, setOrientation] = useState<string[]>([]);
   const [committedSectionText, setCommittedSectionText] = useState(() => initialSectionSaved);
   const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
@@ -330,6 +340,14 @@ export function DraftingStage({
     });
   }
 
+  function rowDraftProse(sectionKey: string): string {
+    if (focusSection) {
+      if (sectionKey === focusSection) return sectionProse(sectionKey);
+      return studentDraftText(localSectionDrafts, sectionKey);
+    }
+    return (saved[sectionKey] ?? []).join(" ");
+  }
+
   function sectionProse(sectionKey: string): string {
     if (focusSection === sectionKey) {
       const base = committedSectionText;
@@ -473,19 +491,20 @@ export function DraftingStage({
   }, [paperId, current?.key, noteKey]);
   const skeleton = buildSkeleton(
     plan.map((row) => {
-      const prose = focusSection ? sectionProse(row.key) : (saved[row.key] ?? []).join(" ");
+      const prose = rowDraftProse(row.key);
       return {
         key: row.key,
         title: row.title,
         notes: row.notes,
-        sentences: focusSection
-          ? prose.trim()
-            ? prose.split(/\n/).filter(Boolean)
-            : []
-          : (saved[row.key] ?? []),
+        sentences: prose.trim() ? prose.split(/\n/).filter(Boolean) : [],
       };
     }),
   );
+
+  function sectionTabAllowed(sectionKey: string, kind: string): boolean {
+    const rows: DraftSectionRow[] = draftRowsFromFacts();
+    return draftingSectionAllowed({ key: sectionKey, kind }, rows, localSectionDrafts);
+  }
 
   if (!current) return null;
 
@@ -692,27 +711,44 @@ export function DraftingStage({
         ))}
       </div>
       <nav aria-label="Paper progress" className="mb-4">
-        {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, showReady) ? (
-          <p className="sr-only">{draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, showReady)}</p>
+        {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady) ? (
+          <p className="sr-only">
+            {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady)}
+          </p>
         ) : null}
         {focusSection ? (
           <div className="flex h-2 w-full gap-1">
-            {skeleton.map((block) => (
-              <Link
-                key={block.key}
-                href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(block.key)}`}
-                aria-label={block.label}
-                aria-current={block.key === activeSectionKey ? "step" : undefined}
-                className={`h-2 flex-1 rounded-full ${
-                  block.key === activeSectionKey
-                    ? "bg-rw-teal"
-                    : block.status === "drafted"
-                      ? "bg-rw-teal/60"
-                      : "bg-rw-ink/20"
-                }`}
-                data-draft-section-tab={block.key}
-              />
-            ))}
+            {skeleton.map((block) => {
+              const meta = plan.find((row) => row.key === block.key);
+              const allowed = sectionTabAllowed(block.key, meta?.kind ?? "body");
+              const className = `h-2 flex-1 rounded-full ${
+                block.key === activeSectionKey
+                  ? "bg-rw-teal"
+                  : block.status === "drafted"
+                    ? "bg-rw-teal/60"
+                    : "bg-rw-ink/20"
+              }`;
+              if (!allowed) {
+                return (
+                  <span
+                    key={block.key}
+                    aria-label={`${block.label} (locked)`}
+                    className={`${className} opacity-40`}
+                    data-draft-section-tab-locked={block.key}
+                  />
+                );
+              }
+              return (
+                <Link
+                  key={block.key}
+                  href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(block.key)}`}
+                  aria-label={block.label}
+                  aria-current={block.key === activeSectionKey ? "step" : undefined}
+                  className={className}
+                  data-draft-section-tab={block.key}
+                />
+              );
+            })}
           </div>
         ) : (
           <button
@@ -734,8 +770,13 @@ export function DraftingStage({
       {screen === "zoomed_in" || screen === "jump_edit" ? (
         <section className="mx-auto max-w-xl space-y-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-rw-teal" data-edit-status>
-            {showReady ? "Ready" : stageLabel}
+            {statusEyebrow}
           </p>
+          {lockedTabNote ? (
+            <p className="text-sm text-rw-ink/80" data-draft-locked-tab>
+              {lockedTabNote}
+            </p>
+          ) : null}
           <h1 className="font-display text-3xl text-rw-ink">{current.title}</h1>
           {jumpBack != null ? (
             <Button type="button" variant="outline" onClick={() => { setIndex(jumpBack); setJumpBack(null); setScreen("zoomed_in"); }}>

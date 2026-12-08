@@ -101,11 +101,10 @@ describe("A2 drafting order", () => {
         editing: { key: "end", text: "Only one sentence here." },
       }),
     ).toBe("drafting");
-    const saveBlock = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").slice(
-      readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").indexOf("if (focusSection)"),
-      readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8").indexOf("const editingLocked"),
-    );
-    expect(saveBlock).not.toContain("flow-checks");
+    const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
+    const saveStart = stage.indexOf("async function saveSentence()");
+    const saveEnd = stage.indexOf("async function finishParagraph()");
+    expect(stage.slice(saveStart, saveEnd)).not.toContain("/flow-checks");
   });
 });
 
@@ -114,7 +113,9 @@ describe("A3 no lock or length gate on skeleton drafting", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toMatch(/!focusSection \? \(/);
     expect(stage).toContain("data-check-flow");
-    expect(stage).not.toMatch(/if \(focusSection\)[\s\S]*?flow-checks[\s\S]*?const editingLocked/);
+    const saveStart = stage.indexOf("async function saveSentence()");
+    const saveEnd = stage.indexOf("async function finishParagraph()");
+    expect(stage.slice(saveStart, saveEnd)).not.toContain("goToFlowChecks");
   });
 });
 

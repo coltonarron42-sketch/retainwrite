@@ -125,7 +125,7 @@ describe("A7 pau_grade resume and route", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).toContain("PAU_GRADE_SCREEN");
     expect(advance).toContain("/pau-grade");
-    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("Pau's grade");
+    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
   });
 });
 

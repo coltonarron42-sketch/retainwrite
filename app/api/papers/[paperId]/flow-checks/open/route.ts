@@ -7,7 +7,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
-import { runFlowAnalysis } from "@/lib/server/flow-checks/run-analysis";
+import { runFlowAnalysis, runFlowAnalysisHeuristic } from "@/lib/server/flow-checks/run-analysis";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -68,8 +68,11 @@ export async function POST(request: Request, ctx: Ctx) {
   const { sentences, thesis, sectionKinds } = paperCtx;
   let analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) {
-    analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds });
+    analysis = runFlowAnalysisHeuristic({ sentences, thesis, sectionKinds });
     await writeFlowAnalysis(paperId, user.id, analysis);
+    void runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 }).then((upgraded) =>
+      writeFlowAnalysis(paperId, user.id, upgraded),
+    );
   }
 
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);

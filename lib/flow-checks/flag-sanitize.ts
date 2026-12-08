@@ -53,6 +53,10 @@ export function normalizeFlowFlag(
     (row) => row.sectionKey === flag.sectionKey && row.sentenceIndex === flag.sentenceIndex,
   );
   if (!flagReasonAllowed(flag, sentence)) return null;
+  if (flag.type === "choppy_order" && sentence && sentence.text.split(/\s+/).length >= 10) {
+    const reason = flag.reason.toLowerCase();
+    if (/before|after|appears/.test(reason) && /\bexample\b/i.test(sentence.text)) return null;
+  }
   const raw = flag.type === "transition" ? flag.transitionHint : flag.conceptExample;
   const example = sanitizeCoachingExample(flag.type, raw);
   return {

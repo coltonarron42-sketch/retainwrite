@@ -36,9 +36,8 @@ describe("opening the draft page", () => {
     const mine = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(paperPage).toContain("hasDraft: Object.keys(portal.drafts).length > 0");
     expect(paperPage).toContain("emptySection: emptyConfirmedTitles(portal.sections, portal.drafts).length > 0");
-    expect(draftPage).toContain("hasDraft: Object.keys(portal.drafts).length > 0");
-    expect(draftPage).toContain("emptySection,");
-    expect(draftPage).toContain('keepReady={portal.paper.resume?.screen === "ready" && !emptySection}');
+    expect(draftPage).toContain('stageLabel="Drafting"');
+    expect(draftPage).toContain("keepReady={false}");
     expect(mine).toContain("emptySection: Boolean(paper.empty_titles?.length)");
     const load = readFileSync("lib/papers/load.ts", "utf8");
     expect(load).toContain('key.endsWith(":wip")');

@@ -1,20 +1,19 @@
 import { notFound, redirect } from "next/navigation";
 import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { requireUser } from "@/lib/auth/require-user";
-import { draftingSectionAllowed, planForDrafting } from "@/lib/drafting/write-order";
+import { defaultDraftSectionKey, draftingSectionAllowed, planForDrafting } from "@/lib/drafting/write-order";
 import { loadPaperPortal } from "@/lib/papers/load";
-import { editPageLabel } from "@/lib/papers/status";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 
 type Props = {
   params: Promise<{ paperId: string }>;
-  searchParams: Promise<{ section?: string }>;
+  searchParams: Promise<{ section?: string; locked?: string }>;
 };
 
 /** Sentence-by-sentence drafting for one locked section. Not a later product stage. */
 export default async function DraftSectionPage({ params, searchParams }: Props) {
   const { paperId } = await params;
-  const { section } = await searchParams;
+  const { section, locked: lockedQuery } = await searchParams;
   const access = await requireUser(`/app/papers/${paperId}/draft`);
   if (access.kind !== "user") redirect(`/app/papers/${paperId}`);
   if (!section) redirect(`/app/papers/${paperId}`);
@@ -36,8 +35,21 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
   }));
   const paragraphs = planForDrafting(facts);
   if (!draftingSectionAllowed({ key: target.key, kind: target.kind }, facts, portal.drafts)) {
+    const next = defaultDraftSectionKey({ sections: facts, drafts: portal.drafts });
+    if (next && next !== target.key) {
+      redirect(
+        `/app/papers/${paperId}/draft?section=${encodeURIComponent(next)}&locked=${encodeURIComponent(target.key)}`,
+      );
+    }
     redirect(`/app/papers/${paperId}`);
   }
+
+  const lockedKey = typeof lockedQuery === "string" && lockedQuery.trim() ? lockedQuery.trim() : null;
+  const lockedSection = lockedKey ? locked.find((item) => item.key === lockedKey) : null;
+  const lockedTabNote =
+    lockedSection && lockedSection.key !== target.key
+      ? `${(lockedSection.skeletonTitle || lockedSection.title).replace(/\s+/g, " ").trim()} unlocks after every body section has your words. You're on ${(target.skeletonTitle || target.title).replace(/\s+/g, " ").trim()} now.`
+      : null;
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-6 py-8 font-ds-sans">
@@ -56,7 +68,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           paperStage={portal.paper.current_stage}
           exitHref="/app"
           persistProgress={false}
-          keepReady={portal.paper.resume?.screen === "ready" && !emptySection}
+          keepReady={false}
           savedContent={
             Object.prototype.hasOwnProperty.call(portal.drafts, target.key) ? portal.drafts[target.key] : undefined
           }
@@ -66,10 +78,8 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
             ideas: item.ideas,
           }))}
           savedDrafts={portal.drafts}
-          stageLabel={editPageLabel(portal.paper, {
-            hasDraft: Object.keys(portal.drafts).length > 0,
-            emptySection,
-          })}
+          stageLabel="Drafting"
+          lockedTabNote={lockedTabNote}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),
