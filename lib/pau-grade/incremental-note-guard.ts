@@ -47,10 +47,22 @@ export function applyNeutralNotesForStaleSections(input: {
   });
 }
 
+const MEETS_BAR = 85;
+
+/** Apply retry notes only; first-pass score and hints stay for grade stability. */
 export function mergeRetriedSectionRows(
   base: PauGradeSectionResult[],
   retry: PauGradeSectionResult[],
 ): PauGradeSectionResult[] {
   const byKey = new Map(retry.map((row) => [row.sectionKey, row]));
-  return base.map((row) => byKey.get(row.sectionKey) ?? row);
+  return base.map((row) => {
+    const retried = byKey.get(row.sectionKey);
+    if (!retried) return row;
+    const note = retried.note?.trim() || row.note;
+    return {
+      ...row,
+      note,
+      meetsBar: row.scorePercent >= MEETS_BAR,
+    };
+  });
 }

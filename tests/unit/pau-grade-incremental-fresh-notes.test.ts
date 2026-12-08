@@ -123,7 +123,8 @@ describe("incremental fresh notes after edit", () => {
     };
     const merged = mergeRetriedSectionRows(scored, [retryRow]);
     expect(merged[0]?.note).toContain("third sentence");
-    expect(merged[0]?.scorePercent).toBe(30);
+    expect(merged[0]?.scorePercent).toBe(25);
+    expect(merged[0]?.improvementHint).toBe(scored[0]?.improvementHint);
   });
 
   it("(d) unchanged sections keep prior score and note after merge", () => {
