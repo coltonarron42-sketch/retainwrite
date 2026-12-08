@@ -30,6 +30,7 @@ import {
   CLOSING_PRIMARY_LABEL,
 } from "@/lib/drafting/closing-offer";
 import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
+import { showDraftingFlowRecheck } from "@/lib/drafting/flow-recheck";
 import {
   draftingSectionAllowed,
   FLOW_CHECKS_SCREEN,
@@ -94,6 +95,8 @@ type Props = {
   savedDrafts?: Record<string, string | null | undefined>;
   /** Pau grade examples that must not be pasted into this section's draft. */
   blockedCoachingExamples?: string[];
+  /** Prior flow-check analysis exists (re-check after edits). */
+  hasStoredFlowAnalysis?: boolean;
 };
 
 type Saved = Record<string, string[]>;
@@ -132,6 +135,7 @@ export function DraftingStage({
   sectionFacts = [],
   savedDrafts = {},
   blockedCoachingExamples = [],
+  hasStoredFlowAnalysis = false,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -445,6 +449,26 @@ export function DraftingStage({
       suppressPrompts,
     });
   }, [focusSection, current, suppressPrompts, committedSectionText, draft, localSectionDrafts, sectionFacts, sections]);
+  const flowRecheckVisible = useMemo(() => {
+    if (!focusSection) return false;
+    const rows = draftRowsFromFacts();
+    const mergedDrafts = { ...localSectionDrafts, [focusSection]: sectionProse(focusSection) };
+    return showDraftingFlowRecheck({
+      focusSection,
+      sections: rows,
+      drafts: mergedDrafts,
+      hasStoredAnalysis: hasStoredFlowAnalysis,
+      sectionHasText: sectionProse(focusSection).trim().length > 0,
+    });
+  }, [
+    focusSection,
+    hasStoredFlowAnalysis,
+    committedSectionText,
+    draft,
+    localSectionDrafts,
+    sectionFacts,
+    sections,
+  ]);
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
     id: `${current?.key ?? "p"}-${ideaIndex}`,
@@ -965,6 +989,16 @@ export function DraftingStage({
                 </p>
               ) : null}
               <SaveStatus status={draftStatus} />
+              {flowRecheckVisible && focusSection && !closingOffer ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-check-flow-recheck
+                  onClick={() => void goToFlowChecks(focusSection)}
+                >
+                  {CLOSING_PRIMARY_LABEL}
+                </Button>
+              ) : null}
               {flowChecksLinkVisible && focusSection ? (
                 <button
                   type="button"

@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
+import { latestSnapshot } from "@/lib/pau-grade/client-view";
+import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -15,7 +18,9 @@ export async function GET(request: Request, ctx: Ctx) {
   if (!z.string().uuid().safeParse(paperId).success) {
     return NextResponse.json({ error: "Invalid paper id" }, { status: 400 });
   }
-  const format = new URL(request.url).searchParams.get("format");
+  const url = new URL(request.url);
+  const format = url.searchParams.get("format");
+  const withGrade = url.searchParams.get("withGrade") === "1";
   if (format !== "docx" && format !== "pdf") {
     return NextResponse.json({ error: "Use format=docx or format=pdf" }, { status: 400 });
   }
@@ -38,7 +43,7 @@ export async function GET(request: Request, ctx: Ctx) {
     portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
       ? portal.requirements.citationStyle.value
       : portal.requirements?.citationStyleOther || portal.paper.citation_style;
-  const paper = studentPaperFromSaved({
+  let paper = studentPaperFromSaved({
     title: portal.paper.title,
     studentName,
     course: portal.requirements?.course.value || portal.paper.course,
@@ -53,7 +58,12 @@ export async function GET(request: Request, ctx: Ctx) {
       status: section.status,
     })),
     drafts: portal.drafts,
+    studentSavedOnly: true,
   });
+  if (withGrade) {
+    const snapshot = latestSnapshot(await readPauGradeHistory(paperId, user.id));
+    if (snapshot) paper = studentPaperWithPauGrade(paper, snapshot);
+  }
   const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
   const type =
     format === "docx"

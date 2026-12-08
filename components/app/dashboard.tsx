@@ -144,15 +144,14 @@ export function Dashboard({
                       View grade
                     </Link>
                   ) : null}
-                  {paper.latest_grade_percent != null || dashboardDraftHref(paper) || paper.has_draft ? (
-                    <div data-paper-export={paper.latest_grade_percent != null ? "graded" : undefined}>
-                      <ExportActions
-                        paperId={paper.id}
-                        emptyTitles={paper.empty_titles ?? []}
-                        labels={{ docx: "Word", pdf: "PDF" }}
-                      />
-                    </div>
-                  ) : null}
+                  <div data-paper-export={paper.latest_grade_percent != null ? "graded" : undefined}>
+                    <ExportActions
+                      paperId={paper.id}
+                      emptyTitles={paper.empty_titles ?? []}
+                      labels={{ docx: "Word", pdf: "PDF" }}
+                      withGrade={paper.latest_grade_percent != null}
+                    />
+                  </div>
                 </div>
               ) : null}
             </li>

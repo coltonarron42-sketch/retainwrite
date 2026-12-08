@@ -110,6 +110,8 @@ export function studentPaperFromSaved(input: {
   assignmentText?: string | null;
   sections: SavedDraftSection[];
   drafts: Record<string, string | null | undefined>;
+  /** Export: never substitute locked idea sentences for missing autosaves. */
+  studentSavedOnly?: boolean;
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
@@ -118,8 +120,14 @@ export function studentPaperFromSaved(input: {
       section.status && section.status !== "confirmed"
         ? ""
         : savedSectionText(confirmedNotes(section.ideas).join("\n"));
-    // A saved edit is the section, even when the student cleared it. Notes fill in only before any save.
-    const text = typeof saved === "string" ? savedSectionText(saved) : locked;
+    const text =
+      input.studentSavedOnly && section.status === "confirmed"
+        ? typeof saved === "string"
+          ? savedSectionText(saved)
+          : ""
+        : typeof saved === "string"
+          ? savedSectionText(saved)
+          : locked;
     const confirmed = section.status === "confirmed";
     if (!text && !confirmed) continue;
     const title = section.title.replace(/\s+/g, " ").trim() || section.key;

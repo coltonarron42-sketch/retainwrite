@@ -2,8 +2,10 @@ import {
   COACHING_CONCEPT_LEAD_IN,
   coachingStructureNote,
   exampleOverlapsStudentTopic,
+  hintSentenceInvalid,
   sanitizeCoachingExample,
 } from "@/lib/flow-checks/coaching-pattern";
+import { rotatedOffTopicExample } from "@/lib/pau-grade/example-rotation";
 import type { FlowFlagType } from "@/lib/flow-checks/types";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
 import type { PauGradeImprovementHint } from "@/lib/pau-grade/types";
@@ -19,9 +21,17 @@ export function improvementHintForSection(input: {
   thesis: string;
   sentences: LocatedSentence[];
   modelExample?: string | null;
+  sectionIndex?: number;
+  usedExamples?: Set<string>;
 }): PauGradeImprovementHint {
   const type = hintTypeForSectionKind(input.kind);
-  const exampleSentence = sanitizeCoachingExample(type, input.modelExample);
+  const trimmed = input.modelExample?.trim() ?? "";
+  const used = input.usedExamples ?? new Set<string>();
+  const index = input.sectionIndex ?? 0;
+  const exampleSentence = !trimmed || hintSentenceInvalid(trimmed)
+    ? rotatedOffTopicExample(type, index, used)
+    : sanitizeCoachingExample(type, input.modelExample);
+  if (!hintSentenceInvalid(exampleSentence)) used.add(exampleSentence);
   return {
     structureNote: coachingStructureNote(type),
     leadIn: COACHING_CONCEPT_LEAD_IN,
