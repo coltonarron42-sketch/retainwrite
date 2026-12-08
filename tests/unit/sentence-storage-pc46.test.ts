@@ -13,8 +13,10 @@ import {
 } from "@/lib/papers/sentence-records";
 import {
   nextSentenceStoreForSectionSave,
+  proseEndsWithCommittedSentence,
   reconcileSentenceStoreWithPlainText,
   sectionKeyFromContentFieldKey,
+  sentenceStoreAfterSectionProseUpdate,
 } from "@/lib/papers/section-sentence-save";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
 
@@ -95,7 +97,7 @@ describe("PC-46 sentence storage", () => {
     expect(sectionKeyFromContentFieldKey(sectionSentencesKey(sectionKey))).toBeNull();
     const store = nextSentenceStoreForSectionSave({
       existingStoreRaw: null,
-      legacyPlainText: "",
+      proseBeforeSave: "",
       sentenceCommit: { text: "Hello.", sourceIdeaIds: ["intro:0"] },
       fullPlainText: "Hello.",
     });
@@ -106,6 +108,60 @@ describe("PC-46 sentence storage", () => {
       { field_key: sectionSentencesKey(sectionKey), draft_text: encoded },
     ];
     expect(paperDraftsFromRows(rows).intro).toBe("Hello.");
+  });
+
+  it("seeds legacy prose before first sentenceCommit and keeps first-two ids", () => {
+    const before = "Alpha is first. Beta is second.";
+    const legacySeed = sentenceStoreFromLegacyPlainText(before);
+    const commit = "Gamma is third.";
+    const full = `${before} ${commit}`;
+    const store = nextSentenceStoreForSectionSave({
+      existingStoreRaw: null,
+      proseBeforeSave: before,
+      sentenceCommit: { text: commit, sourceIdeaIds: ["body1:2"] },
+      fullPlainText: full,
+    });
+    expect(store.sentences).toHaveLength(3);
+    expect(store.sentences.map((row) => row.order)).toEqual([0, 1, 2]);
+    expect(store.sentences[0]?.text).toBe(legacySeed.sentences[0]?.text);
+    expect(store.sentences[1]?.text).toBe(legacySeed.sentences[1]?.text);
+    const id0 = store.sentences[0]!.id;
+    const id1 = store.sentences[1]!.id;
+    const again = reconcileSentenceStoreWithPlainText(store, full);
+    expect(again.sentences[0]?.id).toBe(id0);
+    expect(again.sentences[1]?.id).toBe(id1);
+    expect(store.sentences[2]?.text).toContain("Gamma");
+  });
+
+  it("reconciles instead of duplicating when full prose already ends with the commit", () => {
+    const before = "One. Two.";
+    const commit = "Three.";
+    const full = `${before} ${commit}`;
+    expect(proseEndsWithCommittedSentence(before, commit)).toBe(false);
+    expect(proseEndsWithCommittedSentence(`${before} ${commit}`, commit)).toBe(true);
+    const store = nextSentenceStoreForSectionSave({
+      existingStoreRaw: null,
+      proseBeforeSave: before,
+      sentenceCommit: { text: commit, sourceIdeaIds: [] },
+      fullPlainText: full,
+    });
+    expect(store.sentences).toHaveLength(3);
+    expect(store.sentences.filter((row) => row.text.includes("Three"))).toHaveLength(1);
+  });
+
+  it("flow-checks fix path reconciles sentence records and preserves unchanged ids", () => {
+    const original = sentenceStoreFromLegacyPlainText("One. Two. Three.");
+    original.sentences[0]!.sourceIdeaIds = ["body1:0"];
+    const encoded = encodeSectionSentenceStore(original);
+    const fixedProse = "One fixed. Two. Three.";
+    const updated = sentenceStoreAfterSectionProseUpdate({
+      existingStoreRaw: encoded,
+      updatedPlainText: fixedProse,
+    });
+    expect(updated.sentences[0]?.text).toBe("One fixed.");
+    expect(updated.sentences[0]?.id).toBe(original.sentences[0]?.id);
+    expect(updated.sentences[0]?.sourceIdeaIds).toEqual(["body1:0"]);
+    expect(updated.sentences[1]?.id).toBe(original.sentences[1]?.id);
   });
 
   it("reconciles bulk section text while preserving known source links", () => {

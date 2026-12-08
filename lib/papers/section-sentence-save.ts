@@ -50,28 +50,49 @@ export function reconcileSentenceStoreWithPlainText(
 
 export type SentenceCommitInput = { text: string; sourceIdeaIds?: string[] };
 
+export function proseEndsWithCommittedSentence(fullPlainText: string, commitText: string): boolean {
+  const prose = savedSectionText(fullPlainText);
+  const commit = commitText.replace(/\s+/g, " ").trim();
+  if (!commit || !prose) return false;
+  if (prose === commit) return true;
+  return prose.endsWith(` ${commit}`);
+}
+
 export function nextSentenceStoreForSectionSave(input: {
   existingStoreRaw: string | null | undefined;
-  legacyPlainText: string;
+  /** Prior `draft:{sectionKey}` text before this autosave (for legacy seeding). */
+  proseBeforeSave: string;
   sentenceCommit?: SentenceCommitInput | null;
   fullPlainText: string;
 }): SectionSentenceStore {
   let store = parseSectionSentenceStore(input.existingStoreRaw);
-  if (!store) {
-    store = input.sentenceCommit?.text?.trim()
-      ? emptySentenceStore()
-      : input.legacyPlainText.trim()
-        ? sentenceStoreFromLegacyPlainText(input.legacyPlainText)
-        : emptySentenceStore();
+  if (!store && input.proseBeforeSave.trim()) {
+    store = sentenceStoreFromLegacyPlainText(input.proseBeforeSave);
   }
+  if (!store) store = emptySentenceStore();
 
-  if (input.sentenceCommit?.text?.trim()) {
+  const commitText = input.sentenceCommit?.text?.trim();
+  if (commitText) {
+    if (proseEndsWithCommittedSentence(input.proseBeforeSave, commitText)) {
+      return reconcileSentenceStoreWithPlainText(store, input.fullPlainText);
+    }
     return appendSentenceRecord(store, {
-      text: input.sentenceCommit.text,
+      text: commitText,
       sourceIdeaIds: input.sentenceCommit.sourceIdeaIds,
     });
   }
   return reconcileSentenceStoreWithPlainText(store, input.fullPlainText);
+}
+
+/** After section prose changes (e.g. flow-checks fix), refresh records without losing stable ids/links. */
+export function sentenceStoreAfterSectionProseUpdate(input: {
+  existingStoreRaw: string | null | undefined;
+  updatedPlainText: string;
+}): SectionSentenceStore {
+  const store =
+    parseSectionSentenceStore(input.existingStoreRaw) ??
+    (input.updatedPlainText.trim() ? sentenceStoreFromLegacyPlainText(input.updatedPlainText) : emptySentenceStore());
+  return reconcileSentenceStoreWithPlainText(store, input.updatedPlainText);
 }
 
 export function sentenceAutosaveRow(sectionKey: string, store: SectionSentenceStore): {

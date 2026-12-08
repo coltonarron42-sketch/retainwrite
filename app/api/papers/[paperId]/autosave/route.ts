@@ -154,16 +154,18 @@ export async function POST(request: Request, ctx: Ctx) {
   const sectionKey = sectionKeyFromContentFieldKey(body.fieldKey);
   if (sectionKey && body.submitted && isSectionContentSave(body.fieldKey)) {
     const sentencesKey = sectionSentencesKey(sectionKey);
-    const { data: existing } = await auth.supabase
+    const contentKey = body.fieldKey;
+    const { data: priorRows } = await auth.supabase
       .from("paper_autosaves")
       .select("field_key, draft_text")
       .eq("paper_id", paperId)
       .eq("user_id", auth.userId)
-      .eq("field_key", sentencesKey)
-      .maybeSingle();
+      .in("field_key", [sentencesKey, contentKey]);
+    const existing = priorRows?.find((row) => row.field_key === sentencesKey);
+    const priorContent = priorRows?.find((row) => row.field_key === contentKey);
     const store = nextSentenceStoreForSectionSave({
       existingStoreRaw: existing?.draft_text ?? null,
-      legacyPlainText: body.sentenceCommit ? "" : body.text,
+      proseBeforeSave: String(priorContent?.draft_text ?? ""),
       sentenceCommit: body.sentenceCommit,
       fullPlainText: body.text,
     });
