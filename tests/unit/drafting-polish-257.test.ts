@@ -26,11 +26,6 @@ describe("drafting polish #257", () => {
     expect(stage).toContain("statusEyebrow");
   });
 
-  it("4) flow checks open uses heuristic first", () => {
-    const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
-    expect(open).toContain("runFlowAnalysisHeuristic");
-  });
-
   it("5) suppresses choppy_order when both examples sit in one sentence", () => {
     const flag: FlowFlag = {
       id: "c",

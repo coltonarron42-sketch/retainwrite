@@ -92,7 +92,8 @@ describe("QA #253 flow checks fix path", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).not.toContain("runFlowAnalysis");
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
-    expect(open).toContain("runFlowAnalysisHeuristic");
+    expect(open).toContain("await runFlowAnalysis");
+    expect(open).not.toMatch(/void runFlowAnalysis/);
     const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
     expect(ui).toContain("data-flow-reading");
     expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toContain("timeoutMs: input.timeoutMs");
