@@ -8,6 +8,10 @@ export function normalizeExampleMatchText(text: string): string {
     .trim();
 }
 
+function wordCount(normalized: string): number {
+  return normalized.split(/\s+/).filter(Boolean).length;
+}
+
 /** Block pasting (or submitting) text that matches a shown coaching example. */
 export function textMatchesCoachingExample(draft: string, examples: string[]): boolean {
   const normalized = normalizeExampleMatchText(draft);
@@ -15,6 +19,9 @@ export function textMatchesCoachingExample(draft: string, examples: string[]): b
   return examples.some((example) => {
     const sample = normalizeExampleMatchText(example);
     if (!sample) return false;
-    return normalized === sample || normalized.includes(sample) || sample.includes(normalized);
+    if (normalized === sample) return true;
+    if (normalized.includes(sample)) return true;
+    if (wordCount(normalized) >= 5 && sample.includes(normalized)) return true;
+    return false;
   });
 }
