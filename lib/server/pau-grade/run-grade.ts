@@ -24,8 +24,11 @@ async function gradeWithModel(input: {
   basis: "rubric" | "student_goals";
   rubricLines: string[];
   goalLines: string[];
+  sectionKeysToScore?: string[];
 }): Promise<PauGradeSnapshot | null> {
+  const scoreKeys = input.sectionKeysToScore ? new Set(input.sectionKeysToScore) : null;
   const corpus = input.sections
+    .filter((section) => !scoreKeys || scoreKeys.has(section.key))
     .map((section) => {
       const text = studentDraftText(input.drafts, section.key);
       return `[${section.key}] ${section.title}\n${text.slice(0, 1200)}`;
@@ -88,6 +91,7 @@ async function gradeWithModel(input: {
     const byKey = new Map(parsed.sections?.map((row) => [row.sectionKey, row]));
     const sectionResults: PauGradeSectionResult[] = input.sections
       .filter((s) => s.status === "confirmed")
+      .filter((s) => !scoreKeys || scoreKeys.has(s.key))
       .map((section) => {
         const text = studentDraftText(input.drafts, section.key);
         const modeled = byKey.get(section.key);
@@ -134,13 +138,18 @@ async function gradeWithModel(input: {
   }
 }
 
+export type RunPauGradeOptions = {
+  sectionKeysToScore?: string[];
+  gradeWithModelFn?: typeof gradeWithModel;
+};
+
 export async function runPauGrade(input: {
   sections: SectionInput[];
   drafts: Record<string, string | null | undefined>;
   requirements: AssignmentRequirements | null;
   thesis: string;
   storyAngle: string;
-}): Promise<PauGradeSnapshot> {
+}, opts?: RunPauGradeOptions): Promise<PauGradeSnapshot> {
   const { basis, rubricLines, goalLines } = gradingBasisFromRequirements(input.requirements);
   const sentences = flattenPaperSentences({
     sections: input.sections.map((s) => ({
@@ -152,13 +161,23 @@ export async function runPauGrade(input: {
     })),
     drafts: input.drafts,
   });
-  const fallback = gradePaperHeuristic({ ...input, sentences });
+  const scoreKeys = opts?.sectionKeysToScore;
+  const heuristicSnap = gradePaperHeuristic({ ...input, sentences });
+  const fallbackSections = scoreKeys
+    ? heuristicSnap.sections.filter((row) => scoreKeys.includes(row.sectionKey))
+    : heuristicSnap.sections;
+  const fallback =
+    scoreKeys && scoreKeys.length
+      ? { ...heuristicSnap, sections: fallbackSections }
+      : heuristicSnap;
   if (!hasSupabaseConfig()) return fallback;
-  const modeled = await gradeWithModel({
+  const gradeFn = opts?.gradeWithModelFn ?? gradeWithModel;
+  const modeled = await gradeFn({
     ...input,
     basis,
     rubricLines,
     goalLines,
+    sectionKeysToScore: scoreKeys,
   });
   return modeled ?? fallback;
 }

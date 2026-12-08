@@ -32,6 +32,8 @@ export type FlowAnalysis = {
   v: 1;
   flags: FlowFlag[];
   at: number;
+  /** Per-section fingerprint of saved student text at analysis time. */
+  sectionHashes?: Record<string, string>;
 };
 
 export type FlagResolution = "fixed" | "skipped";

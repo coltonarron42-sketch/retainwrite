@@ -29,6 +29,8 @@ export type PauGradeSnapshot = {
   reasoning: string;
   basis: PauGradeBasis;
   sections: PauGradeSectionResult[];
+  /** Per-section fingerprint of saved student text at grade time. */
+  sectionHashes?: Record<string, string>;
 };
 
 export type PauGradeHistory = {

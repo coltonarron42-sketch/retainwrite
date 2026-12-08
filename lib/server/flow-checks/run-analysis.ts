@@ -15,7 +15,7 @@ const FLAG_TYPES: FlowFlagType[] = [
   "logic_fit",
 ];
 
-async function analyzeWithModel(input: {
+export async function analyzeWithModel(input: {
   sentences: LocatedSentence[];
   thesis: string;
   timeoutMs?: number;
@@ -91,17 +91,55 @@ export function runFlowAnalysisHeuristic(input: {
   return { v: 1, flags: ordered, at: Date.now() };
 }
 
+export type RunFlowAnalysisOptions = {
+  modelTimeoutMs?: number;
+  /** Test hook: replace the model call. */
+  analyzeWithModelFn?: typeof analyzeWithModel;
+};
+
+async function flagsForSentences(
+  input: {
+    sentences: LocatedSentence[];
+    thesis: string;
+    sectionKinds: Record<string, string>;
+  },
+  opts?: RunFlowAnalysisOptions,
+): Promise<FlowFlag[]> {
+  const analyzeFn = opts?.analyzeWithModelFn ?? analyzeWithModel;
+  const modeled = await analyzeFn({
+    sentences: input.sentences,
+    thesis: input.thesis,
+    timeoutMs: opts?.modelTimeoutMs,
+  });
+  const raw = modeled?.length ? modeled : analyzeFlowHeuristic(input);
+  return normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
+}
+
+export async function runFlowAnalysisForSections(
+  input: {
+    sentences: LocatedSentence[];
+    thesis: string;
+    sectionKinds: Record<string, string>;
+  },
+  sectionKeys: string[],
+  opts?: RunFlowAnalysisOptions,
+): Promise<FlowFlag[]> {
+  const allow = new Set(sectionKeys);
+  const subset = input.sentences.filter((row) => allow.has(row.sectionKey));
+  if (!subset.length) return [];
+  const flags = await flagsForSentences({ ...input, sentences: subset }, opts);
+  return orderFlowFlags(flags, input.sentences);
+}
+
 export async function runFlowAnalysis(
   input: {
     sentences: LocatedSentence[];
     thesis: string;
     sectionKinds: Record<string, string>;
   },
-  opts?: { modelTimeoutMs?: number },
+  opts?: RunFlowAnalysisOptions,
 ): Promise<FlowAnalysis> {
-  const modeled = await analyzeWithModel({ sentences: input.sentences, thesis: input.thesis, timeoutMs: opts?.modelTimeoutMs });
-  const raw = modeled?.length ? modeled : analyzeFlowHeuristic(input);
-  const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
+  const flags = await flagsForSentences(input, opts);
   const ordered = orderFlowFlags(flags, input.sentences);
   return { v: 1, flags: ordered, at: Date.now() };
 }

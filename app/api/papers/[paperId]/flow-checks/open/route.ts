@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  mergeIncrementalFlowAnalysis,
+  reconcileFlowProgressForIncrementalRecheck,
+} from "@/lib/flow-checks/incremental-analysis";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
-import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
+import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
-import { runFlowAnalysis } from "@/lib/server/flow-checks/run-analysis";
+import { runFlowAnalysis, runFlowAnalysisForSections } from "@/lib/server/flow-checks/run-analysis";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -65,15 +70,50 @@ export async function POST(request: Request, ctx: Ctx) {
     session = null;
   }
   const paperCtx = flowPaperContextFromSaves(session, saves ?? []);
-  const { sentences, thesis, sectionKinds } = paperCtx;
+  const { sentences, thesis, sectionKinds, sections, drafts } = paperCtx;
+  const currentHashes = sectionTextHashes(sections, drafts);
+
   let analysis = await readFlowAnalysis(paperId, user.id);
+  let progressWrite: ReturnType<typeof parseFlowProgress> | null = null;
+
   if (!analysis) {
     analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 });
+    analysis = { ...analysis, sectionHashes: currentHashes };
     await writeFlowAnalysis(paperId, user.id, analysis);
+  } else if (!analysis.sectionHashes) {
+    analysis = { ...analysis, sectionHashes: currentHashes };
+    await writeFlowAnalysis(paperId, user.id, analysis);
+  } else {
+    const changed = changedSectionKeys(analysis.sectionHashes, currentHashes);
+    if (changed.length > 0) {
+      const priorFlags = analysis.flags;
+      const newFlags = await runFlowAnalysisForSections(
+        { sentences, thesis, sectionKinds },
+        changed,
+        { modelTimeoutMs: 8_000 },
+      );
+      analysis = mergeIncrementalFlowAnalysis({
+        prior: analysis,
+        newFlags,
+        changedSectionKeys: changed,
+        currentHashes,
+        sentences,
+      });
+      const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
+      const progress = parseFlowProgress(progressRow?.draft_text);
+      progressWrite = reconcileFlowProgressForIncrementalRecheck({
+        progress,
+        priorFlags,
+        mergedFlags: analysis.flags,
+        changedSectionKeys: changed,
+      });
+      await writeFlowAnalysis(paperId, user.id, analysis);
+      await writeFlowProgress(paperId, user.id, progressWrite);
+    }
   }
 
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
-  const progress = parseFlowProgress(progressRow?.draft_text);
+  const progress = progressWrite ?? parseFlowProgress(progressRow?.draft_text);
 
   return NextResponse.json(
     buildFlowSessionView({
