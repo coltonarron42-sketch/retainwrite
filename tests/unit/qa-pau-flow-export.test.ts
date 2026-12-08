@@ -118,7 +118,7 @@ describe("QA production fixes #261 #265 #266 #267", () => {
     ]);
     expect(blocklist).toContain(older);
     expect(textMatchesCoachingExample(older, blocklist)).toBe(true);
-    expect(readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8")).toContain("pauGradeExamplesFromHistory");
+    expect(readFileSync("lib/papers/load-coaching-paste-blocklist.ts", "utf8")).toContain("pauGradeExamplesFromHistory");
   });
 
   it("#265 rotates distinct off-topic examples per section", () => {

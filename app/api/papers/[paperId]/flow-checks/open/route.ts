@@ -9,7 +9,8 @@ import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
-import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
+import { sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { runFlowAnalysis, runFlowAnalysisForSections } from "@/lib/server/flow-checks/run-analysis";
@@ -75,41 +76,39 @@ export async function POST(request: Request, ctx: Ctx) {
 
   let analysis = await readFlowAnalysis(paperId, user.id);
   let progressWrite: ReturnType<typeof parseFlowProgress> | null = null;
+  const openPlan = planFlowChecksOpen({ analysis, currentHashes });
 
-  if (!analysis) {
+  if (openPlan.kind === "full_initial") {
     analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 });
     analysis = { ...analysis, sectionHashes: currentHashes };
     await writeFlowAnalysis(paperId, user.id, analysis);
-  } else if (!analysis.sectionHashes) {
-    analysis = { ...analysis, sectionHashes: currentHashes };
+  } else if (openPlan.kind === "backfill_hashes") {
+    analysis = { ...analysis!, sectionHashes: currentHashes };
     await writeFlowAnalysis(paperId, user.id, analysis);
-  } else {
-    const changed = changedSectionKeys(analysis.sectionHashes, currentHashes);
-    if (changed.length > 0) {
-      const priorFlags = analysis.flags;
-      const newFlags = await runFlowAnalysisForSections(
-        { sentences, thesis, sectionKinds },
-        changed,
-        { modelTimeoutMs: 8_000 },
-      );
-      analysis = mergeIncrementalFlowAnalysis({
-        prior: analysis,
-        newFlags,
-        changedSectionKeys: changed,
-        currentHashes,
-        sentences,
-      });
-      const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
-      const progress = parseFlowProgress(progressRow?.draft_text);
-      progressWrite = reconcileFlowProgressForIncrementalRecheck({
-        progress,
-        priorFlags,
-        mergedFlags: analysis.flags,
-        changedSectionKeys: changed,
-      });
-      await writeFlowAnalysis(paperId, user.id, analysis);
-      await writeFlowProgress(paperId, user.id, progressWrite);
-    }
+  } else if (openPlan.kind === "incremental") {
+    const priorFlags = analysis!.flags;
+    const newFlags = await runFlowAnalysisForSections(
+      { sentences, thesis, sectionKinds },
+      openPlan.changedSectionKeys,
+      { modelTimeoutMs: 8_000 },
+    );
+    analysis = mergeIncrementalFlowAnalysis({
+      prior: analysis!,
+      newFlags,
+      changedSectionKeys: openPlan.changedSectionKeys,
+      currentHashes,
+      sentences,
+    });
+    const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
+    const progress = parseFlowProgress(progressRow?.draft_text);
+    progressWrite = reconcileFlowProgressForIncrementalRecheck({
+      progress,
+      priorFlags,
+      mergedFlags: analysis.flags,
+      changedSectionKeys: openPlan.changedSectionKeys,
+    });
+    await writeFlowAnalysis(paperId, user.id, analysis);
+    await writeFlowProgress(paperId, user.id, progressWrite);
   }
 
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);

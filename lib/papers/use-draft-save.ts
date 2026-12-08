@@ -28,6 +28,9 @@ export function useDraftSave(input: {
   resume?: ResumePointer;
   /** Also keep a same-browser copy on every change (instant reload restore). */
   localCopy?: boolean;
+  /** When false, skip autosave (e.g. pasted coaching example). */
+  allowPersist?: (text: string) => boolean;
+  onPersistBlocked?: () => void;
 }): SaveStatusValue {
   const [status, setStatusRaw] = useState<SaveStatusValue>("idle");
   // QA 3:51 (React #185): this runs on every keystroke. A same-value set still queues a render
@@ -63,6 +66,11 @@ export function useDraftSave(input: {
     setStatus("idle");
     const timer = window.setTimeout(() => {
       const current = latest.current;
+      if (current.allowPersist && !current.allowPersist(current.text)) {
+        current.onPersistBlocked?.();
+        setStatus("idle");
+        return;
+      }
       setStatus("saving");
       void persistField(current.paperId, {
         fieldKey: current.fieldKey,
@@ -85,6 +93,10 @@ export function useDraftSave(input: {
     function flush() {
       const current = latest.current;
       if (!draftFlushNeeded(current, baseline.current, signedOut())) return;
+      if (current.allowPersist && !current.allowPersist(current.text)) {
+        current.onPersistBlocked?.();
+        return;
+      }
       setStatus("saving");
       void persistField(current.paperId, {
         fieldKey: current.fieldKey,

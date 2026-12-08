@@ -67,7 +67,7 @@ describe("Pau grade polish #265–#267", () => {
     };
     expect(protectedPauGradeExamplesForSection(snap, "body1")).toEqual([onTopic]);
     const draftPage = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
-    expect(draftPage).toContain("coachingPasteBlocklist");
+    expect(draftPage).toContain("loadCoachingPasteBlocklist");
     expect(draftPage).toContain("blockedCoachingExamples");
     const drafting = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(drafting).toContain("textMatchesCoachingExample");

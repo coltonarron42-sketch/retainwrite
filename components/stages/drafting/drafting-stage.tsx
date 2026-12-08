@@ -1,7 +1,7 @@
 "use client";
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -186,12 +186,30 @@ export function DraftingStage({
   const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
   const [closingOffer, setClosingOffer] = useState(false);
   const [suppressPrompts, setSuppressPrompts] = useState(false);
+  const [pasteBlocklist, setPasteBlocklist] = useState(blockedCoachingExamples);
+  useEffect(() => {
+    setPasteBlocklist(blockedCoachingExamples);
+  }, [blockedCoachingExamples]);
+  useEffect(() => {
+    void fetch(`/api/papers/${paperId}/coaching-examples`)
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { examples?: string[] } | null) => {
+        if (data?.examples?.length) setPasteBlocklist(data.examples);
+      })
+      .catch(() => undefined);
+  }, [paperId]);
+  const coachingPasteBlocked = useCallback(
+    (text: string) => textMatchesCoachingExample(text, pasteBlocklist),
+    [pasteBlocklist],
+  );
   const draftStatus = useDraftSave({
     paperId,
     fieldKey: focusSection ? wipKey : draftWipKey(boxSection),
     text: draft,
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: showReady ? "ready" : "drafting" },
+    allowPersist: (text) => !coachingPasteBlocked(text),
+    onPersistBlocked: () => setCoachingPasteError("Type your own words — don't paste the example."),
   });
   const [saved, setSaved] = useState<Saved>({});
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
@@ -556,6 +574,10 @@ export function DraftingStage({
       const text = draft.trim();
       const prior = committedSectionText;
       const merged = prior ? `${prior} ${text}` : text;
+      if (coachingPasteBlocked(merged) || coachingPasteBlocked(text)) {
+        setCoachingPasteError("Type your own words — don't paste the example.");
+        return;
+      }
       const rows = draftRowsFromFacts();
       const screenAfter = resumeAfterDraftSave({
         sections: rows,
@@ -975,7 +997,7 @@ export function DraftingStage({
                 }}
                 onPaste={(event: ClipboardEvent<HTMLTextAreaElement>) => {
                   const pasted = event.clipboardData.getData("text");
-                  if (textMatchesCoachingExample(pasted, blockedCoachingExamples)) {
+                  if (coachingPasteBlocked(pasted)) {
                     event.preventDefault();
                     setCoachingPasteError("Type your own words — don't paste the example.");
                   }
