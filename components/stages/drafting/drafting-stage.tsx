@@ -96,6 +96,7 @@ type Props = {
 type Saved = Record<string, string[]>;
 
 const ORDINALS = ["one", "two", "three", "four", "five", "six", "seven", "eight"];
+const INTRO_LOCKED_TAB_HINT = "Introduction unlocks once every body section has your words.";
 
 /** Scoped per user (see lib/local/user-scope). */
 function storageName(paperId: string) {
@@ -700,6 +701,12 @@ export function DraftingStage({
     focusSection != null
       ? plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection)
       : index;
+  const introLockedTabVisible =
+    Boolean(focusSection) &&
+    plan.some(
+      (row) =>
+        row.kind === "intro" && !sectionTabAllowed(row.key, row.kind),
+    );
 
   return (
     <div className={reduceMotion ? "" : "transition-opacity"}>
@@ -729,10 +736,13 @@ export function DraftingStage({
                     : "bg-rw-ink/20"
               }`;
               if (!allowed) {
+                const lockedHint =
+                  meta?.kind === "intro" ? INTRO_LOCKED_TAB_HINT : `${block.label} is locked for now.`;
                 return (
                   <span
                     key={block.key}
-                    aria-label={`${block.label} (locked)`}
+                    aria-label={`${block.label} (locked). ${lockedHint}`}
+                    title={lockedHint}
                     className={`${className} opacity-40`}
                     data-draft-section-tab-locked={block.key}
                   />
@@ -750,7 +760,13 @@ export function DraftingStage({
               );
             })}
           </div>
-        ) : (
+        ) : null}
+        {introLockedTabVisible ? (
+          <p className="mt-1 text-xs text-rw-ink/75" data-draft-intro-locked-hint>
+            {INTRO_LOCKED_TAB_HINT}
+          </p>
+        ) : null}
+        {focusSection ? null : (
           <button
             type="button"
             className="flex h-2 w-full gap-1 opacity-40"

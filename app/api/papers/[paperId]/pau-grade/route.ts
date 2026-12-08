@@ -7,6 +7,9 @@ import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { portalSections } from "@/lib/papers/load";
+import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
+import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
+import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
 import { createClient } from "@/lib/supabase/server";
@@ -85,13 +88,30 @@ export async function POST(_request: Request, ctx: Ctx) {
     : null;
   const requirements = requirementsParsed?.success ? requirementsParsed.data : null;
 
-  const snapshot = await runPauGrade({
+  const storyAngle = storyAngleFromAssignment(assignment?.story_angle);
+  const gradeInput = {
     sections,
     drafts,
     requirements,
     thesis,
-    storyAngle: assignment?.story_angle?.trim() ?? "",
-  });
+    storyAngle,
+  };
+
+  let snapshot;
+  try {
+    snapshot = await runPauGrade(gradeInput);
+  } catch {
+    try {
+      const sentences = flattenPaperSentences({
+        sections: sections.map((s) => ({ ...s, ideas: [] })),
+        drafts,
+      });
+      snapshot = gradePaperHeuristic({ ...gradeInput, sentences });
+    } catch {
+      return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+    }
+  }
+
   const history = await appendPauGradeSnapshot(paperId, user.id, snapshot);
   const stage = (paperRow?.current_stage as number | null) ?? 5;
   await supabase
