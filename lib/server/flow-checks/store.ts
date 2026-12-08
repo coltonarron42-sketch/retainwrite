@@ -1,7 +1,8 @@
 import "server-only";
 
-import type { FlowAnalysis } from "@/lib/flow-checks/types";
-import { FLOW_CHECKS_ANALYSIS_KEY } from "@/lib/flow-checks/types";
+import { parseFlowProgress } from "@/lib/flow-checks/progress";
+import type { FlowAnalysis, FlowChecksProgress } from "@/lib/flow-checks/types";
+import { FLOW_CHECKS_ANALYSIS_KEY, FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -39,3 +40,21 @@ export async function writeFlowAnalysis(paperId: string, userId: string, analysi
     { onConflict: "paper_id,field_key" },
   );
 }
+
+export async function writeFlowProgress(paperId: string, userId: string, progress: FlowChecksProgress): Promise<void> {
+  if (!hasSupabaseConfig()) return;
+  const supabase = await createClient();
+  await supabase.from("paper_autosaves").upsert(
+    {
+      paper_id: paperId,
+      user_id: userId,
+      field_key: FLOW_CHECKS_PROGRESS_KEY,
+      draft_text: JSON.stringify(progress),
+      submitted: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "paper_id,field_key" },
+  );
+}
+
+export { parseFlowProgress };

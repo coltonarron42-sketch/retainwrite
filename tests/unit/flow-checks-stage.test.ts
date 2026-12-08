@@ -151,12 +151,14 @@ describe("A9 zero flags", () => {
 });
 
 describe("flow checks open caches analysis once", () => {
-  it("awaits a single analysis write and never overwrites an existing cache on reopen", () => {
+  it("writes analysis on first open and only re-runs changed sections after edits", () => {
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
-    expect(open.match(/await writeFlowAnalysis/g)?.length).toBe(1);
     expect(open).toMatch(/let analysis = await readFlowAnalysis/);
     expect(open).toMatch(/if \(!analysis\) \{[\s\S]*await runFlowAnalysis[\s\S]*writeFlowAnalysis/);
-    expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toContain("export function runFlowAnalysisHeuristic");
+    expect(open).toContain("runFlowAnalysisForSections");
+    expect(open).toContain("changedSectionKeys");
+    expect(open).not.toMatch(/void runFlowAnalysis/);
+    expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toContain("runFlowAnalysisForSections");
   });
 });
 
@@ -175,7 +177,7 @@ describe("client payload omits analysis internals", () => {
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
     expect(open).toContain("buildFlowSessionView");
     expect(open).toMatch(/if \(!analysis\)/);
-    expect(open).toMatch(/await runFlowAnalysis/);
+    expect(open).toContain("runFlowAnalysisForSections");
     expect(open).not.toMatch(/void runFlowAnalysis/);
     expect(open).not.toContain("runFlowAnalysisHeuristic({");
     expect(readFileSync("lib/flow-checks/types.ts", "utf8")).toContain("server:flow_checks_analysis");
