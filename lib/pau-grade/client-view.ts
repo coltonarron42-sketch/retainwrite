@@ -24,13 +24,15 @@ export function clientPauGradeView(history: PauGradeHistory): ClientPauGradeView
 
 /** Strip server-only fields before JSON responses (parity with flow checks). */
 export function clientSafePauGradePayload<T extends Record<string, unknown>>(payload: T): Record<string, unknown> {
-  const { ghostStructure: _g, ghostDraft: _d, rawModel: _m, ...safe } = payload as T & {
+  const { ghostStructure: _g, ghostDraft: _d, rawModel: _m, snapshot, ...rest } = payload as T & {
     ghostStructure?: unknown;
     ghostDraft?: unknown;
     rawModel?: unknown;
+    snapshot?: PauGradeSnapshot;
   };
-  if (safe.snapshot && typeof safe.snapshot === "object") {
-    safe.snapshot = clientSafePauGradeSnapshot(safe.snapshot as PauGradeSnapshot);
+  const out: Record<string, unknown> = { ...rest };
+  if (snapshot && typeof snapshot === "object") {
+    out.snapshot = clientSafePauGradeSnapshot(snapshot);
   }
-  return safe;
+  return out;
 }
