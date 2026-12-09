@@ -22,13 +22,16 @@ describe("intake per-source PDF upload UI", () => {
     expect(needs.map((e) => e.status)).toEqual(["abstract_only", "unreadable"]);
   });
 
-  it("component renders upload controls outside the sources ask gate", () => {
-    const src = readFileSync("components/stages/stage1/intake-source-pdf-uploads.tsx", "utf8");
-    expect(src).toContain('data-intake-source-check');
-    expect(src).toContain('Upload PDF for "');
+  it("generic sources upload and per-source PDF controls coexist", () => {
+    const perSource = readFileSync("components/stages/stage1/intake-source-pdf-uploads.tsx", "utf8");
+    expect(perSource).toContain("data-intake-source-check");
+    expect(perSource).toContain('Upload PDF for "');
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toContain("IntakeSourcePdfUploads");
     expect(confirm).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*IntakeSourcePdfUploads/);
+    expect(confirm).toMatch(/ask === "sources"[\s\S]*data-generic-source-upload[\s\S]*Upload a source PDF/);
+    expect(confirm).toContain("extractFileText");
+    expect(confirm).toContain('action: "reading"');
     expect(confirm).not.toMatch(/ask === "sources"[\s\S]*data-intake-source-check/);
   });
 });

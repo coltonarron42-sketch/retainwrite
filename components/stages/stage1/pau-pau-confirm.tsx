@@ -6,6 +6,7 @@ import { inlineLabel } from "@/lib/stage1/reading-label";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DsButton } from "@/components/ui/ds-button";
 import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
+import { extractFileText } from "@/lib/assignment/client-extract";
 import { markFieldConfirmed } from "@/lib/assignment/confirm";
 import { namedSectionsForCard, sessionForNamedTitles, utteranceNamesSections } from "@/lib/coaching/named-session";
 import { namedSectionsAck, plansFromStudentSections } from "@/lib/coaching/namedSections";
@@ -156,6 +157,7 @@ export function PauPauConfirm({
   const [replying, setReplying] = useState(false);
   const [replyStatus, setReplyStatus] = useState("Thinking…");
   const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [intakeSourceChecks, setIntakeSourceChecks] = useState<IntakeSourceCheckEntry[]>([]);
 
   function mergeIntakeSourceChecks(entries: IntakeSourceCheckEntry[]) {
@@ -622,6 +624,30 @@ export function PauPauConfirm({
     }
   }
 
+  async function uploadSource(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    // Title from the file's own first line; the student's file name otherwise.
+    const read = await extractFileText(paperId, file).catch(() => null);
+    const firstLine = read && read.ok ? read.text.split(/\n/).map((l) => l.trim()).find((l) => l.length >= 6) : null;
+    // The reading's text is what Pau summarizes when they haven't read it (north star B).
+    if (read && read.ok && read.text.trim()) {
+      void fetch(`/api/papers/${paperId}/intake/brief`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reading", title: (firstLine ?? file.name).slice(0, 120), text: read.text.slice(0, 200_000) }),
+      }).catch(() => undefined);
+    }
+    await addReading({
+      title: (firstLine && firstLine.length <= 140 ? firstLine : file.name).slice(0, 300),
+      notes: `Uploaded file: ${file.name}`,
+      origin: "manual",
+    });
+    setBusy(false);
+    const after = new Set(dismissed).add("sources");
+    push({ role: "pau", paras: [`Nice, I've got ${file.name}.`, followUp(after)], skip: "sources" });
+  }
+
   async function uploadPdfForSourceUrl(linkUrl: string, file: File) {
     if (file.size > INTAKE_SOURCE_PDF_MAX_BYTES) {
       push({ role: "pau", paras: [INTAKE_SOURCE_PDF_TOO_LARGE_LINE] });
@@ -686,6 +712,30 @@ export function PauPauConfirm({
           <PauPauGroup bubbles={t.paras} live={i === lastPau && i > 0}>
             {i === lastPau ? (
               <>
+                {ask === "sources" && confirmLabel !== BEGIN_COACHING ? (
+                  <div className="flex flex-wrap gap-2 pt-1" data-generic-source-upload>
+                    <DsButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      {busy ? "Reading the file…" : "Upload a source PDF"}
+                    </DsButton>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      className="hidden"
+                      aria-label="Upload a source PDF"
+                      accept=".pdf,.docx,.txt,.md,.html,application/pdf"
+                      onChange={(e) => {
+                        void uploadSource(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                ) : null}
                 {ask !== "topic" && confirmLabel !== BEGIN_COACHING ? (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <DsButton type="button" size="sm" variant="primary" disabled={replying || confirming} onClick={() => onConfirm()}>
