@@ -50,6 +50,10 @@ import {
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { intakeSourceCheckBusyLine } from "@/lib/intake/source-check-copy";
+import {
+  INTAKE_SOURCE_PDF_MAX_BYTES,
+  INTAKE_SOURCE_PDF_TOO_LARGE_LINE,
+} from "@/lib/intake/source-check-upload";
 
 async function fileBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
@@ -586,6 +590,10 @@ export function PauPauConfirm({
 
   async function uploadSource(file: File | undefined) {
     if (!file) return;
+    if (file.size > INTAKE_SOURCE_PDF_MAX_BYTES) {
+      push({ role: "pau", paras: [INTAKE_SOURCE_PDF_TOO_LARGE_LINE] });
+      return;
+    }
     setBusy(true);
     const titleFromFile =
     file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Uploaded source";

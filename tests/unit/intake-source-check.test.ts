@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { classifyIntakeSourceText, runIntakeSourceCheckForUrl } from "@/lib/intake/source-check";
+import {
+  classifyIntakeSourceText,
+  isReadableFullSourceText,
+  runIntakeSourceCheckForUrl,
+} from "@/lib/intake/source-check";
 import { intakeSourceCheckParas } from "@/lib/intake/source-check-copy";
 
 const cadeskyLanding = readFileSync("tests/fixtures/qa-n137/cadesky_ojs_landing.html", "utf8");
@@ -15,6 +19,15 @@ vi.mock("@/lib/papers/pdf-extract-server", () => ({
 describe("intake source check classify", () => {
   it("marks substantial article bodies as readable_full", () => {
     expect(classifyIntakeSourceText(cadeskyBody)).toBe("readable_full");
+    expect(cadeskyBody.length).toBeGreaterThan(20_000);
+  });
+
+  it("does not mark a ~2k abstract as readable_full", () => {
+    const abstractLike = `${"Background. Methods. Results. ".repeat(80)}Discussion and conclusion follow at length.`;
+    expect(abstractLike.length).toBeGreaterThan(1_500);
+    expect(abstractLike.length).toBeLessThan(6_000);
+    expect(isReadableFullSourceText(abstractLike)).toBe(false);
+    expect(classifyIntakeSourceText(abstractLike)).toBe("abstract_only");
   });
 
   it("marks tiny fetches as unreadable", () => {
@@ -118,6 +131,69 @@ describe("intake source check per link", () => {
     const result = await runIntakeSourceCheckForUrl("https://example.invalid/no-article", { fetchImpl });
     expect(result.entry.status).toBe("unreadable");
     expect(result.needsPdf).toBe(true);
+  });
+
+  it("PubMed 12832241: PMC OA yields readable_full via pmc; no OA stays abstract_only", async () => {
+    const pubmedUrl = "https://pubmed.ncbi.nlm.nih.gov/12832241/";
+    const abstractPage = `${"Abstract. ".repeat(180)}${"Trial outcomes were measured. ".repeat(20)}`;
+    expect(abstractPage.length).toBeGreaterThan(2_000);
+
+    const fetchWithPmc = vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url.includes("eutils.ncbi.nlm.nih.gov")) {
+        return new Response(
+          JSON.stringify({
+            result: {
+              uids: ["12832241"],
+              "12832241": {
+                articleids: [
+                  { idtype: "pubmed", value: "12832241" },
+                  { idtype: "pmc", value: "PMC123456" },
+                  { idtype: "doi", value: "10.1001/example" },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("pmc.ncbi.nlm.nih.gov")) {
+        return new Response(`<html><body>${cadeskyBody}</body></html>`, { status: 200 });
+      }
+      if (url.includes("pubmed.ncbi.nlm.nih.gov")) {
+        return new Response(`<html><body>${abstractPage}</body></html>`, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+
+    const withPmc = await runIntakeSourceCheckForUrl(pubmedUrl, { fetchImpl: fetchWithPmc });
+    expect(withPmc.entry.status).toBe("readable_full");
+    expect(withPmc.entry.via).toBe("pmc");
+    expect(withPmc.needsPdf).toBe(false);
+
+    const fetchNoOa = vi.fn(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url.includes("eutils.ncbi.nlm.nih.gov")) {
+        return new Response(
+          JSON.stringify({
+            result: { uids: ["12832241"], "12832241": { articleids: [{ idtype: "pubmed", value: "12832241" }] } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("api.unpaywall.org") || url.includes("api.openalex.org") || url.includes("semanticscholar.org")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (url.includes("pubmed.ncbi.nlm.nih.gov")) {
+        return new Response(`<html><body>${abstractPage}</body></html>`, { status: 200 });
+      }
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+
+    const noOa = await runIntakeSourceCheckForUrl(pubmedUrl, { fetchImpl: fetchNoOa });
+    expect(noOa.entry.status).toBe("abstract_only");
+    expect(noOa.entry.via).toBe("direct");
+    expect(noOa.needsPdf).toBe(true);
   });
 
   it("uploaded PDF text flips status to readable_full via upload", async () => {

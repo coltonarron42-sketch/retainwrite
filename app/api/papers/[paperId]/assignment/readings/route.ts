@@ -6,6 +6,7 @@ import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
 import { intakeSourceCheckParas } from "@/lib/intake/source-check-copy";
+import { INTAKE_SOURCE_PDF_BASE64_MAX_CHARS } from "@/lib/intake/source-check-upload";
 import { runIntakeSourceCheckForUrl, runIntakeSourceChecksInParallel } from "@/lib/intake/source-check";
 import { persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +26,7 @@ const bodySchema = z.discriminatedUnion("action", [
     url: z.string().max(2000),
     title: z.string().max(240).optional(),
     /** Base64 PDF bytes from the client upload control. */
-    pdfBase64: z.string().min(40).max(12_000_000),
+    pdfBase64: z.string().min(40).max(INTAKE_SOURCE_PDF_BASE64_MAX_CHARS),
   }),
   z.object({ action: z.literal("save"), readings: z.array(providedReadingSchema).max(30) }),
 ]);

@@ -11,6 +11,7 @@ import {
   semanticScholarPdfUrl,
   unpaywallOaUrl,
 } from "@/lib/intake/open-access";
+import { isAbstractOnlyHostUrl } from "@/lib/intake/source-check-hosts";
 import type {
   IntakeSourceCheckEntry,
   IntakeSourceCheckStatus,
@@ -20,26 +21,40 @@ import type {
 export const INTAKE_SOURCE_CHECK_BUDGET_MS = 20_000;
 const DIRECT_LOAD_MS = 12_000;
 
-function proseLooksSubstantial(body: string): boolean {
-  const normalized = body.replace(/\s+/g, " ").trim();
-  if (normalized.length >= 2_800) return true;
-  const sentenceBreaks = normalized.match(/\.\s+[A-Z("]/g) ?? [];
-  if (sentenceBreaks.length >= 3 && normalized.length >= 900) return true;
-  if (/\b(abstract|introduction|methods|results|discussion|conclusion|references)\b/i.test(normalized) && normalized.length >= 1_200) {
-    return true;
+const SECTION_MARKER_RE = /\b(introduction|methods|results|discussion|references)\b/gi;
+
+function scholarlySectionMarkerCount(body: string): number {
+  const found = new Set<string>();
+  for (const m of body.matchAll(SECTION_MARKER_RE)) {
+    if (m[0]) found.add(m[0].toLowerCase());
   }
-  return false;
+  return found.size;
+}
+
+/** Full article text — above abstract length; used for OA hits and uploads. */
+export function isReadableFullSourceText(text: string | null | undefined): boolean {
+  const body = text?.replace(/\s+/g, " ").trim() ?? "";
+  if (!body || body.length < 80 || isLowQualitySourceText(body)) return false;
+  if (body.length >= 6_000) return true;
+  return body.length >= 3_000 && scholarlySectionMarkerCount(body) >= 2;
 }
 
 export function classifyIntakeSourceText(text: string | null | undefined): IntakeSourceCheckStatus {
   const body = text?.replace(/\s+/g, " ").trim() ?? "";
   if (!body || body.length < 80) return "unreadable";
-  if (!isLowQualitySourceText(body) && (body.length >= 2_000 || proseLooksSubstantial(body))) {
-    return "readable_full";
-  }
+  if (isReadableFullSourceText(body)) return "readable_full";
   if (isLowQualitySourceText(body) && body.length < 200) return "unreadable";
   if (body.length >= 80) return "abstract_only";
   return "unreadable";
+}
+
+function directLoadStatus(url: string, direct: string | null | undefined): IntakeSourceCheckStatus {
+  const trimmed = direct?.replace(/\s+/g, " ").trim() ?? "";
+  if (isAbstractOnlyHostUrl(url)) {
+    if (!trimmed || trimmed.length < 80) return "unreadable";
+    return "abstract_only";
+  }
+  return classifyIntakeSourceText(direct);
 }
 
 function logIntakeSourceCheck(status: IntakeSourceCheckStatus, via: IntakeSourceCheckVia, url: string) {
@@ -66,15 +81,15 @@ type OaAttempt = { via: IntakeSourceCheckVia; url: string };
 async function openAccessAttempts(doi: string | null, pmid: string | null, fetchImpl: FetchImpl, deadline: number): Promise<OaAttempt[]> {
   const out: OaAttempt[] = [];
   let resolvedDoi = doi;
-  if (pmid && !resolvedDoi && Date.now() < deadline) {
+  if (pmid && Date.now() < deadline) {
     const ids = await pubmedSummaryIds(pmid, {
       fetchImpl,
       timeoutMs: Math.min(3_500, remainingMs(deadline)),
     });
-    resolvedDoi = ids.doi;
+    if (!resolvedDoi) resolvedDoi = ids.doi;
     if (ids.pmcid) out.push({ via: "pmc", url: pmcArticleUrl(ids.pmcid) });
   }
-  if (resolvedDoi) {
+  if (resolvedDoi && Date.now() < deadline) {
     const ms = Math.min(4_500, remainingMs(deadline));
     const uw = await unpaywallOaUrl(resolvedDoi, { fetchImpl, timeoutMs: ms });
     if (uw) out.push({ via: "unpaywall", url: uw });
@@ -130,7 +145,7 @@ export async function runIntakeSourceCheckForUrl(
   let via: IntakeSourceCheckVia = "direct";
 
   const direct = await loadWithBudget(url, deadline, fetchImpl);
-  status = classifyIntakeSourceText(direct);
+  status = directLoadStatus(url, direct);
   if (status === "readable_full" && direct) {
     text = direct;
     logIntakeSourceCheck(status, via, url);
