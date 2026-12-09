@@ -185,6 +185,10 @@ export function DraftingStage({
   const statusEyebrow = focusSection ? "Drafting" : showReady ? "Ready" : stageLabel;
   const [orientation, setOrientation] = useState<string[]>([]);
   const [committedSectionText, setCommittedSectionText] = useState(() => initialSectionSaved);
+  const committedSectionRef = useRef(initialSectionSaved);
+  useEffect(() => {
+    committedSectionRef.current = committedSectionText;
+  }, [committedSectionText]);
   const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
   const [closingOffer, setClosingOffer] = useState(false);
   const [suppressPrompts, setSuppressPrompts] = useState(false);
@@ -574,7 +578,7 @@ export function DraftingStage({
     }
     if (focusSection) {
       const text = draft.trim();
-      const prior = committedSectionText;
+      const prior = committedSectionRef.current || committedSectionText;
       const merged = prior ? `${prior} ${text}` : text;
       if (coachingPasteBlocked(merged) || coachingPasteBlocked(text)) {
         setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);

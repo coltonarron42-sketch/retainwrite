@@ -6,6 +6,7 @@ import { DESCRIBED_MIN_WORDS, parseAssignmentCorpus } from "@/lib/assignment/par
 import { resolveReaderMode } from "@/lib/auth/reader-mode";
 import { clearDemoSession, getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
+import { requirementsWithTrustedInstructor } from "@/lib/assignment/instructor";
 import { UNREADABLE_ASSIGNMENT, ensureUserPaper } from "@/lib/papers/account";
 import { logSessionEvent } from "@/lib/session-events";
 import { createClient } from "@/lib/supabase/server";
@@ -115,12 +116,13 @@ export async function POST(request: Request, ctx: Ctx) {
         });
       }
 
+      const requirements = requirementsWithTrustedInstructor(parsed.requirements, parsed.rawText);
       const { error } = await supabase.from("assignments").upsert(
         {
           paper_id: paperId,
           user_id: user.id,
           raw_text: parsed.rawText,
-          requirements: parsed.requirements,
+          requirements,
           parse_meta: parsed.parseMeta,
           parse_status: "ready",
         },
@@ -141,10 +143,10 @@ export async function POST(request: Request, ctx: Ctx) {
 
       // Round 4 #1: the real skeleton starts while they read the checklist, so it's in by confirm.
       const userId = user.id;
-      after(() => kickShape(paperId, userId, parsed.rawText, parsed.requirements));
+      after(() => kickShape(paperId, userId, parsed.rawText, requirements));
       return NextResponse.json({
         parseStatus: "ready",
-        requirements: parsed.requirements,
+        requirements,
         rawText: parsed.rawText,
         parseMeta: parsed.parseMeta,
         saved: true,

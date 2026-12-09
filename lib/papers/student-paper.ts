@@ -4,7 +4,7 @@
 import { strToU8, zipSync } from "fflate";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { lastNameToken } from "@/lib/flow-checks/reading-details";
-import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
+import { pdfCenteredWrapLines, pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string };
@@ -388,6 +388,12 @@ function wrapLine(text: string, width = 78): string[] {
 
 type PdfPlacement = { text: string; x: number; centered?: boolean };
 
+function pushPdfCenteredLines(text: string, out: PdfPlacement[]) {
+  for (const line of pdfCenteredWrapLines(text)) {
+    out.push({ text: line, x: PDF_BODY_LEFT, centered: true });
+  }
+}
+
 const PDF_BODY_LEFT = 72;
 const PDF_BODY_FIRST_INDENT = 108;
 const PDF_HANG_CONT = 108;
@@ -457,14 +463,14 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
     if (paper.course) pushPlain(paper.course);
     if (paper.due) pushPlain(paper.due);
     placements.push({ text: "", x: PDF_BODY_LEFT });
-    placements.push({ text: paperTitle, x: PDF_BODY_LEFT, centered: true });
+    pushPdfCenteredLines(paperTitle, placements);
     placements.push({ text: "", x: PDF_BODY_LEFT });
   } else if (paper.titlePage) {
-    placements.push({ text: paperTitle, x: PDF_BODY_LEFT, centered: true });
+    pushPdfCenteredLines(paperTitle, placements);
     placements.push({ text: "", x: PDF_BODY_LEFT });
-    if (paper.studentName) pushPlain(paper.studentName);
-    if (paper.course) pushPlain(paper.course);
-    if (paper.due) pushPlain(paper.due);
+    if (paper.studentName) pushPdfCenteredLines(paper.studentName, placements);
+    if (paper.course) pushPdfCenteredLines(paper.course, placements);
+    if (paper.due) pushPdfCenteredLines(paper.due, placements);
     placements.push({ text: "__pagebreak__", x: PDF_BODY_LEFT });
   } else {
     pushPlain(paperTitle);

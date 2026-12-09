@@ -8,6 +8,7 @@ import { oneQuipParas } from "@/lib/coach/quips";
  * SOP: coaching only. These lines summarize the assignment sheet only; they
  * never contain paper content, theses or outlines.
  */
+import { trustedInstructorName } from "@/lib/assignment/instructor";
 import { plausibleTopic } from "@/lib/assignment/plausible";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import { indefiniteArticle, withArticle } from "@/lib/copy/articles";
@@ -15,7 +16,7 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { isPlaceholderTopic, lengthFromWords } from "@/lib/assignment/parse-fallback";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
-import { displayWork, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
+import { displayWork, isGenericSourceRequirement, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
 import { assignmentSectionsFromRequirements, kindOfSection } from "@/lib/stage1/assignment-sections";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
 import { NOT_STATED } from "@/lib/stage1/summary-card";
@@ -48,15 +49,19 @@ function citationPhrase(req: AssignmentRequirements): string | null {
 function coursePhrase(req: AssignmentRequirements): string | null {
   const course = req.course.value?.replace(/\s+/g, " ").trim();
   if (!course) return null;
+  // UTSC-style codes include a suffix letter-digit block (PSYD33H3S - …): keep the full course name.
+  if (/^[A-Z]{2,5}\d{2,4}[A-Z]\d*(?:\s*[-–]\s*|\s+)/i.test(course)) return course;
   const code = course.match(/^([A-Z]{2,5}\s?-?\d{2,4}[A-Z]?)\b/);
   if (code && course.length > code[1].length + 3) return code[1];
-  return course.length > 48 ? course.slice(0, 48).replace(/\s+\S*$/, "") : course;
+  return course.length > 80 ? course.slice(0, 80).replace(/\s+\S*$/, "") : course;
 }
 
-function instructorPhrase(req: AssignmentRequirements): string | null {
+function instructorPhrase(req: AssignmentRequirements, sheetText = ""): string | null {
   const name = req.instructor?.value?.replace(/\s+/g, " ").trim();
   if (!name || name.length > 60) return null;
-  return name;
+  const sheet = sheetText.replace(/\s+/g, " ").trim();
+  if (!sheet) return name;
+  return trustedInstructorName(sheetText, name);
 }
 
 function lengthPhrase(req: AssignmentRequirements): string | null {
@@ -180,6 +185,8 @@ export function namedSources(req: AssignmentRequirements): string[] {
 function shortSource(raw: string): string | null {
   raw = raw.replace(/\s+/g, " ").trim();
   if (!raw) return null;
+  if (/title page|cover page|reference list|works cited|bibliography/i.test(raw)) return null;
+  if (isGenericSourceRequirement(raw)) return null;
   const title = (raw.match(/[“"]([^”"]{4,90})[”"]/) ?? raw.match(/(?:^|\s)['‘]([^'’]{4,90})['’](?=\s|$|[,.;)])/))?.[1]?.replace(/[.,]+$/, "");
   const year = raw.match(/\b(19|20)\d{2}\b/)?.[0];
   const author = raw.split(/[.(“"]/)[0]?.trim().replace(/,$/, "");
@@ -190,6 +197,22 @@ function shortSource(raw: string): string | null {
   }
   if (raw.length <= 110) return /^(the|a|an)\b/i.test(raw) || /^[A-Z]/.test(raw) ? raw : `the ${raw}`;
   return raw.slice(0, 100).replace(/\s+\S*$/, "") + "…";
+}
+
+/** Saved readings with author/year when the student provided them. */
+export function savedReadingsPhrase(req: AssignmentRequirements): string | null {
+  const rows = req.providedReadings.value ?? [];
+  const parts: string[] = [];
+  for (const row of rows) {
+    const title = row.title?.replace(/\s+/g, " ").trim();
+    if (!title || isGenericSourceRequirement(title)) continue;
+    const author = row.author?.trim();
+    const year = row.year?.trim();
+    if (author) parts.push(`${title} (${author}${year ? `, ${year}` : ""})`);
+    else parts.push(title);
+  }
+  if (parts.length) return joinList(parts.slice(0, 5));
+  return sourcesPhrase(req);
 }
 
 export function sourcesPhrase(req: AssignmentRequirements): string | null {
@@ -330,6 +353,7 @@ export type SummaryOptions = {
   seed?: string | number;
   /** Facts only: no lead-in ("Got it.") and no closing line. For re-confirming after a correction. */
   bare?: boolean;
+  sheetText?: string;
 };
 
 /**
@@ -342,13 +366,13 @@ export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: Summary
   const citation = citationPhrase(req);
   const lead = SUMMARY_OPENERS[openerIndex(opts.seed)]!;
   const what = length ? `${length}${citation ? ` in ${citation}` : ""}` : citation ? `a paper in ${citation}` : null;
-  const facts = factsSentence(coursePhrase(req), instructorPhrase(req), what);
+  const facts = factsSentence(coursePhrase(req), instructorPhrase(req, opts.sheetText ?? ""), what);
   const opener = opts.bare ? facts : `${lead} ${facts}`.trim();
 
   const needs: string[] = [];
   const shape = structurePhrases(req);
   if (shape.length) needs.push(`You'll need ${joinList(shape)}.`);
-  const sources = sourcesPhrase(req);
+  const sources = savedReadingsPhrase(req);
   if (sources) needs.push(`It calls for ${sources}.`);
 
   const graded: string[] = [];
@@ -360,7 +384,7 @@ export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: Summary
   const whenWhat: string[] = [];
   const due = req.dueDate.value?.trim();
   // QA (Nov 25): never assume a year; say the date exactly as the sheet gives it.
-  if (due && due.length <= 60) whenWhat.push(`It's due ${due.replace(/^due:?\s*/i, "")}.`);
+  if (due && due.length <= 60 && /\d/.test(due)) whenWhat.push(`It's due ${due.replace(/^due:?\s*/i, "")}.`);
   const topic = topicLine(req);
   if (topic) whenWhat.push(topic);
 
@@ -452,7 +476,9 @@ function readBackParasRaw(
     const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
     const sourcesLine = sources ? `It calls for ${sources}.` : "";
-    const strong = nonSectionMustInclude(p.mustInclude, sectionTitles).filter((item) => {
+    const strong = nonSectionMustInclude(p.mustInclude, sectionTitles)
+      .filter((item) => !isFormatRequirementPhrase(item))
+      .filter((item) => {
       if (!sourcesLine) return true;
       const key = item.toLowerCase().replace(/^(?:a|an|the|one)\s+/, "").trim();
       return !key || !sourcesLine.toLowerCase().includes(key);
@@ -471,7 +497,11 @@ function readBackParasRaw(
         .filter(Boolean)
         .join(" "),
     ].filter(Boolean);
-    const due = body.slice(1).join(" ").match(/It's due [^.]+\./)?.[0];
+    const dueStored = view.dueDate.value?.trim();
+    const due =
+      dueStored && /\d/.test(dueStored)
+        ? `It's due ${dueStored.replace(/^due:?\s*/i, "")}.`
+        : body.slice(1).join(" ").match(/It's due [^.]+\./)?.[0];
     const askLine = opts.pendingAsk ? PAU_PAU_ASK_TEXT[opts.pendingAsk] : CONFIRM_INVITE;
     // After a correction: no new closing question (QA #98). Begin coaching stays the only CTA.
     const tail = opts.reconfirm
@@ -497,10 +527,31 @@ export function isLengthOrCitationFact(item: string): boolean {
   return false;
 }
 
+/** Title page, references, and similar format lines are not "sources" in the read-back. */
+export function isFormatRequirementPhrase(item: string): boolean {
+  const t = item.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/title page|cover page|reference list|works cited|bibliography|running head|abstract page/i.test(t)) return true;
+  if (/title page with the paper number/i.test(t)) return true;
+  return false;
+}
+
+/** Drop model fragments that are not real reading titles (QA n=130 B). */
+export function readbackMustIncludeItem(item: string): boolean {
+  const t = item.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/^s\s+(?:protests|and)\b/i.test(t)) return false;
+  if (/^[a-z]{1,2}\s+\S/.test(t) && !/^(?:a|an)\s/i.test(t)) return false;
+  if (/^(?:explain|describe|discuss|analyze|write|argue)\s+how\b/i.test(t)) return false;
+  if (isFormatRequirementPhrase(t)) return false;
+  return true;
+}
+
 /** Success-criteria phrases that are not already listed as section titles. */
 export function nonSectionMustInclude(mustInclude: string[], sectionTitles: string[]): string[] {
   const said = sectionTitles.join(" ").toLowerCase();
   return mustInclude.filter((item) => {
+    if (!readbackMustIncludeItem(item)) return false;
     if (isLengthOrCitationFact(item)) return false;
     const kind = kindOfSection(item);
     if (kind === "intro" || kind === "body" || kind === "counterargument" || kind === "conclusion") return false;

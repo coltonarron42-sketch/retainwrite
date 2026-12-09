@@ -12,6 +12,7 @@ import { isSentenceStorageFieldKey, sectionSentencesKey } from "@/lib/papers/sen
 import {
   isSectionContentSave,
   nextSentenceStoreForSectionSave,
+  persistedSectionProseForSave,
   sectionKeyFromContentFieldKey,
   sentenceAutosaveRow,
 } from "@/lib/papers/section-sentence-save";
@@ -139,18 +140,8 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: draftGuard.error }, { status: 400 });
   }
   const now = new Date().toISOString();
-  // One row per field. loop_session is only the session JSON, so an utterance
-  // on that same key cannot overwrite it.
-  const draftRows = autosaveDraftRows({
-    fieldKey: body.fieldKey,
-    text: body.text,
-    submitted: body.submitted,
-    session: body.session,
-  });
-  if (body.fieldKey === "loop_session" && !draftRows.length) {
-    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
-  }
-  let rowsToWrite = draftRows;
+  let textToSave = body.text;
+  let sentenceRowWrite: ReturnType<typeof sentenceAutosaveRow> | null = null;
   const sectionKey = sectionKeyFromContentFieldKey(body.fieldKey);
   if (sectionKey && body.submitted && isSectionContentSave(body.fieldKey)) {
     const sentencesKey = sectionSentencesKey(sectionKey);
@@ -163,13 +154,34 @@ export async function POST(request: Request, ctx: Ctx) {
       .in("field_key", [sentencesKey, contentKey]);
     const existing = priorRows?.find((row) => row.field_key === sentencesKey);
     const priorContent = priorRows?.find((row) => row.field_key === contentKey);
+    const proseBeforeSave = String(priorContent?.draft_text ?? "");
+    textToSave = persistedSectionProseForSave({
+      existingStoreRaw: existing?.draft_text ?? null,
+      proseBeforeSave,
+      fullPlainText: body.text,
+      sentenceCommit: body.sentenceCommit,
+    });
     const store = nextSentenceStoreForSectionSave({
       existingStoreRaw: existing?.draft_text ?? null,
-      proseBeforeSave: String(priorContent?.draft_text ?? ""),
+      proseBeforeSave,
       sentenceCommit: body.sentenceCommit,
-      fullPlainText: body.text,
+      fullPlainText: textToSave,
     });
-    const sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);
+    sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);
+  }
+  // One row per field. loop_session is only the session JSON, so an utterance
+  // on that same key cannot overwrite it.
+  const draftRows = autosaveDraftRows({
+    fieldKey: body.fieldKey,
+    text: textToSave,
+    submitted: body.submitted,
+    session: body.session,
+  });
+  if (body.fieldKey === "loop_session" && !draftRows.length) {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
+  let rowsToWrite = draftRows;
+  if (sentenceRowWrite) {
     rowsToWrite = [
       ...draftRows,
       {

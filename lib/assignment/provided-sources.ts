@@ -2,8 +2,14 @@ import type { ProvidedReading, ProvidedSourceOrigin } from "@/lib/assignment/sch
 
 /** Normalize URL for dedupe: lowercase host, strip trailing slash. */
 export function normalizeSourceUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^(blackboard|canvas|moodle|brightspace|schoology)$/i.test(trimmed)) return null;
   try {
-    const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    if (!/^https?:\/\//i.test(trimmed)) {
+      if (!/^[a-z0-9][-a-z0-9]*(\.[a-z0-9][-a-z0-9]*)+/i.test(trimmed)) return null;
+    }
+    const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     const u = new URL(withProtocol);
     if (!["http:", "https:"].includes(u.protocol)) return null;
     u.hash = "";
@@ -39,10 +45,12 @@ export function mergeProvidedSources(
     if (!key || key === "title:") continue;
 
     const existing = byKey.get(key);
+    const storedUrl = normalized ?? undefined;
+
     if (!existing) {
       byKey.set(key, {
         title: item.title,
-        url: normalized || item.url,
+        url: storedUrl,
         notes: item.notes,
         origin: item.origin,
       });
@@ -52,7 +60,7 @@ export function mergeProvidedSources(
     // Prefer richer record (title + URL beats URL-only).
     byKey.set(key, {
       title: existing.title || item.title,
-      url: existing.url || normalized || item.url,
+      url: existing.url || storedUrl,
       notes: existing.notes || item.notes,
       origin: existing.origin || item.origin,
       provenance: existing.provenance,

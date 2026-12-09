@@ -111,3 +111,26 @@ export function pdfTimesRomanTextWidth(text: string, fontSizePt = 12): number {
 export function pdfCenteredX(text: string, pageWidth = 612, fontSizePt = 12): number {
   return (pageWidth - pdfTimesRomanTextWidth(text, fontSizePt)) / 2;
 }
+
+/** Wrap a single line so centered text stays within 1-inch side margins (72 pt). */
+export function pdfCenteredWrapLines(
+  text: string,
+  maxWidthPt = 468,
+  fontSizePt = 12,
+): string[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (!words.length) return [];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (pdfTimesRomanTextWidth(next, fontSizePt) > maxWidthPt && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}

@@ -13,6 +13,8 @@ import {
   sourceTextMap,
   type SourceTextCache,
 } from "@/lib/flow-checks/source-text";
+import { exportPaperTitle } from "@/lib/assignment/paper-title";
+import { headingInstructorForFormatting, trustedInstructorName } from "@/lib/assignment/instructor";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { CONFIRM_CHAT_FIELD, parseConfirmTurns } from "@/lib/stage1/confirm-reply";
 import type { loadPaperPortal } from "@/lib/papers/load";
@@ -88,10 +90,31 @@ export async function buildFormattingForPortal(
     portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
       ? portal.requirements.citationStyle.value
       : portal.requirements?.citationStyleOther || portal.paper.citation_style;
+  const exportTitle = exportPaperTitle({
+    storedTitle: portal.paper.title,
+    assignmentSheet: assignmentText,
+    topicValue: portal.requirements?.topic.value,
+    promptValue: portal.requirements?.promptQuestion.value,
+    topicSource: portal.requirements?.topic.source,
+  });
+  const extractedInstructor = portal.requirements?.instructor?.value ?? null;
+  const instructorName = trustedInstructorName(assignmentText, extractedInstructor);
+  const headingPatches = input?.headingDetailPatches;
+  const sanitizedHeading = headingPatches
+    ? {
+        studentName: headingPatches.studentName?.trim() || undefined,
+        due: headingPatches.due?.trim() || undefined,
+        instructorName: headingInstructorForFormatting({
+          sheetText: assignmentText,
+          extractedInstructor,
+          studentInstructor: headingPatches.instructorName,
+        }),
+      }
+    : headingPatches;
   const result = buildFlowFormattingResult({
-    title: portal.paper.title,
+    title: exportTitle,
     studentName,
-    instructorName: portal.requirements?.instructor?.value ?? null,
+    instructorName,
     course: portal.requirements?.course.value || portal.paper.course,
     due: portal.requirements?.dueDate.value || portal.paper.due_date,
     citationStyle: style,
@@ -108,7 +131,7 @@ export async function buildFormattingForPortal(
     sourceTexts: sourceTextMap(loaded),
     citationOverrides: input?.citationOverrides,
     readingDetailPatches: input?.readingDetailPatches,
-    headingDetailPatches: input?.headingDetailPatches,
+    headingDetailPatches: sanitizedHeading,
   });
   return { formatting: result, sourceTextCache: loaded };
 }
