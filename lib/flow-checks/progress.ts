@@ -51,23 +51,32 @@ export function allFlagsResolved(flags: FlowFlag[], progress: FlowChecksProgress
   return flags.every((flag) => Boolean(progress.resolved[flag.id]));
 }
 
-export type FlowPhase = "flag" | "exhausted" | "review" | "final_pass";
+export type FlowPhase = "flag" | "exhausted" | "review" | "final_pass" | "flow_clean" | "formatting_prompt" | "formatting_result";
 
 export function flowPhase(flags: FlowFlag[], progress: FlowChecksProgress, mode: "work" | "review"): FlowPhase {
   if (mode === "review") return "review";
-  if (!flags.length) return "exhausted";
   const open = nextUnresolvedFlag(flags, progress);
   if (open) return "flag";
-  if (!progress.finalPassDone) return "final_pass";
-  return "exhausted";
+  if (progress.formattingConfirmed) return "formatting_result";
+  if (progress.finalPassDone) return "formatting_prompt";
+  if (allFlagsResolved(flags, progress)) return "flow_clean";
+  if (!flags.length) return "flow_clean";
+  return "flag";
 }
 
 export const FLOW_EXHAUSTED_MESSAGE = "That's all I had.";
 export const FLOW_FINAL_PASS_LINE =
   "Going through one last time... checking that flow. Looks good, let's move on.";
+export const FLOW_CLEAN_DECLARATION =
+  "Your paper reads flow-clean to me. I am not reopening flags you fixed or skipped.";
+export const FLOW_FORMATTING_QUESTION = "Ready for correct formatting?";
 
 export function completeFinalPass(progress: FlowChecksProgress): FlowChecksProgress {
   return { ...progress, finalPassDone: true };
+}
+
+export function confirmFormatting(progress: FlowChecksProgress): FlowChecksProgress {
+  return { ...progress, finalPassDone: true, formattingConfirmed: true };
 }
 
 export function reviewItems(

@@ -13,6 +13,7 @@ const FLAG_TYPES: FlowFlagType[] = [
   "repeated_idea",
   "choppy_order",
   "logic_fit",
+  "intro_conclusion",
 ];
 
 export async function analyzeWithModel(input: {
@@ -27,7 +28,7 @@ export async function analyzeWithModel(input: {
     model: MODEL_FAST,
     system: [
       "You review a student paper for flow only. Return flags, never replacement sentences.",
-      "Flag types: transition, thesis_support, repeated_idea, choppy_order, logic_fit.",
+      "Flag types: transition, thesis_support, repeated_idea, choppy_order, logic_fit, intro_conclusion.",
       "Each flag needs sectionKey, sentenceIndex, short reason. For transition use transitionHint as one complete example sentence on a different topic than the student paper. For other types use conceptExample as one complete coaching sentence on a neutral off-topic (not the student's subject), never blanks or ___ placeholders.",
     ].join(" "),
     user: `Thesis: ${input.thesis.slice(0, 400)}\n\nSentences:\n${corpus.slice(0, 6000)}`,

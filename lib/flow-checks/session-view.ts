@@ -2,21 +2,39 @@
 
 import { clientSafeFlowChecksPayload } from "@/lib/flow-checks/client-payload";
 import {
+  FLOW_CLEAN_DECLARATION,
   FLOW_EXHAUSTED_MESSAGE,
-  FLOW_FINAL_PASS_LINE,
+  FLOW_FORMATTING_QUESTION,
   allFlagsResolved,
   clientFlagView,
   flowPhase,
   nextUnresolvedFlag,
   reviewItems,
 } from "@/lib/flow-checks/progress";
+import type { BibliographyEntry, FlowFormattingResult } from "@/lib/flow-checks/formatting";
 import type { FlowAnalysis, FlowChecksProgress, FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
+
+export type ClientFormattingSummary = {
+  bibliography: BibliographyEntry[];
+  missingDetails: string[];
+  insertedCount: number;
+};
+
+export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
+  return {
+    bibliography: result.bibliography,
+    missingDetails: result.missingDetails,
+    insertedCount: result.insertedCitations.length,
+  };
+}
 
 export function buildFlowSessionView(input: {
   analysis: FlowAnalysis;
   progress: FlowChecksProgress;
   sentences: LocatedSentence[];
   mode: "work" | "review";
+  formatting?: FlowFormattingResult | null;
+  paperId?: string;
 }) {
   const { flags } = input.analysis;
   const phase = flowPhase(flags, input.progress, input.mode);
@@ -35,8 +53,28 @@ export function buildFlowSessionView(input: {
     base.message = FLOW_EXHAUSTED_MESSAGE;
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
+  if (phase === "flow_clean") {
+    base.message = FLOW_CLEAN_DECLARATION;
+    base.review = reviewItems(flags, input.progress, input.sentences);
+  }
+  if (phase === "formatting_prompt") {
+    base.message = FLOW_FORMATTING_QUESTION;
+    base.flowCleanNote = FLOW_CLEAN_DECLARATION;
+    base.review = reviewItems(flags, input.progress, input.sentences);
+  }
+  if (phase === "formatting_result") {
+    base.message = "Formatted paper is ready to download.";
+    base.review = reviewItems(flags, input.progress, input.sentences);
+    if (input.formatting) {
+      base.formatting = clientFormattingSummary(input.formatting);
+    }
+    if (input.paperId) {
+      base.exportDocxHref = `/api/papers/${input.paperId}/export?format=docx&flowFormatted=1`;
+      base.exportPdfHref = `/api/papers/${input.paperId}/export?format=pdf&flowFormatted=1`;
+    }
+  }
   if (phase === "final_pass") {
-    base.message = FLOW_FINAL_PASS_LINE;
+    base.message = FLOW_CLEAN_DECLARATION;
   }
   if (phase === "review") {
     base.review = reviewItems(flags, input.progress, input.sentences);

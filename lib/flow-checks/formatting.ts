@@ -1,0 +1,266 @@
+// SOP: coaching only, never generate submission text
+
+import type { StudentPaper } from "@/lib/papers/student-paper";
+import { studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { splitSentences } from "@/lib/text/sentences";
+
+export type SavedReading = { title: string; url?: string | null; notes?: string | null };
+
+export type FlowFormattingResult = {
+  v: 1;
+  at: number;
+  sectionHashes: Record<string, string>;
+  paper: StudentPaper;
+  bibliography: BibliographyEntry[];
+  missingDetails: string[];
+  insertedCitations: { readingTitle: string; sectionKey: string; sentenceIndex: number }[];
+};
+
+export type BibliographyEntry = {
+  readingTitle: string;
+  line: string;
+  needsDetails: boolean;
+};
+
+export type LiteralAuthor = { author: string; year: string | null };
+
+const YEAR_IN_TEXT = /\b(19|20)\d{2}\b/;
+
+/** Author and year only when they appear literally in saved title or notes — never invented. */
+export function literalAuthorFromSaved(reading: SavedReading): LiteralAuthor | null {
+  const title = reading.title.replace(/\s+/g, " ").trim();
+  const notes = (reading.notes ?? "").replace(/\s+/g, " ").trim();
+  const trailingParen = title.match(/\(([^()]+)\)\s*$/);
+  if (trailingParen) {
+    const inner = trailingParen[1]!.trim();
+    const authorYear = inner.match(/^([A-Za-z][A-Za-z\s.'-]{1,40})\s+((19|20)\d{2})$/);
+    if (authorYear) {
+      return { author: authorYear[1]!.trim(), year: authorYear[2]! };
+    }
+  }
+  const parenTail = title.match(/^(.+?)\s*\((19|20)\d{2}\)\s*$/);
+  if (parenTail) {
+    const author = parenTail[1]!.replace(/\s+by\s+/i, " ").trim();
+    if (
+      author.length >= 2 &&
+      author.length <= 48 &&
+      author.split(/\s+/).length <= 4 &&
+      !/^(the|a|an)\b/i.test(author)
+    ) {
+      return { author, year: parenTail[2]! };
+    }
+  }
+  const byMatch = `${title} ${notes}`.match(/\bby\s+([A-Za-z][A-Za-z\s.'-]{1,60})(?:\s*[,.]|$)/i);
+  if (byMatch) {
+    const author = byMatch[1]!.trim();
+    const year = `${title} ${notes}`.match(YEAR_IN_TEXT)?.[0] ?? null;
+    return { author, year };
+  }
+  const surnameYear = title.match(/^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+((19|20)\d{2})\b/);
+  if (surnameYear) {
+    return { author: surnameYear[1]!.trim(), year: surnameYear[2]! };
+  }
+  return null;
+}
+
+/** Sentence names the reading via full title or a quoted title substring. */
+export function readingNamedInSentence(sentence: string, reading: SavedReading): boolean {
+  const title = reading.title.replace(/\s+/g, " ").trim();
+  if (!title || title.length < 4) return false;
+  const lower = sentence.toLowerCase();
+  if (lower.includes(title.toLowerCase())) return true;
+  const titleStem = title.replace(/\s*\([^)]+\)\s*$/, "").trim();
+  if (titleStem.length >= 4 && lower.includes(titleStem.toLowerCase())) return true;
+  const quoted = sentence.match(/["“]([^"”]{4,})["”]/g);
+  if (!quoted) return false;
+  const titleLower = title.toLowerCase();
+  return quoted.some((span) => {
+    const inner = span.replace(/^["“]|["”]$/g, "").trim().toLowerCase();
+    return inner.length >= 4 && (titleLower.includes(inner) || inner.includes(titleLower));
+  });
+}
+
+export function sentenceHasParentheticalCitation(sentence: string): boolean {
+  return /\([^)]{2,120}\)/.test(sentence);
+}
+
+export function bibliographyLine(reading: SavedReading, citationStyle: string | null): BibliographyEntry {
+  const title = reading.title.replace(/\s+/g, " ").trim();
+  const notes = (reading.notes ?? "").replace(/\s+/g, " ").trim();
+  const url = (reading.url ?? "").trim();
+  const blob = `${title} ${notes}`;
+  const yearMatch = blob.match(YEAR_IN_TEXT);
+  const year = yearMatch ? yearMatch[0] : null;
+  const style = (citationStyle ?? "APA").toUpperCase();
+  const needsDetails = !literalAuthorFromSaved(reading) && !year && !url;
+  if (style.includes("MLA")) {
+    const line = year
+      ? `${title}. ${year}.${url ? ` ${url}` : ""}`
+      : `${title}.${url ? ` ${url}` : ""}${needsDetails ? " (add author and publication details)" : ""}`;
+    return { readingTitle: title, line: line.trim(), needsDetails };
+  }
+  const line = year
+    ? `${title}. (${year}).${url ? ` ${url}` : ""}`
+    : `${title}.${url ? ` ${url}` : ""}${needsDetails ? " (add author and publication details)" : ""}`;
+  return { readingTitle: title, line: line.trim(), needsDetails };
+}
+
+export function inTextCitation(reading: SavedReading, citationStyle: string | null): string | null {
+  const authorMeta = literalAuthorFromSaved(reading);
+  if (!authorMeta) return null;
+  const blob = `${reading.title} ${reading.notes ?? ""}`;
+  const year = authorMeta.year ?? blob.match(YEAR_IN_TEXT)?.[0] ?? null;
+  if (!year) return null;
+  const style = (citationStyle ?? "APA").toUpperCase();
+  const author = authorMeta.author;
+  if (style.includes("MLA")) {
+    return `(${author} ${year})`;
+  }
+  return `(${author}, ${year})`;
+}
+
+function insertCitationBeforeTerminalPunctuation(sentence: string, citation: string): string {
+  const trimmed = sentence.trim();
+  const m = trimmed.match(/^(.*?)([.!?])?$/);
+  const body = (m?.[1] ?? trimmed).trimEnd();
+  const punct = m?.[2] ?? ".";
+  if (body.includes(citation)) return trimmed;
+  return `${body} ${citation}${punct}`;
+}
+
+export function applyReadingsToSections(input: {
+  sections: { key: string; title: string; ideas?: string[] | null; status?: string | null }[];
+  drafts: Record<string, string | null | undefined>;
+  readings: SavedReading[];
+  citationStyle: string | null;
+}): { drafts: Record<string, string>; inserted: FlowFormattingResult["insertedCitations"] } {
+  const out: Record<string, string> = {};
+  const inserted: FlowFormattingResult["insertedCitations"] = [];
+  for (const section of input.sections) {
+    if ((section.status ?? "confirmed") !== "confirmed") continue;
+    const base = (input.drafts[section.key] ?? "").trim();
+    if (!base) {
+      out[section.key] = base;
+      continue;
+    }
+    const sentences = splitSentences(base);
+    const citedInSection = new Set<string>();
+    const next = sentences.map((sentence, sentenceIndex) => {
+      let line = sentence;
+      if (sentenceHasParentheticalCitation(sentence)) return line;
+      for (const reading of input.readings) {
+        const titleKey = reading.title.replace(/\s+/g, " ").trim().toLowerCase();
+        if (citedInSection.has(titleKey)) continue;
+        const cite = inTextCitation(reading, input.citationStyle);
+        if (!cite) continue;
+        if (!readingNamedInSentence(sentence, reading)) continue;
+        line = insertCitationBeforeTerminalPunctuation(line, cite);
+        citedInSection.add(titleKey);
+        inserted.push({ readingTitle: reading.title, sectionKey: section.key, sentenceIndex });
+        break;
+      }
+      return line;
+    });
+    out[section.key] = next.join(" ");
+  }
+  return { drafts: out, inserted };
+}
+
+export function buildFlowFormattingResult(input: {
+  title?: string | null;
+  studentName?: string | null;
+  course?: string | null;
+  due?: string | null;
+  citationStyle?: string | null;
+  formattingRules?: string[] | null;
+  assignmentText?: string | null;
+  sections: { key: string; title: string; ideas?: string[] | null; status?: string | null }[];
+  drafts: Record<string, string | null | undefined>;
+  readings: SavedReading[];
+}): FlowFormattingResult {
+  const readings = input.readings.filter((r) => r.title?.trim());
+  const bibliography = readings.map((r) => bibliographyLine(r, input.citationStyle ?? null));
+  const missingDetails = new Set<string>();
+  for (const reading of readings) {
+    const title = reading.title.replace(/\s+/g, " ").trim();
+    if (!literalAuthorFromSaved(reading)) missingDetails.add(title);
+    const entry = bibliography.find((row) => row.readingTitle === title);
+    if (entry?.needsDetails) missingDetails.add(title);
+  }
+  const cited = applyReadingsToSections({
+    sections: input.sections,
+    drafts: input.drafts,
+    readings,
+    citationStyle: input.citationStyle ?? null,
+  });
+  const sectionHashes = sectionTextHashes(input.sections, input.drafts);
+  let paper = studentPaperFromSaved({
+    title: input.title,
+    studentName: input.studentName,
+    course: input.course,
+    due: input.due,
+    citationStyle: input.citationStyle,
+    formattingRules: input.formattingRules,
+    assignmentText: input.assignmentText,
+    sections: input.sections.map((s) => ({
+      key: s.key,
+      title: s.title,
+      ideas: s.ideas,
+      status: s.status,
+    })),
+    drafts: cited.drafts,
+    studentSavedOnly: true,
+  });
+  if (bibliography.length) {
+    const refsTitle =
+      (input.citationStyle ?? "").toUpperCase().includes("MLA") ? "Works Cited" : "References";
+    const refsBody = bibliography.map((row) => row.line).join("\n");
+    paper = {
+      ...paper,
+      sections: [...paper.sections, { title: refsTitle, text: refsBody }],
+    };
+  }
+  return {
+    v: 1,
+    at: Date.now(),
+    sectionHashes,
+    paper,
+    bibliography,
+    missingDetails: [...missingDetails],
+    insertedCitations: cited.inserted,
+  };
+}
+
+export function draftHashesMatch(
+  stored: Record<string, string>,
+  current: Record<string, string>,
+): boolean {
+  const keys = new Set([...Object.keys(stored), ...Object.keys(current)]);
+  for (const key of keys) {
+    if (stored[key] !== current[key]) return false;
+  }
+  return true;
+}
+
+/** Export always rebuilds from current drafts; stored snapshot is not served when hashes differ. */
+export function formattedExportPaper(stored: FlowFormattingResult, fresh: FlowFormattingResult): StudentPaper {
+  void stored;
+  return fresh.paper;
+}
+
+export function formattingExportBytes(result: FlowFormattingResult, format: "docx" | "pdf"): Uint8Array {
+  return format === "docx" ? studentDocx(result.paper) : studentPdf(result.paper);
+}
+
+export function parseFlowFormattingResult(raw: string | null | undefined): FlowFormattingResult | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as FlowFormattingResult;
+    if (parsed?.v !== 1 || !parsed.paper?.sections) return null;
+    if (!parsed.sectionHashes) parsed.sectionHashes = {};
+    return parsed;
+  } catch {
+    return null;
+  }
+}

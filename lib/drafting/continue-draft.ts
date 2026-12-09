@@ -43,7 +43,13 @@ export function showContinueDrafting(input: {
   listStatus: string;
 }): boolean {
   if (!input.sections.length) return false;
-  if (input.listStatus !== "Ready" && input.listStatus !== "Drafting") return false;
+  if (
+    input.listStatus !== "Ready" &&
+    input.listStatus !== "Drafting" &&
+    input.listStatus !== "Flow checks"
+  ) {
+    return false;
+  }
   return true;
 }
 

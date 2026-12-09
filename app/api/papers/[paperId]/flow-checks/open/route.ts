@@ -11,7 +11,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
-import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
+import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { runFlowAnalysis, runFlowAnalysisForSections } from "@/lib/server/flow-checks/run-analysis";
 import { createClient } from "@/lib/supabase/server";
@@ -118,12 +118,15 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Flow analysis unavailable." }, { status: 500 });
   }
 
+  const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
   return NextResponse.json(
     buildFlowSessionView({
       analysis,
       progress,
       sentences,
       mode: body.mode ?? "work",
+      formatting,
+      paperId,
     }),
   );
 }
