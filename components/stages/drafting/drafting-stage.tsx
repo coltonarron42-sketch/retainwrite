@@ -1149,6 +1149,8 @@ export function DraftingStage({
                 onChange={(event) => {
                   boxTouched.current = true;
                   setCoachingPasteError(null);
+                  setCitationArticleResults([]);
+                  setCitationArticleMessage(null);
                   setDraft(event.target.value);
                 }}
                 placeholder="Start here. It doesn't need to be perfect."

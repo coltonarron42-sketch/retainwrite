@@ -11,6 +11,14 @@ describe("citation interstitial titles", () => {
     expect(isCitationInterstitialTitle("Client Challenge")).toBe(true);
     expect(isCitationInterstitialTitle("Just a moment...")).toBe(true);
     expect(isCitationInterstitialTitle("Verify you are human")).toBe(true);
+    expect(isCitationInterstitialTitle("Checking your browser")).toBe(true);
+    expect(isCitationInterstitialTitle("Please wait")).toBe(true);
+    expect(isCitationInterstitialTitle("One moment, please")).toBe(true);
+    expect(isCitationInterstitialTitle("DDoS protection by Cloudflare")).toBe(true);
+    expect(isCitationInterstitialTitle("Request unsuccessful")).toBe(true);
+    expect(isCitationInterstitialTitle("Pardon our interruption")).toBe(true);
+    expect(isCitationInterstitialTitle("Bot verification")).toBe(true);
+    expect(isCitationInterstitialTitle("Complete the CAPTCHA")).toBe(true);
     expect(scholarlyArticleTitleOrNull("Access Denied")).toBeNull();
     expect(scholarlyArticleTitleOrNull("Real article on placebo ethics")).toMatch(/placebo/i);
   });
