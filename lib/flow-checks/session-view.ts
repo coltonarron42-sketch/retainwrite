@@ -18,6 +18,8 @@ export type ClientFormattingSummary = {
   bibliography: BibliographyEntry[];
   missingDetails: string[];
   insertedCount: number;
+  uncertainCitations: NonNullable<FlowFormattingResult["uncertainCitations"]>;
+  formatSummary: string[];
 };
 
 export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
@@ -25,6 +27,8 @@ export function clientFormattingSummary(result: FlowFormattingResult): ClientFor
     bibliography: result.bibliography,
     missingDetails: result.missingDetails,
     insertedCount: result.insertedCitations.length,
+    uncertainCitations: result.uncertainCitations ?? [],
+    formatSummary: result.formatSummary ?? [],
   };
 }
 
@@ -63,7 +67,10 @@ export function buildFlowSessionView(input: {
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
   if (phase === "formatting_result") {
-    base.message = "Formatted paper is ready to download.";
+    const applied = input.formatting?.formatSummary?.length
+      ? input.formatting.formatSummary.join(" ")
+      : "Formatted paper is ready to download.";
+    base.message = applied;
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);

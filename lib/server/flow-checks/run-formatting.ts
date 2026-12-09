@@ -1,6 +1,7 @@
 import "server-only";
 
 import { buildFlowFormattingResult, type SavedReading } from "@/lib/flow-checks/formatting";
+import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import type { loadPaperPortal } from "@/lib/papers/load";
 
@@ -19,11 +20,16 @@ export function readingsFromRequirements(requirements: AssignmentRequirements | 
     const key = title.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({
-      title,
-      url: row.url ?? null,
-      notes: row.notes ?? null,
-    });
+    out.push(
+      normalizeSavedReading({
+        title,
+        url: row.url ?? null,
+        notes: row.notes ?? null,
+        author: row.author,
+        year: row.year,
+        extraUrls: row.extraUrls,
+      }),
+    );
   }
   return out;
 }

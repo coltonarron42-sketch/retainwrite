@@ -1,11 +1,24 @@
 // SOP: coaching only, never generate submission text
 
+import { inTextCitationForReading, planCitationsForSection } from "@/lib/flow-checks/citation-claims";
+import {
+  authorSortKey,
+  normalizeSavedReading,
+  readingAuthorYear,
+} from "@/lib/flow-checks/reading-details";
 import type { StudentPaper } from "@/lib/papers/student-paper";
 import { studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { splitSentences } from "@/lib/text/sentences";
 
-export type SavedReading = { title: string; url?: string | null; notes?: string | null };
+export type SavedReading = {
+  title: string;
+  url?: string | null;
+  notes?: string | null;
+  author?: string | null;
+  year?: string | null;
+  extraUrls?: string[];
+};
 
 export type FlowFormattingResult = {
   v: 1;
@@ -15,6 +28,13 @@ export type FlowFormattingResult = {
   bibliography: BibliographyEntry[];
   missingDetails: string[];
   insertedCitations: { readingTitle: string; sectionKey: string; sentenceIndex: number }[];
+  uncertainCitations?: {
+    sectionKey: string;
+    sentenceIndex: number;
+    sentence: string;
+    reason: string;
+  }[];
+  formatSummary?: string[];
 };
 
 export type BibliographyEntry = {
@@ -31,6 +51,13 @@ const YEAR_IN_TEXT = /\b(19|20)\d{2}\b/;
 export function literalAuthorFromSaved(reading: SavedReading): LiteralAuthor | null {
   const title = reading.title.replace(/\s+/g, " ").trim();
   const notes = (reading.notes ?? "").replace(/\s+/g, " ").trim();
+  if (reading.author?.trim()) {
+    const year =
+      reading.year?.trim() ||
+      `${title} ${notes}`.match(YEAR_IN_TEXT)?.[0] ||
+      null;
+    return { author: reading.author.trim(), year };
+  }
   const trailingParen = title.match(/\(([^()]+)\)\s*$/);
   if (trailingParen) {
     const inner = trailingParen[1]!.trim();
@@ -85,39 +112,41 @@ export function sentenceHasParentheticalCitation(sentence: string): boolean {
   return /\([^)]{2,120}\)/.test(sentence);
 }
 
-export function bibliographyLine(reading: SavedReading, citationStyle: string | null): BibliographyEntry {
+export function bibliographyLine(
+  reading: SavedReading,
+  citationStyle: string | null,
+  opts?: { forExport?: boolean },
+): BibliographyEntry {
   const title = reading.title.replace(/\s+/g, " ").trim();
   const notes = (reading.notes ?? "").replace(/\s+/g, " ").trim();
   const url = (reading.url ?? "").trim();
-  const blob = `${title} ${notes}`;
-  const yearMatch = blob.match(YEAR_IN_TEXT);
-  const year = yearMatch ? yearMatch[0] : null;
+  const meta = readingAuthorYear(reading);
+  const year = meta?.year ?? `${title} ${notes}`.match(YEAR_IN_TEXT)?.[0] ?? null;
   const style = (citationStyle ?? "APA").toUpperCase();
-  const needsDetails = !literalAuthorFromSaved(reading) && !year && !url;
+  const needsDetails = !meta?.author && !year && !url;
+  const placeholder = opts?.forExport ? "" : needsDetails ? " (add author and publication details)" : "";
+  const author = meta?.author ?? null;
   if (style.includes("MLA")) {
-    const line = year
-      ? `${title}. ${year}.${url ? ` ${url}` : ""}`
-      : `${title}.${url ? ` ${url}` : ""}${needsDetails ? " (add author and publication details)" : ""}`;
-    return { readingTitle: title, line: line.trim(), needsDetails };
+    let line = "";
+    if (author && year) line = `${author}. "${title.replace(/[?.]+$/g, "")}." ${year}.`;
+    else if (author) line = `${author}. "${title.replace(/[?.]+$/g, "")}."`;
+    else if (year) line = `"${title.replace(/[?.]+$/g, "")}." ${year}.`;
+    else line = `${title.replace(/\?+$/g, "")}.`;
+    if (url) line = `${line} ${url}`.trim();
+    return { readingTitle: title, line: `${line}${placeholder}`.trim(), needsDetails };
   }
-  const line = year
-    ? `${title}. (${year}).${url ? ` ${url}` : ""}`
-    : `${title}.${url ? ` ${url}` : ""}${needsDetails ? " (add author and publication details)" : ""}`;
-  return { readingTitle: title, line: line.trim(), needsDetails };
+  let line = "";
+  if (author && year) line = `${author}. (${year}). ${title.replace(/[?.]+$/g, "")}.`;
+  else if (author) line = `${author}. ${title.replace(/[?.]+$/g, "")}.`;
+  else if (year) line = `${title.replace(/[?.]+$/g, "")}. (${year}).`;
+  else line = `${title.replace(/\?+$/g, "")}.`;
+  if (url) line = `${line} ${url}`.trim();
+  line = line.replace(/\?\./g, ".");
+  return { readingTitle: title, line: `${line}${placeholder}`.trim(), needsDetails };
 }
 
 export function inTextCitation(reading: SavedReading, citationStyle: string | null): string | null {
-  const authorMeta = literalAuthorFromSaved(reading);
-  if (!authorMeta) return null;
-  const blob = `${reading.title} ${reading.notes ?? ""}`;
-  const year = authorMeta.year ?? blob.match(YEAR_IN_TEXT)?.[0] ?? null;
-  if (!year) return null;
-  const style = (citationStyle ?? "APA").toUpperCase();
-  const author = authorMeta.author;
-  if (style.includes("MLA")) {
-    return `(${author} ${year})`;
-  }
-  return `(${author}, ${year})`;
+  return inTextCitationForReading(reading, citationStyle);
 }
 
 function insertCitationBeforeTerminalPunctuation(sentence: string, citation: string): string {
@@ -134,9 +163,17 @@ export function applyReadingsToSections(input: {
   drafts: Record<string, string | null | undefined>;
   readings: SavedReading[];
   citationStyle: string | null;
-}): { drafts: Record<string, string>; inserted: FlowFormattingResult["insertedCitations"] } {
+}): {
+  drafts: Record<string, string>;
+  inserted: FlowFormattingResult["insertedCitations"];
+  uncertain: NonNullable<FlowFormattingResult["uncertainCitations"]>;
+  citedTitles: Set<string>;
+} {
   const out: Record<string, string> = {};
   const inserted: FlowFormattingResult["insertedCitations"] = [];
+  const uncertain: NonNullable<FlowFormattingResult["uncertainCitations"]> = [];
+  const citedTitles = new Set<string>();
+  const normalized = input.readings.map((row) => normalizeSavedReading(row));
   for (const section of input.sections) {
     if ((section.status ?? "confirmed") !== "confirmed") continue;
     const base = (input.drafts[section.key] ?? "").trim();
@@ -145,26 +182,27 @@ export function applyReadingsToSections(input: {
       continue;
     }
     const sentences = splitSentences(base);
-    const citedInSection = new Set<string>();
+    const plan = planCitationsForSection({
+      sectionKey: section.key,
+      sentences,
+      readings: normalized,
+      citationStyle: input.citationStyle,
+    });
+    uncertain.push(...plan.uncertain);
+    plan.citedTitles.forEach((title) => citedTitles.add(title));
     const next = sentences.map((sentence, sentenceIndex) => {
-      let line = sentence;
-      if (sentenceHasParentheticalCitation(sentence)) return line;
-      for (const reading of input.readings) {
-        const titleKey = reading.title.replace(/\s+/g, " ").trim().toLowerCase();
-        if (citedInSection.has(titleKey)) continue;
-        const cite = inTextCitation(reading, input.citationStyle);
-        if (!cite) continue;
-        if (!readingNamedInSentence(sentence, reading)) continue;
-        line = insertCitationBeforeTerminalPunctuation(line, cite);
-        citedInSection.add(titleKey);
-        inserted.push({ readingTitle: reading.title, sectionKey: section.key, sentenceIndex });
-        break;
-      }
-      return line;
+      const hit = plan.plans.find((row) => row.sentenceIndex === sentenceIndex);
+      if (!hit) return sentence;
+      inserted.push({
+        readingTitle: hit.readingTitle,
+        sectionKey: section.key,
+        sentenceIndex,
+      });
+      return insertCitationBeforeTerminalPunctuation(sentence, hit.citation);
     });
     out[section.key] = next.join(" ");
   }
-  return { drafts: out, inserted };
+  return { drafts: out, inserted, uncertain, citedTitles };
 }
 
 export function buildFlowFormattingResult(input: {
@@ -179,22 +217,35 @@ export function buildFlowFormattingResult(input: {
   drafts: Record<string, string | null | undefined>;
   readings: SavedReading[];
 }): FlowFormattingResult {
-  const readings = input.readings.filter((r) => r.title?.trim());
-  const bibliography = readings.map((r) => bibliographyLine(r, input.citationStyle ?? null));
-  const missingDetails = new Set<string>();
-  for (const reading of readings) {
-    const title = reading.title.replace(/\s+/g, " ").trim();
-    if (!literalAuthorFromSaved(reading)) missingDetails.add(title);
-    const entry = bibliography.find((row) => row.readingTitle === title);
-    if (entry?.needsDetails) missingDetails.add(title);
-  }
+  const readings = input.readings
+    .map((r) => normalizeSavedReading(r))
+    .filter((r) => r.title?.trim());
   const cited = applyReadingsToSections({
     sections: input.sections,
     drafts: input.drafts,
     readings,
     citationStyle: input.citationStyle ?? null,
   });
+  const citedReadings = readings.filter((r) => cited.citedTitles.has(r.title));
+  const sorted = [...citedReadings].sort((a, b) => authorSortKey(a).localeCompare(authorSortKey(b)));
+  const bibliography = sorted.map((r) => bibliographyLine(r, input.citationStyle ?? null));
+  const exportBibliography = sorted.map((r) =>
+    bibliographyLine(r, input.citationStyle ?? null, { forExport: true }),
+  );
+  const missingDetails = new Set<string>();
+  for (const reading of readings) {
+    const title = reading.title.replace(/\s+/g, " ").trim();
+    if (!readingAuthorYear(reading)) missingDetails.add(title);
+    const entry = bibliography.find((row) => row.readingTitle === title);
+    if (entry?.needsDetails) missingDetails.add(title);
+  }
   const sectionHashes = sectionTextHashes(input.sections, input.drafts);
+  const style = (input.citationStyle ?? "").toUpperCase();
+  const formatSummary: string[] = [];
+  if (style.includes("APA")) formatSummary.push("APA 7 layout with title page and page numbers.");
+  if (style.includes("MLA")) formatSummary.push("MLA heading block, centered title, and page numbers.");
+  if (style.includes("APA") || style.includes("MLA")) formatSummary.push("Times New Roman 12 pt and double spacing.");
+  formatSummary.push(`${cited.inserted.length} in-text citation${cited.inserted.length === 1 ? "" : "s"} added.`);
   let paper = studentPaperFromSaved({
     title: input.title,
     studentName: input.studentName,
@@ -211,14 +262,18 @@ export function buildFlowFormattingResult(input: {
     })),
     drafts: cited.drafts,
     studentSavedOnly: true,
+    omitSkeletonHeadings: true,
   });
-  if (bibliography.length) {
-    const refsTitle =
-      (input.citationStyle ?? "").toUpperCase().includes("MLA") ? "Works Cited" : "References";
-    const refsBody = bibliography.map((row) => row.line).join("\n");
+  const needsRefs =
+    citedReadings.length > 0 ||
+    (input.assignmentText ?? "").toLowerCase().includes("works cited") ||
+    (input.assignmentText ?? "").toLowerCase().includes("reference");
+  if (needsRefs && exportBibliography.length) {
+    const refsTitle = style.includes("MLA") ? "Works Cited" : "References";
     paper = {
       ...paper,
-      sections: [...paper.sections, { title: refsTitle, text: refsBody }],
+      referenceLines: exportBibliography.map((row) => row.line),
+      referenceTitle: refsTitle,
     };
   }
   return {
@@ -229,6 +284,8 @@ export function buildFlowFormattingResult(input: {
     bibliography,
     missingDetails: [...missingDetails],
     insertedCitations: cited.inserted,
+    uncertainCitations: cited.uncertain,
+    formatSummary,
   };
 }
 

@@ -171,11 +171,31 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     return (
       <section className="space-y-4" data-flow-formatting-result>
         <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        {fmt?.formatSummary?.length ? (
+          <FlowPanel title="What Pau applied">
+            <ul className="list-disc pl-5 text-sm text-ds-muted">
+              {fmt.formatSummary.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </FlowPanel>
+        ) : null}
         {fmt?.missingDetails.length ? (
           <FlowPanel title="Readings that still need citation details">
             <ul className="list-disc pl-5 text-sm text-ds-muted">
               {fmt.missingDetails.map((title) => (
                 <li key={title}>{title}</li>
+              ))}
+            </ul>
+          </FlowPanel>
+        ) : null}
+        {fmt?.uncertainCitations?.length ? (
+          <FlowPanel title="Sentences that may still need a citation">
+            <ul className="list-disc pl-5 text-sm text-ds-muted">
+              {fmt.uncertainCitations.map((row) => (
+                <li key={`${row.sectionKey}-${row.sentenceIndex}`}>
+                  {row.reason} &ldquo;{row.sentence.slice(0, 120)}&rdquo;
+                </li>
               ))}
             </ul>
           </FlowPanel>

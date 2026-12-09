@@ -47,6 +47,7 @@ import {
   clarifyingAsk,
   rulesClassify,
 } from "@/lib/stage1/confirm-reply";
+import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
 
 type Props = {
   paperId: string;
@@ -359,6 +360,19 @@ export function PauPauConfirm({
       );
     }
     try {
+      if (currentAsk === "sources") {
+        const captured = readingsFromSourcesMessage(text);
+        if (captured.length > 1 || (captured.length === 1 && (captured[0]?.title || captured[0]?.author))) {
+          for (const reading of captured) addReading(reading);
+          const after = new Set(dismissed).add("sources");
+          push({
+            role: "pau",
+            paras: ["Nice — I saved those sources with the details you gave.", followUp(after)],
+            skip: "sources",
+          });
+          return;
+        }
+      }
       // A link while Pau is asking for sources: check it and keep it.
       const url = currentAsk === "sources" ? linkIn(text) : null;
       if (url) {
