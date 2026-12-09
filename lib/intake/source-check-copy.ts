@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { intakeSourceCheckDisplayLabel } from "@/lib/intake/source-check-label";
+import { INTAKE_UPLOAD_SHORT_TEXT_CHARS } from "@/lib/intake/source-check";
 import type { IntakeSourceCheckEntry, IntakeSourceCheckStatus } from "@/lib/intake/source-check-types";
 
 function quotedLabel(entry: IntakeSourceCheckEntry): string {
@@ -10,6 +11,9 @@ function quotedLabel(entry: IntakeSourceCheckEntry): string {
 function lineFor(entry: IntakeSourceCheckEntry): string {
   const label = quotedLabel(entry);
   if (entry.status === "readable_full") {
+    if (entry.via === "upload" && entry.charCount < INTAKE_UPLOAD_SHORT_TEXT_CHARS) {
+      return `I read ${label} from your PDF, but the text is very short (${entry.charCount} characters) — it might be a scan or the wrong file. I'll coach from what I could extract; double-check you picked the right PDF.`;
+    }
     return `I can read ${label} in full — enough to coach you on what it actually says.`;
   }
   if (entry.status === "abstract_only") {

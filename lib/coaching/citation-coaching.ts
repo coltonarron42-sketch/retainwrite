@@ -215,7 +215,16 @@ export function sourceCitationEvidenceScore(sentence: string, sourceBody: string
 }
 
 /** True when the sentence is tied to this reading via title or overlapping source text. */
-export function confirmedSourceMatch(sentence: string, reading: SavedReading, sourceTexts: Map<string, string>): boolean {
+function readingsWithLoadedText(readings: SavedReading[], sourceTexts: Map<string, string>): number {
+  return readings.filter((r) => sourceBodyForReading(r, sourceTexts).trim()).length;
+}
+
+export function confirmedSourceMatch(
+  sentence: string,
+  reading: SavedReading,
+  sourceTexts: Map<string, string>,
+  readings?: SavedReading[],
+): boolean {
   if (readingNamedInSentence(sentence, reading)) return true;
   const body = sourceBodyForReading(reading, sourceTexts);
   if (!body.trim()) return false;
@@ -225,7 +234,17 @@ export function confirmedSourceMatch(sentence: string, reading: SavedReading, so
     return Boolean(passage) || distinctive;
   }
   const score = sourceCitationEvidenceScore(sentence, body);
-  return score >= 4 || distinctive || Boolean(passage);
+  const multi = readings ? readingsWithLoadedText(readings, sourceTexts) > 1 : false;
+  const minScore = multi ? 8 : 4;
+  return score >= minScore || distinctive || Boolean(passage);
+}
+
+export function coachDisplayTitleForReading(reading: SavedReading): string {
+  return reading.title
+    .replace(/\s+by\s+.+$/i, "")
+    .trim()
+    .replace(/[.?!:;,…]+\s*$/g, "")
+    .trim();
 }
 
 /** Verbatim excerpt from source text only (never composed). */
@@ -280,13 +299,17 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
     sharedWords: shared,
   });
   const reading = resolved.reading;
-  if (!reading || resolved.uncertain || !confirmedSourceMatch(sentence, reading, input.sourceTexts)) {
+  if (
+    !reading ||
+    resolved.uncertain ||
+    !confirmedSourceMatch(sentence, reading, input.sourceTexts, input.readings)
+  ) {
     return null;
   }
   const body = sourceBodyForReading(reading, input.sourceTexts);
   const snippet = body ? passageSnippetFromSource(sentence, body) : null;
   const cite = inTextCitationForReading(reading, input.citationStyle);
-  const title = reading.title.replace(/\s+by\s+.+$/i, "").trim();
+  const title = coachDisplayTitleForReading(reading);
   if (snippet && cite) {
     return `That's citeable — it lines up with ${title}. From your source: "${snippet}" You could support it with something like ${cite}. Want help working that in?`;
   }

@@ -55,6 +55,15 @@ export function classifyIntakeSourceText(text: string | null | undefined): Intak
   return "unreadable";
 }
 
+/** Student-uploaded PDF: any non-empty extraction counts as full text for coaching. */
+export function classifyIntakeUploadedSourceText(text: string | null | undefined): IntakeSourceCheckStatus {
+  const body = text?.replace(/\s+/g, " ").trim() ?? "";
+  if (!body) return "unreadable";
+  return "readable_full";
+}
+
+export const INTAKE_UPLOAD_SHORT_TEXT_CHARS = 200;
+
 function directLoadStatus(url: string, direct: string | null | undefined): IntakeSourceCheckStatus {
   const trimmed = direct?.replace(/\s+/g, " ").trim() ?? "";
   if (isAbstractOnlyHostUrl(url)) {
@@ -178,14 +187,14 @@ export async function runIntakeSourceCheckForUrl(
 
   if (options?.uploadedText?.trim()) {
     const body = options.uploadedText.replace(/\s+/g, " ").trim().slice(0, 120_000);
-    const status = classifyIntakeSourceText(body);
+    const status = classifyIntakeUploadedSourceText(body);
     const via = options.uploadedVia ?? "upload";
     const cacheTitle = await resolveIntakeSourceCacheTitle(url, fetchImpl, deadline, labelOpts);
     logIntakeSourceCheck(status, via, url);
     return {
       entry: entryWithTitle({ url, status, via, charCount: body.length, checkedAt }, cacheTitle),
-      text: status === "readable_full" ? body : status === "abstract_only" ? body : null,
-      needsPdf: status !== "readable_full",
+      text: status === "readable_full" ? body : null,
+      needsPdf: false,
     };
   }
 

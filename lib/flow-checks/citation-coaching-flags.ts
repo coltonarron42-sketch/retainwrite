@@ -110,7 +110,7 @@ export function buildCitationCoachingFlags(input: {
     if (
       resolved.reading &&
       !resolved.uncertain &&
-      confirmedSourceMatch(sentence, resolved.reading, input.sourceTexts)
+      confirmedSourceMatch(sentence, resolved.reading, input.sourceTexts, input.readings)
     ) {
       const coach = draftCitationCoachMessage({
         sentence,

@@ -19,6 +19,7 @@ import {
   matchTokens,
   stemOverlapHits,
 } from "@/lib/flow-checks/paraphrase-overlap";
+import { isReadableFullSourceText } from "@/lib/intake/source-check";
 
 export type UncertainCitation = {
   sectionKey: string;
@@ -346,6 +347,15 @@ function historicalReportReading(input: {
   return pick;
 }
 
+export function overlapScoreForSentenceSource(sentence: string, body: string): number {
+  let score = stemOverlapHits(sentence, body);
+  if (distinctivePhraseMatch(sentence, body)) score += 8;
+  if (paraphraseIdeaOverlap(sentence, body)) score += 4;
+  if (isReadableFullSourceText(body)) score += 10;
+  else if (body.replace(/\s+/g, " ").trim().length < 500) score -= 4;
+  return score;
+}
+
 export function bestReadingBySourceOverlap(input: {
   sentence: string;
   readings: SavedReading[];
@@ -377,8 +387,8 @@ export function bestReadingBySourceOverlap(input: {
       if (exclusive.has(w)) exclusiveHits += 2;
     }
     const sharedHits = words.filter((w) => rawContentTokens(body).includes(w)).length;
-    const stemHits = stemOverlapHits(input.sentence, body);
-    const score = exclusiveHits + sharedHits + Math.min(stemHits, 4);
+    const stemHits = overlapScoreForSentenceSource(input.sentence, body);
+    const score = exclusiveHits + sharedHits + Math.min(stemHits, 8);
     if (score > bestScore) {
       secondScore = bestScore;
       bestScore = score;
@@ -662,7 +672,7 @@ export function resolveReadingForSentence(input: {
     for (const reading of input.readings) {
       const body = input.sourceTexts.get(reading.title);
       if (!body) continue;
-      const h = stemOverlapHits(input.sentence, body);
+      const h = overlapScoreForSentenceSource(input.sentence, body);
       if (h > bestParaHits) {
         secondPara = bestParaHits;
         bestParaHits = h;
@@ -676,9 +686,10 @@ export function resolveReadingForSentence(input: {
       !sentenceLooksSourceDerived(input.sentence) &&
       bestParaHits >= 4 &&
       bestParaHits - secondPara >= 1;
+    const minParaHits = multiSource ? 8 : 4;
     if (
       bestPara &&
-      bestParaHits >= 4 &&
+      bestParaHits >= minParaHits &&
       (bestParaHits - secondPara >= 2 || carryParaEligible) &&
       !(multiSource && sentenceLooksSourceDerived(input.sentence))
     ) {
