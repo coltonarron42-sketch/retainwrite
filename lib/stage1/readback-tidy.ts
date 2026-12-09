@@ -33,6 +33,13 @@ export function gradedSentence(items: string[]): string {
   if (xs.length === 1 && /deviation from the required formatting costs/i.test(xs[0]!)) {
     return `It's graded so that ${xs[0]!.charAt(0).toLowerCase() + xs[0]!.slice(1)}.`;
   }
+  if (xs.length === 1 && /one-point deduction|format deviation/i.test(xs[0]!)) {
+    const line =
+      /deviation from the required formatting costs/i.test(xs[0]!)
+        ? xs[0]!
+        : "any deviation from the required formatting costs a one-point deduction for each format deviation";
+    return `It's graded so that ${line.charAt(0).toLowerCase() + line.slice(1)}.`;
+  }
   const lower = (x: string) => (/^[A-Z][a-z]/.test(x) && !/^[A-Z][a-z]+\s+[A-Z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x);
   const verbs = xs.filter((x) => VERB_START.test(x)).map(lower);
   const nouns = xs.filter((x) => !VERB_START.test(x)).map(lower);
