@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { citeHintFromPageMeta } from "@/lib/flow-checks/citation-article-search";
 import {
   fetchPubMedCitationMeta,
+  normalizePubMedEsSummaryAuthor,
   parsePubMedEsSummaryJson,
   pubmedIdFromCitationUrl,
 } from "@/lib/flow-checks/citation-pubmed-meta";
@@ -25,7 +27,7 @@ describe("citation pubmed esummary", () => {
       },
     });
     expect(meta?.title).toMatch(/placebo controls/i);
-    expect(meta?.authors[0]).toMatch(/La Vaque/i);
+    expect(meta?.authors[0]).toMatch(/La Vaque,/i);
     expect(meta?.year).toBe("2001");
   });
 
@@ -51,5 +53,26 @@ describe("citation pubmed esummary", () => {
     });
     expect(meta?.title).toBe("Placebo ethics in trials");
     expect(String(vi.mocked(fetchImpl).mock.calls[0]?.[0])).toContain("esummary.fcgi");
+  });
+
+  it("normalizes Surname Initials for APA and MLA cite hints", () => {
+    expect(normalizePubMedEsSummaryAuthor("Jorge RE")).toBe("Jorge, RE");
+    expect(normalizePubMedEsSummaryAuthor("Robinson RG")).toBe("Robinson, RG");
+    const meta = parsePubMedEsSummaryJson("1", {
+      result: {
+        uids: ["1"],
+        "1": {
+          title: "Trial outcomes",
+          authors: [
+            { name: "Jorge RE", authtype: "Author" },
+            { name: "Robinson RG", authtype: "Author" },
+          ],
+          pubdate: "2003",
+        },
+      },
+    });
+    expect(meta?.authors).toEqual(["Jorge, RE", "Robinson, RG"]);
+    expect(citeHintFromPageMeta(meta!, "APA 7")).toBe("(Jorge & Robinson, 2003)");
+    expect(citeHintFromPageMeta(meta!, "MLA 9")).toBe("(Jorge and Robinson)");
   });
 });

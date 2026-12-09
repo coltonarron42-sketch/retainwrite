@@ -22,6 +22,20 @@ type EsSummaryRecord = {
   pubdate?: string;
 };
 
+/** PubMed esummary uses "Surname Initials"; cite hints need "Surname, Initials" for surnameFromCitationAuthor. */
+export function normalizePubMedEsSummaryAuthor(name: string): string {
+  const t = name.replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  if (t.includes(",")) return t;
+  const parts = t.split(" ");
+  if (parts.length < 2) return t;
+  const last = parts[parts.length - 1]!;
+  if (!/^[A-Z]+([.'-][A-Z]+)*$/.test(last)) return t;
+  const surname = parts.slice(0, -1).join(" ").trim();
+  if (!surname) return t;
+  return `${surname}, ${last}`;
+}
+
 export function parsePubMedEsSummaryJson(pmid: string, payload: unknown): CitationPageMeta | null {
   if (!payload || typeof payload !== "object") return null;
   const result = (payload as { result?: Record<string, unknown> }).result;
@@ -32,7 +46,7 @@ export function parsePubMedEsSummaryJson(pmid: string, payload: unknown): Citati
   for (const row of record.authors ?? []) {
     if (row.authtype && row.authtype !== "Author") continue;
     const name = row.name?.replace(/\s+/g, " ").trim();
-    if (name) authors.push(name);
+    if (name) authors.push(normalizePubMedEsSummaryAuthor(name));
     if (authors.length >= 6) break;
   }
   return {
