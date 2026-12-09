@@ -50,6 +50,27 @@ export function instructorEmbeddedInSubject(sheetText: string, name: string): bo
 
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 
+function instructorNamesMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  return normSheet(a ?? "").toLowerCase() === normSheet(b ?? "").toLowerCase();
+}
+
+/**
+ * Heading panel / stored choices: keep student-typed names. Only drop an instructor
+ * when it matches the (untrusted) extracted requirements value.
+ */
+export function headingInstructorForFormatting(input: {
+  sheetText: string;
+  extractedInstructor?: string | null;
+  studentInstructor?: string | null;
+}): string | undefined {
+  const student = normSheet(input.studentInstructor ?? "");
+  if (!student) return undefined;
+  const extracted = normSheet(input.extractedInstructor ?? "");
+  if (!extracted || !instructorNamesMatch(student, extracted)) return student;
+  const trusted = trustedInstructorName(input.sheetText, extracted);
+  return trusted ? student : undefined;
+}
+
 export function trustedInstructorName(sheetText: string, name: string | null | undefined): string | null {
   const n = normSheet(name ?? "");
   if (!n || n.length > 80) return null;

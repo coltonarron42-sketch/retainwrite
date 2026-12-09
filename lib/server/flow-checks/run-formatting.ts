@@ -14,7 +14,7 @@ import {
   type SourceTextCache,
 } from "@/lib/flow-checks/source-text";
 import { exportPaperTitle } from "@/lib/assignment/paper-title";
-import { trustedInstructorName } from "@/lib/assignment/instructor";
+import { headingInstructorForFormatting, trustedInstructorName } from "@/lib/assignment/instructor";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { CONFIRM_CHAT_FIELD, parseConfirmTurns } from "@/lib/stage1/confirm-reply";
 import type { loadPaperPortal } from "@/lib/papers/load";
@@ -97,15 +97,18 @@ export async function buildFormattingForPortal(
     promptValue: portal.requirements?.promptQuestion.value,
     topicSource: portal.requirements?.topic.source,
   });
-  const instructorRaw = portal.requirements?.instructor?.value ?? null;
-  const instructorName = trustedInstructorName(assignmentText, instructorRaw);
+  const extractedInstructor = portal.requirements?.instructor?.value ?? null;
+  const instructorName = trustedInstructorName(assignmentText, extractedInstructor);
   const headingPatches = input?.headingDetailPatches;
   const sanitizedHeading = headingPatches
     ? {
-        ...headingPatches,
-        instructorName: headingPatches.instructorName
-          ? trustedInstructorName(assignmentText, headingPatches.instructorName) ?? undefined
-          : headingPatches.instructorName,
+        studentName: headingPatches.studentName?.trim() || undefined,
+        due: headingPatches.due?.trim() || undefined,
+        instructorName: headingInstructorForFormatting({
+          sheetText: assignmentText,
+          extractedInstructor,
+          studentInstructor: headingPatches.instructorName,
+        }),
       }
     : headingPatches;
   const result = buildFlowFormattingResult({

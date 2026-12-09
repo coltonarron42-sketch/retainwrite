@@ -3,10 +3,12 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exportPaperTitle, paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
 import {
+  headingInstructorForFormatting,
   instructorEmbeddedInSubject,
   requirementsWithTrustedInstructor,
   trustedInstructorName,
 } from "@/lib/assignment/instructor";
+import { clientFormattingSummary } from "@/lib/flow-checks/session-view";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import { buildFlowFormattingResult } from "@/lib/flow-checks/formatting";
 import {
@@ -80,6 +82,79 @@ describe("QA n=130 review fixes", () => {
       fullPlainText: `${intro1} ${intro2}`,
     });
     expect(out).toBe(`${intro1} ${intro2}`);
+  });
+
+  it("C replay keeps Professor Lee; B replay drops Dr. Martin Luther; panel keeps Prof. Garcia", () => {
+    const extracted = "Dr. Martin Luther";
+    expect(
+      headingInstructorForFormatting({
+        sheetText: paperBPrompt,
+        extractedInstructor: extracted,
+        studentInstructor: "Professor Lee",
+      }),
+    ).toBe("Professor Lee");
+    expect(
+      headingInstructorForFormatting({
+        sheetText: paperBPrompt,
+        extractedInstructor: extracted,
+        studentInstructor: "Dr. Martin Luther",
+      }),
+    ).toBeUndefined();
+    expect(
+      headingInstructorForFormatting({
+        sheetText: paperBPrompt,
+        extractedInstructor: extracted,
+        studentInstructor: "Prof. Garcia",
+      }),
+    ).toBe("Prof. Garcia");
+
+    const bResult = buildFlowFormattingResult({
+      title: "Protest paper",
+      studentName: "QA Test Student",
+      instructorName: null,
+      course: "ENGL 1010",
+      due: "9 December 2026",
+      citationStyle: "MLA 9",
+      assignmentText: paperBPrompt,
+      sections: [{ key: "body1", title: "Body", ideas: [], status: "confirmed" }],
+      drafts: { body1: "Text." },
+      readings: [],
+      headingDetailPatches: {
+        studentName: "QA Test Student",
+        instructorName: headingInstructorForFormatting({
+          sheetText: paperBPrompt,
+          extractedInstructor: extracted,
+          studentInstructor: "Dr. Martin Luther",
+        }),
+      },
+    });
+    expect(bResult.paper.instructorName).toBeNull();
+    const bView = clientFormattingSummary(bResult);
+    expect(bView.mlaHeadingGaps?.instructor).toBe(true);
+    expect(bView.headingDetails?.studentName).toBe("QA Test Student");
+    expect(bView.headingDetails?.due).toMatch(/December/);
+
+    const cResult = buildFlowFormattingResult({
+      title: "Abraham Lincoln's Gettysburg Address (1863)",
+      studentName: "QA Test Student",
+      instructorName: null,
+      course: "HIST 101",
+      due: "9 December 2026",
+      citationStyle: "MLA 9",
+      assignmentText: paperCAssignment,
+      sections: [{ key: "intro", title: "Intro", ideas: [], status: "confirmed" }],
+      drafts: { intro: intro1 },
+      readings: [],
+      headingDetailPatches: {
+        instructorName: headingInstructorForFormatting({
+          sheetText: paperCAssignment,
+          extractedInstructor: null,
+          studentInstructor: "Professor Lee",
+        }),
+      },
+    });
+    expect(cResult.paper.instructorName).toBe("Professor Lee");
+    expect(clientFormattingSummary(cResult).headingDetails?.instructorName).toBe("Professor Lee");
   });
 
   it("drops Dr. Martin Luther as instructor when embedded in subject text", () => {
