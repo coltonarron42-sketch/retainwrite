@@ -92,7 +92,7 @@ describe("citation coaching", () => {
   it("nudges when sentence overlaps cached source text", () => {
     const sourceBody =
       "Placebo-controlled studies remain controversial in psychiatry. Cadesky argued that withholding proven treatment raises ethical concerns for patients.";
-    const sentence = "Cadesky argued that withholding proven treatment raises ethical concerns for patients.";
+    const sentence = "Withholding proven treatment raises ethical concerns for patients.";
     const msg = draftCitationCoachMessage({
       sentence,
       readings: [paperAReadings[0]!],

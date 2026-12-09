@@ -49,10 +49,10 @@ function publicUrl(reading: SavedReading): string | null {
   return u;
 }
 
-export async function fetchSourceText(url: string): Promise<string | null> {
+export async function fetchSourceText(url: string, timeoutMs = TIMEOUT_MS): Promise<string | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(url, {
       signal: controller.signal,
       headers: { "User-Agent": "RetainWrite/1.0 (flow-checks source match)" },
@@ -71,19 +71,30 @@ export async function fetchSourceText(url: string): Promise<string | null> {
 export async function loadSourceTextsForReadings(input: {
   readings: SavedReading[];
   cache: SourceTextCache | null | undefined;
+  fetchTimeoutMs?: number;
 }): Promise<SourceTextCache> {
   const merged: SourceTextCache = { ...(input.cache ?? {}) };
+  const timeoutMs = input.fetchTimeoutMs ?? TIMEOUT_MS;
   await Promise.all(
     input.readings.map(async (reading) => {
       const title = reading.title.replace(/\s+/g, " ").trim();
       if (merged[title]) return;
       const url = publicUrl(reading);
       if (!url) return;
-      const body = await fetchSourceText(url);
+      const body = await fetchSourceText(url, timeoutMs);
       if (body) merged[title] = body;
     }),
   );
   return merged;
+}
+
+export function sourceTextCacheGrew(before: SourceTextCache | null | undefined, after: SourceTextCache): boolean {
+  const prior = before ?? {};
+  for (const [key, body] of Object.entries(after)) {
+    if (!body.trim()) continue;
+    if ((prior[key] ?? "").trim().length < body.trim().length) return true;
+  }
+  return false;
 }
 
 export function sourceTextMap(cache: SourceTextCache | null | undefined): Map<string, string> {
