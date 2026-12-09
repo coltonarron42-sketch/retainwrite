@@ -1,0 +1,83 @@
+/**
+ * Short reading names for Stage 1 read-back lists (not checklist citation labels).
+ * SOP: coaching only, never generate submission text.
+ */
+import { readingFields, stripLead } from "@/lib/stage1/reading-label";
+
+const APA_YEAR = /\((\d{4})\)\.\s+(.+)$/;
+
+/** Sheet-style APA reference line: `Author, A. (2001). Title here.` */
+export function parseApaReferenceLine(raw: string): { title: string; year: string | null; author: string | null } | null {
+  let t = raw.replace(/\s+/g, " ").trim().replace(/^[“"‘']|[”"’']$/g, "");
+  t = t.replace(/^the assigned (?:reading|article|chapter):\s*/i, "").trim();
+  const m = APA_YEAR.exec(t);
+  if (!m) return null;
+  const authorPart = t.slice(0, m.index).trim().replace(/\.+$/, "");
+  let title = m[2]!.trim().replace(/[.;]+$/, "");
+  if (!title || title.length > 200) return null;
+  if (!/^[A-Z][a-z]/.test(authorPart) && !/^[A-Z][a-z]+,\s+[A-Z]/.test(authorPart)) return null;
+  const shortAuthor = authorPart
+    .split(/,\s*&\s*/)
+    .map((chunk) => chunk.replace(/,.*$/, "").trim())
+    .filter(Boolean)
+    .join(" & ");
+  return { title, year: m[1]!, author: shortAuthor || authorPart };
+}
+
+export function looksLikeApaReferenceLine(s: string): boolean {
+  return Boolean(parseApaReferenceLine(s));
+}
+
+type ReadingRow = { title?: string | null; author?: string | null; year?: string | null };
+
+function tidyTitle(title: string): string {
+  return title.replace(/\s+/g, " ").trim().replace(/^[“"‘']|[”"’']$/g, "");
+}
+
+/** One line for "A strong answer needs …" — title-first, no raw citation punctuation. */
+export function readbackReadingPhrase(text: string): string | null {
+  const t = stripLead(text.replace(/\s+/g, " ").trim());
+  if (!t) return null;
+  const apa = parseApaReferenceLine(t);
+  if (apa) return formatReadbackReading(apa.title, apa.author, apa.year);
+  const f = readingFields(t);
+  if (f?.title) return formatReadbackReading(tidyTitle(f.title), f.author, null);
+  if (f?.asWritten && !looksLikeApaReferenceLine(f.asWritten)) {
+    const inner = parseApaReferenceLine(f.asWritten);
+    if (inner) return formatReadbackReading(inner.title, inner.author, inner.year);
+    return tidyTitle(f.asWritten);
+  }
+  if (looksLikeApaReferenceLine(t)) return null;
+  return tidyTitle(t);
+}
+
+export function readbackReadingPhraseFromRow(row: ReadingRow): string | null {
+  const title = row.title?.replace(/\s+/g, " ").trim();
+  if (!title) return null;
+  const apa = parseApaReferenceLine(title);
+  if (apa) return formatReadbackReading(apa.title, row.author?.trim() || apa.author, row.year?.trim() || apa.year);
+  const author = row.author?.trim();
+  const year = row.year?.trim();
+  const clean = tidyTitle(title);
+  if (author || year) return formatReadbackReading(clean, author, year);
+  const fromFields = readbackReadingPhrase(title);
+  return fromFields ?? clean;
+}
+
+function formatReadbackReading(title: string, author: string | null | undefined, year: string | null | undefined): string {
+  const ttl = tidyTitle(title).replace(/\?$/, "");
+  if (author && year) return `${ttl} (${author}, ${year})`;
+  if (author) return `${ttl} (${author})`;
+  if (year) return `${ttl} (${year})`;
+  return ttl;
+}
+
+/** Prompt/task lines, not readings (QA n=132 B). */
+export function isStrongAnswerTaskPhrase(item: string): boolean {
+  const t = item.replace(/\s+/g, " ").trim();
+  if (!t || t.length > 160) return false;
+  if (/^(?:research|write|describe|discuss|analyze|explain|compare|you (?:are|will|need to))\b/i.test(t)) return true;
+  if (/\bbackground of\b/i.test(t)) return true;
+  if (/\bprotests and Henry David Thoreau\b/i.test(t)) return false;
+  return false;
+}

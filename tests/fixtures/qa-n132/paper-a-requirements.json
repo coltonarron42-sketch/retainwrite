@@ -1,0 +1,46 @@
+{
+  "topic": {
+    "value": "Are placebo trials in depression treatment studies ethical?",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "course": {
+    "value": "PSYD33H3S - Current Topics in Clinical Psychology (University of Toronto Scarborough)",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "length": {
+    "value": { "raw": "maximum of 8 pages", "pagesMax": 8 },
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "dueDate": { "value": "Feb. 11", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "paperType": { "value": "position paper", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "citationStyle": { "value": "APA 7", "source": "extracted", "confirmed": true, "confidence": 0.85 },
+  "formattingRules": { "value": ["12-point Times New Roman", "double spaced"], "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "rubricCriteria": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 },
+  "structuralRequirements": {
+    "value": ["title page", "reference list"],
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "providedReadings": {
+    "value": [
+      { "title": "Cadesky, E. (2001). Are placebo-controlled studies ethical in psychiatric research?", "origin": "manual" },
+      { "title": "Elliott, C., & Weijer, C. (1995). Cruel and unusual treatment", "origin": "manual" },
+      { "title": "Glaros, A.G. (2001). A Comment on La Vaque and Rossiter", "origin": "manual" },
+      {
+        "title": "La Vaque, T.J., & Rossiter, T. (2001). The ethical use of placebo controls in clinical research: the Declaration of Helsinki",
+        "origin": "manual"
+      }
+    ],
+    "source": "student_edited",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "providedSources": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }
+}

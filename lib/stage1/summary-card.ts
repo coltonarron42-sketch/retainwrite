@@ -84,6 +84,17 @@ export function stripSummaryListMarker(text: string): string {
   return text.replace(/\s+/g, " ").trim().replace(/^\s*[-*•]\s+/, "").replace(/^\s*\d+[.)]\s+/, "");
 }
 
+/** All-caps model topics → title case for the card (QA n=132 B). */
+export function normalizeSummaryCardTitle(title: string): string {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (t.length <= 4 || !/[A-Z]/.test(t) || t !== t.toUpperCase()) return t;
+  return t.replace(/\b[a-zA-Z]+(?:'[a-z]+)?\b/g, (word, offset) => {
+    const atStart = offset === 0;
+    if (!atStart && word.length <= 3 && /^(?:of|the|and|for|to|in|on|at|by)$/i.test(word)) return word.toLowerCase();
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  });
+}
+
 export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
   const topic = req.topic.value?.trim();
   const prompt = req.promptQuestion.value?.trim();
@@ -93,7 +104,7 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
     (topic && stripSummaryListMarker(topic)) ||
     (prompt && stripSummaryListMarker(prompt)) ||
     "";
-  const title = picked || null;
+  const title = picked ? normalizeSummaryCardTitle(picked) : null;
   const sections = assignmentSectionsFromRequirements(req, { sheetText, namedByStudent: namedSections });
   const length = lengthCardValue(req.length.value);
   const citation = citationCardValue(req.citationStyle.value, sheetText);

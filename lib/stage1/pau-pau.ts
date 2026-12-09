@@ -1,4 +1,9 @@
 import { inlineLabel, isReadingItem } from "@/lib/stage1/reading-label";
+import {
+  isStrongAnswerTaskPhrase,
+  readbackReadingPhrase,
+  readbackReadingPhraseFromRow,
+} from "@/lib/stage1/readback-reading-label";
 import { gradedSentence } from "@/lib/stage1/readback-tidy";
 import { oneQuipParas } from "@/lib/coach/quips";
 /**
@@ -223,13 +228,13 @@ export function readbackStrongReadings(
     out.push(t);
   };
   for (const row of req.providedReadings.value ?? []) {
-    const title = row.title?.replace(/\s+/g, " ").trim();
-    if (!title) continue;
-    const author = row.author?.trim();
-    const year = row.year?.trim();
-    add(author ? `${title} (${author}${year ? `, ${year}` : ""})` : title);
+    const phrase = readbackReadingPhraseFromRow(row);
+    if (phrase) add(phrase);
   }
-  for (const item of nonSectionMustInclude(mustInclude, sectionTitles)) add(item);
+  for (const item of nonSectionMustInclude(mustInclude, sectionTitles)) {
+    const phrase = readbackReadingPhrase(item);
+    if (phrase) add(phrase);
+  }
   return out.slice(0, 5);
 }
 
@@ -358,11 +363,18 @@ export const SUMMARY_OPENERS: ReadonlyArray<string> = [
  * The facts sentence, always a full sentence:
  * "This is for ENG 101 with Prof. Dana Ruiz: a 1,200 word essay in MLA 9 format."
  */
+function factsWhatClause(what: string): string {
+  let rest = what.charAt(0).toUpperCase() + what.slice(1);
+  if (/^(?:An?|The)\s+\d[\d,]*[-–]?(?:page|word)/i.test(rest) && !/^(?:You|Write|This)\b/.test(rest)) {
+    rest = `You'll write ${rest.charAt(0).toLowerCase() + rest.slice(1)}`;
+  }
+  return rest.endsWith(".") ? rest : `${rest}.`;
+}
+
 function factsSentence(course: string | null, instructor: string | null, what: string | null): string {
   const where = course && instructor ? `${course} with ${instructor}` : course ?? (instructor ? `${instructor}'s class` : null);
   if (where && what) {
-    const rest = what.charAt(0).toUpperCase() + what.slice(1);
-    return `This is for ${where}. ${rest.endsWith(".") ? rest : `${rest}.`}`;
+    return `This is for ${where}. ${factsWhatClause(what)}`;
   }
   if (where) return `This is for ${where}.`;
   if (what) return `This is ${what}.`;
@@ -526,7 +538,7 @@ function readBackParasRaw(
         sectionsLine,
         formatLeftover.length ? `You'll also need ${joinList(formatLeftover)}.` : "",
         sourcesLine,
-        strong.length ? `A strong answer needs ${list(strong)}.` : !sectionsLine ? (p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "") : "",
+        strong.length ? `A strong answer needs ${joinList(strong.map(tidy).filter(Boolean))}.` : !sectionsLine ? (p.mustInclude.length ? `A strong answer needs ${list(p.mustInclude)}.` : body[1] ?? "") : "",
         gradedItems.length ? gradedSentence(gradedItems) : "",
       ]
         .filter(Boolean)
@@ -579,6 +591,7 @@ export function readbackMustIncludeItem(item: string): boolean {
   if (/^[a-z]{1,2}\s+\S/.test(t) && !/^(?:a|an)\s/i.test(t)) return false;
   if (/^(?:explain|describe|discuss|analyze|write|argue)\s+how\b/i.test(t)) return false;
   if (isFormatRequirementPhrase(t)) return false;
+  if (isStrongAnswerTaskPhrase(t)) return false;
   return true;
 }
 
@@ -596,6 +609,22 @@ export function nonSectionMustInclude(mustInclude: string[], sectionTitles: stri
 }
 
 /** Every stored rubric line, including points, plus any extra graded phrases. */
+function sheetFormatGradingClause(sheetText: string): string | null {
+  const fromSheet =
+    sheetText.match(/[^.\n]*\bdeviation from[^.\n]*one-point deduction[^.\n]*/i) ??
+    sheetText.match(/[^.\n]*one-point deduction[^.\n]*format deviation[^.\n]*/i);
+  if (!fromSheet) return null;
+  return fromSheet[0]!
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.;]+$/, "")
+    .replace(/^any deviation from this formatting will result in /i, "any deviation from the required formatting costs ");
+}
+
+function mentionsFormatGrading(lines: string[]): boolean {
+  return lines.some((i) => /one-point deduction|format deviation/i.test(i));
+}
+
 /** Prefer concrete sheet grading (e.g. one-point format deductions) over a lone "format" label. */
 export function gradedLinesForReadback(
   req: AssignmentRequirements,
@@ -603,23 +632,20 @@ export function gradedLinesForReadback(
   sheetText: string,
 ): string[] {
   let items = mergeGradedLines(req, graded);
+  const sheetClause = sheetFormatGradingClause(sheetText);
+  if (sheetClause && !mentionsFormatGrading(items)) items = [...items, sheetClause];
+
   const blob = items.join(" ").trim().toLowerCase();
   if (blob === "format" || blob === "formatting") {
-    const fromSheet =
-      sheetText.match(/[^.\n]*\bdeviation from[^.\n]*one-point deduction[^.\n]*/i) ??
-      sheetText.match(/[^.\n]*one-point deduction[^.\n]*format deviation[^.\n]*/i);
-    if (fromSheet) {
-      return [fromSheet[0]!.replace(/\s+/g, " ").trim().replace(/[.;]+$/, "").replace(/^any deviation from this formatting will result in /i, "any deviation from the required formatting costs ")];
-    }
+    if (sheetClause) return [sheetClause];
     const fromRules = (req.formattingRules.value ?? []).find((row) =>
       /one[- ]point deduction|format deviation/i.test(row),
     );
     if (fromRules) {
-      return [
-        "any deviation from the required formatting costs one point for each format deviation",
-      ];
+      return ["any deviation from the required formatting costs one point for each format deviation"];
     }
   }
+  if (!items.length && sheetClause) return [sheetClause];
   return items;
 }
 
