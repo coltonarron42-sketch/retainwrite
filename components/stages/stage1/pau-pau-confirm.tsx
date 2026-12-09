@@ -49,7 +49,9 @@ import {
 } from "@/lib/stage1/confirm-reply";
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
+import { IntakeSourcePdfUploads } from "@/components/stages/stage1/intake-source-pdf-uploads";
 import { intakeSourceCheckBusyLine } from "@/lib/intake/source-check-copy";
+import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import {
   INTAKE_SOURCE_PDF_MAX_BYTES,
   INTAKE_SOURCE_PDF_TOO_LARGE_LINE,
@@ -156,7 +158,33 @@ export function PauPauConfirm({
   const [replyStatus, setReplyStatus] = useState("Thinking…");
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const pendingPdfUrl = useRef<string | null>(null);
+  const [intakeSourceChecks, setIntakeSourceChecks] = useState<IntakeSourceCheckEntry[]>([]);
+
+  function mergeIntakeSourceChecks(entries: IntakeSourceCheckEntry[]) {
+    if (!entries.length) return;
+    setIntakeSourceChecks((prev) => {
+      const byUrl = new Map(prev.map((row) => [row.url, row]));
+      for (const row of entries) byUrl.set(row.url, row);
+      return [...byUrl.values()];
+    });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/papers/${paperId}/assignment/readings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "list_checks" }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { checks?: IntakeSourceCheckEntry[] } | null) => {
+        if (!cancelled && data?.checks?.length) mergeIntakeSourceChecks(data.checks);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId]);
   const turnsRef = useRef(turns);
   const reqRef = useRef(requirements);
   /** The material lookup, started the moment a message may need it (QA 7:02 AM latency). */
@@ -258,7 +286,8 @@ export function PauPauConfirm({
       body: JSON.stringify({ action: "save", readings: list }),
     })
       .then((res) => res.json())
-      .catch(() => null)) as { paras?: string[] } | null;
+      .catch(() => null)) as { paras?: string[]; sourceChecks?: IntakeSourceCheckEntry[] } | null;
+    if (data?.sourceChecks?.length) mergeIntakeSourceChecks(data.sourceChecks);
     return data?.paras ?? [];
   }
 
@@ -432,9 +461,16 @@ export function PauPauConfirm({
           body: JSON.stringify({ action: "source_check", url }),
         })
           .then((res) => res.json())
-          .catch(() => null)) as { paras?: string[]; needsPdf?: boolean } | null;
-        pendingPdfUrl.current = sc?.needsPdf ? url : null;
-        await addReading({ url, origin: "manual" });
+          .catch(() => null)) as {
+          paras?: string[];
+          check?: IntakeSourceCheckEntry;
+        } | null;
+        if (sc?.check) mergeIntakeSourceChecks([sc.check]);
+        await addReading({
+          url,
+          title: sc?.check?.cacheTitle,
+          origin: "manual",
+        });
         const after = new Set(dismissed).add("sources");
         const lines = sc?.paras?.length ? sc.paras : ["Nice, I've got that source."];
         push({
@@ -590,48 +626,7 @@ export function PauPauConfirm({
 
   async function uploadSource(file: File | undefined) {
     if (!file) return;
-    if (file.size > INTAKE_SOURCE_PDF_MAX_BYTES) {
-      push({ role: "pau", paras: [INTAKE_SOURCE_PDF_TOO_LARGE_LINE] });
-      return;
-    }
     setBusy(true);
-    const titleFromFile =
-    file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Uploaded source";
-    const linkUrl = pendingPdfUrl.current;
-    if (linkUrl && file.name.toLowerCase().endsWith(".pdf")) {
-      try {
-        const pdfBase64 = await fileBase64(file);
-        const sc = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "upload_pdf",
-            url: linkUrl,
-            title: titleFromFile,
-            pdfBase64,
-          }),
-        })
-          .then((res) => res.json())
-          .catch(() => null)) as { paras?: string[] } | null;
-        pendingPdfUrl.current = null;
-        await addReading({
-          url: linkUrl,
-          title: titleFromFile,
-          notes: `Uploaded PDF: ${file.name}`,
-          origin: "manual",
-        });
-        setBusy(false);
-        const after = new Set(dismissed).add("sources");
-        push({
-          role: "pau",
-          paras: [...(sc?.paras ?? [`Nice, I've got ${file.name}.`]), followUp(after)],
-          skip: "sources",
-        });
-        return;
-      } catch {
-        /* fall through to generic upload */
-      }
-    }
     // Title from the file's own first line; the student's file name otherwise.
     const read = await extractFileText(paperId, file).catch(() => null);
     const firstLine = read && read.ok ? read.text.split(/\n/).map((l) => l.trim()).find((l) => l.length >= 6) : null;
@@ -651,6 +646,45 @@ export function PauPauConfirm({
     setBusy(false);
     const after = new Set(dismissed).add("sources");
     push({ role: "pau", paras: [`Nice, I've got ${file.name}.`, followUp(after)], skip: "sources" });
+  }
+
+  async function uploadPdfForSourceUrl(linkUrl: string, file: File) {
+    if (file.size > INTAKE_SOURCE_PDF_MAX_BYTES) {
+      push({ role: "pau", paras: [INTAKE_SOURCE_PDF_TOO_LARGE_LINE] });
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      push({ role: "pau", paras: ["Please pick a PDF for that source link."] });
+      return;
+    }
+    setBusy(true);
+    try {
+      const pdfBase64 = await fileBase64(file);
+      const sc = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upload_pdf",
+          url: linkUrl,
+          pdfBase64,
+        }),
+      })
+        .then((res) => res.json())
+        .catch(() => null)) as { paras?: string[]; check?: IntakeSourceCheckEntry } | null;
+      if (sc?.check) mergeIntakeSourceChecks([sc.check]);
+      await addReading({
+        url: linkUrl,
+        title: sc?.check?.cacheTitle,
+        notes: `Uploaded PDF: ${file.name}`,
+        origin: "manual",
+      });
+      push({
+        role: "pau",
+        paras: sc?.paras ?? [`Nice, I've got the PDF for that source.`],
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   const lastPau = turns.reduce((last, t, i) => (t.role === "pau" ? i : last), -1);
@@ -679,7 +713,7 @@ export function PauPauConfirm({
             {i === lastPau ? (
               <>
                 {ask === "sources" && confirmLabel !== BEGIN_COACHING ? (
-                  <div className="flex flex-wrap gap-2 pt-1" data-intake-source-check>
+                  <div className="flex flex-wrap gap-2 pt-1" data-generic-source-upload>
                     <DsButton
                       type="button"
                       size="sm"
@@ -734,6 +768,13 @@ export function PauPauConfirm({
         <p data-paste-hold className="text-[16px] leading-[1.6] text-ds-ink">
           Paste is in the conversation. It goes into the assignment and does not move you on.
         </p>
+      ) : null}
+      {confirmLabel !== BEGIN_COACHING ? (
+        <IntakeSourcePdfUploads
+          entries={intakeSourceChecks}
+          busy={busy}
+          onUpload={uploadPdfForSourceUrl}
+        />
       ) : null}
       {confirmLabel === BEGIN_COACHING && ask !== "topic" ? (
         <AssignmentSummaryCard

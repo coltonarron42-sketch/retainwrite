@@ -1,8 +1,15 @@
 // SOP: coaching only, never generate submission text
 
 import { doiFromUrl } from "@/lib/flow-checks/citation-crossref";
-import { pubmedIdFromCitationUrl } from "@/lib/flow-checks/citation-pubmed-meta";
+import { fetchCitationPageMeta } from "@/lib/flow-checks/citation-page-meta";
+import {
+  fetchPmcCitationMeta,
+  fetchPubMedCitationMeta,
+  pmcNumericIdFromCitationUrl,
+  pubmedIdFromCitationUrl,
+} from "@/lib/flow-checks/citation-pubmed-meta";
 import { loadSourceTextForUrl, type FetchImpl } from "@/lib/flow-checks/source-text-loader";
+import { pickIntakeSourceCacheTitle } from "@/lib/intake/source-check-label";
 import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
 import {
   openAlexOaUrl,
@@ -107,34 +114,76 @@ export type IntakeSourceCheckResult = {
   needsPdf: boolean;
 };
 
-export function cacheTitleForUrl(url: string, title?: string | null): string {
-  const t = title?.replace(/\s+/g, " ").trim();
-  return t || url.trim();
+async function resolveIntakeSourceCacheTitle(
+  url: string,
+  fetchImpl: FetchImpl,
+  deadline: number,
+  options?: {
+    fetchPageMeta?: typeof fetchCitationPageMeta;
+    fetchPubmed?: typeof fetchPubMedCitationMeta;
+    fetchPmc?: typeof fetchPmcCitationMeta;
+    fetchImplProvided?: boolean;
+  },
+): Promise<string> {
+  const fetchPageMeta =
+    options?.fetchPageMeta ??
+    (options?.fetchImplProvided ? async () => null : fetchCitationPageMeta);
+  const fetchPubmed = options?.fetchPubmed ?? fetchPubMedCitationMeta;
+  const fetchPmc = options?.fetchPmc ?? fetchPmcCitationMeta;
+  let ncbiTitle: string | null = null;
+  const pmcId = pmcNumericIdFromCitationUrl(url);
+  const pmid = pubmedIdFromCitationUrl(url);
+  const metaTimeout = Math.min(2_500, remainingMs(deadline));
+  if (pmcId) {
+    ncbiTitle = (await fetchPmc(url, { fetchImpl, timeoutMs: metaTimeout }))?.title ?? null;
+  } else if (pmid) {
+    ncbiTitle = (await fetchPubmed(url, { fetchImpl, timeoutMs: metaTimeout }))?.title ?? null;
+  }
+  let pageTitle: string | null = null;
+  if (!ncbiTitle && Date.now() < deadline) {
+    pageTitle = (await fetchPageMeta(url, Math.min(2_500, remainingMs(deadline))))?.title ?? null;
+  }
+  return pickIntakeSourceCacheTitle({ url, pageTitle, ncbiTitle });
+}
+
+function entryWithTitle(
+  base: Omit<IntakeSourceCheckEntry, "cacheTitle"> & { cacheTitle?: string },
+  cacheTitle: string,
+): IntakeSourceCheckEntry {
+  return { ...base, cacheTitle };
 }
 
 export async function runIntakeSourceCheckForUrl(
   url: string,
   options?: {
-    title?: string | null;
     fetchImpl?: FetchImpl;
     budgetMs?: number;
+    fetchPageMeta?: typeof fetchCitationPageMeta;
+    fetchPubmed?: typeof fetchPubMedCitationMeta;
+    fetchPmc?: typeof fetchPmcCitationMeta;
     /** Pre-extracted upload text (skips fetching). */
     uploadedText?: string | null;
     uploadedVia?: IntakeSourceCheckVia;
   },
 ): Promise<IntakeSourceCheckResult> {
   const fetchImpl = options?.fetchImpl ?? fetch;
-  const cacheTitle = cacheTitleForUrl(url, options?.title);
   const checkedAt = new Date().toISOString();
   const deadline = Date.now() + (options?.budgetMs ?? INTAKE_SOURCE_CHECK_BUDGET_MS);
+  const labelOpts = {
+    fetchPageMeta: options?.fetchPageMeta,
+    fetchPubmed: options?.fetchPubmed,
+    fetchPmc: options?.fetchPmc,
+    fetchImplProvided: Boolean(options?.fetchImpl),
+  };
 
   if (options?.uploadedText?.trim()) {
     const body = options.uploadedText.replace(/\s+/g, " ").trim().slice(0, 120_000);
     const status = classifyIntakeSourceText(body);
     const via = options.uploadedVia ?? "upload";
+    const cacheTitle = await resolveIntakeSourceCacheTitle(url, fetchImpl, deadline, labelOpts);
     logIntakeSourceCheck(status, via, url);
     return {
-      entry: { url, status, via, charCount: body.length, cacheTitle, checkedAt },
+      entry: entryWithTitle({ url, status, via, charCount: body.length, checkedAt }, cacheTitle),
       text: status === "readable_full" ? body : status === "abstract_only" ? body : null,
       needsPdf: status !== "readable_full",
     };
@@ -144,13 +193,16 @@ export async function runIntakeSourceCheckForUrl(
   let status: IntakeSourceCheckStatus = "unreadable";
   let via: IntakeSourceCheckVia = "direct";
 
-  const direct = await loadWithBudget(url, deadline, fetchImpl);
+  const [direct, cacheTitle] = await Promise.all([
+    loadWithBudget(url, deadline, fetchImpl),
+    resolveIntakeSourceCacheTitle(url, fetchImpl, deadline, labelOpts),
+  ]);
   status = directLoadStatus(url, direct);
   if (status === "readable_full" && direct) {
     text = direct;
     logIntakeSourceCheck(status, via, url);
     return {
-      entry: { url, status, via, charCount: direct.length, cacheTitle, checkedAt },
+      entry: entryWithTitle({ url, status, via, charCount: direct.length, checkedAt }, cacheTitle),
       text: direct,
       needsPdf: false,
     };
@@ -172,7 +224,7 @@ export async function runIntakeSourceCheckForUrl(
         text = oaText;
         logIntakeSourceCheck(status, via, url);
         return {
-          entry: { url, status, via, charCount: oaText.length, cacheTitle, checkedAt },
+          entry: entryWithTitle({ url, status, via, charCount: oaText.length, checkedAt }, cacheTitle),
           text: oaText,
           needsPdf: false,
         };
@@ -189,20 +241,22 @@ export async function runIntakeSourceCheckForUrl(
 
   logIntakeSourceCheck(status, via, url);
   return {
-    entry: { url, status, via, charCount: (text ?? partial).length, cacheTitle, checkedAt },
+    entry: entryWithTitle(
+      { url, status, via, charCount: (text ?? partial).length, checkedAt },
+      cacheTitle,
+    ),
     text: status === "readable_full" ? text : status === "abstract_only" ? text ?? partial : null,
     needsPdf: status !== "readable_full",
   };
 }
 
 export async function runIntakeSourceChecksInParallel(
-  items: { url: string; title?: string | null }[],
+  items: { url: string }[],
   options?: { fetchImpl?: FetchImpl; budgetMs?: number },
 ): Promise<IntakeSourceCheckResult[]> {
   return Promise.all(
     items.map((item) =>
       runIntakeSourceCheckForUrl(item.url, {
-        title: item.title,
         fetchImpl: options?.fetchImpl,
         budgetMs: options?.budgetMs,
       }),

@@ -8,7 +8,7 @@ import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
 import { intakeSourceCheckParas } from "@/lib/intake/source-check-copy";
 import { INTAKE_SOURCE_PDF_BASE64_MAX_CHARS } from "@/lib/intake/source-check-upload";
 import { runIntakeSourceCheckForUrl, runIntakeSourceChecksInParallel } from "@/lib/intake/source-check";
-import { persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
+import { loadIntakeSourcePersistState, persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -19,12 +19,13 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("source_check"),
     url: z.string().max(2000),
-    title: z.string().max(240).optional(),
+  }),
+  z.object({
+    action: z.literal("list_checks"),
   }),
   z.object({
     action: z.literal("upload_pdf"),
     url: z.string().max(2000),
-    title: z.string().max(240).optional(),
     /** Base64 PDF bytes from the client upload control. */
     pdfBase64: z.string().min(40).max(INTAKE_SOURCE_PDF_BASE64_MAX_CHARS),
   }),
@@ -75,10 +76,16 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json(result);
   }
 
+  if (body.action === "list_checks") {
+    if (who.kind === "demo") return NextResponse.json({ checks: [] });
+    const state = await loadIntakeSourcePersistState(who.supabase, paperId, who.userId);
+    return NextResponse.json({ checks: Object.values(state.checks?.byUrl ?? {}) });
+  }
+
   if (body.action === "source_check") {
     const link = await checkLink(body.url);
     if (!link.ok) {
-      const result = await runIntakeSourceCheckForUrl(body.url, { title: body.title });
+      const result = await runIntakeSourceCheckForUrl(body.url);
       if (who.kind === "user") {
         await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: [result] });
       }
@@ -91,7 +98,7 @@ export async function POST(request: Request, ctx: Ctx) {
         paras,
       });
     }
-    const result = await runIntakeSourceCheckForUrl(link.finalUrl, { title: body.title });
+    const result = await runIntakeSourceCheckForUrl(link.finalUrl);
     if (who.kind === "user") {
       await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: [result] });
     }
@@ -115,7 +122,6 @@ export async function POST(request: Request, ctx: Ctx) {
       return NextResponse.json({ error: "Couldn't read text from that PDF." }, { status: 422 });
     }
     const result = await runIntakeSourceCheckForUrl(body.url, {
-      title: body.title,
       uploadedText: extracted,
       uploadedVia: "upload",
     });
@@ -164,9 +170,9 @@ export async function POST(request: Request, ctx: Ctx) {
   const urlRows = body.readings
     .map((r) => {
       const url = publicUrlFromReading(r);
-      return url ? { url, title: r.title ?? null } : null;
+      return url ? { url } : null;
     })
-    .filter((row): row is { url: string; title: string | null } => Boolean(row));
+    .filter((row): row is { url: string } => Boolean(row));
   let sourceChecks: Awaited<ReturnType<typeof runIntakeSourceChecksInParallel>> = [];
   if (urlRows.length) {
     sourceChecks = await runIntakeSourceChecksInParallel(urlRows);
