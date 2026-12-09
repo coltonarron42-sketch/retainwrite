@@ -43,6 +43,7 @@ import {
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
+import { fetchDraftCitationCoach } from "@/lib/drafting/draft-citation-coach-fetch";
 import {
   createSerialSentenceSaveQueue,
   draftTextAfterSentenceCommit,
@@ -509,18 +510,14 @@ export function DraftingStage({
           ) {
             ctx.setClosingOffer(true);
           }
-        } else if (ctx.persist) {
-          void fetch(`/api/papers/${ctx.paperId}/draft/citation-coach`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sectionKey: request.sectionKey, sentence: request.sentence }),
-          })
-            .then(async (coachRes) => {
-              if (!coachRes.ok) return;
-              const data = (await coachRes.json()) as { message?: string | null };
-              if (data.message?.trim()) ctx.setCitationNudge(data.message.trim());
-            })
-            .catch(() => undefined);
+        }
+        if (ctx.persist) {
+          fetchDraftCitationCoach({
+            paperId: ctx.paperId,
+            sectionKey: request.sectionKey,
+            sentence: request.sentence,
+            onMessage: ctx.setCitationNudge,
+          });
         }
         return true;
       },

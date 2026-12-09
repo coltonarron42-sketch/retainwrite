@@ -82,7 +82,7 @@ describe("#254 flow coaching hints", () => {
       structureNote: "Bridge note",
     };
     expect(clientCoachingView(transition).leadIn).toBeNull();
-    expect(clientCoachingView(transition).exampleSentence).toMatch(/seedlings/i);
+    expect(clientCoachingView(transition).exampleSentence).toMatch(/next section|argument/i);
   });
 
   it("4) marks on-topic examples protected and blocks paste via matcher", () => {

@@ -74,6 +74,28 @@ export function filterScholarlySources(sources: ResearchSource[]): ResearchSourc
     .sort((a, b) => sourcePlaceRank(sourcePlace(b.url)) - sourcePlaceRank(sourcePlace(a.url)));
 }
 
+function titleForReadUrl(url: string, titles: Map<string, string>): string {
+  const fromMap = titles.get(url);
+  if (fromMap?.trim()) return fromMap.trim().slice(0, 140);
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/** Tool citations first; fall back to read URLs that pass source-quality rules. */
+export function scholarlySourcesFromResearch(result: ResearchResult): ResearchSource[] {
+  if (!result.ok) return [];
+  const fromSources = filterScholarlySources(result.sources);
+  if (fromSources.length) return fromSources;
+  const readUrls = result.read.filter((url) => /^https?:\/\//i.test(url) && passes(url) && !isDiscoveryHost(url));
+  const unique = [...new Set(readUrls)];
+  return unique
+    .map((url) => ({ url, title: titleForReadUrl(url, result.titles) }))
+    .sort((a, b) => sourcePlaceRank(sourcePlace(b.url)) - sourcePlaceRank(sourcePlace(a.url)));
+}
+
 export function citeHintFromPageMeta(meta: CitationPageMeta, citationStyle: string | null): string {
   const surnames = meta.authors.map(surnameFromCitationAuthor).filter(Boolean);
   if (!surnames.length) return "Add the author and publication year from the article when you cite it.";
@@ -167,8 +189,8 @@ export function articlePicksFromResearch(
   result: ResearchResult,
   citationStyle: string | null,
 ): CitationArticlePick[] {
-  if (!result.ok || !result.sources.length) return [];
-  const allowed = filterScholarlySources(result.sources);
+  if (!result.ok) return [];
+  const allowed = scholarlySourcesFromResearch(result);
   if (!allowed.length) return [];
   const allowedUrls = new Set(allowed.map((s) => s.url));
   const whyRows = parseWhyJson(result.text ?? result.raw, allowedUrls);
@@ -201,13 +223,21 @@ Every url MUST be a real https URL from your search results — never invent lin
     effort: "low",
     search: true,
     maxSearches: RESEARCH_SEARCH_CALLS,
-    timeoutMs: input.timeoutMs ?? 11_000,
+    timeoutMs: input.timeoutMs ?? 25_000,
     topic: topic || sentence.slice(0, 80),
   });
+  const sourceCount = r.ok ? r.sources.length : 0;
+  const readCount = r.ok ? r.read.length : (r.read?.length ?? 0);
+  if (r.ok) {
+    console.warn(`[citation-article-search] research ok sources=${sourceCount} read=${readCount}`);
+  } else {
+    console.warn(`[citation-article-search] research failed: ${r.reason} sources=${sourceCount} read=${readCount}`);
+  }
   let articles = articlePicksFromResearch(r, input.citationStyle);
   if (r.ok) {
     articles = dropPicksWithoutToolUrl(articles, [
       ...r.sources.map((s) => s.url),
+      ...r.read,
       ...urlsMentionedInResearch(r),
     ]);
   }
