@@ -7,7 +7,8 @@ import {
   shouldSkipCitation,
 } from "@/lib/flow-checks/citation-claims";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
-import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
+import { readingNamedInSentence, sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
+import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
 import { extractInTextCitations } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
@@ -21,18 +22,16 @@ export type CitationCoachInput = {
   paperText?: string;
 };
 
-/** Minimum in-text citations the assignment asks for, if stated. */
-export function requiredCitationMinimum(
+/** In-text citation minimum from rubric or sheet wording only (not source count). */
+export function requiredInTextCitationMinimum(
   requirements: AssignmentRequirements | null | undefined,
   assignmentText = "",
 ): number | null {
-  const countMin = requirements?.requiredSources?.value?.countMin;
-  if (countMin && countMin >= 1) return countMin;
   for (const row of requirements?.rubricCriteria?.value ?? []) {
     const name = row.name?.replace(/\s+/g, " ") ?? "";
     const m = name.match(/\b(\d{1,2})\s+(?:in-?text\s+)?citations?\b/i);
     if (m) return Number(m[1]);
-    const m2 = name.match(/\bcite\s+(?:at\s+least\s+)?(\d{1,2})\b/i);
+    const m2 = name.match(/\bcite\s+(?:at\s+least\s+)?(\d{1,2})\s+(?:in-?text\s+)?citations?\b/i);
     if (m2) return Number(m2[1]);
   }
   const blob = assignmentText.replace(/\s+/g, " ");
@@ -43,6 +42,20 @@ export function requiredCitationMinimum(
   return null;
 }
 
+export function requiredSourceCountMinimum(requirements: AssignmentRequirements | null | undefined): number | null {
+  const countMin = requirements?.requiredSources?.value?.countMin;
+  if (countMin && countMin >= 1) return countMin;
+  return null;
+}
+
+/** @deprecated Prefer requiredInTextCitationMinimum or requiredSourceCountMinimum. */
+export function requiredCitationMinimum(
+  requirements: AssignmentRequirements | null | undefined,
+  assignmentText = "",
+): number | null {
+  return requiredInTextCitationMinimum(requirements, assignmentText) ?? requiredSourceCountMinimum(requirements);
+}
+
 export function countInTextCitations(paperText: string): number {
   return extractInTextCitations(paperText).length;
 }
@@ -51,6 +64,47 @@ export function citationCountGapMessage(required: number, found: number): string
   const need = Math.max(0, required - found);
   if (need <= 0) return "";
   return `The assignment asks for at least ${required} in-text citations, and I count ${found} in your draft so far — that's about ${need} more at minimum. Want help placing them?`;
+}
+
+export function sourceCountGapMessage(required: number, found: number): string {
+  const need = Math.max(0, required - found);
+  if (need <= 0) return "";
+  const noun = found === 1 ? "source" : "sources";
+  return `The assignment asks for at least ${required} sources, and I see ${found} distinct ${noun} cited in your draft so far — that's about ${need} more at minimum. Want help finding sources to cite?`;
+}
+
+export function countDistinctSourcesCited(paperText: string, readings: SavedReading[]): number {
+  const used = new Set<string>();
+  const cites = extractInTextCitations(paperText);
+  const citeAuthors = new Set(cites.map((c) => c.authorKey).filter(Boolean) as string[]);
+  for (const reading of readings) {
+    const title = reading.title.replace(/\s+/g, " ").trim();
+    if (!title) continue;
+    if (readingNamedInSentence(paperText, reading)) {
+      used.add(title);
+      continue;
+    }
+    const meta = readingAuthorYear(reading);
+    if (meta?.author) {
+      const last = meta.author.trim().split(/\s+/).pop()?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
+      if (last.length >= 3 && [...citeAuthors].some((k) => k === last || k.includes(last) || last.includes(k))) {
+        used.add(title);
+      }
+    }
+  }
+  return used.size;
+}
+
+/** True when the sentence is tied to this reading via title, author, or overlapping source text. */
+export function confirmedSourceMatch(sentence: string, reading: SavedReading, sourceTexts: Map<string, string>): boolean {
+  if (readingNamedInSentence(sentence, reading)) return true;
+  const body = sourceTexts.get(reading.title) ?? "";
+  if (!body.trim()) return false;
+  return (
+    stemOverlapHits(sentence, body) >= 4 ||
+    distinctivePhraseMatch(sentence, body) ||
+    Boolean(passageSnippetFromSource(sentence, body))
+  );
 }
 
 /** Verbatim excerpt from source text only (never composed). */
@@ -83,22 +137,11 @@ export function passageSnippetFromSource(sentence: string, sourceBody: string, m
   return null;
 }
 
-function draftWarrantsCitationHint(input: CitationCoachInput): boolean {
-  const s = input.sentence.replace(/\s+/g, " ").trim();
-  if (!s || sentenceHasParentheticalCitation(s)) return false;
-  if (shouldSkipCitation(s) || isStudentOpinionSentence(s)) return false;
-  if ((input.sourceIdeaIds?.length ?? 0) > 0) return true;
-  if (input.readings.length && distinctivePhraseMatch(s, [...input.sourceTexts.values()].join(" "))) return true;
-  for (const body of input.sourceTexts.values()) {
-    if (stemOverlapHits(s, body) >= 5) return true;
-  }
-  return false;
-}
-
 /** Coaching line after a saved draft sentence; null when Pau should stay quiet. */
 export function draftCitationCoachMessage(input: CitationCoachInput): string | null {
-  if (!draftWarrantsCitationHint(input)) return null;
   const sentence = input.sentence.replace(/\s+/g, " ").trim();
+  if (!sentence || sentenceHasParentheticalCitation(sentence)) return null;
+  if (shouldSkipCitation(sentence) || isStudentOpinionSentence(sentence)) return null;
   const paperText = input.paperText ?? sentence;
   const shared = new Set<string>();
   const resolved = resolveReadingForSentence({
@@ -109,14 +152,8 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
     paperText,
     sharedWords: shared,
   });
-  if (resolved.uncertain) {
-    return "That line sounds like it draws on a source. If you want help finding a passage you can cite, just ask.";
-  }
   const reading = resolved.reading;
-  if (!reading) {
-    if ((input.sourceIdeaIds?.length ?? 0) > 0) {
-      return "That's a strong example from your reading — a quote or the article's own language would make it easy to cite. Want help?";
-    }
+  if (!reading || resolved.uncertain || !confirmedSourceMatch(sentence, reading, input.sourceTexts)) {
     return null;
   }
   const body = input.sourceTexts.get(reading.title) ?? "";

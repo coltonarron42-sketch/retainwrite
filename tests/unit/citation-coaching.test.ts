@@ -4,45 +4,42 @@ import {
   countInTextCitations,
   draftCitationCoachMessage,
   passageSnippetFromSource,
-  requiredCitationMinimum,
+  requiredInTextCitationMinimum,
+  requiredSourceCountMinimum,
+  sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
 import { buildCitationCoachingFlags } from "@/lib/flow-checks/citation-coaching-flags";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
 
+const paperAReadings = [
+  { title: "Are placebo-controlled studies ethical in psychiatric research?", author: "Cadesky", year: "2001" },
+  { title: "Cruel and unusual treatment", author: "Elliott & Weijer", year: "1995" },
+];
+
 describe("citation coaching", () => {
-  it("names required vs found citation counts", () => {
-    expect(citationCountGapMessage(5, 3)).toMatch(/asks for at least 5/i);
-    expect(citationCountGapMessage(5, 3)).toMatch(/count 3/i);
+  it("names required vs found citation counts (5 vs 3)", () => {
+    expect(citationCountGapMessage(5, 3)).toMatch(/in-text citations/i);
+    expect(citationCountGapMessage(5, 3)).toMatch(/\b5\b/);
+    expect(citationCountGapMessage(5, 3)).toMatch(/\b3\b/);
     expect(citationCountGapMessage(5, 3)).toMatch(/2 more/i);
   });
 
-  it("counts in-text citations in draft body", () => {
-    const text =
-      "Placebo trials raise ethics questions (Smith, 2020). King argued for change (King, 1963). Another point (Jones, 2019).";
-    expect(countInTextCitations(text)).toBe(3);
-  });
-
-  it("reads required minimum from requirements and rubric", () => {
+  it("uses source wording for countMin, not citation wording", () => {
     const req = emptyRequirements();
     req.requiredSources = {
-      value: { countMin: 5, types: "", notes: "", scholarlyRequired: false },
+      value: { countMin: 2, types: "", notes: "", scholarlyRequired: false },
       source: "extracted",
       confidence: 0.9,
       confirmed: true,
     };
-    expect(requiredCitationMinimum(req)).toBe(5);
-    const rubric = emptyRequirements();
-    rubric.rubricCriteria = {
-      value: [{ name: "At least 5 citations in the body", weight: 10 }],
-      source: "extracted",
-      confidence: 0.9,
-      confirmed: true,
-    };
-    expect(requiredCitationMinimum(rubric)).toBe(5);
+    expect(requiredSourceCountMinimum(req)).toBe(2);
+    expect(requiredInTextCitationMinimum(req, "At least two sources")).toBeNull();
+    expect(sourceCountGapMessage(2, 0)).toMatch(/at least 2 sources/i);
+    expect(sourceCountGapMessage(2, 0)).not.toMatch(/in-text citations/i);
   });
 
-  it("builds a flow flag when citations are short of requirement", () => {
+  it("builds citation flag for 5 citations required and 3 found", () => {
     const sentences: LocatedSentence[] = [
       {
         globalIndex: 0,
@@ -50,18 +47,17 @@ describe("citation coaching", () => {
         sectionTitle: "Body",
         sectionKind: "body",
         sentenceIndex: 0,
-        text: "Researchers found higher recovery rates in the treatment arm.",
+        text: "A claim here.",
       },
     ];
     const req = emptyRequirements();
-    req.requiredSources = {
-      value: { countMin: 5, types: "", notes: "", scholarlyRequired: false },
+    req.rubricCriteria = {
+      value: [{ name: "At least 5 citations in the body", weight: 10 }],
       source: "extracted",
       confidence: 0.9,
       confirmed: true,
     };
-    const paper =
-      "Smith (2001) noted higher recovery rates in the treatment arm. King (2002) agreed. Jones (2003) added a third view.";
+    const paper = "Smith (2001) noted one. King (2002) agreed. Jones (2003) added.";
     const flags = buildCitationCoachingFlags({
       sentences,
       paperText: paper,
@@ -70,45 +66,83 @@ describe("citation coaching", () => {
       citationStyle: "APA 7",
       requirements: req,
     });
-    const countFlag = flags.find((f) => f.type === "citation_count");
-    expect(countFlag?.reason).toMatch(/5/);
-    expect(countFlag?.reason).toMatch(/3/);
+    expect(flags.find((f) => f.type === "citation_count")?.reason).toMatch(/in-text citations/i);
   });
 
-  it("nudges citeable draft sentences without changing text", () => {
+  it("does not nudge unrelated sentences even with ghost sourceIdeaIds", () => {
+    for (const sentence of [
+      "The weather in Toronto is cold in February.",
+      "Researchers disagree about whether giving patients a sugar pill is fair.",
+    ]) {
+      expect(
+        draftCitationCoachMessage({
+          sentence,
+          readings: paperAReadings,
+          sourceTexts: new Map(),
+          citationStyle: "APA 7",
+          sourceIdeaIds: ["body:0"],
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it("nudges when sentence overlaps cached source text", () => {
     const sourceBody =
       "Placebo-controlled studies remain controversial in psychiatry. Cadesky argued that withholding proven treatment raises ethical concerns for patients.";
     const sentence = "Cadesky argued that withholding proven treatment raises ethical concerns for patients.";
     const msg = draftCitationCoachMessage({
       sentence,
-      readings: [{ title: "Are placebo-controlled studies ethical in psychiatric research?", author: "Cadesky", year: "2001" }],
-      sourceTexts: new Map([["Are placebo-controlled studies ethical in psychiatric research?", sourceBody]]),
+      readings: [paperAReadings[0]!],
+      sourceTexts: new Map([[paperAReadings[0]!.title, sourceBody]]),
       citationStyle: "APA 7",
-      sourceIdeaIds: ["body1:0"],
     });
     expect(msg).toMatch(/citeable|cite/i);
-    expect(msg).not.toMatch(/Here is a revised/i);
     const snippet = passageSnippetFromSource(sentence, sourceBody);
     expect(snippet).toContain("withholding proven treatment");
   });
 
   it("leaves opinion sentences alone", () => {
-    const msg = draftCitationCoachMessage({
-      sentence: "I think placebo trials are wrong in most depression studies.",
-      readings: [{ title: "Ethics paper", author: "Cadesky", year: "2001" }],
-      sourceTexts: new Map([["Ethics paper", "Placebo trials are debated in the literature."]]),
-      citationStyle: "APA 7",
-    });
-    expect(msg).toBeNull();
+    expect(
+      draftCitationCoachMessage({
+        sentence: "I think placebo trials are wrong in most depression studies.",
+        readings: [paperAReadings[0]!],
+        sourceTexts: new Map([["x", "Placebo trials are debated."]]),
+        citationStyle: "APA 7",
+      }),
+    ).toBeNull();
   });
 
-  it("does not invent a source when nothing matches", () => {
-    const msg = draftCitationCoachMessage({
-      sentence: "The fleet used steam turbines for the first crossing.",
-      readings: [{ title: "Ethics paper", author: "Cadesky", year: "2001" }],
-      sourceTexts: new Map([["Ethics paper", "Placebo trials are debated in psychiatry."]]),
-      citationStyle: "APA 7",
+  it("does not flag paper C Gettysburg sentences without source text overlap", () => {
+    const readings = [
+      { title: "Gettysburg Address (Abraham Lincoln, 1863)" },
+      { title: "Gettysburg Address: Online Exhibition (the Library of Congress, 1995)" },
+    ];
+    const sentences: LocatedSentence[] = [
+      "Lincoln spoke at Gettysburg in 1863.",
+      "The speech reframed the war as a test of equality.",
+      "He honored the soldiers who died there.",
+    ].map((text, sentenceIndex) => ({
+      globalIndex: sentenceIndex,
+      sectionKey: "body1",
+      sectionTitle: "Body",
+      sectionKind: "body",
+      sentenceIndex,
+      text,
+    }));
+    const flags = buildCitationCoachingFlags({
+      sentences,
+      paperText: sentences.map((s) => s.text).join(" "),
+      readings,
+      sourceTexts: new Map(),
+      citationStyle: "MLA 9",
+      requirements: emptyRequirements(),
     });
-    expect(msg).toBeNull();
+    expect(flags.filter((f) => f.type === "citation_claim")).toHaveLength(0);
+  });
+
+  it("counts in-text citations in draft body", () => {
+    const text =
+      "Placebo trials raise ethics questions (Smith, 2020). King argued for change (King, 1963). Another point (Jones, 2019).";
+    expect(countInTextCitations(text)).toBe(3);
   });
 });

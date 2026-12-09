@@ -2,11 +2,15 @@
 
 import {
   citationCountGapMessage,
+  confirmedSourceMatch,
+  countDistinctSourcesCited,
   countInTextCitations,
   draftCitationCoachMessage,
   passageSnippetFromSource,
-  requiredCitationMinimum,
+  requiredInTextCitationMinimum,
+  requiredSourceCountMinimum,
   sectionTracksSourcesWithoutCitations,
+  sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
 import { resolveReadingForSentence, shouldSkipCitation } from "@/lib/flow-checks/citation-claims";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
@@ -26,20 +30,40 @@ export function buildCitationCoachingFlags(input: {
   assignmentText?: string;
 }): FlowFlag[] {
   const flags: FlowFlag[] = [];
-  const required = requiredCitationMinimum(input.requirements, input.assignmentText ?? "");
-  const found = countInTextCitations(input.paperText);
-  if (required && found < required && input.sentences.length) {
-    const anchor = input.sentences[0]!;
-    const msg = citationCountGapMessage(required, found);
-    if (msg) {
-      flags.push({
-        id: `citation_count:paper:0`,
-        type: "citation_count",
-        sectionKey: anchor.sectionKey,
-        sentenceIndex: anchor.sentenceIndex,
-        reason: msg,
-        conceptExample: "You can add citations as you revise — want help matching the rubric count?",
-      });
+  const anchor = input.sentences[0];
+  const citeRequired = requiredInTextCitationMinimum(input.requirements, input.assignmentText ?? "");
+  if (citeRequired && anchor) {
+    const found = countInTextCitations(input.paperText);
+    if (found < citeRequired) {
+      const msg = citationCountGapMessage(citeRequired, found);
+      if (msg) {
+        flags.push({
+          id: `citation_count:paper:citations`,
+          type: "citation_count",
+          sectionKey: anchor.sectionKey,
+          sentenceIndex: anchor.sentenceIndex,
+          reason: msg,
+          conceptExample: "You can add citations as you revise — want help matching the rubric count?",
+        });
+      }
+    }
+  } else {
+    const sourceRequired = requiredSourceCountMinimum(input.requirements);
+    if (sourceRequired && anchor) {
+      const found = countDistinctSourcesCited(input.paperText, input.readings);
+      if (found < sourceRequired) {
+        const msg = sourceCountGapMessage(sourceRequired, found);
+        if (msg) {
+          flags.push({
+            id: `citation_count:paper:sources`,
+            type: "citation_count",
+            sectionKey: anchor.sectionKey,
+            sentenceIndex: anchor.sentenceIndex,
+            reason: msg,
+            conceptExample: "Each new source usually shows up where you use its ideas — want help?",
+          });
+        }
+      }
     }
   }
 
@@ -84,7 +108,11 @@ export function buildCitationCoachingFlags(input: {
       nextSentence: next?.text ?? "",
     });
     carry = resolved.carry;
-    if (resolved.reading && !resolved.uncertain) {
+    if (
+      resolved.reading &&
+      !resolved.uncertain &&
+      confirmedSourceMatch(sentence, resolved.reading, input.sourceTexts)
+    ) {
       const coach = draftCitationCoachMessage({
         sentence,
         readings: input.readings,
@@ -102,19 +130,6 @@ export function buildCitationCoachingFlags(input: {
         sentenceIndex: row.sentenceIndex,
         reason: coach.split(" Want ")[0]!.trim(),
         conceptExample: snippet ? `"${snippet}"` : coach.includes("Want help") ? "Want help locating a passage?" : undefined,
-      });
-      claimFlags += 1;
-      continue;
-    }
-    if (resolved.uncertain) {
-      flags.push({
-        id: `citation_claim:${row.sectionKey}:${row.sentenceIndex}:u`,
-        type: "citation_claim",
-        sectionKey: row.sectionKey,
-        sentenceIndex: row.sentenceIndex,
-        reason:
-          "This sentence sounds like a claim that could use a source, but I can't tell which one from here. Want help looking?",
-        conceptExample: undefined,
       });
       claimFlags += 1;
     }

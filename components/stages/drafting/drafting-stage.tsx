@@ -702,23 +702,17 @@ export function DraftingStage({
     setDecline(false);
     setCitationNudge(null);
     if (persist) {
-      try {
-        const coachRes = await fetch(`/api/papers/${paperId}/draft/citation-coach`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sectionKey: current.key,
-            sentence,
-            sourceIdeaIds,
-          }),
-        });
-        if (coachRes.ok) {
+      void fetch(`/api/papers/${paperId}/draft/citation-coach`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sectionKey: current.key, sentence }),
+      })
+        .then(async (coachRes) => {
+          if (!coachRes.ok) return;
           const data = (await coachRes.json()) as { message?: string | null };
           if (data.message?.trim()) setCitationNudge(data.message.trim());
-        }
-      } catch {
-        /* coaching is optional */
-      }
+        })
+        .catch(() => undefined);
     }
   }
 
