@@ -19,7 +19,12 @@ import {
   type CitationPageMeta,
 } from "@/lib/flow-checks/citation-page-meta";
 import { scholarlyArticleTitleOrNull } from "@/lib/flow-checks/citation-interstitial-title";
-import { fetchPubMedCitationMeta, pubmedIdFromCitationUrl } from "@/lib/flow-checks/citation-pubmed-meta";
+import {
+  fetchPmcCitationMeta,
+  fetchPubMedCitationMeta,
+  pmcNumericIdFromCitationUrl,
+  pubmedIdFromCitationUrl,
+} from "@/lib/flow-checks/citation-pubmed-meta";
 import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 
 export type CitationArticlePick = {
@@ -159,6 +164,7 @@ export async function enrichCitationArticlePicks(
     fetchMeta?: typeof fetchCitationPageMeta;
     fetchCrossref?: typeof fetchCrossrefMetadataForUrl;
     fetchPubmed?: typeof fetchPubMedCitationMeta;
+    fetchPmc?: typeof fetchPmcCitationMeta;
     timeoutMs?: number;
     claimSentence?: string;
   },
@@ -166,6 +172,7 @@ export async function enrichCitationArticlePicks(
   const fetchMeta = options?.fetchMeta ?? fetchCitationPageMeta;
   const fetchCrossref = options?.fetchCrossref ?? fetchCrossrefMetadataForUrl;
   const fetchPubmed = options?.fetchPubmed ?? fetchPubMedCitationMeta;
+  const fetchPmc = options?.fetchPmc ?? fetchPmcCitationMeta;
   const budgetMs = options?.timeoutMs ?? 4_500;
   const perPickMs = Math.max(2_500, Math.floor(budgetMs / Math.max(picks.length, 1)));
   const claimSentence = options?.claimSentence?.replace(/\s+/g, " ").trim() ?? "";
@@ -175,10 +182,15 @@ export async function enrichCitationArticlePicks(
       const pageMeta = await fetchMeta(pick.url, perPickMs);
       let meta: CitationPageMeta | null = pageMeta;
       let crossref = null as Awaited<ReturnType<typeof fetchCrossrefMetadataForUrl>> | null;
-      let pubmedMeta: CitationPageMeta | null = null;
-      if (pubmedIdFromCitationUrl(pick.url)) {
-        pubmedMeta = await fetchPubmed(pick.url, { timeoutMs: perPickMs });
-        if (scholarlyArticleTitleOrNull(pubmedMeta?.title)) meta = pubmedMeta;
+      let ncbiMeta: CitationPageMeta | null = null;
+      const pmcId = pmcNumericIdFromCitationUrl(pick.url);
+      const pmid = pubmedIdFromCitationUrl(pick.url);
+      if (pmcId) {
+        ncbiMeta = await fetchPmc(pick.url, { timeoutMs: perPickMs });
+        if (scholarlyArticleTitleOrNull(ncbiMeta?.title)) meta = ncbiMeta;
+      } else if (pmid) {
+        ncbiMeta = await fetchPubmed(pick.url, { timeoutMs: perPickMs });
+        if (scholarlyArticleTitleOrNull(ncbiMeta?.title)) meta = ncbiMeta;
       } else {
         const pageTitleOk = scholarlyArticleTitleOrNull(pageMeta?.title);
         if (pageTitleOk && pageMeta) {
@@ -195,15 +207,15 @@ export async function enrichCitationArticlePicks(
         }
       }
       const title =
-        scholarlyArticleTitleOrNull(pubmedMeta?.title) ??
+        scholarlyArticleTitleOrNull(ncbiMeta?.title) ??
         scholarlyArticleTitleOrNull(crossref?.title) ??
         scholarlyArticleTitleOrNull(meta?.title) ??
         scholarlyArticleTitleOrNull(pick.title);
       if (!title) return null;
       const hintMeta: CitationPageMeta = {
         title,
-        authors: meta?.authors ?? pubmedMeta?.authors ?? crossref?.authors ?? [],
-        year: meta?.year ?? pubmedMeta?.year ?? crossref?.year ?? null,
+        authors: meta?.authors ?? ncbiMeta?.authors ?? crossref?.authors ?? [],
+        year: meta?.year ?? ncbiMeta?.year ?? crossref?.year ?? null,
       };
       let why = pick.why.trim();
       if (!why && claimSentence) {

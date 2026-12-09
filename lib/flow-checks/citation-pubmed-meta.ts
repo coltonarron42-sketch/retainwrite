@@ -10,6 +10,14 @@ export function pubmedIdFromCitationUrl(url: string): string | null {
   return m?.[1] ?? null;
 }
 
+/** Numeric PMC id from PMC article URLs (no PMC prefix). */
+export function pmcNumericIdFromCitationUrl(url: string): string | null {
+  const m =
+    url.match(/pmc\.ncbi\.nlm\.nih\.gov\/articles\/PMC(\d+)/i) ??
+    url.match(/ncbi\.nlm\.nih\.gov\/pmc\/articles\/PMC(\d+)/i);
+  return m?.[1] ?? null;
+}
+
 function yearFromPubDate(pubdate: string | undefined): string | null {
   if (!pubdate?.trim()) return null;
   const y = pubdate.match(/\b(19|20)\d{2}\b/);
@@ -61,15 +69,14 @@ export function parsePubMedEsSummaryJson(pmid: string, payload: unknown): Citati
   };
 }
 
-export async function fetchPubMedCitationMeta(
-  url: string,
+async function fetchNcbiEsSummaryCitationMeta(
+  db: "pubmed" | "pmc",
+  recordId: string,
   options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
 ): Promise<CitationPageMeta | null> {
-  const pmid = pubmedIdFromCitationUrl(url);
-  if (!pmid) return null;
   const fetchImpl = options?.fetchImpl ?? fetch;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const requestUrl = `${ESUMMARY_BASE}?db=pubmed&id=${encodeURIComponent(pmid)}&retmode=json`;
+  const requestUrl = `${ESUMMARY_BASE}?db=${db}&id=${encodeURIComponent(recordId)}&retmode=json`;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -80,8 +87,26 @@ export async function fetchPubMedCitationMeta(
     clearTimeout(timer);
     if (!res.ok) return null;
     const json: unknown = await res.json();
-    return parsePubMedEsSummaryJson(pmid, json);
+    return parsePubMedEsSummaryJson(recordId, json);
   } catch {
     return null;
   }
+}
+
+export async function fetchPubMedCitationMeta(
+  url: string,
+  options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
+): Promise<CitationPageMeta | null> {
+  const pmid = pubmedIdFromCitationUrl(url);
+  if (!pmid) return null;
+  return fetchNcbiEsSummaryCitationMeta("pubmed", pmid, options);
+}
+
+export async function fetchPmcCitationMeta(
+  url: string,
+  options?: { fetchImpl?: typeof fetch; timeoutMs?: number },
+): Promise<CitationPageMeta | null> {
+  const pmcId = pmcNumericIdFromCitationUrl(url);
+  if (!pmcId) return null;
+  return fetchNcbiEsSummaryCitationMeta("pmc", pmcId, options);
 }

@@ -1,15 +1,51 @@
 import { describe, expect, it, vi } from "vitest";
 import { citeHintFromPageMeta } from "@/lib/flow-checks/citation-article-search";
 import {
+  fetchPmcCitationMeta,
   fetchPubMedCitationMeta,
   normalizePubMedEsSummaryAuthor,
   parsePubMedEsSummaryJson,
+  pmcNumericIdFromCitationUrl,
   pubmedIdFromCitationUrl,
 } from "@/lib/flow-checks/citation-pubmed-meta";
 
 describe("citation pubmed esummary", () => {
   it("reads pmid from PubMed URLs", () => {
     expect(pubmedIdFromCitationUrl("https://pubmed.ncbi.nlm.nih.gov/11387859/")).toBe("11387859");
+  });
+
+  it("reads numeric PMC id from PMC article URLs", () => {
+    expect(pmcNumericIdFromCitationUrl("https://pmc.ncbi.nlm.nih.gov/articles/PMC1670974/")).toBe("1670974");
+    expect(pmcNumericIdFromCitationUrl("https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1670974/")).toBe("1670974");
+  });
+
+  it("PMC1670974 esummary gives Beasley et al., 1991 APA hint", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          result: {
+            uids: ["1670974"],
+            "1670974": {
+              title: "Fluoxetine and suicide risk in depression",
+              authors: [
+                { name: "Beasley CM", authtype: "Author" },
+                { name: "Dornseif BE", authtype: "Author" },
+                { name: "Bosomworth JC", authtype: "Author" },
+              ],
+              pubdate: "1991 Sep",
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    ) as typeof fetch;
+    const meta = await fetchPmcCitationMeta("https://pmc.ncbi.nlm.nih.gov/articles/PMC1670974/", {
+      fetchImpl,
+      timeoutMs: 2000,
+    });
+    expect(String(vi.mocked(fetchImpl).mock.calls[0]?.[0])).toContain("db=pmc&id=1670974");
+    expect(meta?.authors[0]).toBe("Beasley, CM");
+    expect(citeHintFromPageMeta(meta!, "APA 7")).toBe("(Beasley et al., 1991)");
   });
 
   it("parses title, first author, and year from esummary JSON", () => {
