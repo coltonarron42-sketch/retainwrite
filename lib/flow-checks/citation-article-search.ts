@@ -9,6 +9,11 @@ import {
 import { isDiscoveryHost, passes, sourcePlace, sourcePlaceRank } from "@/lib/coach/source-quality";
 import { inTextCitationForReading } from "@/lib/flow-checks/citation-claims";
 import {
+  articleWhyFromCrossrefMeta,
+  fetchCrossrefMetadataForUrl,
+  pageMetaLooksLikeUrlOnly,
+} from "@/lib/flow-checks/citation-crossref";
+import {
   fetchCitationPageMeta,
   surnameFromCitationAuthor,
   type CitationPageMeta,
@@ -115,20 +120,47 @@ export function mergeArticlePicks(input: {
 export async function enrichCitationArticlePicks(
   picks: CitationArticlePick[],
   citationStyle: string | null,
-  options?: { fetchMeta?: typeof fetchCitationPageMeta; timeoutMs?: number },
+  options?: {
+    fetchMeta?: typeof fetchCitationPageMeta;
+    fetchCrossref?: typeof fetchCrossrefMetadataForUrl;
+    timeoutMs?: number;
+    claimSentence?: string;
+  },
 ): Promise<CitationArticlePick[]> {
   const fetchMeta = options?.fetchMeta ?? fetchCitationPageMeta;
-  const timeoutMs = options?.timeoutMs ?? 5_000;
-  const metas = await Promise.all(picks.map((pick) => fetchMeta(pick.url, timeoutMs)));
-  return picks.map((pick, index) => {
-    const meta = metas[index];
-    const title = meta?.title?.trim() || pick.title;
-    return {
-      ...pick,
-      title,
-      citeHint: citeHintForArticleTitle(title, citationStyle, meta),
-    };
-  });
+  const fetchCrossref = options?.fetchCrossref ?? fetchCrossrefMetadataForUrl;
+  const budgetMs = options?.timeoutMs ?? 4_500;
+  const perPickMs = Math.max(2_500, Math.floor(budgetMs / Math.max(picks.length, 1)));
+  const claimSentence = options?.claimSentence?.replace(/\s+/g, " ").trim() ?? "";
+
+  return Promise.all(
+    picks.map(async (pick) => {
+      const pageMeta = await fetchMeta(pick.url, perPickMs);
+      let meta: CitationPageMeta | null = pageMeta;
+      let crossref = null as Awaited<ReturnType<typeof fetchCrossrefMetadataForUrl>> | null;
+      if (pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
+        crossref = await fetchCrossref(pick.url, { timeoutMs: perPickMs });
+        if (crossref?.title) {
+          meta = { title: crossref.title, authors: crossref.authors, year: crossref.year };
+        }
+      }
+      const title = meta?.title?.trim() || pick.title;
+      let why = pick.why.trim();
+      if (!why && claimSentence) {
+        if (crossref) {
+          why = articleWhyFromCrossrefMeta(claimSentence, crossref);
+        } else if (meta?.title && !pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
+          why = articleWhyFromCrossrefMeta(claimSentence, { ...meta, abstract: null });
+        }
+      }
+      return {
+        ...pick,
+        title,
+        why: why.slice(0, 220),
+        citeHint: citeHintForArticleTitle(title, citationStyle, meta),
+      };
+    }),
+  );
 }
 
 export function articlePicksFromResearch(
@@ -169,7 +201,7 @@ Every url MUST be a real https URL from your search results — never invent lin
     effort: "low",
     search: true,
     maxSearches: RESEARCH_SEARCH_CALLS,
-    timeoutMs: input.timeoutMs ?? 28_000,
+    timeoutMs: input.timeoutMs ?? 11_000,
     topic: topic || sentence.slice(0, 80),
   });
   let articles = articlePicksFromResearch(r, input.citationStyle);
@@ -180,7 +212,10 @@ Every url MUST be a real https URL from your search results — never invent lin
     ]);
   }
   if (articles.length) {
-    articles = await enrichCitationArticlePicks(articles, input.citationStyle);
+    articles = await enrichCitationArticlePicks(articles, input.citationStyle, {
+      claimSentence: sentence,
+      timeoutMs: 4_000,
+    });
   }
   if (!articles.length) {
     return { articles: [], message: CITATION_ARTICLE_NO_RESULTS };

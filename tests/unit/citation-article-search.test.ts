@@ -3,6 +3,7 @@ import {
   CITATION_ARTICLE_NO_RESULTS,
   articlePicksFromResearch,
   dropPicksWithoutToolUrl,
+  enrichCitationArticlePicks,
   filterScholarlySources,
   mergeArticlePicks,
   runCitationArticleSearch,
@@ -73,6 +74,36 @@ describe("citation article search", () => {
   it("declining help does not call research (caller-only)", async () => {
     const research = vi.fn();
     expect(research).not.toHaveBeenCalled();
+  });
+
+  it("fills title, cite hint, and claim-specific why from mocked Crossref when page meta is walled", async () => {
+    const fetchMeta = vi.fn().mockResolvedValue(null);
+    const fetchCrossref = vi.fn().mockResolvedValue({
+      title: "Antidepressants, placebos, and suicide risk",
+      authors: ["Wager, Tracy D."],
+      year: "2014",
+      abstract: "Meta-analysis comparing suicide rates under placebo and fluoxetine in depression trials.",
+    });
+    const picks = await enrichCitationArticlePicks(
+      [
+        {
+          title: "https://www.sciencedirect.com/science/article/pii/S1234567890",
+          url: "https://www.sciencedirect.com/science/article/pii/S1234567890",
+          why: "",
+          citeHint: "Add the author",
+        },
+      ],
+      "APA 7",
+      {
+        fetchMeta,
+        fetchCrossref,
+        claimSentence: "One study found no difference in suicide rates between placebo and fluoxetine.",
+      },
+    );
+    expect(picks[0]!.title).toMatch(/Antidepressants/i);
+    expect(picks[0]!.citeHint).toMatch(/Wager|2014/);
+    expect(picks[0]!.why.toLowerCase()).toMatch(/suicide|fluoxetine|placebo/);
+    expect(fetchCrossref).toHaveBeenCalledTimes(1);
   });
 
   it("leaves why empty when JSON why is missing (title + link only)", () => {
