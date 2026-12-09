@@ -8,6 +8,11 @@ import {
 } from "@/lib/ai/grok-research";
 import { isDiscoveryHost, passes, sourcePlace, sourcePlaceRank } from "@/lib/coach/source-quality";
 import { inTextCitationForReading } from "@/lib/flow-checks/citation-claims";
+import {
+  fetchCitationPageMeta,
+  surnameFromCitationAuthor,
+  type CitationPageMeta,
+} from "@/lib/flow-checks/citation-page-meta";
 import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 
 export type CitationArticlePick = {
@@ -64,15 +69,26 @@ export function filterScholarlySources(sources: ResearchSource[]): ResearchSourc
     .sort((a, b) => sourcePlaceRank(sourcePlace(b.url)) - sourcePlaceRank(sourcePlace(a.url)));
 }
 
-export function citeHintForArticleTitle(title: string, citationStyle: string | null): string {
-  const reading = normalizeSavedReading({ title: title.replace(/\s+/g, " ").trim() });
-  const hint = inTextCitationForReading(reading, citationStyle);
-  if (hint) return hint;
+export function citeHintFromPageMeta(meta: CitationPageMeta, citationStyle: string | null): string {
+  const surnames = meta.authors.map(surnameFromCitationAuthor).filter(Boolean);
+  if (!surnames.length) return "Add the author and publication year from the article when you cite it.";
   const style = (citationStyle ?? "APA").toUpperCase();
-  const short = title.replace(/\s+by\s+.+$/i, "").replace(/[?.]+$/g, "").trim();
-  const words = short.split(/\s+/).filter(Boolean);
-  const clip = words.length > 4 ? `${words.slice(0, 4).join(" ")}…` : short;
-  if (style.includes("MLA") && clip.length >= 4) return `("${clip}")`;
+  if (style.includes("MLA")) {
+    if (surnames.length === 1) return `(${surnames[0]})`;
+    if (surnames.length === 2) return `(${surnames[0]} and ${surnames[1]})`;
+    return `(${surnames[0]} et al.)`;
+  }
+  if (!meta.year) return "Add the author and publication year from the article when you cite it.";
+  if (surnames.length === 1) return `(${surnames[0]}, ${meta.year})`;
+  if (surnames.length === 2) return `(${surnames[0]} & ${surnames[1]}, ${meta.year})`;
+  return `(${surnames[0]} et al., ${meta.year})`;
+}
+
+export function citeHintForArticleTitle(title: string, citationStyle: string | null, meta?: CitationPageMeta | null): string {
+  if (meta?.authors.length) return citeHintFromPageMeta(meta, citationStyle);
+  const reading = normalizeSavedReading({ title: title.replace(/\s+/g, " ").trim(), author: meta?.authors[0], year: meta?.year ?? undefined });
+  const hint = inTextCitationForReading(reading, citationStyle);
+  if (hint && !/^https?:\/\//i.test(hint)) return hint;
   return "Add the author and publication year from the article when you cite it.";
 }
 
@@ -81,28 +97,38 @@ export function mergeArticlePicks(input: {
   whyRows: { url: string; why: string }[];
   citationStyle: string | null;
 }): CitationArticlePick[] {
-  const byUrl = new Map(input.sources.map((s) => [s.url, s]));
-  const picks: CitationArticlePick[] = [];
-  for (const row of input.whyRows) {
-    const src = byUrl.get(row.url);
-    if (!src) continue;
-    const title = src.title.replace(/\s+/g, " ").trim() || row.url;
-    picks.push({
-      title,
-      url: src.url,
-      why: row.why,
-      citeHint: citeHintForArticleTitle(title, input.citationStyle),
-    });
-  }
-  if (picks.length) return picks.slice(0, 3);
+  const whyByUrl = new Map(input.whyRows.map((row) => [row.url, row.why]));
   return filterScholarlySources(input.sources)
     .slice(0, 3)
-    .map((s) => ({
-      title: s.title.trim() || s.url,
-      url: s.url,
-      why: "This page came up in a scholarly search for your claim — skim it and see whether it supports your sentence.",
-      citeHint: citeHintForArticleTitle(s.title, input.citationStyle),
-    }));
+    .map((src) => {
+      const rawTitle = src.title.replace(/\s+/g, " ").trim();
+      const title = rawTitle && !/^https?:\/\//i.test(rawTitle) ? rawTitle : src.url;
+      return {
+        title,
+        url: src.url,
+        why: whyByUrl.get(src.url) ?? "",
+        citeHint: citeHintForArticleTitle(title, input.citationStyle),
+      };
+    });
+}
+
+export async function enrichCitationArticlePicks(
+  picks: CitationArticlePick[],
+  citationStyle: string | null,
+  options?: { fetchMeta?: typeof fetchCitationPageMeta; timeoutMs?: number },
+): Promise<CitationArticlePick[]> {
+  const fetchMeta = options?.fetchMeta ?? fetchCitationPageMeta;
+  const timeoutMs = options?.timeoutMs ?? 5_000;
+  const metas = await Promise.all(picks.map((pick) => fetchMeta(pick.url, timeoutMs)));
+  return picks.map((pick, index) => {
+    const meta = metas[index];
+    const title = meta?.title?.trim() || pick.title;
+    return {
+      ...pick,
+      title,
+      citeHint: citeHintForArticleTitle(title, citationStyle, meta),
+    };
+  });
 }
 
 export function articlePicksFromResearch(
@@ -130,7 +156,8 @@ export async function runCitationArticleSearch(input: {
   const system = `You help a student find real scholarly articles to cite (coaching only; never write their paper sentence).
 Search the web for peer-reviewed or institutional sources that could support the flagged claim.
 End with ONLY a JSON object: {"articles":[{"url":"https://...","why":"one plain sentence on why it fits the claim"}]}.
-Use at most 3 articles. Every url MUST be a real https URL from your search results — never invent links, titles, authors, years, or quotes.`;
+Use at most 3 articles. Each why must be specific to that url's topic — do not reuse the same sentence for two urls.
+Every url MUST be a real https URL from your search results — never invent links, titles, authors, years, or quotes.`;
   const user = JSON.stringify({
     paperTopic: topic || "the assignment topic",
     claimSentence: sentence,
@@ -151,6 +178,9 @@ Use at most 3 articles. Every url MUST be a real https URL from your search resu
       ...r.sources.map((s) => s.url),
       ...urlsMentionedInResearch(r),
     ]);
+  }
+  if (articles.length) {
+    articles = await enrichCitationArticlePicks(articles, input.citationStyle);
   }
   if (!articles.length) {
     return { articles: [], message: CITATION_ARTICLE_NO_RESULTS };

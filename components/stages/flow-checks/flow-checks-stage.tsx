@@ -608,7 +608,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
                   <a href={row.url} target="_blank" rel="noreferrer" className="font-medium text-ds-ink underline">
                     {row.title}
                   </a>
-                  <p className="mt-1 text-ds-muted">{row.why}</p>
+                  {row.why.trim() ? <p className="mt-1 text-ds-muted">{row.why}</p> : null}
                   <p className="mt-1 text-ds-muted">
                     Cite hint: <span className="text-ds-ink">{row.citeHint}</span>
                   </p>

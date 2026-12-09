@@ -75,7 +75,7 @@ describe("citation article search", () => {
     expect(research).not.toHaveBeenCalled();
   });
 
-  it("uses merge fallback when JSON why is missing", () => {
+  it("leaves why empty when JSON why is missing (title + link only)", () => {
     const picks = mergeArticlePicks({
       sources: [{ title: "CDC page", url: "https://www.cdc.gov/placebo" }],
       whyRows: [],
@@ -83,5 +83,6 @@ describe("citation article search", () => {
     });
     expect(picks).toHaveLength(1);
     expect(picks[0]!.url).toContain("cdc.gov");
+    expect(picks[0]!.why).toBe("");
   });
 });
