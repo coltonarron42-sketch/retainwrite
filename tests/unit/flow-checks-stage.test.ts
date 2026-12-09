@@ -126,12 +126,11 @@ describe("A6 final pass never re-flags", () => {
   });
 });
 
-describe("A7 pau_grade resume and route", () => {
-  it("routes to the placeholder grade page and sets the screen constant", () => {
+describe("A7 pau_grade route", () => {
+  it("keeps the grade page and removes the legacy flow-checks grade action", () => {
     expect(PAU_GRADE_SCREEN).toBe("pau_grade");
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
-    expect(advance).toContain("PAU_GRADE_SCREEN");
-    expect(advance).toContain("/pau-grade");
+    expect(advance).not.toMatch(/action === "grade"/);
     expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
   });
 });

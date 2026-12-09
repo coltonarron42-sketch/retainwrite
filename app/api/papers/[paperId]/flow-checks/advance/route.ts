@@ -11,7 +11,7 @@ import {
   parseFlowProgress,
 } from "@/lib/flow-checks/progress";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
-import { FLOW_CHECKS_PROGRESS_KEY, PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
+import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/drafting/write-order";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -30,7 +30,7 @@ import { createClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
-  action: z.enum(["fix", "skip", "final_pass_done", "grade", "formatting_confirm"]),
+  action: z.enum(["fix", "skip", "final_pass_done", "formatting_confirm"]),
   flagId: z.string().max(120).optional(),
   text: z.string().max(4000).optional(),
 });
@@ -96,18 +96,6 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
   let progress = parseFlowProgress(progressRow?.draft_text);
-
-  if (body.action === "grade") {
-    await supabase
-      .from("papers")
-      .update({
-        resume: { stage: paperStage, screen: PAU_GRADE_SCREEN },
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", paperId)
-      .eq("user_id", user.id);
-    return NextResponse.json({ ok: true, href: `/app/papers/${paperId}/pau-grade` });
-  }
 
   if (body.action === "formatting_confirm") {
     const portal = await loadPaperPortal(user.id, paperId);

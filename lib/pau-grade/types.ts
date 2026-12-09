@@ -24,6 +24,13 @@ export type PauGradeBasis = "rubric" | "student_goals";
 
 export type PauGradeGradeSource = "model" | "heuristic";
 
+export type PauGradeCitationAudit = {
+  status: "nothing_to_check" | "ok" | "issues";
+  notes: string[];
+  orphanedInText: string[];
+  uncitedBibliography: string[];
+};
+
 export type PauGradeSnapshot = {
   v: 1;
   at: number;
@@ -31,6 +38,7 @@ export type PauGradeSnapshot = {
   reasoning: string;
   basis: PauGradeBasis;
   sections: PauGradeSectionResult[];
+  citationAudit?: PauGradeCitationAudit;
   /** Per-section fingerprint of saved student text at grade time. */
   sectionHashes?: Record<string, string>;
   /** Server-only: student text graded per section (not sent to the client). */

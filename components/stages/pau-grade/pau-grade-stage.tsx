@@ -92,6 +92,19 @@ export function PauGradeStage({ paperId, title, draftSections, drafts, emptyTitl
         Basis: {snapshot.basis === "rubric" ? "Assignment rubric" : "Your stated goals"}
         {view?.historyCount ? ` · ${view.historyCount} snapshot${view.historyCount === 1 ? "" : "s"} saved` : null}
       </p>
+      {snapshot.citationAudit?.notes.length ? (
+        <div
+          className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-sm text-ds-muted"
+          data-pau-grade-citation-audit
+        >
+          <p className="font-medium text-ds-ink">Citation check</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {snapshot.citationAudit.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <ul className="space-y-4">
         {snapshot.sections.map((section) => (
           <li key={section.sectionKey} className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3">

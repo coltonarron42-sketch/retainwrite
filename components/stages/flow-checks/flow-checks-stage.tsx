@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -56,7 +55,6 @@ type SessionView = {
 };
 
 export function FlowChecksStage({ paperId }: { paperId: string }) {
-  const router = useRouter();
   const [session, setSession] = useState<SessionView | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -101,9 +99,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     return textMatchesCoachingExample(text, coachingBlocklist);
   }
 
-  async function advance(
-    action: "fix" | "skip" | "grade" | "formatting_confirm",
-  ) {
+  async function advance(action: "fix" | "skip" | "formatting_confirm") {
     setError(null);
     const body: Record<string, string> = { action };
     if (action === "fix") {
@@ -128,10 +124,6 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       body: JSON.stringify(body),
     });
     const data = (await res.json()) as SessionView & { href?: string; error?: string };
-    if (action === "grade" && data.href) {
-      router.push(data.href);
-      return;
-    }
     if (!res.ok) {
       if (data.error === COACHING_PASTE_SAVE_ERROR) {
         setError(COACHING_PASTE_SAVE_ERROR);
@@ -214,17 +206,23 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             </a>
           ) : null}
         </div>
-        <Link href={`/app/papers/${paperId}/pau-grade`} className="ds-focus inline-block text-sm text-ds-muted">
-          Pau&apos;s grade (optional)
-        </Link>
-        <Link href={`/app/papers/${paperId}`} className="ds-focus inline-block text-ds-ink">
-          Back to the skeleton
-        </Link>
+        <div className="flex flex-wrap items-center gap-4" data-flow-formatting-footer>
+          <Link
+            href={`/app/papers/${paperId}/pau-grade`}
+            className="ds-focus text-sm text-ds-muted"
+            data-flow-pau-grade-link
+          >
+            Pau&apos;s grade (optional)
+          </Link>
+          <Link href={`/app/papers/${paperId}`} className="ds-focus text-[16px] font-semibold text-ds-ink">
+            Back to the skeleton
+          </Link>
+        </div>
       </section>
     );
   }
 
-  if (session?.phase === "formatting_prompt" || session?.phase === "flow_clean") {
+  if (session?.phase === "formatting_prompt") {
     const flowNote = session.flowCleanNote ?? session.message ?? FLOW_CLEAN_DECLARATION;
     const question =
       session.phase === "formatting_prompt" ? (session.message ?? FLOW_FORMATTING_QUESTION) : FLOW_FORMATTING_QUESTION;
@@ -245,13 +243,42 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
               Review a flag
             </Button>
           </div>
-          <Link
-            href={`/app/papers/${paperId}/pau-grade`}
-            className="ds-focus mt-3 inline-block text-sm text-ds-muted"
-            data-flow-pau-grade-link
-          >
-            Pau&apos;s grade (optional)
-          </Link>
+          <div className="mt-3 flex flex-wrap items-center gap-4" data-flow-formatting-footer>
+            <Link
+              href={`/app/papers/${paperId}/pau-grade`}
+              className="ds-focus text-sm text-ds-muted"
+              data-flow-pau-grade-link
+            >
+              Pau&apos;s grade (optional)
+            </Link>
+            <Link href={`/app/papers/${paperId}`} className="ds-focus text-sm font-semibold text-ds-ink">
+              Back to the skeleton
+            </Link>
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
+  if (session?.phase === "flow_clean") {
+    const flowNote = session.message ?? FLOW_CLEAN_DECLARATION;
+    return (
+      <section className="space-y-4" data-flow-formatting-prompt>
+        <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
+          {flowNote}
+        </p>
+        <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
+          {FLOW_FORMATTING_QUESTION}
+        </p>
+        <FlowPanel>
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" data-flow-formatting-confirm onClick={() => void advance("formatting_confirm")}>
+              Yes — apply formatting
+            </Button>
+            <Button type="button" variant="outline" data-flow-review-flags onClick={() => void load("review")}>
+              Review a flag
+            </Button>
+          </div>
         </FlowPanel>
       </section>
     );
