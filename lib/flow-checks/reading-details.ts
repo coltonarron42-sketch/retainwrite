@@ -3,6 +3,7 @@
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { literalAuthorFromSaved, type LiteralAuthor } from "@/lib/flow-checks/formatting";
+import { cleanCapturedAuthor } from "@/lib/stage1/author-cleanup";
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
 
@@ -21,7 +22,8 @@ export function normalizeSavedReading(row: ProvidedReading | SavedReading): Save
   const title = (row.title ?? "").replace(/\s+/g, " ").trim();
   const url = (row.url ?? "").trim() || null;
   const notes = (row.notes ?? "").replace(/\s+/g, " ").trim() || null;
-  const author = "author" in row && typeof row.author === "string" ? row.author.trim() : "";
+  const author =
+    cleanCapturedAuthor("author" in row && typeof row.author === "string" ? row.author.trim() : "") ?? "";
   const year = "year" in row && typeof row.year === "string" ? row.year.trim() : "";
   const extraUrls =
     "extraUrls" in row && Array.isArray(row.extraUrls)
@@ -80,12 +82,23 @@ export function mlaAuthorLabel(author: string): string {
 }
 
 /** MLA Works Cited author line: inverted name, single period after Jr. */
+function givenNamesToInitials(given: string): string {
+  return given
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => `${part.replace(/\./g, "")[0]?.toUpperCase() ?? ""}.`)
+    .join(" ")
+    .trim();
+}
+
 function apaSingleReferenceLead(author: string): string {
   const cleaned = author.replace(/\s+Jr\.?$/i, "").trim();
   const last = lastNameToken(author);
   const idx = cleaned.lastIndexOf(last);
   const given = idx > 0 ? cleaned.slice(0, idx).trim().replace(/[,\s]+$/, "") : "";
-  return given ? `${last}, ${given}` : last || cleaned;
+  if (!given) return last || cleaned;
+  const initials = givenNamesToInitials(given);
+  return initials ? `${last}, ${initials}` : `${last}, ${given}`;
 }
 
 export function apaReferenceLead(author: string): string {

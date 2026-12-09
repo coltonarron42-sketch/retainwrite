@@ -185,6 +185,10 @@ export function applyReadingsToSections(input: {
   const uncertain: NonNullable<FlowFormattingResult["uncertainCitations"]> = [];
   const citedTitles = new Set<string>();
   const normalized = input.readings.map((row) => normalizeSavedReading(row));
+  const paperText = input.sections
+    .map((section) => (input.drafts[section.key] ?? "").trim())
+    .filter(Boolean)
+    .join(" ");
   for (const section of input.sections) {
     if ((section.status ?? "confirmed") !== "confirmed") continue;
     const base = (input.drafts[section.key] ?? "").trim();
@@ -199,6 +203,7 @@ export function applyReadingsToSections(input: {
       readings: normalized,
       citationStyle: input.citationStyle,
       sourceTexts: input.sourceTexts,
+      paperText,
     });
     const overrides = (input.citationOverrides ?? []).filter((row) => row.sectionKey === section.key);
     for (const override of overrides) {

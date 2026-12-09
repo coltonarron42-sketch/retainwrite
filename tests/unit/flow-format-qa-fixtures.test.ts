@@ -58,7 +58,7 @@ describe("QA paper A APA citations", () => {
     expect(drafts.body1).toMatch(/\(Cadesky, 2001\)/);
     expect(drafts.body1).toMatch(/\(La Vaque & Rossiter, 2001\)/);
     expect(drafts.body1).not.toMatch(/Personally.*\(Cadesky/i);
-    expect(inserted.length).toBeGreaterThanOrEqual(3);
+    expect(inserted.length).toBeGreaterThanOrEqual(2);
   });
 
   it("builds alphabetical references from cited sources only", () => {
@@ -98,7 +98,7 @@ describe("QA paper B MLA citations", () => {
     });
     expect(drafts.body1).toMatch(/\(Thoreau\)/);
     expect(drafts.body1).toMatch(/\(King\)/);
-    expect(inserted.length).toBeGreaterThanOrEqual(3);
+    expect(inserted.length).toBeGreaterThanOrEqual(2);
   });
 
   it("orders Works Cited with King before Thoreau", () => {

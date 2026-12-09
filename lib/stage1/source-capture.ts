@@ -1,4 +1,5 @@
 import type { ProvidedReading } from "@/lib/assignment/schema";
+import { cleanCapturedAuthor } from "@/lib/stage1/author-cleanup";
 import { linkIn } from "@/lib/stage1/confirm-reply";
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
@@ -40,23 +41,22 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     /["“]([^"”]{3,})["”]\s+by\s+([^(]+?)(?:\s*\((1[89]\d{2}|20\d{2})\)|\s*,\s*(1[89]\d{2}|20\d{2})|\s*[,.]\s*(1[89]\d{2}|20\d{2})|\s*$)/i,
   );
   if (quotedBy) {
+    const year = quotedBy[3] ?? quotedBy[4] ?? quotedBy[5];
     return {
       title: stripQuotes(quotedBy[1]!),
-      author: quotedBy[2]!.trim().replace(/[,;.\s]+$/g, ""),
-      year: quotedBy[3] ?? quotedBy[4] ?? quotedBy[5],
+      author: cleanCapturedAuthor(quotedBy[2]!.trim()) ?? undefined,
+      year,
       url: url ?? undefined,
       extraUrls: urls.slice(1),
       origin: "manual",
     };
   }
 
-  const titleByAuthor = withoutUrls.match(
-    /^(.+?)\s+by\s+(.+?)(?:\s*[,;.]|\s+(1[89]\d{2}|20\d{2})\b)\s*$/i,
-  );
+  const titleByAuthor = withoutUrls.match(/^(.+?)\s+by\s+(.+?),\s*(1[89]\d{2}|20\d{2})\b/i);
   if (titleByAuthor) {
     const title = stripQuotes(titleByAuthor[1]!.trim());
-    const author = titleByAuthor[2]!.trim().replace(/[,;.\s]+$/g, "");
-    const year = titleByAuthor[3] ?? withoutUrls.match(YEAR)?.[0] ?? undefined;
+    const author = cleanCapturedAuthor(titleByAuthor[2]!.trim()) ?? undefined;
+    const year = titleByAuthor[3];
     return {
       title,
       author,

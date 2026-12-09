@@ -31,6 +31,9 @@ const OPINION_LEAD =
 const REPORT_VERB =
   /\b(says|said|argues|argued|writes|wrote|points out|pointed out|claims|claimed|shows|showed|notes|noted|according to|found|reported|explains|explained|states|stated|asks|asked|tells|told|ends with|ended with)\b/i;
 
+const THESIS_FRAMING =
+  /^\s*(This (?:paper|essay|report)|In this (?:paper|essay)|The purpose of this|The goal of this)\b/i;
+
 export function isStudentOpinionSentence(sentence: string): boolean {
   const t = sentence.trim();
   if (OPINION_LEAD.test(t)) return true;
@@ -42,41 +45,30 @@ function escapeRe(value: string): string {
 }
 
 function reportsSourceContent(sentence: string): boolean {
-  if (REPORT_VERB.test(sentence)) return true;
-  if (/\b(the (?:speech|article|essay|paper|address|exhibition|reading)|it)\b/i.test(sentence) && REPORT_VERB.test(sentence)) {
-    return true;
-  }
-  return false;
+  return REPORT_VERB.test(sentence);
+}
+
+function sentenceNamesAnySource(sentence: string, readings: SavedReading[]): boolean {
+  return readings.some(
+    (r) => readingNamedInSentence(sentence, r) || authorAsReportingAgent(sentence, r) || titleQuotedInSentence(sentence, r),
+  );
+}
+
+function titleQuotedInSentence(sentence: string, reading: SavedReading): boolean {
+  return titleMatchScore(sentence, reading) >= 80;
 }
 
 function isComparativeFraming(sentence: string): boolean {
   return (
     /\b(both wrote|both argued|both believed|both talked|both discussed|both say)\b/i.test(sentence) ||
-    (/\band\b/i.test(sentence) && /\bwrote about\b/i.test(sentence) && (sentence.match(/\band\b/gi)?.length ?? 0) >= 1)
+    (/\band\b/i.test(sentence) && /\bwrote about\b/i.test(sentence))
   );
 }
 
 function isTopicOverview(sentence: string): boolean {
   if (/^\s*It was\b/i.test(sentence.trim()) && /\b(short|long|brief)\b/i.test(sentence)) return true;
   if (REPORT_VERB.test(sentence)) return false;
-  return (
-    /\b(one of the most (?:famous|important|well-known)|is a famous|are famous|in american history)\b/i.test(sentence) ||
-    /\braise(?:s)?\s+a\s+(?:hard\s+)?question\b/i.test(sentence)
-  );
-}
-
-function isPaperTopicFraming(sentence: string): boolean {
-  const t = sentence.trim();
-  if (/^Placebo trials\b/i.test(t) && !REPORT_VERB.test(t)) return true;
-  if (/\bplacebo\b/i.test(t) && /\b(fair|fairness|question|patients)\b/i.test(t) && !REPORT_VERB.test(t)) return true;
-  return false;
-}
-
-function readsLikeEthicsControlClaim(sentence: string): boolean {
-  return (
-    /\b(proven treatment|sham|placebo)\b/i.test(sentence) &&
-    /\b(compare|against|instead of|active)\b/i.test(sentence)
-  );
+  return /\b(one of the most (?:famous|important|well-known)|is a famous|are famous|in american history)\b/i.test(sentence);
 }
 
 function isStudentRecommendation(sentence: string): boolean {
@@ -88,12 +80,46 @@ function isStudentSynthesisConclusion(sentence: string): boolean {
   return /\b(both believed|both thought|both felt|both agreed|in conclusion|overall,?\s+I)\b/i.test(sentence);
 }
 
+function isOpeningFraming(input: {
+  sentence: string;
+  sentenceIndex: number;
+  sectionKey: string;
+  readings: SavedReading[];
+}): boolean {
+  if ((input.sentenceIndex ?? 0) !== 0) return false;
+  if (reportsSourceContent(input.sentence)) return false;
+  if (sentenceNamesAnySource(input.sentence, input.readings)) return false;
+  if (THESIS_FRAMING.test(input.sentence.trim())) return true;
+  if (/\b(intro|introduction)\b/i.test(input.sectionKey)) return true;
+  return false;
+}
+
+function isClosingFraming(input: {
+  sentence: string;
+  sectionKey: string;
+  readings: SavedReading[];
+}): boolean {
+  if (!/\b(conclusion|closing)\b/i.test(input.sectionKey)) return false;
+  if (reportsSourceContent(input.sentence)) return false;
+  if (sentenceNamesAnySource(input.sentence, input.readings)) return false;
+  return true;
+}
+
+function sentenceLooksSourceDerived(sentence: string): boolean {
+  if (isStudentOpinionSentence(sentence)) return false;
+  const t = sentence.trim();
+  if (t.length < 32) return false;
+  if (reportsSourceContent(t)) return true;
+  return /\b(should|must|because|therefore|instead|compared|effective|suggests|demonstrates|indicates|percent|increase|decrease|evidence)\b/i.test(
+    t,
+  );
+}
+
 export function shouldSkipCitation(sentence: string): boolean {
   if (!sentence.trim()) return true;
   if (isStudentOpinionSentence(sentence)) return true;
   if (isComparativeFraming(sentence)) return true;
   if (isTopicOverview(sentence)) return true;
-  if (isPaperTopicFraming(sentence)) return true;
   if (isStudentRecommendation(sentence)) return true;
   if (isStudentSynthesisConclusion(sentence)) return true;
   return false;
@@ -102,14 +128,14 @@ export function shouldSkipCitation(sentence: string): boolean {
 function authorAsReportingAgent(sentence: string, reading: SavedReading): boolean {
   const meta = readingAuthorYear(reading);
   if (!meta?.author) return false;
-  const tokens = [
-    mlaAuthorLabel(meta.author),
-    apaAuthorLabel(meta.author),
-    ...meta.author.split(/\s+/).filter((w) => w.length > 2),
-  ];
-  for (const token of tokens) {
+  const labels = [mlaAuthorLabel(meta.author), apaAuthorLabel(meta.author), ...meta.author.split(/\s+/).filter((w) => w.length > 2)];
+  const lower = sentence.toLowerCase();
+  for (const token of labels) {
     if (token.length < 3) continue;
-    const re = new RegExp(`\\b${escapeRe(token)}\\s+(writes|wrote|says|said|argues|argued|asks|asked|notes|noted|points out|explains|states)\\b`, "i");
+    const re = new RegExp(
+      `\\b${escapeRe(token)}\\s+(writes|wrote|says|said|argues|argued|asks|asked|notes|noted|points out|explains|states)\\b`,
+      "i",
+    );
     if (re.test(sentence)) return true;
   }
   return false;
@@ -128,7 +154,6 @@ function readingAsReportingSubject(sentence: string, reading: SavedReading): boo
     if (idx < 0) continue;
     const after = sentence.slice(idx + subj.length, idx + subj.length + 80);
     if (/^\s*(says|said|writes|wrote|argues|states|points out|explains|notes)\b/i.test(after.trimStart())) return true;
-    if (/^\s+["“]/.test(after) && REPORT_VERB.test(sentence.slice(idx))) return true;
   }
   return false;
 }
@@ -161,9 +186,7 @@ function resolveDiscourseReference(input: {
     if (ex.length > 1) return ex.sort((a, b) => b.title.length - a.title.length)[0]!;
   }
   if (/\b(the speech|the address)\b/.test(lower)) {
-    const speeches = input.readings.filter(
-      (r) => /address|speech/i.test(r.title) && !/exhibition/i.test(r.title),
-    );
+    const speeches = input.readings.filter((r) => /address|speech/i.test(r.title) && !/exhibition/i.test(r.title));
     if (speeches.length === 1) return speeches[0]!;
     if (input.carry && !/exhibition/i.test(input.carry.title)) return input.carry;
     return speeches.sort((a, b) => b.title.length - a.title.length)[0] ?? null;
@@ -171,10 +194,77 @@ function resolveDiscourseReference(input: {
   if (/\b(the article|the paper|the essay)\b/.test(lower)) {
     if (input.carry) return input.carry;
   }
-  if (/\bit\b/i.test(input.sentence) && REPORT_VERB.test(input.sentence) && input.carry) {
-    return input.carry;
-  }
+  if (/\bit\b/i.test(input.sentence) && input.carry) return input.carry;
   return null;
+}
+
+function rawContentTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 4);
+}
+
+export function sharedVocabularyAcrossCorpus(input: {
+  paperText: string;
+  sourceTexts: Map<string, string>;
+}): Set<string> {
+  void input.paperText;
+  const counts = new Map<string, number>();
+  for (const body of input.sourceTexts.values()) {
+    for (const w of new Set(rawContentTokens(body))) {
+      counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+  }
+  return new Set([...counts.entries()].filter(([, n]) => n >= 2).map(([w]) => w));
+}
+
+function distinctivePhraseMatch(sentence: string, body: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const s = norm(sentence);
+  const b = norm(body);
+  const words = s.split(" ").filter((w) => w.length > 2);
+  for (let len = 3; len >= 3; len--) {
+    for (let i = 0; i + len <= words.length; i++) {
+      const phrase = words.slice(i, i + len).join(" ");
+      if (phrase.length >= 14 && b.includes(phrase)) return true;
+    }
+  }
+  return false;
+}
+
+export function bestReadingBySourceOverlap(input: {
+  sentence: string;
+  readings: SavedReading[];
+  sourceTexts: Map<string, string>;
+  sharedWords: Set<string>;
+}): { reading: SavedReading | null; ambiguous: boolean } {
+  const words = rawContentTokens(input.sentence).filter((w) => !input.sharedWords.has(w));
+  if (words.length < 2) return { reading: null, ambiguous: false };
+  let best: SavedReading | null = null;
+  let bestHits = 0;
+  let secondHits = 0;
+  for (const reading of input.readings) {
+    const body = input.sourceTexts.get(reading.title);
+    if (!body) continue;
+    if (distinctivePhraseMatch(input.sentence, body)) return { reading, ambiguous: false };
+    const srcSet = new Set(rawContentTokens(body).filter((w) => !input.sharedWords.has(w)));
+    let hits = 0;
+    for (const w of words) {
+      if (srcSet.has(w)) hits += 1;
+    }
+    if (hits > bestHits) {
+      secondHits = bestHits;
+      bestHits = hits;
+      best = reading;
+    } else if (hits > secondHits) {
+      secondHits = hits;
+    }
+  }
+  if (!best || bestHits < 4) return { reading: null, ambiguous: false };
+  if (secondHits >= bestHits - 1 && secondHits >= 3) return { reading: null, ambiguous: true };
+  return { reading: best, ambiguous: false };
 }
 
 export function resolveReadingForSentence(input: {
@@ -184,13 +274,22 @@ export function resolveReadingForSentence(input: {
   sourceTexts?: Map<string, string>;
   sentenceIndex?: number;
   sectionKey?: string;
+  paperText?: string;
+  sharedWords?: Set<string>;
 }): { reading: SavedReading | null; carry: SavedReading | null; uncertain: boolean } {
-  if (shouldSkipCitation(input.sentence)) {
+  const ctx = {
+    sentence: input.sentence,
+    sentenceIndex: input.sentenceIndex ?? 0,
+    sectionKey: input.sectionKey ?? "",
+    readings: input.readings,
+  };
+  if (
+    shouldSkipCitation(input.sentence) ||
+    isOpeningFraming(ctx) ||
+    isClosingFraming(ctx)
+  ) {
     return { reading: null, carry: input.carry, uncertain: false };
   }
-  const introOpen =
-    (input.sentenceIndex ?? 0) === 0 &&
-    /\b(intro|introduction)\b/i.test(input.sectionKey ?? "");
 
   let best: SavedReading | null = null;
   let bestScore = 0;
@@ -211,30 +310,25 @@ export function resolveReadingForSentence(input: {
   const discourse = resolveDiscourseReference(input);
   if (discourse) return { reading: discourse, carry: discourse, uncertain: false };
 
-  if (input.sourceTexts?.size && !introOpen && !isPaperTopicFraming(input.sentence)) {
-    const overlap = bestReadingBySourceOverlap(input.sentence, input.readings, input.sourceTexts);
-    if (overlap) return { reading: overlap, carry: overlap, uncertain: false };
+  const shared =
+    input.sharedWords ??
+    (input.sourceTexts && input.paperText
+      ? sharedVocabularyAcrossCorpus({ paperText: input.paperText, sourceTexts: input.sourceTexts })
+      : new Set<string>());
+
+  if (input.sourceTexts?.size) {
+    const overlap = bestReadingBySourceOverlap({
+      sentence: input.sentence,
+      readings: input.readings,
+      sourceTexts: input.sourceTexts,
+      sharedWords: shared,
+    });
+    if (overlap.reading) return { reading: overlap.reading, carry: overlap.reading, uncertain: false };
+    if (overlap.ambiguous) return { reading: null, carry: input.carry, uncertain: true };
   }
 
-  if (readsLikeEthicsControlClaim(input.sentence)) {
-    if (input.carry) {
-      return { reading: input.carry, carry: input.carry, uncertain: false };
-    }
-    const named = input.readings.find((r) => /helsinki|placebo control/i.test(r.title));
-    if (named && input.sourceTexts?.get(named.title)) {
-      const overlap = bestReadingBySourceOverlap(input.sentence, [named], input.sourceTexts);
-      if (overlap) return { reading: overlap, carry: overlap, uncertain: false };
-    }
+  if (sentenceLooksSourceDerived(input.sentence)) {
     return { reading: null, carry: input.carry, uncertain: true };
-  }
-
-  if (input.carry && reportsSourceContent(input.sentence)) {
-    const namesOther = input.readings.some(
-      (r) =>
-        r !== input.carry &&
-        (titleMatchScore(input.sentence, r) >= 80 || authorAsReportingAgent(input.sentence, r)),
-    );
-    if (!namesOther) return { reading: input.carry, carry: input.carry, uncertain: false };
   }
 
   if (REPORT_VERB.test(input.sentence) && !isStudentOpinionSentence(input.sentence)) {
@@ -243,103 +337,29 @@ export function resolveReadingForSentence(input: {
   return { reading: null, carry: input.carry, uncertain: false };
 }
 
-const TOPIC_STOPWORDS = new Set([
-  "placebo",
-  "depression",
-  "trials",
-  "research",
-  "patients",
-  "treatment",
-  "study",
-  "studies",
-  "people",
-  "paper",
-  "article",
-  "about",
-  "their",
-  "would",
-  "should",
-  "could",
-  "really",
-  "think",
-  "fairness",
-  "fair",
-  "question",
-  "hard",
-  "raise",
-  "raises",
-  "against",
-  "given",
-  "between",
-  "difference",
-  "rates",
-  "informed",
-  "safe",
-]);
-
-function contentTokens(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 4 && !TOPIC_STOPWORDS.has(w));
-}
-
-function distinctivePhraseMatch(sentence: string, body: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-  const s = norm(sentence);
-  const b = norm(body);
-  const words = s.split(" ").filter((w) => w.length > 2);
-  for (let len = 3; len >= 3; len--) {
-    for (let i = 0; i + len <= words.length; i++) {
-      const phrase = words.slice(i, i + len).join(" ");
-      if (phrase.length >= 14 && b.includes(phrase)) return true;
-    }
-  }
-  return false;
-}
-
-function bestReadingBySourceOverlap(
-  sentence: string,
-  readings: SavedReading[],
-  sourceTexts: Map<string, string>,
-): SavedReading | null {
-  const words = contentTokens(sentence);
-  if (words.length < 2) return null;
-  let best: SavedReading | null = null;
-  let bestHits = 0;
-  for (const reading of readings) {
-    const body = sourceTexts.get(reading.title);
-    if (!body) continue;
-    if (distinctivePhraseMatch(sentence, body)) return reading;
-    const srcSet = new Set(contentTokens(body));
-    let hits = 0;
-    for (const w of words) {
-      if (srcSet.has(w)) hits += 1;
-    }
-    if (hits >= 5 && hits > bestHits) {
-      bestHits = hits;
-      best = reading;
-    }
-  }
-  return best;
-}
-
 export function inTextCitationForReading(reading: SavedReading, citationStyle: string | null): string | null {
   const meta = readingAuthorYear(reading);
-  if (!meta?.author) return null;
+  if (!meta?.author?.trim()) return null;
   const style = (citationStyle ?? "APA").toUpperCase();
   if (style.includes("MLA")) {
     const org = /library of congress|national|institute|association/i.test(meta.author);
+    const label = mlaAuthorLabel(meta.author);
+    if (!label?.trim()) {
+      const shortTitle = reading.title.replace(/\s+by\s+.+$/i, "").trim();
+      if (shortTitle.length >= 8) return `("${shortTitle.replace(/[?.]+$/g, "")}")`;
+      return null;
+    }
     if (org || meta.author.split(/\s+/).length > 4) {
       const shortTitle = reading.title.replace(/\s+by\s+.+$/i, "").trim();
       if (shortTitle.length >= 8) return `("${shortTitle.replace(/[?.]+$/g, "")}")`;
     }
-    return `(${mlaAuthorLabel(meta.author)})`;
+    return `(${label})`;
   }
-  const year = meta.year;
+  const year = meta.year?.trim();
   if (!year) return null;
-  return `(${apaAuthorLabel(meta.author)}, ${year})`;
+  const lead = apaAuthorLabel(meta.author);
+  if (!lead?.trim()) return null;
+  return `(${lead}, ${year})`;
 }
 
 export function planCitationsForSection(input: {
@@ -348,10 +368,16 @@ export function planCitationsForSection(input: {
   readings: SavedReading[];
   citationStyle: string | null;
   sourceTexts?: Map<string, string>;
+  paperText?: string;
 }): { plans: CitationInsertPlan[]; uncertain: UncertainCitation[]; citedTitles: Set<string> } {
   const plans: CitationInsertPlan[] = [];
   const uncertain: UncertainCitation[] = [];
   const citedTitles = new Set<string>();
+  const paperText = input.paperText ?? input.sentences.join(" ");
+  const sharedWords =
+    input.sourceTexts && input.sourceTexts.size > 0
+      ? sharedVocabularyAcrossCorpus({ paperText, sourceTexts: input.sourceTexts })
+      : new Set<string>();
   let carry: SavedReading | null = null;
   let previousSentence = "";
   let previousReading: SavedReading | null = null;
@@ -364,6 +390,8 @@ export function planCitationsForSection(input: {
       sourceTexts: input.sourceTexts,
       sentenceIndex,
       sectionKey: input.sectionKey,
+      paperText,
+      sharedWords,
     });
     if (
       !resolved.reading &&
@@ -371,9 +399,22 @@ export function planCitationsForSection(input: {
       previousReading &&
       !shouldSkipCitation(sentence) &&
       !reportsSourceContent(sentence) &&
+      !sentenceLooksSourceDerived(sentence) &&
       authorAsReportingAgent(previousSentence, previousReading)
     ) {
-      resolved = { reading: previousReading, carry: previousReading, uncertain: false };
+      if (input.sourceTexts?.size) {
+        const overlap = bestReadingBySourceOverlap({
+          sentence,
+          readings: [previousReading],
+          sourceTexts: input.sourceTexts,
+          sharedWords,
+        });
+        if (overlap.reading) {
+          resolved = { reading: overlap.reading, carry: overlap.reading, uncertain: false };
+        }
+      } else {
+        resolved = { reading: previousReading, carry: previousReading, uncertain: false };
+      }
     }
     carry = resolved.carry;
     if (resolved.uncertain) {
@@ -387,7 +428,7 @@ export function planCitationsForSection(input: {
     }
     if (!resolved.reading) return;
     const cite = inTextCitationForReading(resolved.reading, input.citationStyle);
-    if (!cite) {
+    if (!cite || cite === "()") {
       uncertain.push({
         sectionKey: input.sectionKey,
         sentenceIndex,
