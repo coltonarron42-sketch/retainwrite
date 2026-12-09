@@ -80,16 +80,25 @@ export function mlaAuthorLabel(author: string): string {
 }
 
 /** MLA Works Cited author line: inverted name, single period after Jr. */
-export function apaReferenceLead(author: string): string {
-  if (/\s+and\s+|\s+&\s+/i.test(author)) return apaAuthorLabel(author);
-  const parts = author.replace(/\s+Jr\.?$/i, "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return author;
+function apaSingleReferenceLead(author: string): string {
+  const cleaned = author.replace(/\s+Jr\.?$/i, "").trim();
   const last = lastNameToken(author);
-  const first = parts[0]!.replace(/\./g, "");
-  return `${last}, ${first[0]?.toUpperCase() ?? ""}.`;
+  const idx = cleaned.lastIndexOf(last);
+  const given = idx > 0 ? cleaned.slice(0, idx).trim().replace(/[,\s]+$/, "") : "";
+  return given ? `${last}, ${given}` : last || cleaned;
+}
+
+export function apaReferenceLead(author: string): string {
+  const pieces = author.split(/\s+and\s+|\s+&\s+/i).map((p) => p.trim()).filter(Boolean);
+  if (pieces.length >= 2) {
+    return pieces.map((p) => apaSingleReferenceLead(p)).join(", & ");
+  }
+  return apaSingleReferenceLead(author);
 }
 
 export function mlaWorksCitedAuthor(author: string): string {
+  if (/library of congress/i.test(author)) return author;
+  if (/\b(of|for)\s+the\s+/i.test(author)) return author;
   const hasJr = /\s+Jr\.?$/i.test(author);
   const core = author.replace(/\s+Jr\.?$/i, "").trim();
   const parts = core.split(/\s+/).filter(Boolean);
@@ -98,4 +107,8 @@ export function mlaWorksCitedAuthor(author: string): string {
   const first = parts.slice(0, -1).join(" ");
   const inverted = first ? `${last}, ${first}` : last;
   return hasJr ? `${inverted}, Jr.` : inverted;
+}
+
+export function normalizeReadingTitleKey(title: string): string {
+  return title.replace(/\s+/g, " ").trim().replace(/[.?:]+$/g, "").toLowerCase();
 }

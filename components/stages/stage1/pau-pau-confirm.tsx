@@ -376,12 +376,13 @@ export function PauPauConfirm({
         leader ? briefPost({ action: "decision", question: "stated", answer: stance.stance, slot: "leader", named: leader }) : null,
       );
     }
-    mergeSourcesFromText(text);
     try {
       if (currentAsk === "sources") {
         const captured = readingsFromSourcesMessage(text);
-        if (captured.length > 1 || (captured.length === 1 && (captured[0]?.title || captured[0]?.author))) {
-          for (const reading of captured) addReading(reading);
+        if (captured.length >= 1) {
+          const req = reqRef.current;
+          const list = mergeProvidedReadings(req.providedReadings.value ?? [], captured);
+          persistReadingsList(list);
           const after = new Set(dismissed).add("sources");
           push({
             role: "pau",
@@ -391,6 +392,7 @@ export function PauPauConfirm({
           return;
         }
       }
+      mergeSourcesFromText(text);
       // A link while Pau is asking for sources: check it and keep it.
       const url = currentAsk === "sources" ? linkIn(text) : null;
       if (url) {

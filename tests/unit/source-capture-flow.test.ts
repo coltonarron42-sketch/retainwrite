@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { readingsFromSourcesMessage, splitSourceChunks } from "@/lib/stage1/source-capture";
+import {
+  messageHasSourceCue,
+  readingsFromSourcesMessage,
+  readingsMentionedInStudentText,
+  splitSourceChunks,
+} from "@/lib/stage1/source-capture";
 
 describe("Stage 1 source capture", () => {
   it("splits Thoreau and King on one line joined by and", () => {
@@ -13,6 +18,13 @@ describe("Stage 1 source capture", () => {
     expect(rows[1]?.title).toMatch(/Birmingham/i);
     expect(rows[1]?.author).toMatch(/King/i);
     expect(rows[1]?.url).toMatch(/africa\.upenn\.edu/);
+  });
+
+  it("does not parse Thoreau/King protest chat as readings", () => {
+    expect(
+      readingsMentionedInStudentText("I want to write about how Thoreau and King inspired later protests."),
+    ).toEqual([]);
+    expect(messageHasSourceCue("Looks good, the topic is fine and I think I can start writing now.")).toBe(false);
   });
 
   it("parses conversational readings are quoted by author (year) list", () => {

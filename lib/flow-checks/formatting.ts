@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { inTextCitationForReading, planCitationsForSection } from "@/lib/flow-checks/citation-claims";
+import { readingAppearsInDraftProse } from "@/lib/flow-checks/reading-backfill";
 import {
   apaReferenceLead,
   authorSortKey,
@@ -280,6 +281,11 @@ export function buildFlowFormattingResult(input: {
   const missingDetails = new Set<string>();
   for (const reading of readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
+    const used =
+      cited.citedTitles.has(title) ||
+      readingAppearsInDraftProse(title, input.drafts) ||
+      cited.uncertain.some((row) => row.sentence.toLowerCase().includes(title.slice(0, 12).toLowerCase()));
+    if (!used) continue;
     if (!readingAuthorYear(reading)) missingDetails.add(title);
     if (cited.citedTitles.has(title)) {
       const entry = bibliography.find((row) => row.readingTitle === title);

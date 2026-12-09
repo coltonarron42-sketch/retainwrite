@@ -7,49 +7,72 @@ function stripQuotes(title: string): string {
   return title.replace(/^["“]|["”]$/g, "").trim();
 }
 
+/** A blob is worth parsing as source material (not general chat). */
+export function messageHasSourceCue(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/https?:\/\//i.test(t)) return true;
+  if (/["“][^"”]{3,}["”]\s+by\s+/i.test(t)) return true;
+  if (/\bby\s+[A-Z][A-Za-z.'-]{1,40}(?:\s+and\s+[A-Z])?/i.test(t)) return true;
+  if (/\b(1[89]\d{2}|20\d{2})\b/.test(t) && /\bby\b/i.test(t)) return true;
+  if (/^\s*the readings are\b/i.test(t)) return true;
+  return false;
+}
+
+export function chunkLooksLikeSource(chunk: string): boolean {
+  const text = chunk.replace(/\s+/g, " ").trim();
+  if (text.length < 6) return false;
+  if (/https?:\/\//i.test(text)) return true;
+  if (/["“][^"”]{3,}["”]\s+by\s+/i.test(text)) return true;
+  if (/.+\sby\s+[A-Za-z].{2,}/i.test(text) && (YEAR.test(text) || /https?:\/\//i.test(text))) return true;
+  if (/^\s*the readings are\b/i.test(text)) return true;
+  return false;
+}
+
 function parseOneSourceLine(line: string): ProvidedReading | null {
   const text = line.replace(/\s+/g, " ").trim();
-  if (!text || text.length < 4) return null;
+  if (!text || text.length < 4 || !chunkLooksLikeSource(text)) return null;
   const urls = [...text.matchAll(/https?:\/\/[^\s)]+/gi)].map((m) => m[0]!);
   const url = urls[0] ?? null;
   const withoutUrls = text.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ").trim();
 
   const quotedBy = withoutUrls.match(
-    /["“]([^"”]{3,})["”]\s+by\s+([^(]+?)(?:\s*\((1[89]\d{2}|20\d{2})\)|\s*,\s*(1[89]\d{2}|20\d{2})|\s*$)/i,
+    /["“]([^"”]{3,})["”]\s+by\s+([^(]+?)(?:\s*\((1[89]\d{2}|20\d{2})\)|\s*,\s*(1[89]\d{2}|20\d{2})|\s*[,.]\s*(1[89]\d{2}|20\d{2})|\s*$)/i,
   );
   if (quotedBy) {
     return {
       title: stripQuotes(quotedBy[1]!),
-      author: quotedBy[2]!.trim().replace(/[,;]+$/, ""),
-      year: quotedBy[3] ?? quotedBy[4],
+      author: quotedBy[2]!.trim().replace(/[,;.\s]+$/g, ""),
+      year: quotedBy[3] ?? quotedBy[4] ?? quotedBy[5],
       url: url ?? undefined,
       extraUrls: urls.slice(1),
       origin: "manual",
     };
   }
 
-  const by = withoutUrls.match(/^(.+?)\s+by\s+([A-Za-z][A-Za-z\s.'-]{1,60})(?:\s*[,;]|\s+(1[89]\d{2}|20\d{2})\b|\s*$)/i);
-  if (by) {
-    const title = stripQuotes(by[1]!.trim());
-    const author = by[2]!.trim();
-    const year = by[3] ?? withoutUrls.match(YEAR)?.[0] ?? undefined;
-    const notes = withoutUrls.replace(title, "").replace(author, "").trim() || undefined;
+  const titleByAuthor = withoutUrls.match(
+    /^(.+?)\s+by\s+(.+?)(?:\s*[,;.]|\s+(1[89]\d{2}|20\d{2})\b)\s*$/i,
+  );
+  if (titleByAuthor) {
+    const title = stripQuotes(titleByAuthor[1]!.trim());
+    const author = titleByAuthor[2]!.trim().replace(/[,;.\s]+$/g, "");
+    const year = titleByAuthor[3] ?? withoutUrls.match(YEAR)?.[0] ?? undefined;
     return {
       title,
       author,
       year: year?.toString(),
       url: url ?? undefined,
       extraUrls: urls.slice(1),
-      notes,
       origin: "manual",
     };
   }
-  const titleYear = withoutUrls.match(/^(.+?)\s+by\s+(.+?)\s+(1[89]\d{2}|20\d{2})\b/i);
-  if (titleYear) {
+
+  const looseBy = withoutUrls.match(/^(.+?)\s+by\s+(.+)$/i);
+  if (looseBy && YEAR.test(withoutUrls)) {
     return {
-      title: stripQuotes(titleYear[1]!.trim()),
-      author: titleYear[2]!.trim(),
-      year: titleYear[3],
+      title: stripQuotes(looseBy[1]!.trim()),
+      author: looseBy[2]!.replace(/\s*,\s*\d{4}.*$/, "").trim(),
+      year: withoutUrls.match(YEAR)?.[0],
       url: url ?? undefined,
       extraUrls: urls.slice(1),
       origin: "manual",
@@ -65,40 +88,52 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     };
   }
   if (url) return { url, origin: "manual" };
-  if (withoutUrls.length >= 6 && !/^the readings are/i.test(withoutUrls)) {
-    return { title: stripQuotes(withoutUrls.slice(0, 180)), origin: "manual" };
-  }
   return null;
 }
 
-/** Split a line that lists two sources joined with “and”. */
+/** Split a line that lists two sources joined with “and”. Never split inside an author pair. */
 export function splitSourceChunks(text: string): string[] {
-  const normalized = text.replace(/\s+/g, " ").trim();
+  const normalized = text.replace(/\r\n/g, "\n").trim();
   if (!normalized) return [];
-  const conversational = normalized.replace(/^.*?\breadings are\s+/i, "").replace(/[.!?]+$/, "").trim();
-  const base = conversational.length >= 8 ? conversational : normalized;
-  const byQuoted = [...base.matchAll(/["“][^"”]+["”]\s+by\s+[^"“”;]+?(?=(?:\s+and\s+["“])|$)/gi)].map((m) =>
-    m[0]!.trim(),
-  );
-  if (byQuoted.length > 1) return byQuoted;
-  const byTitle = [...base.matchAll(/(?:^|\s+and\s+)([^;]+?\s+by\s+[A-Za-z].+?)(?=\s+and\s+[A-Z"“]|$)/gi)].map(
-    (m) => m[1]!.trim(),
-  );
-  if (byTitle.length > 1) return byTitle;
-  const andSplit = base.split(/\s+and\s+(?=["“]?[A-Z]|\bhttps?:\/\/)/i).map((p) => p.trim()).filter(Boolean);
-  if (andSplit.length > 1) return andSplit;
-  const lines = base
+
+  const lines = normalized
     .split(/\n+/)
     .map((line) => line.replace(/^\s*\d+[.)]\s*/, "").trim())
     .filter(Boolean);
   if (lines.length > 1) return lines;
+
+  const oneLine = normalized.replace(/\s+/g, " ").trim();
+  const conversational = oneLine.replace(/^.*?\breadings are\s+/i, "").replace(/[.!?]+$/, "").trim();
+  const base = conversational.length >= 8 ? conversational : oneLine;
+
+  const quotedSources = [...base.matchAll(/["“][^"”]+["”]\s+by\s+[^"“”]*(?:\([^)]+\))?[^"“”]*(?=(?:\s+and\s+["“]|$))/gi)].map(
+    (m) => m[0]!.trim(),
+  );
+  if (quotedSources.length > 1) return quotedSources;
+
+  const titleByChunks = [...base.matchAll(/(?:^|\s+and\s+)([^;]+?\sby\s+.+?)(?=\s+and\s+["“]|$)/gi)].map((m) =>
+    m[1]!.trim(),
+  );
+  if (titleByChunks.length > 1 && titleByChunks.every(chunkLooksLikeSource)) return titleByChunks;
+
+  const cautiousAnd = base.split(/\s+and\s+(?=["“])/i).map((p) => p.trim()).filter(Boolean);
+  if (cautiousAnd.length > 1 && cautiousAnd.every(chunkLooksLikeSource)) return cautiousAnd;
+
+  const titleByAnd = base
+    .split(/\s+and\s+(?=[A-Z][^;]+?\sby\s+)/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (titleByAnd.length > 1 && titleByAnd.every(chunkLooksLikeSource)) return titleByAnd;
+
   const semi = base.split(/\s*;\s*/).map((part) => part.trim()).filter(Boolean);
-  if (semi.length > 1) return semi;
+  if (semi.length > 1 && semi.every(chunkLooksLikeSource)) return semi;
+
   return [base];
 }
 
 /** Turn a student sources reply into structured readings (title, author, year, links). */
 export function readingsFromSourcesMessage(text: string): ProvidedReading[] {
+  if (!messageHasSourceCue(text)) return [];
   const chunks = splitSourceChunks(text);
   const out: ProvidedReading[] = [];
   for (const chunk of chunks) {
@@ -108,13 +143,16 @@ export function readingsFromSourcesMessage(text: string): ProvidedReading[] {
   if (!out.length && linkIn(text)) {
     const u = linkIn(text)!;
     const rest = text.replace(u, "").trim();
-    out.push(rest.length >= 4 ? { title: rest.slice(0, 160), url: u, origin: "manual" } : { url: u, origin: "manual" });
+    if (chunkLooksLikeSource(rest) || /by\s+[A-Z]/i.test(rest)) {
+      out.push(rest.length >= 4 ? { title: rest.slice(0, 160), url: u, origin: "manual" } : { url: u, origin: "manual" });
+    }
   }
   return out;
 }
 
-/** Any Stage 1 student message may contain source details. */
+/** Source details in a student message (strict gate; not general chat). */
 export function readingsMentionedInStudentText(text: string): ProvidedReading[] {
   if (!text?.trim() || text.length < 12) return [];
+  if (!messageHasSourceCue(text)) return [];
   return readingsFromSourcesMessage(text);
 }

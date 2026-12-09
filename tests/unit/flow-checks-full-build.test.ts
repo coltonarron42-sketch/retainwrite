@@ -163,7 +163,7 @@ describe("formatting and citations from saved readings only", () => {
       readings: [withYear, { title: "Mystery article" }],
       citationStyle: "APA 7",
     });
-    expect(result.missingDetails).toContain("Mystery article");
+    expect(result.missingDetails).not.toContain("Mystery article");
     expect(readFileSync("lib/flow-checks/types.ts", "utf8")).toContain("server:flow_checks_formatting");
   });
 });
