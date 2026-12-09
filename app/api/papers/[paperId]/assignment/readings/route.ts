@@ -14,6 +14,8 @@ import {
   intakeSourceChecksByUrl,
 } from "@/lib/intake/reading-source-check-sync";
 import { loadIntakeSourcePersistState, persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
+import { dedupeProvidedReadings } from "@/lib/stage1/reading-merge";
+import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -126,7 +128,8 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!extracted?.trim()) {
       return NextResponse.json({ error: "Couldn't read text from that PDF." }, { status: 422 });
     }
-    const result = await runIntakeSourceCheckForUrl(body.url, {
+    const linkUrl = normalizeIntakeSourceUrl(body.url);
+    const result = await runIntakeSourceCheckForUrl(linkUrl, {
       uploadedText: extracted,
       uploadedVia: "upload",
     });
@@ -170,7 +173,9 @@ export async function POST(request: Request, ctx: Ctx) {
     ...intakeSourceChecksByUrl(priorChecks.checks),
     ...entriesFromResults(sourceChecks),
   };
-  const readingsToSave = applySourceCheckTitlesToReadings(body.readings, checksByUrl);
+  const readingsToSave = dedupeProvidedReadings(
+    applySourceCheckTitlesToReadings(body.readings, checksByUrl),
+  );
   const field = {
     ...((requirements.providedReadings as Record<string, unknown> | undefined) ?? {}),
     value: readingsToSave,

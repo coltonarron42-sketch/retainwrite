@@ -7,6 +7,8 @@ import {
 } from "@/lib/intake/reading-source-check-sync";
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import type { IntakeSourceCheckCache, IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
+import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
+import { dedupeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { intakeSourceCheckCacheKey, normalizeIntakeSourceCheckCache } from "@/lib/intake/source-check-types";
 import type { IntakeSourceCheckResult } from "@/lib/intake/source-check";
 import type { createClient } from "@/lib/supabase/server";
@@ -16,7 +18,10 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 function mergeCheckCache(prior: IntakeSourceCheckCache | null, entries: IntakeSourceCheckEntry[]): IntakeSourceCheckCache {
   const byUrl = { ...(prior?.byUrl ?? {}) };
-  for (const entry of entries) byUrl[entry.url] = entry;
+  for (const entry of entries) {
+    const url = normalizeIntakeSourceUrl(entry.url);
+    byUrl[url] = { ...entry, url };
+  }
   return { v: 1, byUrl };
 }
 
@@ -65,7 +70,7 @@ async function syncAssignmentReadingTitlesFromChecks(
   const field = requirements.providedReadings as { value?: ProvidedReading[] } | undefined;
   const readings = field?.value ?? [];
   if (!readings.length) return;
-  const cleaned = applySourceCheckTitlesToReadings(readings, checkCache.byUrl);
+  const cleaned = dedupeProvidedReadings(applySourceCheckTitlesToReadings(readings, checkCache.byUrl));
   if (JSON.stringify(cleaned) === JSON.stringify(readings)) return;
   const nextField = { ...(field ?? {}), value: cleaned };
   await supabase

@@ -38,7 +38,7 @@ export async function resolveSourceTextsForCoaching(input: {
     });
   }
   return {
-    sourceTexts: sourceTextMap(merged),
+    sourceTexts: sourceTextMap(merged, input.readings),
     cache: merged,
     cacheGrew: sourceTextCacheGrew(cache, merged),
   };
