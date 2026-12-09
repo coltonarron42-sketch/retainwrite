@@ -79,10 +79,10 @@ describe("QA n=149 upload persistence and UI", () => {
     expect(fromUntitled).toBe("real-source");
   });
 
-  it("shows generic upload at the sources ask before per-source buttons exist", () => {
+  it("shows generic upload for the whole intake confirm card", () => {
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toMatch(/showGenericSourceUpload/);
-    expect(confirm).toMatch(/intakeSourceChecks\.length > 0/);
+    expect(confirm).toMatch(/const showGenericSourceUpload = confirmLabel !== BEGIN_COACHING/);
   });
 
   it("filters per-source upload buttons to sources that still need a PDF", () => {

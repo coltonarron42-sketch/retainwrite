@@ -16,8 +16,8 @@ describe("QA #193 #194 #196 paste and section naming", () => {
     expect(card).not.toContain("holdForPaste");
     expect(card).not.toContain("Use Paste above first");
     const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
-    expect(quick).toContain("setPasteHeld(true)");
-    expect(quick).not.toContain("onConfirm()");
+    expect(quick).toMatch(/currentAsk === "sources"[\s\S]*setPasteHeld\(true\)/);
+    expect(quick).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*void onConfirm\(\)/);
     expect(intake).toContain("setStancePaste(offer.text)");
   });
 

@@ -237,7 +237,7 @@ export function confirmedSourceMatch(
   return score >= minScore || distinctive || Boolean(passage);
 }
 
-function coachTitlePresentation(title: string): string {
+export function coachTitlePresentation(title: string): string {
   const base = title.replace(/\s+/g, " ").trim();
   if (!base) return title;
   if (base !== base.toLowerCase() && /[A-Z]/.test(base)) return base;

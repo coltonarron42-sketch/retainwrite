@@ -3,7 +3,12 @@
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
 import { loadSourceTextForUrl } from "@/lib/flow-checks/source-text-loader";
-import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
+import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
+import {
+  normalizeIntakeSourceUrl,
+  sourceTextBodyForReading,
+  sourceTextStorageKeyForUrl,
+} from "@/lib/intake/source-text-storage";
 
 const MAX_BYTES = 120_000;
 const TIMEOUT_MS = 8_000;
@@ -60,23 +65,39 @@ export async function fetchSourceText(url: string, timeoutMs = TIMEOUT_MS): Prom
   return loadSourceTextForUrl(url, { timeoutMs });
 }
 
+function readingUrlHasUploadedBody(input: {
+  url: string;
+  cache: SourceTextCache;
+  intakeChecksByUrl?: Record<string, IntakeSourceCheckEntry>;
+}): boolean {
+  const norm = normalizeIntakeSourceUrl(input.url);
+  const check = input.intakeChecksByUrl?.[norm];
+  if (check?.via === "upload" && check.status === "readable_full") return true;
+  const urlKey = sourceTextStorageKeyForUrl(input.url);
+  return Boolean(input.cache[urlKey]?.trim());
+}
+
 export async function loadSourceTextsForReadings(input: {
   readings: SavedReading[];
   cache: SourceTextCache | null | undefined;
   fetchTimeoutMs?: number;
+  intakeChecksByUrl?: Record<string, IntakeSourceCheckEntry>;
 }): Promise<SourceTextCache> {
   const merged: SourceTextCache = { ...(input.cache ?? {}) };
   const timeoutMs = input.fetchTimeoutMs ?? TIMEOUT_MS;
   await Promise.all(
     input.readings.map(async (reading) => {
-      const title = reading.title.replace(/\s+/g, " ").trim();
-      const cached = merged[title]?.trim();
       const url = publicUrl(reading);
       if (!url) return;
+      if (readingUrlHasUploadedBody({ url, cache: merged, intakeChecksByUrl: input.intakeChecksByUrl })) return;
+      const cached = sourceTextBodyForReading(reading, merged).trim();
       if (cached && !isLowQualitySourceText(cached)) return;
       const body = await fetchSourceText(url, timeoutMs);
-      if (body) merged[title] = body;
-      else if (cached && isLowQualitySourceText(cached)) delete merged[title];
+      if (body) merged[reading.title.replace(/\s+/g, " ").trim()] = body;
+      else if (cached && isLowQualitySourceText(cached)) {
+        const title = reading.title.replace(/\s+/g, " ").trim();
+        if (merged[title] === cached) delete merged[title];
+      }
     }),
   );
   return merged;

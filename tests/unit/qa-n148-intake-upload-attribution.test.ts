@@ -50,10 +50,10 @@ describe("QA n=148 intake PDF upload", () => {
     expect(confirm).not.toMatch(/sc\?\.paras \?\? \[`Nice, I've got the PDF for that source\.`\]/);
   });
 
-  it("shows Upload another source when per-source PDF controls are visible", () => {
+  it("shows Upload another source for the whole intake confirm card", () => {
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toMatch(/showGenericSourceUpload[\s\S]*Upload another source/);
-    expect(confirm).toMatch(/intakeSourceChecks\.length > 0/);
+    expect(confirm).toMatch(/const showGenericSourceUpload = confirmLabel !== BEGIN_COACHING/);
   });
 });
 

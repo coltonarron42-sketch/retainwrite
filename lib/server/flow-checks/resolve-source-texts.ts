@@ -9,6 +9,8 @@ import {
   sourceTextMap,
   type SourceTextCache,
 } from "@/lib/flow-checks/source-text";
+import { intakeSourceChecksByUrl } from "@/lib/intake/reading-source-check-sync";
+import { intakeSourceCheckCacheKey, normalizeIntakeSourceCheckCache } from "@/lib/intake/source-check-types";
 import { PAPER_CONTEXT_FIELD, parseContext } from "@/lib/stage1/paper-context";
 
 type SaveRow = { field_key?: string | null; draft_text?: string | null };
@@ -21,6 +23,15 @@ export async function resolveSourceTextsForCoaching(input: {
   fetchUrls?: boolean;
 }): Promise<{ sourceTexts: Map<string, string>; cache: SourceTextCache; cacheGrew: boolean }> {
   const cache = readSourceTextCacheFromSaves(input.saves, input.paperId);
+  const checkRow = input.saves.find((row) => row.field_key === intakeSourceCheckCacheKey(input.paperId))?.draft_text;
+  let intakeChecksByUrl: ReturnType<typeof intakeSourceChecksByUrl> | undefined;
+  if (checkRow) {
+    try {
+      intakeChecksByUrl = intakeSourceChecksByUrl(normalizeIntakeSourceCheckCache(JSON.parse(checkRow)));
+    } catch {
+      intakeChecksByUrl = undefined;
+    }
+  }
   const ctxRow = input.saves.find((row) => row.field_key === PAPER_CONTEXT_FIELD);
   const ctx = parseContext(ctxRow?.draft_text);
   const uploaded = (ctx.readings ?? []).map((r) => ({ title: r.title, text: r.text }));
@@ -35,6 +46,7 @@ export async function resolveSourceTextsForCoaching(input: {
       readings: input.readings,
       cache: merged,
       fetchTimeoutMs: 6_000,
+      intakeChecksByUrl,
     });
   }
   return {

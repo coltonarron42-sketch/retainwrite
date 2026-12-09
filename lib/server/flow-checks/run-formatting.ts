@@ -7,6 +7,8 @@ import {
   type SavedReading,
 } from "@/lib/flow-checks/formatting";
 import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
+import { intakeSourceChecksByUrl } from "@/lib/intake/reading-source-check-sync";
+import { intakeSourceCheckCacheKey, normalizeIntakeSourceCheckCache } from "@/lib/intake/source-check-types";
 import {
   loadSourceTextsForReadings,
   sourceTextCacheKey,
@@ -84,7 +86,16 @@ export async function buildFormattingForPortal(
     confirmTurns,
   });
   const cache = readSourceTextCache(saves, paperId);
-  const loaded = await loadSourceTextsForReadings({ readings, cache });
+  const checkRow = saves.find((row) => row.field_key === intakeSourceCheckCacheKey(paperId))?.draft_text;
+  let intakeChecksByUrl: ReturnType<typeof intakeSourceChecksByUrl> | undefined;
+  if (checkRow) {
+    try {
+      intakeChecksByUrl = intakeSourceChecksByUrl(normalizeIntakeSourceCheckCache(JSON.parse(checkRow)));
+    } catch {
+      intakeChecksByUrl = undefined;
+    }
+  }
+  const loaded = await loadSourceTextsForReadings({ readings, cache, intakeChecksByUrl });
   const rules = portal.requirements?.formattingRules.value ?? null;
   const style =
     portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"

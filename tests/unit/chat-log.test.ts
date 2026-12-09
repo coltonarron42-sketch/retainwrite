@@ -366,8 +366,8 @@ describe("paste only the student's confirmed words", () => {
     expect(stored[0]?.sectionKey).toBe("sec-1");
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
-    expect(quick).toContain("setPasteHeld(true)");
-    expect(quick).not.toContain("onConfirm()");
+    expect(quick).toMatch(/currentAsk === "sources"[\s\S]*setPasteHeld\(true\)/);
+    expect(quick).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*void onConfirm\(\)/);
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
