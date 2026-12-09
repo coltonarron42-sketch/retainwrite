@@ -63,7 +63,19 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [readingEdits, setReadingEdits] = useState<Record<string, { author: string; year: string }>>({});
   const [uncertainPicks, setUncertainPicks] = useState<Record<string, string>>({});
   const [addedSource, setAddedSource] = useState({ title: "", author: "", year: "" });
+  const [headingEdits, setHeadingEdits] = useState({ studentName: "", instructorName: "", due: "" });
   const [reapplying, setReapplying] = useState(false);
+
+  useEffect(() => {
+    const hd = session?.formatting?.headingDetails;
+    if (hd) {
+      setHeadingEdits({
+        studentName: hd.studentName,
+        instructorName: hd.instructorName,
+        due: hd.due,
+      });
+    }
+  }, [session?.formatting?.headingDetails]);
 
   useEffect(() => {
     void fetch(`/api/papers/${paperId}/coaching-examples`)
@@ -132,10 +144,19 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
           return { sectionKey: row.sectionKey, sentenceIndex: row.sentenceIndex, readingTitle };
         })
         .filter((row): row is NonNullable<typeof row> => Boolean(row));
+      const headingGaps = fmt.mlaHeadingGaps;
+      const headingDetails =
+        headingGaps && (headingGaps.name || headingGaps.instructor || headingGaps.date)
+          ? {
+              studentName: headingEdits.studentName.trim() || undefined,
+              instructorName: headingEdits.instructorName.trim() || undefined,
+              due: headingEdits.due.trim() || undefined,
+            }
+          : undefined;
       const res = await fetch(`/api/papers/${paperId}/flow-checks/formatting`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ readingDetails, uncertainPicks: uncertainPicksList }),
+        body: JSON.stringify({ readingDetails, uncertainPicks: uncertainPicksList, headingDetails }),
       });
       const data = (await res.json()) as SessionView & { error?: string };
       if (!res.ok) {
@@ -260,6 +281,47 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             </ul>
           </FlowPanel>
         ) : null}
+        {fmt?.mlaHeadingGaps &&
+        (fmt.mlaHeadingGaps.name || fmt.mlaHeadingGaps.instructor || fmt.mlaHeadingGaps.date) ? (
+          <FlowPanel title="Heading details">
+            <p className="text-sm text-ds-muted">
+              MLA papers need your name, instructor, course, and date. Add any missing lines below (course:{" "}
+              {fmt.headingDetails?.course?.trim() || "not in assignment"}).
+            </p>
+            <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+              {fmt.mlaHeadingGaps.name ? (
+                <label className="text-ds-muted">
+                  Your name
+                  <input
+                    className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                    value={headingEdits.studentName}
+                    onChange={(e) => setHeadingEdits((prev) => ({ ...prev, studentName: e.target.value }))}
+                  />
+                </label>
+              ) : null}
+              {fmt.mlaHeadingGaps.instructor ? (
+                <label className="text-ds-muted">
+                  Instructor
+                  <input
+                    className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                    value={headingEdits.instructorName}
+                    onChange={(e) => setHeadingEdits((prev) => ({ ...prev, instructorName: e.target.value }))}
+                  />
+                </label>
+              ) : null}
+              {fmt.mlaHeadingGaps.date ? (
+                <label className="text-ds-muted">
+                  Date
+                  <input
+                    className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                    value={headingEdits.due}
+                    onChange={(e) => setHeadingEdits((prev) => ({ ...prev, due: e.target.value }))}
+                  />
+                </label>
+              ) : null}
+            </div>
+          </FlowPanel>
+        ) : null}
         {fmt?.missingDetails.length ? (
           <FlowPanel title="Add missing source details">
             <ul className="space-y-3 text-sm">
@@ -327,7 +389,11 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             </label>
           </div>
         </FlowPanel>
-        {fmt?.missingDetails.length || fmt?.uncertainCitations?.length || addedSource.title.trim() ? (
+        {fmt?.missingDetails.length ||
+        fmt?.uncertainCitations?.length ||
+        addedSource.title.trim() ||
+        (fmt?.mlaHeadingGaps &&
+          (headingEdits.studentName.trim() || headingEdits.instructorName.trim() || headingEdits.due.trim())) ? (
           <Button
             type="button"
             data-flow-formatting-reapply

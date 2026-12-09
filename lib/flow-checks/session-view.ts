@@ -20,6 +20,8 @@ export type ClientFormattingSummary = {
   uncertainCitations: NonNullable<FlowFormattingResult["uncertainCitations"]>;
   formatSummary: string[];
   readingTitles: string[];
+  mlaHeadingGaps?: { name: boolean; instructor: boolean; date: boolean };
+  headingDetails?: { studentName: string; instructorName: string; due: string; course: string };
 };
 
 export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
@@ -31,12 +33,26 @@ export function clientFormattingSummary(result: FlowFormattingResult): ClientFor
       ...result.bibliography.map((row) => row.readingTitle),
     ]),
   ];
+  const mla = (result.paper.citationStyle ?? "").toUpperCase().includes("MLA");
   return {
     missingDetails: result.missingDetails,
     insertedCount: result.insertedCitations.length,
     uncertainCitations: result.uncertainCitations ?? [],
     formatSummary: result.formatSummary ?? [],
     readingTitles,
+    mlaHeadingGaps: mla
+      ? {
+          name: !result.paper.studentName?.trim(),
+          instructor: !result.paper.instructorName?.trim(),
+          date: !result.paper.due?.trim(),
+        }
+      : undefined,
+    headingDetails: {
+      studentName: result.paper.studentName ?? "",
+      instructorName: result.paper.instructorName ?? "",
+      due: result.paper.due ?? "",
+      course: result.paper.course ?? "",
+    },
   };
 }
 

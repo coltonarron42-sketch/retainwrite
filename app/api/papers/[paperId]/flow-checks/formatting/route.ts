@@ -36,6 +36,13 @@ const bodySchema = z.object({
       }),
     )
     .optional(),
+  headingDetails: z
+    .object({
+      studentName: z.string().max(120).optional(),
+      instructorName: z.string().max(120).optional(),
+      due: z.string().max(80).optional(),
+    })
+    .optional(),
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
@@ -145,6 +152,7 @@ export async function POST(request: Request, ctx: Ctx) {
     userId: user.id,
     citationOverrides: body.uncertainPicks,
     readingDetailPatches: body.readingDetails,
+    headingDetailPatches: body.headingDetails,
   });
   await writeFlowFormatting(paperId, user.id, formatting);
   await supabase.from("paper_autosaves").upsert(

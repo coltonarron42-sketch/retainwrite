@@ -260,6 +260,7 @@ export function buildFlowFormattingResult(input: {
   citationOverrides?: CitationOverride[];
   readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
   instructorName?: string | null;
+  headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
 }): FlowFormattingResult {
   let readings = input.readings
     .map((r) => normalizeSavedReading(r))
@@ -320,11 +321,12 @@ export function buildFlowFormattingResult(input: {
   }
   const sectionHashes = sectionTextHashes(input.sections, input.drafts);
   const style = (input.citationStyle ?? "").toUpperCase();
+  const heading = input.headingDetailPatches;
   let paper = studentPaperFromSaved({
     title: input.title,
-    studentName: input.studentName,
+    studentName: heading?.studentName?.trim() || input.studentName,
     course: input.course,
-    due: input.due,
+    due: heading?.due?.trim() || input.due,
     citationStyle: input.citationStyle,
     formattingRules: input.formattingRules,
     assignmentText: input.assignmentText,
@@ -337,7 +339,7 @@ export function buildFlowFormattingResult(input: {
     drafts: cited.drafts,
     studentSavedOnly: true,
     omitSkeletonHeadings: true,
-    instructorName: input.instructorName,
+    instructorName: heading?.instructorName?.trim() || input.instructorName,
   });
   const needsRefs =
     citedReadings.length > 0 ||
@@ -370,19 +372,37 @@ export function buildFlowFormattingResult(input: {
 
 function buildHonestFormatSummary(paper: StudentPaper, style: string, insertedCount: number): string[] {
   const lines: string[] = [];
-  if (style.includes("APA") && paper.titlePage) lines.push("APA title page when the assignment requires one.");
-  if (style.includes("MLA") && paper.mlaHeading) {
-    lines.push("MLA heading block (name, instructor, course, date when known).");
+  const apa = style.includes("APA");
+  const mla = style.includes("MLA");
+  if (apa && paper.titlePage) lines.push("APA title page when the assignment requires one.");
+  if (mla) {
     lines.push("Centered paper title without bold.");
+    const haveName = Boolean(paper.studentName?.trim());
+    const haveInstr = Boolean(paper.instructorName?.trim());
+    const haveCourse = Boolean(paper.course?.trim());
+    const haveDate = Boolean(paper.due?.trim());
+    if (haveName && haveInstr && haveCourse && haveDate) {
+      lines.push("MLA heading block (name, instructor, course, date).");
+    } else {
+      const missing = [
+        !haveName && "student name",
+        !haveInstr && "instructor",
+        !haveCourse && "course",
+        !haveDate && "date",
+      ].filter((x): x is string => Boolean(x));
+      lines.push(`MLA heading: missing ${missing.join(", ")}.`);
+    }
   }
-  if (paper.runningHead) lines.push("APA running head on each page.");
-  if (paper.pageNumbers) lines.push("Page numbers in Word and PDF (top right).");
+  if (apa && paper.runningHead) lines.push("APA running head in the Word header on each page.");
+  if (paper.pageNumbers) lines.push("Page numbers in the Word header (top right).");
   if (paper.doubleSpaced && paper.timesNewRoman && paper.fontSizePt === 12) {
     lines.push("Times New Roman 12 pt and double spacing.");
   }
-  if (paper.bodyFirstLineIndent) lines.push("0.5 inch first-line indent on body paragraphs.");
+  if (paper.bodyFirstLineIndent) {
+    lines.push("0.5 inch first-line indent on body paragraphs in Word and PDF.");
+  }
   if (paper.referencePageBreak && paper.referenceLines?.length) {
-    lines.push("References on their own page with hanging indent.");
+    lines.push(`${mla ? "Works Cited" : "References"} on its own page with hanging indent in Word and PDF.`);
   }
   lines.push(`${insertedCount} in-text citation${insertedCount === 1 ? "" : "s"} added.`);
   return lines;

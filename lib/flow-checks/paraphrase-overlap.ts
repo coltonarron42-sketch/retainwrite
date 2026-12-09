@@ -78,26 +78,18 @@ export function stemOverlapHits(sentence: string, body: string): number {
   return hits;
 }
 
-const IDEA_PHRASES = [
-  "for themselves",
-  "own choices",
-  "make their own",
-  "informed consent",
-  "fully informed",
-  "allowed to make",
-];
-
-/** Short paraphrase cues that appear in both sentence and source body. */
+/** Content-word overlap between sentence and source — not a fixed phrase list. */
 export function paraphraseIdeaOverlap(sentence: string, body: string): boolean {
-  const s = sentence.toLowerCase();
-  const b = body.toLowerCase();
+  const s = contentWords(sentence);
+  if (s.size < 3) return false;
+  const b = contentWords(body);
   let hits = 0;
-  for (const phrase of IDEA_PHRASES) {
-    if (s.includes(phrase) && b.includes(phrase)) hits += 1;
+  for (const w of s) {
+    if (b.has(w)) hits += 1;
   }
-  if (s.includes("decide for themselves") && b.includes("for themselves")) hits += 1;
-  if (s.includes("fully informed") && b.includes("informed")) hits += 1;
-  return hits >= 2;
+  const need = Math.min(4, Math.max(3, Math.ceil(s.size * 0.3)));
+  if (hits >= need) return true;
+  return stemOverlapHits(sentence, body) >= 5;
 }
 
 export function distinctivePhraseMatch(sentence: string, body: string): boolean {

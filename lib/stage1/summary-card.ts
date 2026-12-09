@@ -75,8 +75,18 @@ function knowsTitlePage(req: AssignmentRequirements): "required" | "not required
   return null;
 }
 
+export function stripSummaryListMarker(text: string): string {
+  return text.replace(/\s+/g, " ").trim().replace(/^\s*[-*•]\s+/, "").replace(/^\s*\d+[.)]\s+/, "");
+}
+
 export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
-  const title = (req.promptQuestion.value ?? req.topic.value ?? "").replace(/\s+/g, " ").trim() || null;
+  const topic = req.topic.value?.trim();
+  const prompt = req.promptQuestion.value?.trim();
+  const picked =
+    (topic && stripSummaryListMarker(topic)) ||
+    (prompt && stripSummaryListMarker(prompt)) ||
+    "";
+  const title = picked || null;
   const sections = assignmentSectionsFromRequirements(req, { sheetText, namedByStudent: namedSections });
   const length = lengthCardValue(req.length.value);
   const citation = citationCardValue(req.citationStyle.value);

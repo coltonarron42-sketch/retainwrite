@@ -46,14 +46,24 @@ export function apaPublicationFromAssignment(assignmentText: string | null | und
   if (!meta?.author || !meta.year) return null;
   const last = lastNameToken(meta.author).toLowerCase();
   if (last.length < 3) return null;
-  const titleKey = bibliographyWorkTitle(reading).toLowerCase().slice(0, 24);
+  const work = bibliographyWorkTitle(reading).toLowerCase();
+  const workWords = work.split(/\s+/).filter((w) => w.length >= 5);
   for (const line of assignmentText.split(/\n/).map((l) => l.trim()).filter((l) => l.length > 24)) {
     const lower = line.toLowerCase();
     if (!lower.includes(last) || !line.includes(meta.year)) continue;
-    if (titleKey.length >= 8 && !lower.includes(titleKey.slice(0, 12))) continue;
-    const m = line.match(/,\s*([A-Za-z][^,]{2,}),\s*(\d+)\s*,\s*([\d–-]+)/);
+    if (workWords.length >= 2 && workWords.filter((w) => lower.includes(w)).length < 2) continue;
+    const m = line.match(/([A-Za-z][A-Za-z\s.'&-]+),\s*(\d+)\s*,\s*([\d–-]+)\s*\.?\s*(?:https?:\/\/\S+)?\s*$/);
     if (m) {
       const journal = m[1]!.trim();
+      if (
+        journal.length < 6 ||
+        journal.length > 80 ||
+        /[?()]/.test(journal) ||
+        /^\d+$/.test(journal) ||
+        /^[A-Z]\.\s*\(\s*(?:19|20)\d{2}/.test(journal)
+      ) {
+        continue;
+      }
       const vol = m[2]!;
       const pages = m[3]!.replace(/–/g, "-");
       return `${journal}, ${vol}, ${pages}.`;
@@ -73,10 +83,7 @@ export function bibliographyExportParts(
   };
 }
 
-/** Organization authors: drop a leading “the” and use conventional capitalization. */
+/** Organization authors: drop a leading “the” when the assignment saved one. */
 export function bibliographyAuthorDisplay(author: string): string {
-  const trimmed = author.trim();
-  if (/^the\s+library of congress$/i.test(trimmed)) return "Library of Congress";
-  if (/^library of congress$/i.test(trimmed)) return "Library of Congress";
-  return trimmed;
+  return author.trim().replace(/^the\s+/i, "");
 }

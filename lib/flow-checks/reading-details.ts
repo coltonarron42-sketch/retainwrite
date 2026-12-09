@@ -116,9 +116,9 @@ export function apaReferenceLead(author: string): string {
 
 export function mlaWorksCitedAuthor(author: string): string {
   const display = author.replace(/^the\s+/i, "").trim();
-  if (/^library of congress$/i.test(display)) return "Library of Congress";
-  if (/library of congress/i.test(author)) return "Library of Congress";
-  if (/\b(of|for)\s+the\s+/i.test(author)) return author;
+  if (/\b(of|for)\s+the\s+/i.test(display) || (/\s/.test(display) && /\b(department|university|congress|institute|center|centre)\b/i.test(display))) {
+    return display;
+  }
   const hasJr = /\s+Jr\.?$/i.test(author);
   const core = author.replace(/\s+Jr\.?$/i, "").trim();
   const parts = core.split(/\s+/).filter(Boolean);

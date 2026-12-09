@@ -3,6 +3,7 @@
 
 import { strToU8, zipSync } from "fflate";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
+import { lastNameToken } from "@/lib/flow-checks/reading-details";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string };
@@ -273,7 +274,6 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
     blocks.push(paragraph(paperTitle, paper, { bold: false, center: true }));
     blocks.push(paragraph("", paper));
   } else if (paper.titlePage) {
-    if (paper.runningHead) blocks.push(paragraph(`RUNNING HEAD: ${paper.runningHead}`, paper));
     blocks.push(paragraph(paperTitle, paper, { bold: titleBold, center: true }));
     if (paper.studentName) blocks.push(paragraph(paper.studentName, paper, { center: true }));
     if (paper.course) blocks.push(paragraph(paper.course, paper, { center: true }));
@@ -295,9 +295,9 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
     blocks.push(paragraph(paper.referenceTitle, paper, { bold: true, center: true }));
     for (const line of paper.referenceLines) blocks.push(paragraph(line, paper, { hanging: true }));
   }
-  const useHeaderPages = Boolean(paper.pageNumbers && (paper.mlaHeading || paper.runningHead));
+  const useHeaderPages = Boolean(paper.pageNumbers);
   const headerRef = useHeaderPages ? '<w:headerReference w:type="default" r:id="rId2"/>' : "";
-  const footerRef = paper.pageNumbers && !useHeaderPages ? '<w:footerReference w:type="default" r:id="rId3"/>' : "";
+  const footerRef = "";
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${headerRef}${footerRef}</w:sectPr></w:body></w:document>`;
   const contentOverrides = [
@@ -306,11 +306,6 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
   if (useHeaderPages) {
     contentOverrides.push(
       '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
-    );
-  }
-  if (paper.pageNumbers && !useHeaderPages) {
-    contentOverrides.push(
-      '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>',
     );
   }
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -323,23 +318,25 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
       '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
     );
   }
-  if (paper.pageNumbers && !useHeaderPages) {
-    wordRelParts.push(
-      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>',
-    );
-  }
   const wordRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wordRelParts.join("")}</Relationships>`;
-  const headerTitle = paper.runningHead ? xmlEscape(paper.runningHead) : xmlEscape(paperTitle).slice(0, 50);
-  const headerXml = useHeaderPages
-    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${headerTitle}</w:t></w:r><w:r><w:tab/></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`
-    : null;
-  const footerXml =
-    paper.pageNumbers && !useHeaderPages
-      ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
-      : null;
+  const style = (paper.citationStyle ?? "").toUpperCase();
+  const apaWithRunningHead = style.includes("APA") && Boolean(paper.runningHead?.trim());
+  const studentLast =
+    paper.studentName?.trim() ? lastNameToken(paper.studentName) || paper.studentName.trim().split(/\s+/).pop() || "" : "";
+  let headerXml: string | null = null;
+  if (useHeaderPages) {
+    if (apaWithRunningHead) {
+      const head = xmlEscape(paper.runningHead!.trim());
+      headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${head}</w:t></w:r><w:r><w:tab/></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`;
+    } else {
+      const prefix = studentLast ? `<w:r><w:t xml:space="preserve">${xmlEscape(studentLast)} </w:t></w:r>` : "";
+      headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${prefix}<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`;
+    }
+  }
+  const footerXml = null;
   const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(contentTypes),
     "_rels/.rels": strToU8(rels),
@@ -388,7 +385,13 @@ function wrapLine(text: string, width = 78): string[] {
   return lines;
 }
 
-function pageStream(lines: string[], lineGap = 16, pageNum?: number): string {
+type PdfPlacement = { text: string; x: number; centered?: boolean };
+
+const PDF_BODY_LEFT = 72;
+const PDF_BODY_FIRST_INDENT = 108;
+const PDF_HANG_CONT = 108;
+
+function pageStream(lines: PdfPlacement[], lineGap = 16, pageNum?: number): string {
   let y = 740;
   const cmds = ["BT", "/F1 12 Tf"];
   if (pageNum != null && pageNum > 0) {
@@ -396,66 +399,81 @@ function pageStream(lines: string[], lineGap = 16, pageNum?: number): string {
   }
   for (const line of lines) {
     if (y < 72) break;
-    const centered = line.startsWith("__CENTER__");
-    const content = centered ? line.slice("__CENTER__".length) : line;
-    const x = centered ? 156 : 72;
-    cmds.push(`1 0 0 1 ${x} ${y} Tm (${pdfEscape(content)}) Tj`);
+    if (!line.text.trim() && !line.centered) {
+      y -= lineGap;
+      continue;
+    }
+    const x = line.centered ? 156 : line.x;
+    cmds.push(`1 0 0 1 ${x} ${y} Tm (${pdfEscape(line.text)}) Tj`);
     y -= lineGap;
   }
   cmds.push("ET");
   return cmds.join("\n");
 }
 
+function appendBodyParagraph(text: string, paper: StudentPaper, out: PdfPlacement[]) {
+  const chunks = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  const paras = chunks.length ? chunks : [text.trim()].filter(Boolean);
+  for (const para of paras) {
+    const wrapped = wrapLine(para, 75);
+    wrapped.forEach((line, i) => {
+      const indent = paper.bodyFirstLineIndent && i === 0;
+      out.push({ text: line, x: indent ? PDF_BODY_FIRST_INDENT : PDF_BODY_LEFT });
+    });
+    out.push({ text: "", x: PDF_BODY_LEFT });
+  }
+}
+
+function appendReferenceLine(text: string, out: PdfPlacement[]) {
+  const wrapped = wrapLine(text, 75);
+  wrapped.forEach((line, i) => {
+    out.push({ text: line, x: i === 0 ? PDF_BODY_LEFT : PDF_HANG_CONT });
+  });
+}
+
 /** A text PDF of the same student paper. */
 export function studentPdf(paper: StudentPaper): Uint8Array {
-  const lines: string[] = [];
-  const push = (text: string) => {
-    lines.push(...wrapLine(text));
+  const placements: PdfPlacement[] = [];
+  const pushPlain = (text: string) => {
+    for (const line of wrapLine(text)) placements.push({ text: line, x: PDF_BODY_LEFT });
   };
   const paperTitle = paper.displayTitle ?? paper.title;
   if (paper.mlaHeading && !paper.titlePage) {
-    if (paper.studentName) push(paper.studentName);
-    if (paper.instructorName) push(paper.instructorName);
-    if (paper.course) push(paper.course);
-    if (paper.due) push(paper.due);
-    lines.push("");
-    lines.push(`__CENTER__${paperTitle}`);
-    lines.push("");
+    if (paper.studentName) pushPlain(paper.studentName);
+    if (paper.instructorName) pushPlain(paper.instructorName);
+    if (paper.course) pushPlain(paper.course);
+    if (paper.due) pushPlain(paper.due);
+    placements.push({ text: "", x: PDF_BODY_LEFT });
+    placements.push({ text: paperTitle, x: PDF_BODY_LEFT, centered: true });
+    placements.push({ text: "", x: PDF_BODY_LEFT });
   } else if (paper.titlePage) {
-    if (paper.runningHead) push(paper.runningHead);
-    lines.push(`__CENTER__${paperTitle}`);
-    lines.push("");
-    if (paper.studentName) push(paper.studentName);
-    if (paper.course) push(paper.course);
-    if (paper.due) push(paper.due);
-    lines.push("\f");
+    placements.push({ text: paperTitle, x: PDF_BODY_LEFT, centered: true });
+    placements.push({ text: "", x: PDF_BODY_LEFT });
+    if (paper.studentName) pushPlain(paper.studentName);
+    if (paper.course) pushPlain(paper.course);
+    if (paper.due) pushPlain(paper.due);
+    placements.push({ text: "__pagebreak__", x: PDF_BODY_LEFT });
   } else {
-    push(paperTitle);
-    lines.push("");
+    pushPlain(paperTitle);
+    placements.push({ text: "", x: PDF_BODY_LEFT });
   }
   for (const section of paper.sections) {
-    if (!paper.omitSectionHeadings) push(section.title);
-    if (section.text) push(section.text);
-    lines.push("");
+    if (!paper.omitSectionHeadings && section.title) pushPlain(section.title);
+    if (section.text) appendBodyParagraph(section.text, paper, placements);
   }
   if (paper.referenceTitle && paper.referenceLines?.length) {
-    if (paper.referencePageBreak) lines.push("\f");
-    push(paper.referenceTitle);
-    for (const line of paper.referenceLines) push(line);
-    lines.push("");
+    if (paper.referencePageBreak) placements.push({ text: "__pagebreak__", x: PDF_BODY_LEFT });
+    placements.push({ text: paper.referenceTitle, x: PDF_BODY_LEFT, centered: true });
+    for (const line of paper.referenceLines) appendReferenceLine(line, placements);
   }
-  const pages: string[][] = [[]];
-  for (const line of lines) {
-    if (line === "\f") {
+  const pages: PdfPlacement[][] = [[]];
+  for (const line of placements) {
+    if (line.text === "__pagebreak__") {
       pages.push([]);
       continue;
     }
     const page = pages[pages.length - 1]!;
-    if (line.startsWith("__CENTER__")) {
-      page.push(line);
-      continue;
-    }
-    if (page.length >= 40) pages.push([]);
+    if (page.length >= 40 && line.text.trim()) pages.push([]);
     pages[pages.length - 1]!.push(line);
   }
   const lineGap = paper.doubleSpaced ? 24 : 16;
@@ -463,7 +481,11 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   const streams = filtered.map((page, i) =>
     pageStream(page, lineGap, paper.pageNumbers ? i + 1 : undefined),
   );
-  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)], lineGap, paper.pageNumbers ? 1 : undefined)]);
+  return pdfBytes(
+    streams.length
+      ? streams
+      : [pageStream([{ text: pdfText(paper.title), x: PDF_BODY_LEFT }], lineGap, paper.pageNumbers ? 1 : undefined)],
+  );
 }
 
 function pdfBytes(streams: string[]): Uint8Array {
