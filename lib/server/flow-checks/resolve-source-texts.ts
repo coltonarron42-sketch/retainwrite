@@ -5,6 +5,7 @@ import {
   loadSourceTextsForReadings,
   mergeUploadedReadingBodies,
   readSourceTextCacheFromSaves,
+  sourceTextCacheGrew,
   sourceTextMap,
   type SourceTextCache,
 } from "@/lib/flow-checks/source-text";
@@ -18,18 +19,27 @@ export async function resolveSourceTextsForCoaching(input: {
   readings: SavedReading[];
   saves: SaveRow[];
   fetchUrls?: boolean;
-}): Promise<Map<string, string>> {
+}): Promise<{ sourceTexts: Map<string, string>; cache: SourceTextCache; cacheGrew: boolean }> {
   const cache = readSourceTextCacheFromSaves(input.saves, input.paperId);
   const ctxRow = input.saves.find((row) => row.field_key === PAPER_CONTEXT_FIELD);
   const ctx = parseContext(ctxRow?.draft_text);
   const uploaded = (ctx.readings ?? []).map((r) => ({ title: r.title, text: r.text }));
-  let merged: SourceTextCache = mergeUploadedReadingBodies({
+  const beforeMerged = mergeUploadedReadingBodies({
     readings: input.readings,
     cache,
     uploaded,
   });
+  let merged: SourceTextCache = beforeMerged;
   if (input.fetchUrls !== false) {
-    merged = await loadSourceTextsForReadings({ readings: input.readings, cache: merged });
+    merged = await loadSourceTextsForReadings({
+      readings: input.readings,
+      cache: merged,
+      fetchTimeoutMs: 6_000,
+    });
   }
-  return sourceTextMap(merged);
+  return {
+    sourceTexts: sourceTextMap(merged),
+    cache: merged,
+    cacheGrew: sourceTextCacheGrew(cache, merged),
+  };
 }

@@ -5,10 +5,12 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
+import { persistSourceTextCache } from "@/lib/server/flow-checks/persist-source-text-cache";
 import { resolveSourceTextsForCoaching } from "@/lib/server/flow-checks/resolve-source-texts";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const bodySchema = z.object({
   sectionKey: z.string().max(80),
@@ -52,7 +54,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const drafts = paperDraftsFromRows(saves ?? []);
   const paperText = Object.values(drafts).join("\n\n");
   const readings = readingsFromRequirements(portal.requirements);
-  const sourceTexts = await resolveSourceTextsForCoaching({
+  const resolved = await resolveSourceTextsForCoaching({
     paperId,
     readings,
     saves: saves ?? [],
@@ -60,11 +62,15 @@ export async function POST(request: Request, ctx: Ctx) {
   const message = draftCitationCoachMessage({
     sentence: body.sentence,
     readings,
-    sourceTexts,
+    sourceTexts: resolved.sourceTexts,
     citationStyle: portal.requirements?.citationStyle?.value ?? null,
     sourceIdeaIds: body.sourceIdeaIds,
     paperText,
   });
+
+  if (resolved.cacheGrew) {
+    void persistSourceTextCache(supabase, { paperId, userId: user.id, cache: resolved.cache });
+  }
 
   return NextResponse.json({ message });
 }

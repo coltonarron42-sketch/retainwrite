@@ -3,6 +3,7 @@
 import {
   citationCountGapMessage,
   confirmedSourceMatch,
+  sourceBodyForReading,
   countDistinctSourcesCited,
   countInTextCitations,
   draftCitationCoachMessage,
@@ -13,7 +14,11 @@ import {
   sentenceHasMlaCitation,
   sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
-import { resolveReadingForSentence, shouldSkipCitation } from "@/lib/flow-checks/citation-claims";
+import {
+  resolveReadingForSentence,
+  sentenceAttributesSourceAuthor,
+  shouldSkipCitation,
+} from "@/lib/flow-checks/citation-claims";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
 import type { FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
@@ -98,7 +103,8 @@ export function buildCitationCoachingFlags(input: {
       !sentence ||
       sentenceHasParentheticalCitation(sentence) ||
       sentenceHasMlaCitation(sentence, input.citationStyle) ||
-      shouldSkipCitation(sentence)
+      shouldSkipCitation(sentence) ||
+      sentenceAttributesSourceAuthor(sentence, input.readings)
     ) {
       continue;
     }
@@ -129,7 +135,7 @@ export function buildCitationCoachingFlags(input: {
         paperText,
       });
       if (!coach) continue;
-      const body = input.sourceTexts.get(resolved.reading.title) ?? "";
+      const body = sourceBodyForReading(resolved.reading, input.sourceTexts);
       const snippet = body ? passageSnippetFromSource(sentence, body) : null;
       flags.push({
         id: `citation_claim:${row.sectionKey}:${row.sentenceIndex}`,

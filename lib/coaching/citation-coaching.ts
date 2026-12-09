@@ -4,6 +4,7 @@ import {
   inTextCitationForReading,
   isStudentOpinionSentence,
   resolveReadingForSentence,
+  sentenceAttributesSourceAuthor,
   shouldSkipCitation,
 } from "@/lib/flow-checks/citation-claims";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
@@ -12,6 +13,7 @@ import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
 import { extractInTextCitations, type ParsedInTextCitation } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { sameWork } from "@/lib/stage1/readings";
 
 function citationStyleIsMla(citationStyle: string | null | undefined): boolean {
   return (citationStyle ?? "").toUpperCase().includes("MLA");
@@ -173,24 +175,20 @@ export function countDistinctSourcesCited(
   return used.size;
 }
 
-function authorSurnameInSentence(sentence: string, reading: SavedReading): boolean {
-  const meta = readingAuthorYear(reading);
-  if (!meta?.author) return false;
-  const chunks = meta.author.split(/\s*&\s*|\s+and\s+|,\s*/i);
-  for (const chunk of chunks) {
-    const last = chunk.trim().split(/\s+/).pop()?.replace(/[^A-Za-z'-]/g, "") ?? "";
-    if (last.length >= 4 && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(sentence)) {
-      return true;
-    }
+export function sourceBodyForReading(reading: SavedReading, sourceTexts: Map<string, string>): string {
+  const title = reading.title.replace(/\s+/g, " ").trim();
+  const direct = sourceTexts.get(title) ?? sourceTexts.get(reading.title) ?? "";
+  if (direct.trim()) return direct;
+  for (const [key, body] of sourceTexts) {
+    if (body.trim() && sameWork(key, title)) return body;
   }
-  return false;
+  return "";
 }
 
-/** True when the sentence is tied to this reading via title, author, or overlapping source text. */
+/** True when the sentence is tied to this reading via title or overlapping source text. */
 export function confirmedSourceMatch(sentence: string, reading: SavedReading, sourceTexts: Map<string, string>): boolean {
   if (readingNamedInSentence(sentence, reading)) return true;
-  if (authorSurnameInSentence(sentence, reading)) return true;
-  const body = sourceTexts.get(reading.title) ?? "";
+  const body = sourceBodyForReading(reading, sourceTexts);
   if (!body.trim()) return false;
   return (
     stemOverlapHits(sentence, body) >= 4 ||
@@ -239,6 +237,7 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
   const sentence = input.sentence.replace(/\s+/g, " ").trim();
   if (!sentence || sentenceHasParentheticalCitation(sentence) || sentenceHasMlaCitation(sentence, input.citationStyle)) return null;
   if (shouldSkipCitation(sentence) || isStudentOpinionSentence(sentence)) return null;
+  if (sentenceAttributesSourceAuthor(sentence, input.readings)) return null;
   const paperText = input.paperText ?? sentence;
   const shared = new Set<string>();
   const resolved = resolveReadingForSentence({
@@ -253,7 +252,7 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
   if (!reading || resolved.uncertain || !confirmedSourceMatch(sentence, reading, input.sourceTexts)) {
     return null;
   }
-  const body = input.sourceTexts.get(reading.title) ?? "";
+  const body = sourceBodyForReading(reading, input.sourceTexts);
   const snippet = body ? passageSnippetFromSource(sentence, body) : null;
   const cite = inTextCitationForReading(reading, input.citationStyle);
   const title = reading.title.replace(/\s+by\s+.+$/i, "").trim();

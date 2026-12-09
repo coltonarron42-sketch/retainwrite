@@ -145,10 +145,15 @@ export function shouldSkipCitation(sentence: string): boolean {
   return false;
 }
 
+/** Sentence already names the author or source as the speaker — not an uncited claim target. */
+export function sentenceAttributesSourceAuthor(sentence: string, readings: SavedReading[]): boolean {
+  return readings.some((r) => authorAsReportingAgent(sentence, r) || readingAsReportingSubject(sentence, r));
+}
+
 const AGENT_VERB =
   "(?:also\\s+)?(?:writes|wrote|says|said|argues|argued|asks|asked|notes|noted|points out|explains|states|found|showed|reported)";
 
-function authorAsReportingAgent(sentence: string, reading: SavedReading): boolean {
+export function authorAsReportingAgent(sentence: string, reading: SavedReading): boolean {
   const meta = readingAuthorYear(reading);
   if (!meta?.author) return false;
   const display = bibliographyAuthorDisplay(meta.author);
@@ -167,7 +172,7 @@ function authorAsReportingAgent(sentence: string, reading: SavedReading): boolea
   return false;
 }
 
-function readingAsReportingSubject(sentence: string, reading: SavedReading): boolean {
+export function readingAsReportingSubject(sentence: string, reading: SavedReading): boolean {
   const title = reading.title.replace(/\s+by\s+.+$/i, "").trim();
   if (title.length < 4) return false;
   const subjects = [title, title.replace(/\s*:\s*Online Exhibition$/i, "")];
