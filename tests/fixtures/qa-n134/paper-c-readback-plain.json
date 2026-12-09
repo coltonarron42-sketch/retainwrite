@@ -1,0 +1,10 @@
+{
+  "ask": "You will research Abraham Lincoln's Gettysburg Address and describe the historical situation, the issues at stake, and the purpose of the argument that make it memorable.",
+  "mustInclude": [
+    "Gettysburg Address (Abraham Lincoln, 1863)",
+    "Gettysburg Address: Online Exhibition (the Library of Congress, 1995)",
+    "at least one paraphrase or summary or direct quotation from the speech or writing you are analyzing"
+  ],
+  "graded": [],
+  "missing": ["at least one paraphrase or summary or direct quotation from the speech or writing you are analyzing"]
+}

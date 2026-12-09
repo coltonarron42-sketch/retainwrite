@@ -1,0 +1,14 @@
+{
+  "topic": { "value": "THE PROTEST MOVEMENT", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "course": { "value": "English 1010 Composition", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "citationStyle": { "value": "MLA 9", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "length": {
+    "value": { "wordsMin": 1200, "wordsMax": 1200, "raw": "1200 word" },
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.9
+  },
+  "paperType": { "value": "essay", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "structuralRequirements": { "value": ["works cited"], "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "providedReadings": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }
+}

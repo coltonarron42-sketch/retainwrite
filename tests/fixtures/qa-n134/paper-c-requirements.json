@@ -1,0 +1,24 @@
+{
+  "topic": {
+    "value": "Research one of the following famous persuasive moments and describe the circumstances - the historical situation, the issues at stake, the purpose of the argument - that make it so memorable. 1. Abraham Lincoln's Gettysburg Address (1863)",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "course": { "value": "English 103", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "citationStyle": { "value": "MLA 9", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "length": {
+    "value": { "raw": "4-6 pages", "pagesMin": 4, "pagesMax": 6 },
+    "source": "extracted",
+    "confirmed": false,
+    "confidence": 0.5
+  },
+  "requiredSources": {
+    "value": { "countMin": 2, "types": "", "notes": "", "scholarlyRequired": false },
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.9
+  },
+  "structuralRequirements": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 },
+  "providedReadings": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }
+}

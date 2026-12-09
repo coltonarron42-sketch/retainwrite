@@ -1,0 +1,9 @@
+{
+  "ask": "Write a 1,200-word paper about Dr. Martin Luther King's protests and Henry David Thoreau's essay 'Civil Disobedience.'",
+  "mustInclude": [
+    "Letter from Birmingham Jail",
+    "Civil Disobedience",
+    "research the background of Dr. Martin Luther King's protests"
+  ],
+  "graded": []
+}
