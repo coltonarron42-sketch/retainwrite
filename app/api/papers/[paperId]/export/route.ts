@@ -5,6 +5,8 @@ import { loadPaperPortal } from "@/lib/papers/load";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import { formattedExportPaper } from "@/lib/flow-checks/formatting";
+import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowFormatting } from "@/lib/server/flow-checks/store";
 import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +52,9 @@ export async function GET(request: Request, ctx: Ctx) {
     if (!formatted?.paper) {
       return NextResponse.json({ error: "Formatted export not ready" }, { status: 404 });
     }
-    const bytes = format === "docx" ? studentDocx(formatted.paper) : studentPdf(formatted.paper);
+    const fresh = buildFormattingForPortal(portal, studentName);
+    const paper = formattedExportPaper(formatted, fresh);
+    const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
     const type =
       format === "docx"
         ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -58,7 +62,7 @@ export async function GET(request: Request, ctx: Ctx) {
     return new NextResponse(Buffer.from(bytes), {
       headers: {
         "Content-Type": type,
-        "Content-Disposition": `attachment; filename="${exportFilename(formatted.paper.title, format)}"`,
+        "Content-Disposition": `attachment; filename="${exportFilename(paper.title, format)}"`,
         "Cache-Control": "no-store",
       },
     });

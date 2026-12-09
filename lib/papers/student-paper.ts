@@ -15,8 +15,23 @@ export type StudentPaper = {
   due: string | null;
   citationStyle: string | null;
   titlePage: boolean;
+  /** From assignment formattingRules when present (e.g. double-spaced). */
+  doubleSpaced?: boolean;
+  /** Times New Roman in Word when assignment rules request it. */
+  timesNewRoman?: boolean;
   sections: StudentSection[];
 };
+
+export function formattingOptionsFromRules(rules: string[] | null | undefined): {
+  doubleSpaced: boolean;
+  timesNewRoman: boolean;
+} {
+  const blob = (rules ?? []).join(" ").toLowerCase();
+  return {
+    doubleSpaced: /double[\s-]?spaced|double[\s-]?spacing/.test(blob),
+    timesNewRoman: /\btimes\s+new\s+roman\b/.test(blob) || /\btimes\s+roman\b/.test(blob),
+  };
+}
 
 export type SavedDraftSection = {
   key: string;
@@ -135,6 +150,7 @@ export function studentPaperFromSaved(input: {
   }
   const title = (input.title ?? "").replace(/\s+/g, " ").trim() || "Untitled paper";
   const studentName = (input.studentName ?? "").replace(/\s+/g, " ").trim();
+  const layout = formattingOptionsFromRules(input.formattingRules);
   return {
     title,
     studentName: studentName || null,
@@ -146,6 +162,8 @@ export function studentPaperFromSaved(input: {
       citationStyle: input.citationStyle,
       text: input.assignmentText,
     }),
+    doubleSpaced: layout.doubleSpaced,
+    timesNewRoman: layout.timesNewRoman,
     sections,
   };
 }
@@ -158,29 +176,38 @@ function xmlEscape(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function paragraph(text: string, bold = false): string {
-  const run = bold
-    ? `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`
-    : `<w:r><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
-  return `<w:p>${run}</w:p>`;
+function paragraph(text: string, paper: StudentPaper, bold = false): string {
+  const pPr: string[] = [];
+  if (paper.doubleSpaced) pPr.push('<w:spacing w:line="480" w:lineRule="auto"/>');
+  const rPrParts: string[] = [];
+  if (bold) rPrParts.push("<w:b/>");
+  if (paper.timesNewRoman) {
+    rPrParts.push(
+      '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>',
+    );
+  }
+  const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join("")}</w:rPr>` : "";
+  const run = `<w:r>${rPr}<w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r>`;
+  const pOpen = pPr.length ? `<w:p><w:pPr>${pPr.join("")}</w:pPr>` : "<w:p>";
+  return `${pOpen}${run}</w:p>`;
 }
 
 /** A .docx whose body is the student's text. No extra prose. */
 export function studentDocx(paper: StudentPaper): Uint8Array {
   const blocks: string[] = [];
   if (paper.titlePage) {
-    blocks.push(paragraph(paper.title, true));
-    if (paper.studentName) blocks.push(paragraph(paper.studentName));
-    if (paper.course) blocks.push(paragraph(paper.course));
-    if (paper.due) blocks.push(paragraph(paper.due));
-    if (paper.citationStyle) blocks.push(paragraph(paper.citationStyle));
+    blocks.push(paragraph(paper.title, paper, true));
+    if (paper.studentName) blocks.push(paragraph(paper.studentName, paper));
+    if (paper.course) blocks.push(paragraph(paper.course, paper));
+    if (paper.due) blocks.push(paragraph(paper.due, paper));
+    if (paper.citationStyle) blocks.push(paragraph(paper.citationStyle, paper));
     blocks.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
   } else {
-    blocks.push(paragraph(paper.title, true));
+    blocks.push(paragraph(paper.title, paper, true));
   }
   for (const section of paper.sections) {
-    blocks.push(paragraph(section.title, true));
-    blocks.push(paragraph(section.text));
+    blocks.push(paragraph(section.title, paper, true));
+    blocks.push(paragraph(section.text, paper));
   }
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`;
@@ -235,13 +262,13 @@ function wrapLine(text: string, width = 78): string[] {
   return lines;
 }
 
-function pageStream(lines: string[]): string {
+function pageStream(lines: string[], lineGap = 16): string {
   let y = 740;
   const cmds = ["BT", "/F1 12 Tf"];
   for (const line of lines) {
     if (y < 72) break;
     cmds.push(`1 0 0 1 72 ${y} Tm (${pdfEscape(line)}) Tj`);
-    y -= 16;
+    y -= lineGap;
   }
   cmds.push("ET");
   return cmds.join("\n");
@@ -280,8 +307,9 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
     if (page.length >= 40) pages.push([]);
     pages[pages.length - 1]!.push(line);
   }
-  const streams = pages.filter((page) => page.length).map((page) => pageStream(page));
-  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)])]);
+  const lineGap = paper.doubleSpaced ? 24 : 16;
+  const streams = pages.filter((page) => page.length).map((page) => pageStream(page, lineGap));
+  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)], lineGap)]);
 }
 
 function pdfBytes(streams: string[]): Uint8Array {

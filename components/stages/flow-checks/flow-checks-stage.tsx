@@ -273,6 +273,11 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     <section className="space-y-4" data-flow-flag>
       <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
       <p className="text-ds-ink">{flag.reason}</p>
+      {flag.structureNote ? (
+        <p className="text-sm text-ds-muted" data-flow-structure>
+          {flag.structureNote}
+        </p>
+      ) : null}
       {flag.leadIn ? <p className="text-sm text-ds-muted">{flag.leadIn}</p> : null}
       {flag.exampleSentence ? (
         <p

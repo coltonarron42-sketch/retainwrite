@@ -58,7 +58,7 @@ describe("#254 flow coaching hints", () => {
     expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toMatch(/different topic|off-topic/i);
   });
 
-  it("3) shows short coaching with owner lead-in on concept flags (structure note stays server-side)", () => {
+  it("3) explains structure alongside the example with owner lead-in on concept flags", () => {
     const flag: FlowFlag = {
       id: "c",
       type: "thesis_support",
@@ -69,7 +69,7 @@ describe("#254 flow coaching hints", () => {
       structureNote: "Support note",
     };
     const view = clientCoachingView(flag);
-    expect(view.structureNote).toBeNull();
+    expect(view.structureNote).toBeTruthy();
     expect(view.leadIn).toBe(COACHING_CONCEPT_LEAD_IN);
     expect(coachingSuggestion(flag)).toContain(COACHING_CONCEPT_LEAD_IN);
     const transition: FlowFlag = {
@@ -82,7 +82,7 @@ describe("#254 flow coaching hints", () => {
       structureNote: "Bridge note",
     };
     expect(clientCoachingView(transition).leadIn).toBeNull();
-    expect(clientCoachingView(transition).exampleSentence).toMatch(/Try bridging/i);
+    expect(clientCoachingView(transition).exampleSentence).toMatch(/seedlings/i);
   });
 
   it("4) marks on-topic examples protected and blocks paste via matcher", () => {

@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import { COACHING_CONCEPT_LEAD_IN } from "@/lib/flow-checks/coaching-pattern";
+import { COACHING_CONCEPT_LEAD_IN, coachingStructureNote } from "@/lib/flow-checks/coaching-pattern";
 import type { FlowFlag, FlowFlagType } from "@/lib/flow-checks/types";
 
 const BASE: Record<FlowFlagType, string> = {
@@ -11,13 +11,6 @@ const BASE: Record<FlowFlagType, string> = {
   logic_fit: "This line may not follow smoothly from the one before it.",
   intro_conclusion: "Your conclusion may not match what the intro promised.",
 };
-
-/** Short transition coaching shown by default (not a replacement sentence). */
-export function shortTransitionCoaching(hint: string): string {
-  const sample = hint.replace(/\s+/g, " ").trim();
-  const snippet = sample.split(/\s+/).slice(0, 8).join(" ");
-  return `Try bridging with a phrase like “${snippet}…”`;
-}
 
 export function reasonForFlagType(type: FlowFlagType): string {
   return BASE[type];
@@ -37,12 +30,17 @@ export type ClientCoachingView = {
   fullText: string | null;
 };
 
+function structureNoteForFlag(flag: FlowFlag): string | null {
+  const note = flag.structureNote?.trim() || coachingStructureNote(flag.type);
+  return note || null;
+}
+
 export function clientCoachingView(flag: FlowFlag): ClientCoachingView {
+  const structureNote = structureNoteForFlag(flag);
   if (flag.type === "transition") {
-    const hint = flag.transitionHint?.trim() ?? "";
-    const exampleSentence = hint ? shortTransitionCoaching(hint) : null;
+    const exampleSentence = flag.transitionHint?.replace(/\s+/g, " ").trim() || null;
     return {
-      structureNote: null,
+      structureNote,
       leadIn: null,
       exampleSentence,
       protectExample: false,
@@ -54,7 +52,7 @@ export function clientCoachingView(flag: FlowFlag): ClientCoachingView {
   const protectExample = Boolean(flag.exampleOnTopic && exampleSentence);
   const chunks = [leadIn, exampleSentence].filter(Boolean);
   return {
-    structureNote: null,
+    structureNote,
     leadIn,
     exampleSentence,
     protectExample,
