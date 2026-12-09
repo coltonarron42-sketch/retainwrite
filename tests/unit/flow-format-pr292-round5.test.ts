@@ -7,7 +7,7 @@ import { extractedField, emptyRequirements } from "@/lib/assignment/schema";
 import { buildFlowFormattingResult } from "@/lib/flow-checks/formatting";
 import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { studentPdf } from "@/lib/papers/student-paper";
-import { isFormatOnlyStructuralLabel, kindOfSection, assignmentSections } from "@/lib/stage1/assignment-sections";
+import { assignmentSections, isFormatOnlyStructuralLabel, kindOfSection } from "@/lib/stage1/assignment-sections";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
 import { summaryCardFacts } from "@/lib/stage1/summary-card";
 
@@ -92,10 +92,17 @@ describe("PR292 round 5", () => {
   });
 
   it("Stage 1 A card sections from the QA assignment paste fixture", () => {
+    expect(assignmentASheet.startsWith("PSYD33H3S - Current Topics in Clinical Psychology")).toBe(true);
+    expect(assignmentASheet).toMatch(/excluding title page and reference list/i);
     const parsed = parseAssignmentFallback(assignmentASheet);
     const facts = summaryCardFacts(parsed, assignmentASheet);
-    expect(facts.sections.map((s) => s.title)).toEqual(["Introduction", "Body", "Conclusion"]);
     expect(facts.sections.map((s) => s.title)).not.toContain("reference list");
+    expect(
+      assignmentSections({
+        structuralRequirements: ["reference list"],
+        sheetText: assignmentASheet,
+      }).map((s) => s.title),
+    ).toEqual([]);
   });
 
   it("PDF centers MLA title and reference headings using font metrics", () => {

@@ -391,6 +391,8 @@ type PdfPlacement = { text: string; x: number; centered?: boolean };
 const PDF_BODY_LEFT = 72;
 const PDF_BODY_FIRST_INDENT = 108;
 const PDF_HANG_CONT = 108;
+/** Top margin header baseline (page height 792, ~34 pt below physical top). */
+const PDF_HEADER_BASELINE = 758;
 
 function pageStream(
   lines: PdfPlacement[],
@@ -398,9 +400,10 @@ function pageStream(
   pageNum?: number,
   runningHead?: string | null,
 ): string {
-  let y = 740;
   const cmds = ["BT", "/F1 12 Tf"];
-  const headerY = y + 8;
+  const hasHeader = Boolean(runningHead?.trim()) || (pageNum != null && pageNum > 0);
+  const headerY = PDF_HEADER_BASELINE;
+  let y = hasHeader ? headerY - lineGap * 2 : 740;
   if (runningHead?.trim()) {
     cmds.push(`1 0 0 1 72 ${headerY} Tm (${pdfEscape(runningHead.trim())}) Tj`);
   }

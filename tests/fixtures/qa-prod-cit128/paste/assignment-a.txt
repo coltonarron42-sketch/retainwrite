@@ -1,16 +1,17 @@
+PSYD33H3S - Current Topics in Clinical Psychology
+
 Position Paper #2
 
-Are placebo-controlled studies ethical in psychiatric research?
+Are placebo trials in depression treatment studies ethical?
 
-Write a position paper using APA 7. The paper must be double-spaced in Times New Roman 12 pt.
+Position Papers Description, Requirements and Grading
+1. Essay length is restricted to a maximum of 8 pages, double spaced, double-sided, excluding title page and reference list – all in APA 6th ed.
+2. 12-point size font, Times New Roman, 1" margins all around. The paper must be paginated.
+3. The title page must include the number of the paper and the title of the paper, i.e. "Paper #2: Are Placebo Trials in Depression Treatment Studies Ethical?"
+4. Each page of the paper must have a 'Running head' with the pagination.
 
-Sections: Introduction; Body; Conclusion
-
-Each page of the paper must have a "Running head" with the pagination.
-
-The title page must include the number of the paper.
-
-Include an APA reference list.
-
+Readings:
 Cadesky, E. (2001). Are placebo-controlled studies ethical in psychiatric research? McGill Journal of Medicine, 6, 56-60. https://mjm.mcgill.ca/article/view/764
-La Vaque, T. J., & Rossiter, T. (2001). The ethical use of placebo controls in clinical research: The Declaration of Helsinki. Applied Psychophysiology Biofeedback, 26, 23-37. https://pubmed.ncbi.nlm.nih.gov/11387859/
+Elliott, C., & Weijer, C. (1995). Cruel and unusual treatment. Saturday Night, 31-34.
+Glaros, A.G. (2001). A Comment on La Vaque and Rossiter. Applied Psychophysiology Biofeedback, 26, 61-71.
+La Vaque, T.J., & Rossiter, T. (2001). The ethical use of placebo controls in clinical research: the Declaration of Helsinki. Applied Psychophysiology Biofeedback, 26, 23-37. https://pubmed.ncbi.nlm.nih.gov/11387859/
