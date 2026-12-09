@@ -21,7 +21,7 @@ export const COACHING_STRUCTURE_NOTES: Record<FlowFlagType, string> = {
 /** Complete coaching sentences on a neutral topic (not the student's paper). */
 export const OFF_TOPIC_COACHING_EXAMPLES: Record<FlowFlagType, string> = {
   transition:
-    "After the seedlings took root in the first bed, the next plot needed compost before we planted the beans.",
+    "After the first part of the argument is in place, the next section can take up the question we still need to answer.",
   thesis_support:
     "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.",
   repeated_idea:

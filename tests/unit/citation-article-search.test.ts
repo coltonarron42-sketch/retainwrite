@@ -7,6 +7,7 @@ import {
   filterScholarlySources,
   mergeArticlePicks,
   runCitationArticleSearch,
+  scholarlySourcesFromResearch,
 } from "@/lib/flow-checks/citation-article-search";
 import type { ResearchResult } from "@/lib/ai/grok-research";
 
@@ -30,6 +31,23 @@ describe("citation article search", () => {
     ]);
     expect(filtered.some((s) => s.url.includes("ijmra"))).toBe(false);
     expect(filtered[0]?.url).toContain("nih.gov");
+  });
+
+  it("falls back to read URLs when tool sources are empty", () => {
+    const result = {
+      ok: true as const,
+      text: `{"articles":[{"url":"https://www.nih.gov/ethics","why":"NIH discusses placebo ethics in clinical trials."}]}`,
+      raw: "",
+      read: ["https://www.nih.gov/ethics"],
+      titles: new Map<string, string>(),
+      sources: [],
+      searches: 2,
+      ms: 10,
+    };
+    expect(scholarlySourcesFromResearch(result)).toHaveLength(1);
+    const picks = articlePicksFromResearch(result, "APA 7");
+    expect(picks[0]?.url).toContain("nih.gov");
+    expect(picks[0]?.why.length).toBeGreaterThanOrEqual(12);
   });
 
   it("builds up to three picks from mocked research", () => {
