@@ -465,11 +465,7 @@ function buildHonestFormatSummary(paper: StudentPaper, style: string, insertedCo
   if (apa && paper.runningHead) {
     lines.push("APA running head in the Word header on each page.");
     lines.push("APA running head top left and page number top right in the PDF.");
-  }
-  if (paper.pageNumbers && !(apa && paper.runningHead)) {
-    lines.push("Page numbers in the Word header (top right).");
-  }
-  if (paper.pageNumbers && mla) {
+  } else if (paper.pageNumbers) {
     lines.push("Page numbers in the Word header (top right).");
   }
   if (paper.doubleSpaced && paper.timesNewRoman && paper.fontSizePt === 12) {

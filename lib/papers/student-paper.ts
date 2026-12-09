@@ -4,6 +4,7 @@
 import { strToU8, zipSync } from "fflate";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { lastNameToken } from "@/lib/flow-checks/reading-details";
+import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string };
@@ -412,7 +413,7 @@ function pageStream(
       y -= lineGap;
       continue;
     }
-    const x = line.centered ? 156 : line.x;
+    const x = line.centered ? Math.round(pdfCenteredX(line.text) * 1000) / 1000 : line.x;
     cmds.push(`1 0 0 1 ${x} ${y} Tm (${pdfEscape(line.text)}) Tj`);
     y -= lineGap;
   }

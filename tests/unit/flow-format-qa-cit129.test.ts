@@ -48,6 +48,8 @@ describe("cit129 merge and Stage 1", () => {
   });
 
   it("treats reference list as format-only, not an essay section", () => {
+    expect(kindOfSection("APA reference list")).toBe("format");
+    expect(kindOfSection("reference list (APA)")).toBe("format");
     expect(kindOfSection("reference list in APA")).toBe("format");
     const sections = assignmentSections({
       sheetText: "Intro. Body. Conclusion. Reference list in APA.",

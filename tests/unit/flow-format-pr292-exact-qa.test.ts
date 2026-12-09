@@ -14,6 +14,7 @@ import {
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { backfillReadingsFromContext, isAssignmentPromptReading } from "@/lib/flow-checks/reading-backfill";
+import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { studentDocx, studentPdf } from "@/lib/papers/student-paper";
 import { stripSummaryListMarker, summaryCardFacts } from "@/lib/stage1/summary-card";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
@@ -65,11 +66,13 @@ const shamSentence =
 const decideSentence =
   "People should be able to decide for themselves whether to join a study that might give them a placebo, as long as they are fully informed.";
 
-function pdfTextPositions(pdf: Uint8Array): number[] {
+function pdfTextMatrix(pdf: Uint8Array): { x: number; y: number; text: string }[] {
   const raw = new TextDecoder("latin1").decode(pdf);
-  const xs: number[] = [];
-  for (const m of raw.matchAll(/1 0 0 1 (\d+) \d+ Tm/g)) xs.push(Number(m[1]));
-  return xs;
+  const out: { x: number; y: number; text: string }[] = [];
+  for (const m of raw.matchAll(/1 0 0 1 ([\d.]+) ([\d.]+) Tm \(([^)]*)\) Tj/g)) {
+    out.push({ x: Number(m[1]), y: Number(m[2]), text: m[3]! });
+  }
+  return out;
 }
 
 function headerXml(docx: Uint8Array): string {
@@ -250,6 +253,9 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
     const pdfA = studentPdf(a.paper);
     const pdfRaw = new TextDecoder("latin1").decode(pdfA);
     expect(pdfRaw).toMatch(/POSITION PAPER/i);
+    const refsRowA = pdfTextMatrix(pdfA).find((row) => row.text === "References");
+    expect(refsRowA?.x).toBeCloseTo(pdfCenteredX("References"), 0);
+    expect(refsRowA!.x).not.toBe(156);
     expect(a.formatSummary?.some((row) => /running head top left/i.test(row))).toBe(true);
 
     const docxC = studentDocx(c.paper);
@@ -258,9 +264,18 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
     expect(mlaHdr).toMatch(/PAGE/i);
 
     const pdfC = studentPdf(c.paper);
-    const xs = pdfTextPositions(pdfC);
-    expect(xs.some((x) => x === 108)).toBe(true);
-    expect(xs).toContain(156);
+    const matrixC = pdfTextMatrix(pdfC);
+    expect(matrixC.some((row) => row.x === 108)).toBe(true);
+    const titleC = c.paper.displayTitle ?? c.paper.title;
+    const titleRowC = matrixC.find((row) => row.text === titleC);
+    expect(titleRowC?.x).toBeCloseTo(pdfCenteredX(titleC), 0);
+    const worksCitedRow = matrixC.find((row) => row.text === "Works Cited");
+    expect(worksCitedRow?.x).toBeCloseTo(pdfCenteredX("Works Cited"), 0);
+
+    const pageLineCount = (b.formatSummary ?? []).filter((row) =>
+      /Page numbers in the Word header/i.test(row),
+    ).length;
+    expect(pageLineCount).toBe(1);
 
   // eslint-disable-next-line no-console
     console.log(
@@ -273,6 +288,13 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
           citedC: c.insertedCitations,
           bodyC: c.paper.sections.map((s) => s.text),
           formatSummaryA: a.formatSummary,
+          formatSummaryB: b.formatSummary,
+          formatSummaryC: c.formatSummary,
+          pdfCenterTitleB: pdfTextMatrix(studentPdf(b.paper)).find(
+            (row) => row.text === (b.paper.displayTitle ?? b.paper.title),
+          )?.x,
+          pdfCenterRefsA: refsRowA?.x,
+          pdfCenterWorksCitedC: worksCitedRow?.x,
           headerA: hdr.replace(/\s+/g, " ").slice(0, 200),
         },
       }),
