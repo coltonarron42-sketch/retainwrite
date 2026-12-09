@@ -34,6 +34,14 @@ export function sheetHasNumberedTopicChoices(sheetText: string): boolean {
   return numberedAssignmentOptions(sheetText).length > 0;
 }
 
+/** When the sheet offers exactly one numbered/bulleted choice under a pick-one prompt (QA n=133 C). */
+export function soleNumberedTopicChoice(sheetText: string): string | null {
+  const text = (sheetText ?? "").replace(/\s+/g, " ");
+  if (!/\b(?:one of the following|choose|pick|select)\b/i.test(text)) return null;
+  const opts = numberedAssignmentOptions(sheetText);
+  return opts.length === 1 ? opts[0]! : null;
+}
+
 function optionMatchesTopic(option: string, topic: string): boolean {
   const o = option.toLowerCase();
   const t = topic.replace(/\s+/g, " ").trim().toLowerCase();

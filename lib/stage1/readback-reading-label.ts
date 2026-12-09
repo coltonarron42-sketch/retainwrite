@@ -6,6 +6,32 @@ import { readingFields, stripLead } from "@/lib/stage1/reading-label";
 
 const APA_YEAR = /\((\d{4})\)\.\s+(.+)$/;
 
+/** Drop ". Journal, volume, pages" (or "? Journal, …") after the article title in APA lines. */
+export function stripApaBibliographicTail(titlePart: string): string {
+  let t = titlePart.replace(/\s+/g, " ").trim();
+  t = t.replace(/[.;]+$/, "");
+  t = t.replace(/,\s*\d{1,4}\s*,\s*[\d][\d\s–\-]*(?:\s*[-–]\s*[\d][\d\s–\-]*)?\s*$/, "");
+  t = t.replace(/,\s*[\d]{1,3}(?:\s*[-–]\s*[\d]{1,3})?\s*$/, "");
+
+  const qJournal = /^(.+?\?)\s+([A-Z].+)$/.exec(t);
+  if (qJournal && journalTailLooksBibliographic(qJournal[2]!)) return qJournal[1]!.trim();
+
+  const dotIdx = t.lastIndexOf(". ");
+  if (dotIdx > 0) {
+    const head = t.slice(0, dotIdx).trim();
+    const tail = t.slice(dotIdx + 2).trim();
+    if (head.length >= 8 && journalTailLooksBibliographic(tail)) return head;
+  }
+  return t.trim();
+}
+
+function journalTailLooksBibliographic(tail: string): boolean {
+  const j = tail.replace(/[.;]+$/, "").trim();
+  if (!j || j.length > 120) return false;
+  if (/:\s*the\s+/i.test(j)) return false;
+  return true;
+}
+
 /** Sheet-style APA reference line: `Author, A. (2001). Title here.` */
 export function parseApaReferenceLine(raw: string): { title: string; year: string | null; author: string | null } | null {
   let t = raw.replace(/\s+/g, " ").trim().replace(/^[“"‘']|[”"’']$/g, "");
@@ -13,7 +39,7 @@ export function parseApaReferenceLine(raw: string): { title: string; year: strin
   const m = APA_YEAR.exec(t);
   if (!m) return null;
   const authorPart = t.slice(0, m.index).trim().replace(/\.+$/, "");
-  let title = m[2]!.trim().replace(/[.;]+$/, "");
+  let title = stripApaBibliographicTail(m[2]!.trim());
   if (!title || title.length > 200) return null;
   if (!/^[A-Z][a-z]/.test(authorPart) && !/^[A-Z][a-z]+,\s+[A-Z]/.test(authorPart)) return null;
   const shortAuthor = authorPart

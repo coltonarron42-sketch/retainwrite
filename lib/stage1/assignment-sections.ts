@@ -25,6 +25,8 @@ function formatOnlyFragment(fragment: string): boolean {
   const f = fragment.replace(/^(?:an?|the)\s+/i, "").trim();
   if (!f) return false;
   if (FORMAT_ONLY.test(f)) return true;
+  if (/^works cited\b/i.test(f)) return true;
+  if (/^references\b/i.test(f) && /\b(?:page|list|listing|cited)\b/i.test(f)) return true;
   if (/^(?:apa|mla|chicago|harvard)(?:\s+\d+(?:th)?(?:\s+edition|\s+ed\.?)?)?\s+reference\s+list$/i.test(f)) return true;
   if (/^reference\s+list(?:\s+in\s+.+)?$/i.test(f)) return true;
   if (/^reference\s+list\s*\([^)]+\)$/i.test(f)) return true;
@@ -319,6 +321,21 @@ function slug(title: string): string {
     .slice(0, 32);
 }
 
+/** Sheet requirement lines that are not coaching sections or strong-answer readings (QA n=133 C). */
+export function isReadbackRequirementLine(title: string): boolean {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (!t) return true;
+  if (/^at least\b/i.test(t)) return true;
+  if (/\b(?:paraphrase|summary|direct quotation|quotation)\b/i.test(t) && /\b(?:speech|writing|analyzing)\b/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+function skipCoachingSectionLabel(title: string): boolean {
+  return isReadbackRequirementLine(title);
+}
+
 export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: boolean }): PaperSectionPlan[] {
   const out: PaperSectionPlan[] = [];
   const used = new Set<string>();
@@ -326,7 +343,7 @@ export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: bo
     const title = opts?.exact
       ? raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "")
       : displaySectionLabel(raw);
-    if (!title) continue;
+    if (!title || skipCoachingSectionLabel(title)) continue;
     const kind = kindOfSection(title);
     if (kind === "format") continue;
     const key = uniqueKey(kind, title, used);

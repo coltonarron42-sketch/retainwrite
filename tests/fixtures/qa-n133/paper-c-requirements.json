@@ -1,0 +1,45 @@
+{
+  "topic": {
+    "value": "Research one of the following famous persuasive moments and describe the circumstances - the historical situation, the issues at stake, the purpose of the argument - that make it so memorable. 1. Abraham Lincoln's Gettysburg Address (1863)",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "promptQuestion": {
+    "value": "- The historical context: What was the historical occasion or historical situation surrounding the speech?",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "course": {
+    "value": "English 103: Composition and Critical Thinking",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.9
+  },
+  "citationStyle": { "value": "MLA 9", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "length": {
+    "value": { "pagesMin": 4, "pagesMax": 6, "raw": "4-6 pages" },
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.9
+  },
+  "requiredSources": {
+    "value": { "countMin": 2, "types": "", "notes": "", "scholarlyRequired": false },
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.9
+  },
+  "structuralRequirements": {
+    "value": [
+      "historical context section",
+      "issues at stake section",
+      "The purpose of the argument: What was the writer/speaker's purpose? How does the writer/speaker use rhetorical strategies and appeals to achieve that purpose?",
+      "At least one paraphrase or summary or direct quotation from the speech or writing you are analyzing",
+      "Works Cited page listing the sources you've cited in your essay"
+    ],
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  }
+}

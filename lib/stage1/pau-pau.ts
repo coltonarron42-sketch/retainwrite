@@ -19,10 +19,15 @@ import { emptyRequirements } from "@/lib/assignment/schema";
 import { indefiniteArticle, withArticle } from "@/lib/copy/articles";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { isPlaceholderTopic, lengthFromWords } from "@/lib/assignment/parse-fallback";
+import { soleNumberedTopicChoice } from "@/lib/assignment/paper-title";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, isGenericSourceRequirement, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
-import { assignmentSectionsFromRequirements, kindOfSection } from "@/lib/stage1/assignment-sections";
+import {
+  assignmentSectionsFromRequirements,
+  isReadbackRequirementLine,
+  kindOfSection,
+} from "@/lib/stage1/assignment-sections";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
 import { NOT_STATED } from "@/lib/stage1/summary-card";
 
@@ -299,6 +304,12 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
+function listSentence(prefix: string, items: string[]): string {
+  const body = joinList(items.map((s) => s.replace(/\s+/g, " ").trim().replace(/[.;]+$/, "")).filter(Boolean));
+  if (!body) return "";
+  return /[?!]$/.test(body) ? `${prefix}${body}` : `${prefix}${body}.`;
+}
+
 const SAID_BACK = [
   "course",
   "instructor",
@@ -319,9 +330,10 @@ const SAID_BACK = [
  * with confidence ≥ 0.6 (the model read, or a labeled line). A topic must also
  * look like a topic. Everything else is left out, and Pau asks instead.
  */
-export function trustedView(req: AssignmentRequirements): { view: AssignmentRequirements; skipped: number } {
+export function trustedView(req: AssignmentRequirements, sheetText = ""): { view: AssignmentRequirements; skipped: number } {
   const empty = emptyRequirements();
   const view = { ...req };
+  const soleTopic = soleNumberedTopicChoice(sheetText);
   let skipped = 0;
   for (const key of SAID_BACK) {
     const field = req[key] as { value: unknown; confidence: number; confirmed?: boolean } | undefined;
@@ -332,7 +344,9 @@ export function trustedView(req: AssignmentRequirements): { view: AssignmentRequ
     }
     if (!ok) {
       Object.assign(view, { [key]: empty[key] });
-      if (key === "topic" || key === "length" || key === "citationStyle" || key === "requiredSources" || key === "course") skipped++;
+      const countsSkipped =
+        key === "topic" || key === "length" || key === "citationStyle" || key === "requiredSources" || key === "course";
+      if (countsSkipped && !(key === "topic" && soleTopic)) skipped++;
     }
   }
   return { view, skipped };
@@ -410,7 +424,7 @@ export type SummaryOptions = {
  * what it is → what it needs → how it's graded → when and what about → wrap-up.
  */
 export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: SummaryOptions = {}): string[] {
-  const { view: req, skipped } = trustedView(full);
+  const { view: req, skipped } = trustedView(full, opts.sheetText ?? "");
   const length = lengthPhrase(req);
   const citation = citationPhrase(req, opts.sheetText ?? "");
   const lead = SUMMARY_OPENERS[openerIndex(opts.seed)]!;
@@ -512,7 +526,7 @@ function readBackParasRaw(
     const facts = body[0] ?? "";
     // t265u: the read-back always names the sections, length and citation style the sheet gives,
     // plus what success looks like. The parts list used to drop out whenever "must include" was set.
-    const { view } = trustedView(full);
+    const { view } = trustedView(full, opts.sheetText ?? "");
     const plan = assignmentSectionsFromRequirements(view, { mustInclude: p.mustInclude, sheetText: opts.sheetText ?? "" });
     const sectionTitles = plan.map((s) => s.title);
     const listedAsSections = sectionTitles.length > 0;
@@ -520,7 +534,7 @@ function readBackParasRaw(
       ? readbackSections(view, [...p.mustInclude, ...sectionTitles])
       : readbackSections(view, p.mustInclude);
     const sectionsLine = listedAsSections
-      ? `The paper's sections are ${joinList(sectionTitles)}.`
+      ? listSentence("The paper's sections are ", sectionTitles)
       : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
     const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
@@ -592,6 +606,7 @@ export function readbackMustIncludeItem(item: string): boolean {
   if (/^(?:explain|describe|discuss|analyze|write|argue)\s+how\b/i.test(t)) return false;
   if (isFormatRequirementPhrase(t)) return false;
   if (isStrongAnswerTaskPhrase(t)) return false;
+  if (isReadbackRequirementLine(t)) return false;
   return true;
 }
 
@@ -798,7 +813,9 @@ export function sourcesMissing(req: AssignmentRequirements): boolean {
 /** The single most important missing thing, or null. Topic cannot be skipped. */
 export function pauPauNextAsk(full: AssignmentRequirements, dismissed: ReadonlySet<PauPauAsk>, sheetText = ""): PauPauAsk | null {
   const req = trustedView(full).view;
-  const topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
+  let topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
+  const soleChoice = soleNumberedTopicChoice(sheetText);
+  if ((!topic || isPlaceholderTopic(topic)) && soleChoice) topic = soleChoice;
   if (!topic || isPlaceholderTopic(topic)) return "topic";
   // Named course readings only (a chapter, article, or textbook). A generic
   // "cite N sources / one peer-reviewed study" requirement is summary text, not an upload ask (QA #94).

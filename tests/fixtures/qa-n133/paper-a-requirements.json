@@ -1,0 +1,26 @@
+{
+  "topic": {
+    "value": "Are placebo trials in depression treatment studies ethical?",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "course": {
+    "value": "PSYD33H3S - Current Topics in Clinical Psychology (University of Toronto Scarborough)",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "length": { "value": { "pagesMax": 8, "raw": "8 pages" }, "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "dueDate": { "value": "Feb. 11", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "paperType": { "value": "position paper", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "citationStyle": { "value": "APA 7", "source": "extracted", "confirmed": true, "confidence": 0.85 },
+  "rubricCriteria": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 },
+  "structuralRequirements": {
+    "value": ["title page", "reference list"],
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
+  "providedReadings": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }
+}
