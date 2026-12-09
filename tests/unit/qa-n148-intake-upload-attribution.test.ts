@@ -82,6 +82,40 @@ describe("QA n=148 citation attribution", () => {
     expect(line).toMatch(/Consider citing it/);
   });
 
+  it("does not attribute an unrelated sentence to Cadesky or La Vaque", () => {
+    const sourceTexts = sourceTextMap({
+      [cadeskyReading.title]: cadeskyBody,
+      [laVaqueReading.title]: laVaqueBody,
+    });
+    const cafeteria =
+      "The cafeteria served surprisingly good pasta, and students lined up before the philosophy lecture.";
+    expect(
+      draftCitationCoachMessage({
+        sentence: cafeteria,
+        readings: [cadeskyReading, laVaqueReading],
+        sourceTexts,
+        citationStyle: "APA 7",
+      }),
+    ).toBeNull();
+    const sentences: LocatedSentence[] = [cafeteria].map((text, sentenceIndex) => ({
+      globalIndex: sentenceIndex,
+      sectionKey: "body1",
+      sectionTitle: "Body",
+      sectionKind: "body",
+      sentenceIndex,
+      text,
+    }));
+    const flags = buildCitationCoachingFlags({
+      sentences,
+      paperText: cafeteria,
+      readings: [cadeskyReading, laVaqueReading],
+      sourceTexts,
+      citationStyle: "APA 7",
+      requirements: null,
+    });
+    expect(flags.some((f) => f.type === "citation_claim")).toBe(false);
+  });
+
   it("does not flag suicide sentence when only La Vaque summary is loaded", () => {
     const sentences: LocatedSentence[] = [suicideSentence].map((text, sentenceIndex) => ({
       globalIndex: sentenceIndex,

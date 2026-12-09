@@ -347,12 +347,15 @@ function historicalReportReading(input: {
   return pick;
 }
 
-export function overlapScoreForSentenceSource(sentence: string, body: string): number {
-  let score = stemOverlapHits(sentence, body);
-  if (distinctivePhraseMatch(sentence, body)) score += 8;
-  if (paraphraseIdeaOverlap(sentence, body)) score += 4;
-  if (isReadableFullSourceText(body)) score += 10;
-  else if (body.replace(/\s+/g, " ").trim().length < 500) score -= 4;
+/** Source-level ranking: full-text bonus only when there is real overlap with the sentence. */
+export function sourceRankingOverlapScore(sentence: string, body: string): number {
+  const rawStem = stemOverlapHits(sentence, body);
+  let score = rawStem;
+  const distinctive = distinctivePhraseMatch(sentence, body);
+  const paraphrase = paraphraseIdeaOverlap(sentence, body);
+  if (distinctive) score += 8;
+  if (paraphrase) score += 4;
+  if (isReadableFullSourceText(body) && (rawStem >= 2 || distinctive || paraphrase)) score += 3;
   return score;
 }
 
@@ -387,7 +390,7 @@ export function bestReadingBySourceOverlap(input: {
       if (exclusive.has(w)) exclusiveHits += 2;
     }
     const sharedHits = words.filter((w) => rawContentTokens(body).includes(w)).length;
-    const stemHits = overlapScoreForSentenceSource(input.sentence, body);
+    const stemHits = sourceRankingOverlapScore(input.sentence, body);
     const score = exclusiveHits + sharedHits + Math.min(stemHits, 8);
     if (score > bestScore) {
       secondScore = bestScore;
@@ -672,7 +675,7 @@ export function resolveReadingForSentence(input: {
     for (const reading of input.readings) {
       const body = input.sourceTexts.get(reading.title);
       if (!body) continue;
-      const h = overlapScoreForSentenceSource(input.sentence, body);
+      const h = stemOverlapHits(input.sentence, body);
       if (h > bestParaHits) {
         secondPara = bestParaHits;
         bestParaHits = h;
