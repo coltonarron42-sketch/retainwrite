@@ -22,12 +22,17 @@ type EsSummaryRecord = {
   pubdate?: string;
 };
 
+const AUTHOR_NAME_SUFFIX = /^(?:Jr|Sr|II|III|IV)\.?$/i;
+
 /** PubMed esummary uses "Surname Initials"; cite hints need "Surname, Initials" for surnameFromCitationAuthor. */
 export function normalizePubMedEsSummaryAuthor(name: string): string {
   const t = name.replace(/\s+/g, " ").trim();
   if (!t) return "";
   if (t.includes(",")) return t;
-  const parts = t.split(" ");
+  const parts = [...t.split(" ")];
+  while (parts.length >= 3 && AUTHOR_NAME_SUFFIX.test(parts[parts.length - 1] ?? "")) {
+    parts.pop();
+  }
   if (parts.length < 2) return t;
   const last = parts[parts.length - 1]!;
   if (!/^[A-Z]+([.'-][A-Z]+)*$/.test(last)) return t;

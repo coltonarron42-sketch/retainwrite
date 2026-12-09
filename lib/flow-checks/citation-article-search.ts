@@ -18,6 +18,7 @@ import {
   surnameFromCitationAuthor,
   type CitationPageMeta,
 } from "@/lib/flow-checks/citation-page-meta";
+import { scholarlyArticleTitleOrNull } from "@/lib/flow-checks/citation-interstitial-title";
 import { fetchPubMedCitationMeta, pubmedIdFromCitationUrl } from "@/lib/flow-checks/citation-pubmed-meta";
 import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 
@@ -141,7 +142,7 @@ export function mergeArticlePicks(input: {
     .slice(0, 3)
     .map((src) => {
       const rawTitle = src.title.replace(/\s+/g, " ").trim();
-      const title = rawTitle && !/^https?:\/\//i.test(rawTitle) ? rawTitle : src.url;
+      const title = scholarlyArticleTitleOrNull(rawTitle) ?? src.url;
       return {
         title,
         url: src.url,
@@ -169,40 +170,61 @@ export async function enrichCitationArticlePicks(
   const perPickMs = Math.max(2_500, Math.floor(budgetMs / Math.max(picks.length, 1)));
   const claimSentence = options?.claimSentence?.replace(/\s+/g, " ").trim() ?? "";
 
-  return Promise.all(
+  const enriched = await Promise.all(
     picks.map(async (pick) => {
       const pageMeta = await fetchMeta(pick.url, perPickMs);
       let meta: CitationPageMeta | null = pageMeta;
       let crossref = null as Awaited<ReturnType<typeof fetchCrossrefMetadataForUrl>> | null;
+      let pubmedMeta: CitationPageMeta | null = null;
       if (pubmedIdFromCitationUrl(pick.url)) {
-        const pubmedMeta = await fetchPubmed(pick.url, { timeoutMs: perPickMs });
-        if (pubmedMeta?.title) meta = pubmedMeta;
-      } else if (pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
-        crossref = await fetchCrossref(pick.url, { timeoutMs: perPickMs });
-        if (crossref?.title) {
-          meta = { title: crossref.title, authors: crossref.authors, year: crossref.year };
+        pubmedMeta = await fetchPubmed(pick.url, { timeoutMs: perPickMs });
+        if (scholarlyArticleTitleOrNull(pubmedMeta?.title)) meta = pubmedMeta;
+      } else {
+        const pageTitleOk = scholarlyArticleTitleOrNull(pageMeta?.title);
+        if (pageTitleOk && pageMeta) {
+          meta = { ...pageMeta, title: pageTitleOk };
+        } else if (pageMeta) {
+          meta = { ...pageMeta, title: null };
+        }
+        const needsCrossref = !pageTitleOk || pageMetaLooksLikeUrlOnly(pageMeta, pick.title);
+        if (needsCrossref) {
+          crossref = await fetchCrossref(pick.url, { timeoutMs: perPickMs });
+          if (crossref && scholarlyArticleTitleOrNull(crossref.title)) {
+            meta = { title: crossref.title, authors: crossref.authors, year: crossref.year };
+          }
         }
       }
-      const title = meta?.title?.trim() || pick.title;
+      const title =
+        scholarlyArticleTitleOrNull(pubmedMeta?.title) ??
+        scholarlyArticleTitleOrNull(crossref?.title) ??
+        scholarlyArticleTitleOrNull(meta?.title) ??
+        scholarlyArticleTitleOrNull(pick.title);
+      if (!title) return null;
+      const hintMeta: CitationPageMeta = {
+        title,
+        authors: meta?.authors ?? pubmedMeta?.authors ?? crossref?.authors ?? [],
+        year: meta?.year ?? pubmedMeta?.year ?? crossref?.year ?? null,
+      };
       let why = pick.why.trim();
       if (!why && claimSentence) {
-        if (crossref) {
+        if (crossref && scholarlyArticleTitleOrNull(crossref.title)) {
           why = articleWhyFromCrossrefMeta(claimSentence, crossref);
-        } else if (meta?.title && !pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
-          why = articleWhyFromCrossrefMeta(claimSentence, { ...meta, abstract: null });
+        } else if (hintMeta.title) {
+          why = articleWhyFromCrossrefMeta(claimSentence, { ...hintMeta, abstract: null });
         }
       }
-      if (!why && meta?.title?.trim() && !/^https?:\/\//i.test(meta.title)) {
-        why = articleWhyFromPickTitle(meta.title, claimSentence);
+      if (!why && hintMeta.title) {
+        why = articleWhyFromPickTitle(hintMeta.title, claimSentence);
       }
       return {
         ...pick,
         title,
         why: why.slice(0, 220),
-        citeHint: citeHintForArticleTitle(title, citationStyle, meta),
+        citeHint: citeHintForArticleTitle(title, citationStyle, hintMeta),
       };
     }),
   );
+  return enriched.filter((row): row is CitationArticlePick => row !== null);
 }
 
 export function articlePicksFromResearch(

@@ -1,5 +1,6 @@
 // SOP: coaching only, never generate submission text
 
+import { scholarlyArticleTitleOrNull } from "@/lib/flow-checks/citation-interstitial-title";
 import { lastNameToken } from "@/lib/flow-checks/reading-details";
 
 const META_TIMEOUT_MS = 5_000;
@@ -72,7 +73,8 @@ export function surnameFromCitationAuthor(raw: string): string {
 export function parseCitationPageMetaFromHtml(html: string): CitationPageMeta {
   const citationTitle = cleanCitationTitle(metaContent(html, "citation_title"));
   const ogTitle = cleanBrowsingTitle(metaContent(html, "og:title"));
-  const title = citationTitle ?? ogTitle ?? cleanBrowsingTitle(titleTag(html));
+  const rawTitle = citationTitle ?? ogTitle ?? cleanBrowsingTitle(titleTag(html));
+  const title = scholarlyArticleTitleOrNull(rawTitle);
   const authors = [
     ...allMetaContents(html, "citation_author"),
     ...(allMetaContents(html, "citation_author").length ? [] : allMetaContents(html, "author")),
