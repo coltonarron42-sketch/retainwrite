@@ -27,6 +27,13 @@ describe("Stage 1 source capture", () => {
     expect(messageHasSourceCue("Looks good, the topic is fine and I think I can start writing now.")).toBe(false);
   });
 
+  it("parses King author without parenthetical year in saved author", () => {
+    const line = 'Letter from Birmingham Jail by Martin Luther King Jr. (1963), https://example.com/mlk';
+    const rows = readingsFromSourcesMessage(line);
+    expect(rows[0]?.author).toBe("Martin Luther King Jr.");
+    expect(rows[0]?.year).toBe("1963");
+  });
+
   it("parses conversational readings are quoted by author (year) list", () => {
     const text =
       'The readings are "Civil Disobedience" by Henry David Thoreau (1849) and "Letter from Birmingham Jail" by Martin Luther King Jr. (1963).';

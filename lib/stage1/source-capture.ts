@@ -1,5 +1,5 @@
 import type { ProvidedReading } from "@/lib/assignment/schema";
-import { cleanCapturedAuthor } from "@/lib/stage1/author-cleanup";
+import { cleanCapturedAuthor, cleanCapturedTitle } from "@/lib/stage1/author-cleanup";
 import { linkIn } from "@/lib/stage1/confirm-reply";
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
@@ -17,6 +17,8 @@ export function messageHasSourceCue(text: string): boolean {
   if (/\bby\s+[A-Z][A-Za-z.'-]{1,40}(?:\s+and\s+[A-Z])?/i.test(t)) return true;
   if (/\b(1[89]\d{2}|20\d{2})\b/.test(t) && /\bby\b/i.test(t)) return true;
   if (/^\s*the readings are\b/i.test(t)) return true;
+  if (/^\s*my sources?\b/i.test(t)) return true;
+  if (/[A-Z][A-Za-z'-]+,\s*[A-Z]\.?\s*\(\s*(1[89]\d{2}|20\d{2})\s*\)/.test(t)) return true;
   return false;
 }
 
@@ -27,15 +29,64 @@ export function chunkLooksLikeSource(chunk: string): boolean {
   if (/["“][^"”]{3,}["”]\s+by\s+/i.test(text)) return true;
   if (/.+\sby\s+[A-Za-z].{2,}/i.test(text) && (YEAR.test(text) || /https?:\/\//i.test(text))) return true;
   if (/^\s*the readings are\b/i.test(text)) return true;
+  if (/^\s*my sources?\b/i.test(text)) return true;
+  if (/[A-Z][A-Za-z'-]+,\s*[A-Z]\.?\s*\(\s*(1[89]\d{2}|20\d{2})\s*\)/.test(text)) return true;
   return false;
+}
+
+function apaAuthorsFromLead(lead: string): string | null {
+  const trimmed = lead.trim().replace(/\s+&\s+/g, " and ");
+  const parts = trimmed.split(/\s+and\s+/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const formatOne = (chunk: string) => {
+    const m = chunk.match(/^([A-Za-z][A-Za-z' -]+),\s*((?:[A-Z]\.?\s*)+)$/);
+    if (!m) return chunk.trim();
+    return `${m[1]!.trim()} ${m[2]!.replace(/\s+/g, " ").trim()}`.trim();
+  };
+  if (parts.length === 1) return formatOne(parts[0]!);
+  return `${formatOne(parts[0]!)} and ${formatOne(parts[1]!)}`;
+}
+
+function parseApaBibliographyLine(withoutUrls: string): ProvidedReading | null {
+  const trimmed = withoutUrls.replace(/^(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?)\s*:\s*/i, "").trim();
+  const parenForm = trimmed.match(
+    /^(.+?)\s*\((1[89]\d{2}|20\d{2})\)(?:\.\s*(.+)|\s*$)/i,
+  );
+  if (!parenForm) return null;
+  const authorLead = parenForm[1]!.trim();
+  const year = parenForm[2]!;
+  const rest = (parenForm[3] ?? "").trim();
+  const author = apaAuthorsFromLead(authorLead);
+  if (!author) return null;
+  let title = rest;
+  if (title) {
+    const journalSplit = rest.match(/^(.+?)[.](?:\s+[A-Z][^,]+,\s*\d)/);
+    if (journalSplit) title = journalSplit[1]!.trim();
+    else title = rest.split(/[.!?]\s+/)[0]?.trim() ?? rest;
+    title = title.replace(/\?+$/, "").trim();
+  }
+  if (!title) title = authorLead.split(/\s+and\s+/i)[0]!.trim();
+  return {
+    title: cleanCapturedTitle(stripQuotes(title)) ?? stripQuotes(title),
+    author: cleanCapturedAuthor(author) ?? author,
+    year,
+    origin: "manual",
+  };
 }
 
 function parseOneSourceLine(line: string): ProvidedReading | null {
   const text = line.replace(/\s+/g, " ").trim();
-  if (!text || text.length < 4 || !chunkLooksLikeSource(text)) return null;
+  if (!text || text.length < 4) return null;
   const urls = [...text.matchAll(/https?:\/\/[^\s)]+/gi)].map((m) => m[0]!);
   const url = urls[0] ?? null;
   const withoutUrls = text.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ").trim();
+
+  const apa = parseApaBibliographyLine(withoutUrls);
+  if (apa) {
+    return { ...apa, url: url ?? undefined, extraUrls: urls.slice(1), origin: "manual" };
+  }
+
+  if (!chunkLooksLikeSource(text)) return null;
 
   const quotedBy = withoutUrls.match(
     /["“]([^"”]{3,})["”]\s+by\s+([^(]+?)(?:\s*\((1[89]\d{2}|20\d{2})\)|\s*,\s*(1[89]\d{2}|20\d{2})|\s*[,.]\s*(1[89]\d{2}|20\d{2})|\s*$)/i,
@@ -43,9 +94,24 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
   if (quotedBy) {
     const year = quotedBy[3] ?? quotedBy[4] ?? quotedBy[5];
     return {
-      title: stripQuotes(quotedBy[1]!),
+      title: cleanCapturedTitle(stripQuotes(quotedBy[1]!)) ?? stripQuotes(quotedBy[1]!),
       author: cleanCapturedAuthor(quotedBy[2]!.trim()) ?? undefined,
       year,
+      url: url ?? undefined,
+      extraUrls: urls.slice(1),
+      origin: "manual",
+    };
+  }
+
+  const titleByAuthorParen = withoutUrls.match(/^(.+?)\s+by\s+(.+?)\s*\((1[89]\d{2}|20\d{2})\)/i);
+  if (titleByAuthorParen) {
+    const title = stripQuotes(titleByAuthorParen[1]!.trim());
+    const author = cleanCapturedAuthor(titleByAuthorParen[2]!.trim()) ?? undefined;
+    const year = titleByAuthorParen[3];
+    return {
+      title: cleanCapturedTitle(title) ?? title,
+      author,
+      year: year?.toString(),
       url: url ?? undefined,
       extraUrls: urls.slice(1),
       origin: "manual",
@@ -58,7 +124,7 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     const author = cleanCapturedAuthor(titleByAuthor[2]!.trim()) ?? undefined;
     const year = titleByAuthor[3];
     return {
-      title,
+      title: cleanCapturedTitle(title) ?? title,
       author,
       year: year?.toString(),
       url: url ?? undefined,
@@ -103,8 +169,19 @@ export function splitSourceChunks(text: string): string[] {
   if (lines.length > 1) return lines;
 
   const oneLine = normalized.replace(/\s+/g, " ").trim();
-  const conversational = oneLine.replace(/^.*?\breadings are\s+/i, "").replace(/[.!?]+$/, "").trim();
+  const conversational = oneLine
+    .replace(/^(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are)\s*:?\s*/i, "")
+    .replace(/[.!?]+$/, "")
+    .trim();
   const base = conversational.length >= 8 ? conversational : oneLine;
+
+  const apaAnd = base
+    .split(/\s+and\s+(?=[A-Z][A-Za-z' -]+,\s*[A-Z])/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (apaAnd.length > 1 && apaAnd.every((chunk) => parseApaBibliographyLine(chunk.replace(/https?:\/\/\S+/gi, " ").trim()))) {
+    return apaAnd;
+  }
 
   const quotedSources = [...base.matchAll(/["“][^"”]+["”]\s+by\s+[^"“”]*(?:\([^)]+\))?[^"“”]*(?=(?:\s+and\s+["“]|$))/gi)].map(
     (m) => m[0]!.trim(),
