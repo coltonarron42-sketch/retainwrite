@@ -43,7 +43,10 @@ import {
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
-import { createSerialSentenceSaveQueue } from "@/lib/drafting/serial-section-sentence-save";
+import {
+  createSerialSentenceSaveQueue,
+  draftTextAfterSentenceCommit,
+} from "@/lib/drafting/serial-section-sentence-save";
 import { sentencesFromStoredProse } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
@@ -761,11 +764,17 @@ export function DraftingStage({
       setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
       return;
     }
-    setDraft("");
     setDecline(false);
     const queue = sentenceSaveQueueRef.current;
     if (!queue) return;
     const result = await queue.enqueue(sectionKey, sentence, []);
+    setDraft((current) =>
+      draftTextAfterSentenceCommit({
+        attemptedSentence: sentence,
+        draftInBox: current,
+        result,
+      }),
+    );
     if (!result.ok) return;
     if (!result.skipped) {
       boxTouched.current = true;
