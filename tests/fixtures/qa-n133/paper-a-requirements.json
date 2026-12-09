@@ -1,4 +1,10 @@
 {
+  "topic": {
+    "value": "Are placebo trials in depression treatment studies ethical?",
+    "source": "extracted",
+    "confirmed": true,
+    "confidence": 0.8
+  },
   "course": {
     "value": "PSYD33H3S - Current Topics in Clinical Psychology (University of Toronto Scarborough)",
     "source": "extracted",
@@ -16,27 +22,5 @@
     "confirmed": true,
     "confidence": 0.8
   },
-  "providedReadings": {
-    "value": [
-      {
-        "title": "Cadesky, E. (2001). Are placebo-controlled studies ethical in psychiatric research? McGill Journal of Medicine, 6, 56-60.",
-        "origin": "manual"
-      },
-      {
-        "title": "Elliott, C., & Weijer, C. (1995). Cruel and unusual treatment. Saturday Night, 31-34.",
-        "origin": "manual"
-      },
-      {
-        "title": "Glaros, A.G. (2001). A Comment on La Vaque and Rossiter. Applied Psychophysiology Biofeedback, 26, 61-71.",
-        "origin": "manual"
-      },
-      {
-        "title": "La Vaque, T.J., & Rossiter, T. (2001). The ethical use of placebo controls in clinical research: the Declaration of Helsinki. Applied Psychophysiology Biofeedback, 26, 23-37.",
-        "origin": "manual"
-      }
-    ],
-    "source": "student_edited",
-    "confirmed": true,
-    "confidence": 0.8
-  }
+  "providedReadings": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }
 }

@@ -23,7 +23,11 @@ import { soleNumberedTopicChoice } from "@/lib/assignment/paper-title";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, isGenericSourceRequirement, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
-import { assignmentSectionsFromRequirements, kindOfSection } from "@/lib/stage1/assignment-sections";
+import {
+  assignmentSectionsFromRequirements,
+  isReadbackRequirementLine,
+  kindOfSection,
+} from "@/lib/stage1/assignment-sections";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
 import { NOT_STATED } from "@/lib/stage1/summary-card";
 
@@ -300,6 +304,12 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
+function listSentence(prefix: string, items: string[]): string {
+  const body = joinList(items.map((s) => s.replace(/\s+/g, " ").trim().replace(/[.;]+$/, "")).filter(Boolean));
+  if (!body) return "";
+  return /[?!]$/.test(body) ? `${prefix}${body}` : `${prefix}${body}.`;
+}
+
 const SAID_BACK = [
   "course",
   "instructor",
@@ -521,7 +531,7 @@ function readBackParasRaw(
       ? readbackSections(view, [...p.mustInclude, ...sectionTitles])
       : readbackSections(view, p.mustInclude);
     const sectionsLine = listedAsSections
-      ? `The paper's sections are ${joinList(sectionTitles)}.`
+      ? listSentence("The paper's sections are ", sectionTitles)
       : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
     const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
@@ -593,6 +603,7 @@ export function readbackMustIncludeItem(item: string): boolean {
   if (/^(?:explain|describe|discuss|analyze|write|argue)\s+how\b/i.test(t)) return false;
   if (isFormatRequirementPhrase(t)) return false;
   if (isStrongAnswerTaskPhrase(t)) return false;
+  if (isReadbackRequirementLine(t)) return false;
   return true;
 }
 

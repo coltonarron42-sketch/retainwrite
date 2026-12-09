@@ -321,12 +321,19 @@ function slug(title: string): string {
     .slice(0, 32);
 }
 
-function skipCoachingSectionLabel(title: string): boolean {
-  if (/^at least\b/i.test(title)) return true;
-  if (/\b(?:paraphrase|summary|direct quotation|quotation)\b/i.test(title) && /\b(?:speech|writing|analyzing)\b/i.test(title)) {
+/** Sheet requirement lines that are not coaching sections or strong-answer readings (QA n=133 C). */
+export function isReadbackRequirementLine(title: string): boolean {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (!t) return true;
+  if (/^at least\b/i.test(t)) return true;
+  if (/\b(?:paraphrase|summary|direct quotation|quotation)\b/i.test(t) && /\b(?:speech|writing|analyzing)\b/i.test(t)) {
     return true;
   }
   return false;
+}
+
+function skipCoachingSectionLabel(title: string): boolean {
+  return isReadbackRequirementLine(title);
 }
 
 export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: boolean }): PaperSectionPlan[] {

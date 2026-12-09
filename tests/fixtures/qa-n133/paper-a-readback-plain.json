@@ -1,0 +1,11 @@
+{
+  "ask": "You are writing a position paper that answers the prompt: Are placebo trials in depression treatment studies ethical?",
+  "mustInclude": [
+    "Cadesky, E. (2001). Are placebo-controlled studies ethical in psychiatric research? McGill Journal of Medicine, 6, 56-60.",
+    "Elliott, C., & Weijer, C. (1995). Cruel and unusual treatment. Saturday Night, 31-34.",
+    "Glaros, A.G. (2001). A Comment on La Vaque and Rossiter. Applied Psychophysiology Biofeedback, 26, 61-71.",
+    "La Vaque, T.J., & Rossiter, T. (2001). The ethical use of placebo controls in clinical research: the Declaration of Helsinki. Applied Psychophysiology Biofeedback, 26, 23-37.",
+    "title page with the paper number and title"
+  ],
+  "graded": []
+}
