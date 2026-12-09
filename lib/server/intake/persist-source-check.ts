@@ -1,28 +1,18 @@
 import "server-only";
 
+import { sourceTextCacheKey, type SourceTextCache } from "@/lib/flow-checks/source-text";
 import {
-  readSourceTextCacheFromSaves,
-  sourceTextCacheKey,
-  type SourceTextCache,
-} from "@/lib/flow-checks/source-text";
+  applySourceCheckTitlesToReadings,
+  mergeSourceTextCacheWithResults,
+} from "@/lib/intake/reading-source-check-sync";
+import type { ProvidedReading } from "@/lib/assignment/schema";
 import type { IntakeSourceCheckCache, IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import { intakeSourceCheckCacheKey, normalizeIntakeSourceCheckCache } from "@/lib/intake/source-check-types";
 import type { IntakeSourceCheckResult } from "@/lib/intake/source-check";
 import type { createClient } from "@/lib/supabase/server";
+import { readSourceTextCacheFromSaves } from "@/lib/flow-checks/source-text";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
-
-function mergeSourceTextFromResults(
-  prior: SourceTextCache | null,
-  results: IntakeSourceCheckResult[],
-): SourceTextCache {
-  const next: SourceTextCache = { ...(prior ?? {}) };
-  for (const row of results) {
-    if (row.entry.status !== "readable_full" || !row.text?.trim()) continue;
-    next[row.entry.cacheTitle] = row.text.replace(/\s+/g, " ").trim().slice(0, 120_000);
-  }
-  return next;
-}
 
 function mergeCheckCache(prior: IntakeSourceCheckCache | null, entries: IntakeSourceCheckEntry[]): IntakeSourceCheckCache {
   const byUrl = { ...(prior?.byUrl ?? {}) };
@@ -58,13 +48,43 @@ export async function loadIntakeSourcePersistState(
   };
 }
 
+async function syncAssignmentReadingTitlesFromChecks(
+  supabase: Supabase,
+  paperId: string,
+  userId: string,
+  checkCache: IntakeSourceCheckCache,
+): Promise<void> {
+  const { data: row } = await supabase
+    .from("assignments")
+    .select("requirements")
+    .eq("paper_id", paperId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!row?.requirements || typeof row.requirements !== "object") return;
+  const requirements = row.requirements as Record<string, unknown>;
+  const field = requirements.providedReadings as { value?: ProvidedReading[] } | undefined;
+  const readings = field?.value ?? [];
+  if (!readings.length) return;
+  const cleaned = applySourceCheckTitlesToReadings(readings, checkCache.byUrl);
+  if (JSON.stringify(cleaned) === JSON.stringify(readings)) return;
+  const nextField = { ...(field ?? {}), value: cleaned };
+  await supabase
+    .from("assignments")
+    .update({
+      requirements: { ...requirements, providedReadings: nextField, providedSources: nextField },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("paper_id", paperId)
+    .eq("user_id", userId);
+}
+
 export async function persistIntakeSourceCheckResults(
   supabase: Supabase,
   input: { paperId: string; userId: string; results: IntakeSourceCheckResult[] },
 ): Promise<void> {
   const prior = await loadIntakeSourcePersistState(supabase, input.paperId, input.userId);
   const checkCache = mergeCheckCache(prior.checks, input.results.map((r) => r.entry));
-  const sourceText = mergeSourceTextFromResults(prior.sourceText, input.results);
+  const sourceText = mergeSourceTextCacheWithResults(prior.sourceText, input.results, checkCache, prior.checks);
   const now = new Date().toISOString();
   await supabase.from("paper_autosaves").upsert(
     [
@@ -87,4 +107,5 @@ export async function persistIntakeSourceCheckResults(
     ],
     { onConflict: "paper_id,field_key" },
   );
+  await syncAssignmentReadingTitlesFromChecks(supabase, input.paperId, input.userId, checkCache);
 }

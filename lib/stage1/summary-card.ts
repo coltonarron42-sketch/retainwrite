@@ -6,6 +6,12 @@
  */
 import type { AssignmentRequirements, CitationStyle, LengthValue } from "@/lib/assignment/schema";
 import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
+import {
+  hostPathLabelForUrl,
+  intakeSourceCheckDisplayLabel,
+  isRejectedIntakeSourceLabel,
+} from "@/lib/intake/source-check-label";
+import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import { assignmentSectionsFromRequirements, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 
 export const SUMMARY_CARD_EYEBROW = "Here's what we found";
@@ -95,7 +101,24 @@ export function normalizeSummaryCardTitle(title: string): string {
   });
 }
 
-export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
+function summarySourceTitle(row: {
+  title?: string | null;
+  url?: string | null;
+}, check?: IntakeSourceCheckEntry): string {
+  if (check) return intakeSourceCheckDisplayLabel(check);
+  const title = (row.title ?? "").replace(/\s+/g, " ").trim();
+  if (title && !isRejectedIntakeSourceLabel(title)) return title;
+  const url = row.url?.trim();
+  if (url && /^https?:\/\//i.test(url)) return hostPathLabelForUrl(url);
+  return title;
+}
+
+export function summaryCardFacts(
+  req: AssignmentRequirements,
+  sheetText = "",
+  namedSections?: string[] | null,
+  intakeSourceChecks?: IntakeSourceCheckEntry[] | null,
+): SummaryCardFacts {
   const topic = req.topic.value?.trim();
   const prompt = req.promptQuestion.value?.trim();
   const fromSheet = paperTitleFromAssignmentSheet(sheetText, topic || prompt || "");
@@ -115,12 +138,19 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
   const readingRows = req.providedReadings.value ?? [];
   const studentSaved = readingRows.filter((row) => row.origin === "manual");
   const sourceRows = studentSaved.length ? studentSaved : readingRows;
-  const sources = sourceRows.map((row) => ({
-    title: (row.title ?? "").replace(/\s+/g, " ").trim(),
-    author: row.author?.trim() || null,
-    year: row.year?.trim() || null,
-    url: row.url?.trim() && /^https?:\/\//i.test(row.url.trim()) ? row.url.trim() : null,
-  })).filter((row) => row.title);
+  const checksByUrl = Object.fromEntries((intakeSourceChecks ?? []).map((entry) => [entry.url, entry]));
+  const sources = sourceRows
+    .map((row) => {
+      const url = row.url?.trim() && /^https?:\/\//i.test(row.url.trim()) ? row.url.trim() : null;
+      const title = summarySourceTitle(row, url ? checksByUrl[url] : undefined);
+      return {
+        title,
+        author: row.author?.trim() || null,
+        year: row.year?.trim() || null,
+        url,
+      };
+    })
+    .filter((row) => row.title);
 
   return {
     title,

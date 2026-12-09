@@ -34,6 +34,15 @@ describe("Stage 1 source capture", () => {
     expect(rows[0]?.year).toBe("1963");
   });
 
+  it("never uses a sources lead-in as the reading title", () => {
+    const text =
+      "I read these sources: https://pmc.ncbi.nlm.nih.gov/articles/PMC123/ and one more thing.";
+    const rows = readingsFromSourcesMessage(text);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.url).toMatch(/PMC123/);
+    expect(rows[0]?.title ?? "").not.toMatch(/I read these sources/i);
+  });
+
   it("parses conversational readings are quoted by author (year) list", () => {
     const text =
       'The readings are "Civil Disobedience" by Henry David Thoreau (1849) and "Letter from Birmingham Jail" by Martin Luther King Jr. (1963).';

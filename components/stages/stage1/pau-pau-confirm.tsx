@@ -48,6 +48,7 @@ import {
   rulesClassify,
 } from "@/lib/stage1/confirm-reply";
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
+import { applySourceCheckTitlesToReadings } from "@/lib/intake/reading-source-check-sync";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { IntakeSourcePdfUploads } from "@/components/stages/stage1/intake-source-pdf-uploads";
 import { intakeSourceCheckBusyLine } from "@/lib/intake/source-check-copy";
@@ -169,21 +170,20 @@ export function PauPauConfirm({
     });
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetch(`/api/papers/${paperId}/assignment/readings`, {
+  async function refetchIntakeSourceChecks() {
+    const data = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "list_checks" }),
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { checks?: IntakeSourceCheckEntry[] } | null) => {
-        if (!cancelled && data?.checks?.length) mergeIntakeSourceChecks(data.checks);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => null)) as { checks?: IntakeSourceCheckEntry[] } | null;
+    if (data && Array.isArray(data.checks)) setIntakeSourceChecks(data.checks);
+  }
+
+  useEffect(() => {
+    void refetchIntakeSourceChecks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperId]);
   const turnsRef = useRef(turns);
   const reqRef = useRef(requirements);
@@ -286,8 +286,22 @@ export function PauPauConfirm({
       body: JSON.stringify({ action: "save", readings: list }),
     })
       .then((res) => res.json())
-      .catch(() => null)) as { paras?: string[]; sourceChecks?: IntakeSourceCheckEntry[] } | null;
+      .catch(() => null)) as {
+      paras?: string[];
+      sourceChecks?: IntakeSourceCheckEntry[];
+      readings?: ProvidedReading[];
+    } | null;
     if (data?.sourceChecks?.length) mergeIntakeSourceChecks(data.sourceChecks);
+    const savedReadings = data?.readings ?? list;
+    const byUrl = Object.fromEntries((data?.sourceChecks ?? []).map((row) => [row.url, row]));
+    const titled = applySourceCheckTitlesToReadings(savedReadings, byUrl);
+    if (JSON.stringify(titled) !== JSON.stringify(reqRef.current.providedReadings.value ?? [])) {
+      const readingsField = markFieldConfirmed(reqRef.current.providedReadings, { value: titled });
+      const synced = { ...reqRef.current, providedReadings: readingsField, providedSources: readingsField };
+      reqRef.current = synced;
+      onChange(synced);
+    }
+    await refetchIntakeSourceChecks();
     return data?.paras ?? [];
   }
 
@@ -297,7 +311,7 @@ export function PauPauConfirm({
     return persistReadingsList(list);
   }
 
-  function mergeSourcesFromText(text: string) {
+  async function mergeSourcesFromText(text: string) {
     let captured = readingsFromSourcesMessage(text);
     if (!captured.length) captured = readingsMentionedInStudentText(text);
     if (!captured.length) return;
@@ -307,7 +321,7 @@ export function PauPauConfirm({
       const changed = captured.some((row) => row.author || row.year || row.url);
       if (!changed) return;
     }
-    persistReadingsList(list);
+    await persistReadingsList(list);
   }
 
   /** Asks Pau already made once: she doesn't repeat them every turn (the topic is the exception). */
@@ -367,7 +381,7 @@ export function PauPauConfirm({
     setPasteHeld(false);
 
     if (messageHasSourceCue(text) && readingsFromSourcesMessage(text).length >= 1) {
-      mergeSourcesFromText(text);
+      await mergeSourcesFromText(text);
     }
 
     // The sheet named no sections. A list they type is saved on the session, not on the card.
@@ -450,7 +464,7 @@ export function PauPauConfirm({
           return;
         }
       }
-      mergeSourcesFromText(text);
+      await mergeSourcesFromText(text);
       // A link while Pau is asking for sources: check it and keep it.
       const url = currentAsk === "sources" ? linkIn(text) : null;
       if (url) {
@@ -466,6 +480,7 @@ export function PauPauConfirm({
           check?: IntakeSourceCheckEntry;
         } | null;
         if (sc?.check) mergeIntakeSourceChecks([sc.check]);
+        await refetchIntakeSourceChecks();
         await addReading({
           url,
           title: sc?.check?.cacheTitle,
@@ -563,6 +578,7 @@ export function PauPauConfirm({
     } catch {
       push({ role: "pau", paras: [clarifyingAsk(liveAsk)] });
     } finally {
+      if (messageHasSourceCue(text) || linkIn(text)) void refetchIntakeSourceChecks();
       setReplying(false);
       setReplyStatus("Thinking…");
     }
@@ -672,6 +688,7 @@ export function PauPauConfirm({
         .then((res) => res.json())
         .catch(() => null)) as { paras?: string[]; check?: IntakeSourceCheckEntry } | null;
       if (sc?.check) mergeIntakeSourceChecks([sc.check]);
+      await refetchIntakeSourceChecks();
       await addReading({
         url: linkUrl,
         title: sc?.check?.cacheTitle,
@@ -769,18 +786,13 @@ export function PauPauConfirm({
           Paste is in the conversation. It goes into the assignment and does not move you on.
         </p>
       ) : null}
-      {confirmLabel !== BEGIN_COACHING ? (
-        <IntakeSourcePdfUploads
-          entries={intakeSourceChecks}
-          busy={busy}
-          onUpload={uploadPdfForSourceUrl}
-        />
-      ) : null}
+      <IntakeSourcePdfUploads entries={intakeSourceChecks} busy={busy} onUpload={uploadPdfForSourceUrl} />
       {confirmLabel === BEGIN_COACHING && ask !== "topic" ? (
         <AssignmentSummaryCard
           requirements={requirements}
           sheetText={sheetText}
           namedSections={namedTitles}
+          intakeSourceChecks={intakeSourceChecks}
           onConfirm={onConfirm}
           confirming={confirming}
           confirmLabel={confirmLabel}
