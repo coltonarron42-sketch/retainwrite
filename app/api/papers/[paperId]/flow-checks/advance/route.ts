@@ -22,6 +22,7 @@ import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { loadPaperPortal } from "@/lib/papers/load";
+import { sourceTextCacheKey } from "@/lib/flow-checks/source-text";
 import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowFormatting } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
@@ -106,8 +107,23 @@ export async function POST(request: Request, ctx: Ctx) {
       .eq("user_id", user.id)
       .maybeSingle();
     const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
-    const formatting = buildFormattingForPortal(portal, studentName);
+    const { formatting, sourceTextCache } = await buildFormattingForPortal(portal, studentName, {
+      saves: saves ?? [],
+      paperId,
+      userId: user.id,
+    });
     await writeFlowFormatting(paperId, user.id, formatting);
+    await supabase.from("paper_autosaves").upsert(
+      {
+        paper_id: paperId,
+        user_id: user.id,
+        field_key: sourceTextCacheKey(paperId),
+        draft_text: JSON.stringify(sourceTextCache),
+        submitted: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "paper_id,field_key" },
+    );
     progress = confirmFormatting(completeFinalPass(progress));
   } else if (body.action === "final_pass_done") {
     progress = completeFinalPass(progress);

@@ -15,16 +15,27 @@ import type { BibliographyEntry, FlowFormattingResult } from "@/lib/flow-checks/
 import type { FlowAnalysis, FlowChecksProgress, FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
 
 export type ClientFormattingSummary = {
-  bibliography: BibliographyEntry[];
   missingDetails: string[];
   insertedCount: number;
+  uncertainCitations: NonNullable<FlowFormattingResult["uncertainCitations"]>;
+  formatSummary: string[];
+  readingTitles: string[];
 };
 
 export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
+  const readingTitles = [
+    ...new Set([
+      ...result.insertedCitations.map((row) => row.readingTitle),
+      ...result.missingDetails,
+      ...result.bibliography.map((row) => row.readingTitle),
+    ]),
+  ];
   return {
-    bibliography: result.bibliography,
     missingDetails: result.missingDetails,
     insertedCount: result.insertedCitations.length,
+    uncertainCitations: result.uncertainCitations ?? [],
+    formatSummary: result.formatSummary ?? [],
+    readingTitles,
   };
 }
 
@@ -63,7 +74,10 @@ export function buildFlowSessionView(input: {
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
   if (phase === "formatting_result") {
-    base.message = "Formatted paper is ready to download.";
+    const applied = input.formatting?.formatSummary?.length
+      ? input.formatting.formatSummary.join(" ")
+      : "Formatted paper is ready to download.";
+    base.message = applied;
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);

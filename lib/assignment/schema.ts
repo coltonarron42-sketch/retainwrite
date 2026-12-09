@@ -89,6 +89,9 @@ export const providedReadingSchema = z.object({
   title: z.string().optional(),
   url: z.string().optional(),
   notes: z.string().optional(),
+  author: z.string().optional(),
+  year: z.string().optional(),
+  extraUrls: z.array(z.string()).optional(),
   origin: providedSourceOriginSchema.optional(),
   provenance: provenanceSchema.optional(),
 });

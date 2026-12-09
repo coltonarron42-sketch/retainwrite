@@ -43,7 +43,7 @@ import {
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
-import { commitSentence } from "@/lib/drafting/sentences";
+import { commitSentence, sentencesFromStoredProse } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
@@ -262,7 +262,7 @@ export function DraftingStage({
               if (!row.fieldKey.startsWith("draft:") || row.fieldKey.endsWith(":wip")) continue;
               const key = row.fieldKey.slice("draft:".length);
               if (focusSection && key === focusSection) continue;
-              if (!next[key]?.length && row.text.trim()) next[key] = row.text.split("\n").filter(Boolean);
+              if (!next[key]?.length && row.text.trim()) next[key] = sentencesFromStoredProse(row.text);
             }
             return next;
           });

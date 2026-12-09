@@ -204,7 +204,7 @@ export async function POST(_request: Request, ctx: Ctx) {
     .maybeSingle();
   const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
   if (portal) {
-    const corpus = citationAuditCorpusForGrade({ portal, studentName });
+    const corpus = await citationAuditCorpusForGrade({ portal, studentName });
     snapshot = { ...snapshot, citationAudit: runCitationAudit(corpus) };
   }
 

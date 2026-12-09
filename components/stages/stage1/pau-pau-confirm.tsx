@@ -47,6 +47,8 @@ import {
   clarifyingAsk,
   rulesClassify,
 } from "@/lib/stage1/confirm-reply";
+import { readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
+import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 
 type Props = {
   paperId: string;
@@ -227,19 +229,35 @@ export function PauPauConfirm({
     onTurns(next);
   }
 
-  function addReading(reading: ProvidedReading) {
+  function persistReadingsList(list: ProvidedReading[]) {
     const req = reqRef.current;
-    const list = [...(req.providedReadings.value ?? []), reading];
     const field = markFieldConfirmed(req.providedReadings, { value: list });
     const next = { ...req, providedReadings: field, providedSources: field };
     reqRef.current = next;
     onChange(next);
-    // Keep it on the saved assignment so a reload doesn't ask again.
     void fetch(`/api/papers/${paperId}/assignment/readings`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "save", readings: list }),
     }).catch(() => undefined);
+  }
+
+  function addReading(reading: ProvidedReading) {
+    const req = reqRef.current;
+    const list = mergeProvidedReadings(req.providedReadings.value ?? [], [reading]);
+    persistReadingsList(list);
+  }
+
+  function mergeSourcesFromText(text: string) {
+    const captured = readingsMentionedInStudentText(text);
+    if (!captured.length) return;
+    const req = reqRef.current;
+    const list = mergeProvidedReadings(req.providedReadings.value ?? [], captured);
+    if (list.length === (req.providedReadings.value ?? []).length) {
+      const changed = captured.some((row) => row.author || row.year || row.url);
+      if (!changed) return;
+    }
+    persistReadingsList(list);
   }
 
   /** Asks Pau already made once: she doesn't repeat them every turn (the topic is the exception). */
@@ -359,6 +377,22 @@ export function PauPauConfirm({
       );
     }
     try {
+      if (currentAsk === "sources") {
+        const captured = readingsFromSourcesMessage(text);
+        if (captured.length >= 1) {
+          const req = reqRef.current;
+          const list = mergeProvidedReadings(req.providedReadings.value ?? [], captured);
+          persistReadingsList(list);
+          const after = new Set(dismissed).add("sources");
+          push({
+            role: "pau",
+            paras: ["Nice — I saved those sources with the details you gave.", followUp(after)],
+            skip: "sources",
+          });
+          return;
+        }
+      }
+      mergeSourcesFromText(text);
       // A link while Pau is asking for sources: check it and keep it.
       const url = currentAsk === "sources" ? linkIn(text) : null;
       if (url) {

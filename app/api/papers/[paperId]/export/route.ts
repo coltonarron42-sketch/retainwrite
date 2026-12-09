@@ -52,7 +52,15 @@ export async function GET(request: Request, ctx: Ctx) {
     if (!formatted?.paper) {
       return NextResponse.json({ error: "Formatted export not ready" }, { status: 404 });
     }
-    const fresh = buildFormattingForPortal(portal, studentName);
+    const { data: saves } = await supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", user.id);
+    const { formatting: fresh } = await buildFormattingForPortal(portal, studentName, {
+      saves: saves ?? [],
+      paperId,
+    });
     const paper = formattedExportPaper(formatted, fresh);
     const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
     const type =

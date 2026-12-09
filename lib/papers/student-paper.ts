@@ -19,17 +19,30 @@ export type StudentPaper = {
   doubleSpaced?: boolean;
   /** Times New Roman in Word when assignment rules request it. */
   timesNewRoman?: boolean;
+  fontSizePt?: number;
+  pageNumbers?: boolean;
+  mlaHeading?: boolean;
+  omitSectionHeadings?: boolean;
+  referenceTitle?: string;
+  referenceLines?: string[];
   sections: StudentSection[];
 };
 
-export function formattingOptionsFromRules(rules: string[] | null | undefined): {
+export function formattingOptionsFromRules(
+  rules: string[] | null | undefined,
+  citationStyle?: string | null,
+): {
   doubleSpaced: boolean;
   timesNewRoman: boolean;
+  fontSizePt: number;
 } {
   const blob = (rules ?? []).join(" ").toLowerCase();
+  const style = (citationStyle ?? "").toUpperCase();
+  const styleLayout = style.includes("APA") || style.includes("MLA");
   return {
-    doubleSpaced: /double[\s-]?spaced|double[\s-]?spacing/.test(blob),
-    timesNewRoman: /\btimes\s+new\s+roman\b/.test(blob) || /\btimes\s+roman\b/.test(blob),
+    doubleSpaced: /double[\s-]?spaced|double[\s-]?spacing/.test(blob) || styleLayout,
+    timesNewRoman: /\btimes\s+new\s+roman\b/.test(blob) || /\btimes\s+roman\b/.test(blob) || styleLayout,
+    fontSizePt: /\b12\s*pt\b|\b12[\s-]?point\b/.test(blob) || styleLayout ? 12 : 11,
   };
 }
 
@@ -127,6 +140,9 @@ export function studentPaperFromSaved(input: {
   drafts: Record<string, string | null | undefined>;
   /** Export: never substitute locked idea sentences for missing autosaves. */
   studentSavedOnly?: boolean;
+  omitSkeletonHeadings?: boolean;
+  referenceTitle?: string;
+  referenceLines?: string[];
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
@@ -150,13 +166,17 @@ export function studentPaperFromSaved(input: {
   }
   const title = (input.title ?? "").replace(/\s+/g, " ").trim() || "Untitled paper";
   const studentName = (input.studentName ?? "").replace(/\s+/g, " ").trim();
-  const layout = formattingOptionsFromRules(input.formattingRules);
+  const citationStyle = input.citationStyle?.trim() || null;
+  const layout = formattingOptionsFromRules(input.formattingRules, citationStyle);
+  const styleUp = (citationStyle ?? "").toUpperCase();
+  const apa = styleUp.includes("APA");
+  const mla = styleUp.includes("MLA");
   return {
     title,
     studentName: studentName || null,
     course: input.course?.trim() || null,
     due: input.due?.trim() || null,
-    citationStyle: input.citationStyle?.trim() || null,
+    citationStyle,
     titlePage: needsTitlePage({
       formattingRules: input.formattingRules,
       citationStyle: input.citationStyle,
@@ -164,6 +184,12 @@ export function studentPaperFromSaved(input: {
     }),
     doubleSpaced: layout.doubleSpaced,
     timesNewRoman: layout.timesNewRoman,
+    fontSizePt: layout.fontSizePt,
+    pageNumbers: apa || mla,
+    mlaHeading: mla,
+    omitSectionHeadings: input.omitSkeletonHeadings ?? false,
+    referenceTitle: input.referenceTitle,
+    referenceLines: input.referenceLines,
     sections,
   };
 }
@@ -176,11 +202,13 @@ function xmlEscape(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function paragraph(text: string, paper: StudentPaper, bold = false): string {
+function paragraph(text: string, paper: StudentPaper, opts?: { bold?: boolean; center?: boolean }): string {
   const pPr: string[] = [];
   if (paper.doubleSpaced) pPr.push('<w:spacing w:line="480" w:lineRule="auto"/>');
+  if (opts?.center) pPr.push('<w:jc w:val="center"/>');
   const rPrParts: string[] = [];
-  if (bold) rPrParts.push("<w:b/>");
+  if (opts?.bold) rPrParts.push("<w:b/>");
+  if (paper.fontSizePt) rPrParts.push(`<w:sz w:val="${paper.fontSizePt * 2}"/>`);
   if (paper.timesNewRoman) {
     rPrParts.push(
       '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>',
@@ -192,37 +220,66 @@ function paragraph(text: string, paper: StudentPaper, bold = false): string {
   return `${pOpen}${run}</w:p>`;
 }
 
+function bodyParagraphs(text: string, paper: StudentPaper): string[] {
+  const chunks = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  if (chunks.length <= 1) return [paragraph(text, paper)];
+  return chunks.map((chunk) => paragraph(chunk, paper));
+}
+
 /** A .docx whose body is the student's text. No extra prose. */
 export function studentDocx(paper: StudentPaper): Uint8Array {
   const blocks: string[] = [];
-  if (paper.titlePage) {
-    blocks.push(paragraph(paper.title, paper, true));
+  if (paper.mlaHeading && !paper.titlePage) {
     if (paper.studentName) blocks.push(paragraph(paper.studentName, paper));
     if (paper.course) blocks.push(paragraph(paper.course, paper));
     if (paper.due) blocks.push(paragraph(paper.due, paper));
-    if (paper.citationStyle) blocks.push(paragraph(paper.citationStyle, paper));
+    blocks.push(paragraph("", paper));
+    blocks.push(paragraph(paper.title, paper, { bold: true, center: true }));
+    blocks.push(paragraph("", paper));
+  } else if (paper.titlePage) {
+    blocks.push(paragraph(paper.title, paper, { bold: true, center: true }));
+    if (paper.studentName) blocks.push(paragraph(paper.studentName, paper));
+    if (paper.course) blocks.push(paragraph(paper.course, paper));
+    if (paper.due) blocks.push(paragraph(paper.due, paper));
     blocks.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
   } else {
-    blocks.push(paragraph(paper.title, paper, true));
+    blocks.push(paragraph(paper.title, paper, { bold: true }));
   }
   for (const section of paper.sections) {
-    blocks.push(paragraph(section.title, paper, true));
-    blocks.push(paragraph(section.text, paper));
+    if (!paper.omitSectionHeadings) blocks.push(paragraph(section.title, paper, { bold: true }));
+    blocks.push(...bodyParagraphs(section.text, paper));
   }
+  if (paper.referenceTitle && paper.referenceLines?.length) {
+    blocks.push(paragraph("", paper));
+    blocks.push(paragraph(paper.referenceTitle, paper, { bold: true, center: true }));
+    for (const line of paper.referenceLines) blocks.push(paragraph(line, paper));
+  }
+  const footer = paper.pageNumbers
+    ? '<w:footerReference w:type="default" r:id="rId2"/>'
+    : "";
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${footer}</w:sectPr></w:body></w:document>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
-  const wordRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const wordRels = paper.pageNumbers
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`
+    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
-  return zipSync({
+  const footerXml = paper.pageNumbers
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
+    : null;
+  const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(contentTypes),
     "_rels/.rels": strToU8(rels),
     "word/document.xml": strToU8(document),
     "word/_rels/document.xml.rels": strToU8(wordRels),
-  });
+  };
+  if (footerXml) files["word/footer1.xml"] = strToU8(footerXml);
+  return zipSync(files);
 }
 
 function pdfEscape(value: string): string {
@@ -280,21 +337,32 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   const push = (text: string) => {
     lines.push(...wrapLine(text));
   };
-  if (paper.titlePage) {
+  if (paper.mlaHeading && !paper.titlePage) {
+    if (paper.studentName) push(paper.studentName);
+    if (paper.course) push(paper.course);
+    if (paper.due) push(paper.due);
+    lines.push("");
+    push(paper.title);
+    lines.push("");
+  } else if (paper.titlePage) {
     push(paper.title);
     lines.push("");
     if (paper.studentName) push(paper.studentName);
     if (paper.course) push(paper.course);
     if (paper.due) push(paper.due);
-    if (paper.citationStyle) push(paper.citationStyle);
     lines.push("\f");
   } else {
     push(paper.title);
     lines.push("");
   }
   for (const section of paper.sections) {
-    push(section.title);
+    if (!paper.omitSectionHeadings) push(section.title);
     if (section.text) push(section.text);
+    lines.push("");
+  }
+  if (paper.referenceTitle && paper.referenceLines?.length) {
+    push(paper.referenceTitle);
+    for (const line of paper.referenceLines) push(line);
     lines.push("");
   }
   const pages: string[][] = [[]];
