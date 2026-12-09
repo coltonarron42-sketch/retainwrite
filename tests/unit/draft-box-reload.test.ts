@@ -62,7 +62,7 @@ describe("typed draft text survives a reload", () => {
     expect(stage).toContain('const boxSection = focusSection || plan[index]?.key || "section"');
     expect(stage).toContain("sectionContentKey(focusSection");
     expect(stage).toContain("draftBoxText(lockedSeed, savedContent)");
-    expect(stage).toContain('focusSection ? "" : boxSeed');
+    expect(stage).toMatch(/focusSection \? "" : lockedSeed \? "" : boxSeed/);
     expect(stage).toContain("draftWipKey(focusSection)");
     expect(stage).toContain("committedSectionText");
     expect(portal).toContain("paperDraftsFromRows");

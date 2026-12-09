@@ -82,24 +82,38 @@ export function nextSentenceStoreForSectionSave(input: {
   fullPlainText: string;
 }): SectionSentenceStore {
   let store = parseSectionSentenceStore(input.existingStoreRaw);
-  if (!store && input.proseBeforeSave.trim()) {
-    store = sentenceStoreFromLegacyPlainText(input.proseBeforeSave);
+  const before = savedSectionText(input.proseBeforeSave);
+  if (!store && before.trim()) {
+    store = sentenceStoreFromLegacyPlainText(before);
   }
   if (!store) store = emptySentenceStore();
 
-  const fullPlainText = savedSectionText(input.fullPlainText);
+  const incoming = savedSectionText(input.fullPlainText);
   const commitText = input.sentenceCommit?.text?.trim();
-  if (commitText) {
-    if (proseEndsWithCommittedSentence(input.proseBeforeSave, commitText)) {
-      return reconcileSentenceStoreWithPlainText(store, fullPlainText);
-    }
-    const appended = appendSentenceRecord(store, {
+  if (!commitText) {
+    return reconcileSentenceStoreWithPlainText(store, incoming);
+  }
+
+  const ordered = store.sentences.slice().sort((a, b) => a.order - b.order);
+  const lastStored = ordered.at(-1)?.text;
+  const alreadyCommitted =
+    proseEndsWithCommittedSentence(before, commitText) || lastStored === commitText;
+  if (!alreadyCommitted) {
+    store = appendSentenceRecord(store, {
       text: commitText,
       sourceIdeaIds: input.sentenceCommit?.sourceIdeaIds,
     });
-    return reconcileSentenceStoreWithPlainText(appended, fullPlainText);
   }
-  return reconcileSentenceStoreWithPlainText(store, fullPlainText);
+  const storeProse = sectionPlainTextFromSentenceStore(store);
+  const commitComplete =
+    !commitText ||
+    proseEndsWithCommittedSentence(incoming, commitText) ||
+    incoming.includes(commitText);
+  const useStoreProse =
+    Boolean(before && incomingDroppedPriorSentences(before, incoming)) ||
+    Boolean(commitText && !commitComplete);
+  const prose = useStoreProse ? storeProse : incoming || storeProse;
+  return reconcileSentenceStoreWithPlainText(store, prose);
 }
 
 /**
@@ -116,18 +130,13 @@ export function persistedSectionProseForSave(input: {
   const incoming = savedSectionText(input.fullPlainText);
   const commit = input.sentenceCommit?.text?.trim();
   if (!commit) return incoming;
-
-  const before = savedSectionText(input.proseBeforeSave);
-  const store =
-    parseSectionSentenceStore(input.existingStoreRaw) ??
-    (before.trim() ? sentenceStoreFromLegacyPlainText(before) : emptySentenceStore());
-  const storeProse = sectionPlainTextFromSentenceStore(store);
-  const prior = before || storeProse;
-
-  if (prior && incomingDroppedPriorSentences(prior, incoming)) {
-    return proseEndsWithCommittedSentence(prior, commit) ? prior : `${prior} ${commit}`;
-  }
-  return incoming;
+  const store = nextSentenceStoreForSectionSave({
+    existingStoreRaw: input.existingStoreRaw,
+    proseBeforeSave: input.proseBeforeSave,
+    sentenceCommit: input.sentenceCommit,
+    fullPlainText: input.fullPlainText,
+  });
+  return sectionPlainTextFromSentenceStore(store);
 }
 
 /** After section prose changes (e.g. flow-checks fix), refresh records without losing stable ids/links. */
