@@ -7,6 +7,7 @@ import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { resolveReaderMode } from "@/lib/auth/reader-mode";
 import { clearDemoSession, getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
+import { requirementsWithTrustedInstructor } from "@/lib/assignment/instructor";
 import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { coerceDueDate } from "@/lib/papers/funding";
@@ -44,8 +45,8 @@ export async function POST(request: Request, ctx: Ctx) {
     );
   }
 
-  const requirements = gate.requirements;
-  const policy = requirements.aiPolicy.value;
+  let assignmentSheetText = "";
+  const policy = gate.requirements.aiPolicy.value;
   if (
     (policy === "forbidden" || policy === "restricted") &&
     !body.aiPolicyAck
@@ -59,7 +60,6 @@ export async function POST(request: Request, ctx: Ctx) {
     );
   }
 
-  let assignmentSheetText = "";
   if (hasSupabaseConfig()) {
     const supabaseForSheet = await createClient();
     const {
@@ -76,6 +76,7 @@ export async function POST(request: Request, ctx: Ctx) {
     }
   }
 
+  const requirements = requirementsWithTrustedInstructor(gate.requirements, assignmentSheetText);
   const topicRaw = requirements.topic.value || requirements.promptQuestion.value || "";
   const derivedTitle = paperTitleFromAssignmentSheet(assignmentSheetText, topicRaw) || null;
   const paperPatch = {

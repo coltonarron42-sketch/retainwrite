@@ -55,20 +55,7 @@ import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
-import { splitSentences } from "@/lib/text/sentences";
 import { wordCount } from "@/lib/utils";
-
-function preferSavedSectionProse(prev: string, incoming: string): string {
-  const a = savedSectionText(prev);
-  const b = savedSectionText(incoming);
-  if (!b) return a;
-  if (!a) return b;
-  const ac = splitSentences(a).length || (a ? 1 : 0);
-  const bc = splitSentences(b).length || 1;
-  if (bc > ac) return b;
-  if (bc < ac) return a;
-  return b.length > a.length ? b : a;
-}
 
 type Props = {
   paperId: string;
@@ -256,7 +243,7 @@ export function DraftingStage({
     if (!focusSection) return;
     boxTouched.current = false;
     const saved = savedSectionText(typeof savedContent === "string" ? savedContent : savedDrafts[focusSection]);
-    setCommittedSectionText((prev) => preferSavedSectionProse(prev, saved));
+    setCommittedSectionText(saved);
     setDraft("");
     setClosingOffer(false);
     setSuppressPrompts(false);
@@ -287,10 +274,7 @@ export function DraftingStage({
             const wip = drafts.find((row) => row.fieldKey === draftWipKey(focusSection));
             if (wip) setDraft(savedSectionText(wip.text));
             const content = drafts.find((row) => row.fieldKey === sectionContentKey(focusSection));
-            if (content) {
-              const server = savedSectionText(content.text);
-              setCommittedSectionText((prev) => preferSavedSectionProse(prev, server));
-            }
+            if (content) setCommittedSectionText(savedSectionText(content.text));
           }
         })
         .catch(() => undefined);

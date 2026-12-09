@@ -15,32 +15,27 @@ import {
 import { savedSectionText } from "@/lib/papers/student-paper";
 import { splitSentences } from "@/lib/text/sentences";
 
-function sentenceCount(text: string): number {
-  const prose = savedSectionText(text);
-  if (!prose.trim()) return 0;
-  const parts = splitSentences(prose);
-  return parts.length || 1;
-}
-
-/** Prefer the prose variant that keeps more committed sentences (never shrink on autosave). */
-export function pickSafestSectionProse(...candidates: string[]): string {
-  const normalized = candidates.map((c) => savedSectionText(c)).filter((c) => c.trim());
-  if (!normalized.length) return "";
-  return normalized.reduce((best, next) => {
-    const bc = sentenceCount(best);
-    const nc = sentenceCount(next);
-    if (nc > bc) return next;
-    if (nc < bc) return best;
-    return next.length > best.length ? next : best;
-  });
-}
-
 export function sectionKeyFromContentFieldKey(fieldKey: string): string | null {
   if (!fieldKey.startsWith("draft:") || fieldKey.endsWith(":wip") || fieldKey.endsWith(":sentences")) {
     return null;
   }
   const sectionKey = fieldKey.slice("draft:".length);
   return sectionKey || null;
+}
+
+function sentenceParts(text: string): string[] {
+  const prose = savedSectionText(text);
+  if (!prose.trim()) return [];
+  const parts = splitSentences(prose);
+  return parts.length ? parts : [prose];
+}
+
+/** True when incoming prose omits at least one sentence already saved in `prior`. */
+export function incomingDroppedPriorSentences(prior: string, incoming: string): boolean {
+  const priorSents = sentenceParts(prior);
+  if (!priorSents.length) return false;
+  const inc = savedSectionText(incoming);
+  return priorSents.some((s) => !inc.includes(s));
 }
 
 export function reconcileSentenceStoreWithPlainText(
@@ -92,8 +87,7 @@ export function nextSentenceStoreForSectionSave(input: {
   }
   if (!store) store = emptySentenceStore();
 
-  const storeProse = sectionPlainTextFromSentenceStore(store);
-  const fullPlainText = pickSafestSectionProse(storeProse, input.proseBeforeSave, input.fullPlainText);
+  const fullPlainText = savedSectionText(input.fullPlainText);
   const commitText = input.sentenceCommit?.text?.trim();
   if (commitText) {
     if (proseEndsWithCommittedSentence(input.proseBeforeSave, commitText)) {
@@ -108,29 +102,32 @@ export function nextSentenceStoreForSectionSave(input: {
   return reconcileSentenceStoreWithPlainText(store, fullPlainText);
 }
 
-/** Plain `draft:{section}` text to persist: never drop sentences the store already committed. */
+/**
+ * Plain `draft:{section}` text to persist.
+ * Full saves (no sentenceCommit) store `fullPlainText` as sent.
+ * sentenceCommit saves may only append when the client dropped earlier sentences.
+ */
 export function persistedSectionProseForSave(input: {
   existingStoreRaw: string | null | undefined;
   proseBeforeSave: string;
   fullPlainText: string;
   sentenceCommit?: SentenceCommitInput | null;
 }): string {
+  const incoming = savedSectionText(input.fullPlainText);
+  const commit = input.sentenceCommit?.text?.trim();
+  if (!commit) return incoming;
+
+  const before = savedSectionText(input.proseBeforeSave);
   const store =
     parseSectionSentenceStore(input.existingStoreRaw) ??
-    (input.proseBeforeSave.trim() ? sentenceStoreFromLegacyPlainText(input.proseBeforeSave) : emptySentenceStore());
+    (before.trim() ? sentenceStoreFromLegacyPlainText(before) : emptySentenceStore());
   const storeProse = sectionPlainTextFromSentenceStore(store);
-  let merged = pickSafestSectionProse(storeProse, input.proseBeforeSave, input.fullPlainText);
-  const commit = input.sentenceCommit?.text?.trim();
-  if (commit && !proseEndsWithCommittedSentence(merged, commit)) {
-    merged = merged ? `${merged} ${commit}` : commit;
+  const prior = before || storeProse;
+
+  if (prior && incomingDroppedPriorSentences(prior, incoming)) {
+    return proseEndsWithCommittedSentence(prior, commit) ? prior : `${prior} ${commit}`;
   }
-  const updated = nextSentenceStoreForSectionSave({
-    existingStoreRaw: input.existingStoreRaw,
-    proseBeforeSave: input.proseBeforeSave,
-    sentenceCommit: input.sentenceCommit,
-    fullPlainText: merged,
-  });
-  return sectionPlainTextFromSentenceStore(updated) || merged;
+  return incoming;
 }
 
 /** After section prose changes (e.g. flow-checks fix), refresh records without losing stable ids/links. */

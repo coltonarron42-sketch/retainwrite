@@ -97,7 +97,10 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
   const rubricCount = req.rubricCriteria.value?.length ?? 0;
   const citeNote = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])]
     .find((x) => /works cited|references(?: page| list)?|bibliography/i.test(x));
-  const sources = (req.providedReadings.value ?? []).map((row) => ({
+  const readingRows = req.providedReadings.value ?? [];
+  const studentSaved = readingRows.filter((row) => row.origin === "manual");
+  const sourceRows = studentSaved.length ? studentSaved : readingRows;
+  const sources = sourceRows.map((row) => ({
     title: (row.title ?? "").replace(/\s+/g, " ").trim(),
     author: row.author?.trim() || null,
     year: row.year?.trim() || null,
