@@ -10,8 +10,79 @@ import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { readingNamedInSentence, sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
 import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
-import { extractInTextCitations } from "@/lib/pau-grade/citation-audit";
+import { extractInTextCitations, type ParsedInTextCitation } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+
+function citationStyleIsMla(citationStyle: string | null | undefined): boolean {
+  return (citationStyle ?? "").toUpperCase().includes("MLA");
+}
+
+/** MLA parentheticals: (Author 12), (Lincoln), (Civil Disobedience 4), (Thoreau 5; King 3). */
+export function extractMlaParentheticalCitations(bodyText: string): ParsedInTextCitation[] {
+  const out: ParsedInTextCitation[] = [];
+  const seen = new Set<string>();
+  const push = (cite: ParsedInTextCitation) => {
+    const key = `${cite.authorKey ?? ""}|${cite.titleInCite ?? ""}|${cite.year ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(cite);
+  };
+  for (const match of bodyText.matchAll(/\(([^)]+)\)/g)) {
+    const inner = match[1]?.trim() ?? "";
+    if (!inner || inner.length > 160) continue;
+    if (/\b(19|20)\d{2}\b/.test(inner)) continue;
+    for (const part of inner.split(/\s*;\s*/)) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const authorPage = piece.match(/^([A-Z][A-Za-z.' -]{0,58}?)(?:\s+(\d{1,4}))?$/);
+      if (!authorPage) continue;
+      const name = authorPage[1]!.trim();
+      const words = name.split(/\s+/);
+      if (words.length > 5) continue;
+      const authorKey = name
+        .toLowerCase()
+        .replace(/[^a-z]/g, "")
+        .slice(0, 40);
+      if (words.length >= 2 && words.every((w) => /^[A-Z]/.test(w))) {
+        push({
+          display: `(${piece})`,
+          authorKey: null,
+          year: null,
+          titleInCite: name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+        });
+      } else {
+        push({ display: `(${piece})`, authorKey, year: null });
+      }
+    }
+  }
+  return out;
+}
+
+function mlaCitationInstanceCount(paperText: string): number {
+  let n = 0;
+  for (const match of paperText.matchAll(/\(([^)]+)\)/g)) {
+    const inner = match[1]?.trim() ?? "";
+    if (!inner || inner.length > 160 || /\b(19|20)\d{2}\b/.test(inner)) continue;
+    for (const part of inner.split(/\s*;\s*/)) {
+      const piece = part.trim();
+      if (/^[A-Z][A-Za-z.' -]{0,58}?(?:\s+\d{1,4})?$/.test(piece)) n += 1;
+    }
+  }
+  return n;
+}
+
+function allInTextCitations(paperText: string, citationStyle?: string | null): ParsedInTextCitation[] {
+  const out = [...extractInTextCitations(paperText)];
+  if (!citationStyleIsMla(citationStyle)) return out;
+  const seen = new Set(out.map((c) => `${c.authorKey}|${c.titleInCite}|${c.year}`));
+  for (const cite of extractMlaParentheticalCitations(paperText)) {
+    const key = `${cite.authorKey}|${cite.titleInCite}|${cite.year}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cite);
+  }
+  return out;
+}
 
 export type CitationCoachInput = {
   sentence: string;
@@ -56,7 +127,10 @@ export function requiredCitationMinimum(
   return requiredInTextCitationMinimum(requirements, assignmentText) ?? requiredSourceCountMinimum(requirements);
 }
 
-export function countInTextCitations(paperText: string): number {
+export function countInTextCitations(paperText: string, citationStyle?: string | null): number {
+  if (citationStyleIsMla(citationStyle)) {
+    return mlaCitationInstanceCount(paperText) + extractInTextCitations(paperText).length;
+  }
   return extractInTextCitations(paperText).length;
 }
 
@@ -73,9 +147,13 @@ export function sourceCountGapMessage(required: number, found: number): string {
   return `The assignment asks for at least ${required} sources, and I see ${found} distinct ${noun} cited in your draft so far — that's about ${need} more at minimum. Want help finding sources to cite?`;
 }
 
-export function countDistinctSourcesCited(paperText: string, readings: SavedReading[]): number {
+export function countDistinctSourcesCited(
+  paperText: string,
+  readings: SavedReading[],
+  citationStyle?: string | null,
+): number {
   const used = new Set<string>();
-  const cites = extractInTextCitations(paperText);
+  const cites = allInTextCitations(paperText, citationStyle);
   const citeAuthors = new Set(cites.map((c) => c.authorKey).filter(Boolean) as string[]);
   for (const reading of readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
@@ -95,9 +173,23 @@ export function countDistinctSourcesCited(paperText: string, readings: SavedRead
   return used.size;
 }
 
+function authorSurnameInSentence(sentence: string, reading: SavedReading): boolean {
+  const meta = readingAuthorYear(reading);
+  if (!meta?.author) return false;
+  const chunks = meta.author.split(/\s*&\s*|\s+and\s+|,\s*/i);
+  for (const chunk of chunks) {
+    const last = chunk.trim().split(/\s+/).pop()?.replace(/[^A-Za-z'-]/g, "") ?? "";
+    if (last.length >= 4 && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(sentence)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** True when the sentence is tied to this reading via title, author, or overlapping source text. */
 export function confirmedSourceMatch(sentence: string, reading: SavedReading, sourceTexts: Map<string, string>): boolean {
   if (readingNamedInSentence(sentence, reading)) return true;
+  if (authorSurnameInSentence(sentence, reading)) return true;
   const body = sourceTexts.get(reading.title) ?? "";
   if (!body.trim()) return false;
   return (
@@ -137,10 +229,15 @@ export function passageSnippetFromSource(sentence: string, sourceBody: string, m
   return null;
 }
 
+export function sentenceHasMlaCitation(sentence: string, citationStyle?: string | null): boolean {
+  if (!citationStyleIsMla(citationStyle)) return false;
+  return extractMlaParentheticalCitations(sentence).length > 0;
+}
+
 /** Coaching line after a saved draft sentence; null when Pau should stay quiet. */
 export function draftCitationCoachMessage(input: CitationCoachInput): string | null {
   const sentence = input.sentence.replace(/\s+/g, " ").trim();
-  if (!sentence || sentenceHasParentheticalCitation(sentence)) return null;
+  if (!sentence || sentenceHasParentheticalCitation(sentence) || sentenceHasMlaCitation(sentence, input.citationStyle)) return null;
   if (shouldSkipCitation(sentence) || isStudentOpinionSentence(sentence)) return null;
   const paperText = input.paperText ?? sentence;
   const shared = new Set<string>();
@@ -172,10 +269,14 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
   return `That sounds like it comes from ${title}. Consider citing it — want help?`;
 }
 
-export function sectionTracksSourcesWithoutCitations(sectionText: string, sourceTexts: Map<string, string>): boolean {
+export function sectionTracksSourcesWithoutCitations(
+  sectionText: string,
+  sourceTexts: Map<string, string>,
+  citationStyle?: string | null,
+): boolean {
   const text = sectionText.replace(/\s+/g, " ").trim();
   if (!text || sentenceHasParentheticalCitation(text)) return false;
-  if (extractInTextCitations(text).length > 0) return false;
+  if (allInTextCitations(text, citationStyle).length > 0) return false;
   for (const body of sourceTexts.values()) {
     if (!body.trim()) continue;
     if (stemOverlapHits(text, body) >= 9 || distinctivePhraseMatch(text, body)) return true;

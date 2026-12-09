@@ -3,20 +3,9 @@ import "server-only";
 import { buildCitationCoachingFlags } from "@/lib/flow-checks/citation-coaching-flags";
 import { orderFlowFlags } from "@/lib/flow-checks/progress";
 import type { FlowAnalysis, LocatedSentence } from "@/lib/flow-checks/types";
-import { sourceTextCacheKey, sourceTextMap, type SourceTextCache } from "@/lib/flow-checks/source-text";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
-
-function readSourceTextCache(saves: { field_key?: string | null; draft_text?: string | null }[], paperId: string): SourceTextCache | null {
-  const key = sourceTextCacheKey(paperId);
-  const row = saves.find((r) => r.field_key === key);
-  if (!row?.draft_text) return null;
-  try {
-    return JSON.parse(row.draft_text) as SourceTextCache;
-  } catch {
-    return null;
-  }
-}
+import { resolveSourceTextsForCoaching } from "@/lib/server/flow-checks/resolve-source-texts";
 
 export async function attachCitationCoachingToAnalysis(input: {
   analysis: FlowAnalysis;
@@ -29,7 +18,11 @@ export async function attachCitationCoachingToAnalysis(input: {
   const portal = await loadPaperPortal(input.userId, input.paperId);
   if (!portal) return input.analysis;
   const readings = readingsFromRequirements(portal.requirements);
-  const sourceTexts = sourceTextMap(readSourceTextCache(input.saves, input.paperId));
+  const sourceTexts = await resolveSourceTextsForCoaching({
+    paperId: input.paperId,
+    readings,
+    saves: input.saves,
+  });
   const paperText = Object.values(input.drafts).join("\n\n");
   const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
   const citationFlags = buildCitationCoachingFlags({

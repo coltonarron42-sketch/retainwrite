@@ -3,11 +3,14 @@ import {
   citationCountGapMessage,
   countInTextCitations,
   draftCitationCoachMessage,
+  extractMlaParentheticalCitations,
   passageSnippetFromSource,
   requiredInTextCitationMinimum,
   requiredSourceCountMinimum,
+  sentenceHasMlaCitation,
   sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
+import { mergeUploadedReadingBodies, sourceTextMap } from "@/lib/flow-checks/source-text";
 import { buildCitationCoachingFlags } from "@/lib/flow-checks/citation-coaching-flags";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
@@ -144,5 +147,41 @@ describe("citation coaching", () => {
     const text =
       "Placebo trials raise ethics questions (Smith, 2020). King argued for change (King, 1963). Another point (Jones, 2019).";
     expect(countInTextCitations(text)).toBe(3);
+  });
+
+  it("counts MLA parenthetical citations for Papers B and C", () => {
+    for (const cite of ["(Thoreau 5)", "(King 3)", "(Lincoln)", "(Civil Disobedience 4)"]) {
+      expect(extractMlaParentheticalCitations(`Text here ${cite}.`).length).toBeGreaterThanOrEqual(1);
+    }
+    const body = "A (Thoreau 5). B (King 3). C (Lincoln). D (Civil Disobedience 4). E (Thoreau 5; King 3).";
+    expect(countInTextCitations(body, "MLA 9")).toBe(6);
+    expect(sentenceHasMlaCitation("He honored them (Lincoln).", "MLA 9")).toBe(true);
+  });
+
+  it("nudges placebo claims when source text comes from paper_context uploads, not flow cache", () => {
+    const title = "Are placebo-controlled studies ethical in psychiatric research?";
+    const uploaded =
+      "Placebo controls protect internal validity but raise consent concerns. Using placebos in psychiatric research raises ethical concerns about informed consent and deception.";
+    const sourceTexts = sourceTextMap(
+      mergeUploadedReadingBodies({
+        readings: [{ title, author: "Cadesky", year: "2001" }],
+        cache: null,
+        uploaded: [{ title, text: uploaded }],
+      }),
+    );
+    expect(sourceTexts.size).toBe(1);
+    for (const sentence of [
+      "Placebo controls protect internal validity but raise consent concerns.",
+      "Using placebos in psychiatric research raises ethical concerns about informed consent and deception.",
+    ]) {
+      expect(
+        draftCitationCoachMessage({
+          sentence,
+          readings: [{ title, author: "Cadesky", year: "2001" }],
+          sourceTexts,
+          citationStyle: "APA 7",
+        }),
+      ).toMatch(/cite|citeable|good place/i);
+    }
   });
 });

@@ -10,6 +10,7 @@ import {
   requiredInTextCitationMinimum,
   requiredSourceCountMinimum,
   sectionTracksSourcesWithoutCitations,
+  sentenceHasMlaCitation,
   sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
 import { resolveReadingForSentence, shouldSkipCitation } from "@/lib/flow-checks/citation-claims";
@@ -33,7 +34,7 @@ export function buildCitationCoachingFlags(input: {
   const anchor = input.sentences[0];
   const citeRequired = requiredInTextCitationMinimum(input.requirements, input.assignmentText ?? "");
   if (citeRequired && anchor) {
-    const found = countInTextCitations(input.paperText);
+    const found = countInTextCitations(input.paperText, input.citationStyle);
     if (found < citeRequired) {
       const msg = citationCountGapMessage(citeRequired, found);
       if (msg) {
@@ -50,7 +51,7 @@ export function buildCitationCoachingFlags(input: {
   } else {
     const sourceRequired = requiredSourceCountMinimum(input.requirements);
     if (sourceRequired && anchor) {
-      const found = countDistinctSourcesCited(input.paperText, input.readings);
+      const found = countDistinctSourcesCited(input.paperText, input.readings, input.citationStyle);
       if (found < sourceRequired) {
         const msg = sourceCountGapMessage(sourceRequired, found);
         if (msg) {
@@ -72,7 +73,7 @@ export function buildCitationCoachingFlags(input: {
     sectionText.set(row.sectionKey, `${sectionText.get(row.sectionKey) ?? ""} ${row.text}`.trim());
   }
   for (const [sectionKey, text] of sectionText) {
-    if (!sectionTracksSourcesWithoutCitations(text, input.sourceTexts)) continue;
+    if (!sectionTracksSourcesWithoutCitations(text, input.sourceTexts, input.citationStyle)) continue;
     const first = input.sentences.find((row) => row.sectionKey === sectionKey);
     if (!first) continue;
     flags.push({
@@ -93,7 +94,14 @@ export function buildCitationCoachingFlags(input: {
   for (const row of input.sentences) {
     if (claimFlags >= MAX_CLAIM_FLAGS) break;
     const sentence = row.text.replace(/\s+/g, " ").trim();
-    if (!sentence || sentenceHasParentheticalCitation(sentence) || shouldSkipCitation(sentence)) continue;
+    if (
+      !sentence ||
+      sentenceHasParentheticalCitation(sentence) ||
+      sentenceHasMlaCitation(sentence, input.citationStyle) ||
+      shouldSkipCitation(sentence)
+    ) {
+      continue;
+    }
     const next = input.sentences.find(
       (s) => s.sectionKey === row.sectionKey && s.sentenceIndex === row.sentenceIndex + 1,
     );

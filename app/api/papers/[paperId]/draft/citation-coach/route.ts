@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { draftCitationCoachMessage } from "@/lib/coaching/citation-coaching";
-import { sourceTextCacheKey, sourceTextMap, type SourceTextCache } from "@/lib/flow-checks/source-text";
 import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
+import { resolveSourceTextsForCoaching } from "@/lib/server/flow-checks/resolve-source-texts";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -49,24 +49,18 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("paper_id", paperId)
     .eq("user_id", user.id);
 
-  const cacheKey = sourceTextCacheKey(paperId);
-  const cacheRow = (saves ?? []).find((row) => row.field_key === cacheKey);
-  let cache: SourceTextCache | null = null;
-  if (cacheRow?.draft_text) {
-    try {
-      cache = JSON.parse(cacheRow.draft_text) as SourceTextCache;
-    } catch {
-      cache = null;
-    }
-  }
-
   const drafts = paperDraftsFromRows(saves ?? []);
   const paperText = Object.values(drafts).join("\n\n");
   const readings = readingsFromRequirements(portal.requirements);
+  const sourceTexts = await resolveSourceTextsForCoaching({
+    paperId,
+    readings,
+    saves: saves ?? [],
+  });
   const message = draftCitationCoachMessage({
     sentence: body.sentence,
     readings,
-    sourceTexts: sourceTextMap(cache),
+    sourceTexts,
     citationStyle: portal.requirements?.citationStyle?.value ?? null,
     sourceIdeaIds: body.sourceIdeaIds,
     paperText,
