@@ -16,7 +16,52 @@ type CrossrefWork = {
   published?: { "date-parts"?: number[][] };
   "published-print"?: { "date-parts"?: number[][] };
   abstract?: string;
+  DOI?: string;
+  URL?: string;
+  resource?: { primary?: { URL?: string } };
+  link?: { URL?: string }[];
 };
+
+function normalizeUrlForMatch(raw: string): string {
+  try {
+    const u = new URL(raw.trim());
+    u.hash = "";
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    const path = u.pathname.replace(/\/$/, "") || "/";
+    const search = u.search;
+    return `${u.protocol}//${host}${path}${search}`.toLowerCase();
+  } catch {
+    return raw.trim().toLowerCase().replace(/\/$/, "");
+  }
+}
+
+function normalizeDoiValue(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//, "");
+}
+
+function workUrls(work: CrossrefWork): string[] {
+  const out: string[] = [];
+  if (work.URL) out.push(work.URL);
+  if (work.resource?.primary?.URL) out.push(work.resource.primary.URL);
+  for (const row of work.link ?? []) {
+    if (row.URL) out.push(row.URL);
+  }
+  return out;
+}
+
+export function crossrefWorkMatchesPickUrl(work: CrossrefWork, pickUrl: string): boolean {
+  const pickNorm = normalizeUrlForMatch(pickUrl);
+  const pickDoi = doiFromUrl(pickUrl);
+  const workDoi = work.DOI ? normalizeDoiValue(work.DOI) : null;
+  if (pickDoi && workDoi && normalizeDoiValue(pickDoi) === workDoi) return true;
+  for (const candidate of workUrls(work)) {
+    if (normalizeUrlForMatch(candidate) === pickNorm) return true;
+  }
+  return false;
+}
 
 function stripJatsAbstract(raw: string | undefined): string | null {
   if (!raw?.trim()) return null;
@@ -126,20 +171,11 @@ export async function searchCrossrefByUrl(
     options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   );
   const items = payload?.message?.items ?? [];
-  let host = "";
-  try {
-    host = new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    /* ignore */
-  }
   for (const item of items) {
-    const meta = workToMeta(item);
-    if (!meta) continue;
-    if (!host) return meta;
-    const blob = `${meta.title ?? ""}`.toLowerCase();
-    if (blob.includes(host.split(".")[0]!)) return meta;
+    if (!crossrefWorkMatchesPickUrl(item, url)) continue;
+    return workToMeta(item);
   }
-  return items[0] ? workToMeta(items[0]) : null;
+  return null;
 }
 
 export async function fetchCrossrefMetadataForUrl(

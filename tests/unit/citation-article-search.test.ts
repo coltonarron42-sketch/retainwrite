@@ -106,6 +106,20 @@ describe("citation article search", () => {
     expect(fetchCrossref).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps bare URL fallback when Crossref returns no matching work", async () => {
+    const bareUrl = "https://www.sciencedirect.com/science/article/pii/S0123456789";
+    const fetchMeta = vi.fn().mockResolvedValue(null);
+    const fetchCrossref = vi.fn().mockResolvedValue(null);
+    const picks = await enrichCitationArticlePicks(
+      [{ title: bareUrl, url: bareUrl, why: "", citeHint: "Add the author" }],
+      "APA 7",
+      { fetchMeta, fetchCrossref, claimSentence: "Placebo trials raise consent issues." },
+    );
+    expect(picks[0]!.title).toBe(bareUrl);
+    expect(picks[0]!.why).toBe("");
+    expect(picks[0]!.citeHint).toMatch(/author/i);
+  });
+
   it("leaves why empty when JSON why is missing (title + link only)", () => {
     const picks = mergeArticlePicks({
       sources: [{ title: "CDC page", url: "https://www.cdc.gov/placebo" }],
