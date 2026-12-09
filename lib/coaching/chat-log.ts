@@ -464,6 +464,7 @@ export function pasteOffers(entries: ChatLogEntry[], stage: 1 | 2): PasteOffer[]
   for (let i = 0; i < entries.length; i++) {
     const reply = entries[i]!;
     if (reply.who !== "you" || !isConfirmReply(reply)) continue;
+    if (stage === 1 && isQuickConfirm(reply.text)) continue;
     let pau: ChatLogEntry | null = null;
     let student: ChatLogEntry | null = null;
     for (let j = i - 1; j >= 0; j--) {

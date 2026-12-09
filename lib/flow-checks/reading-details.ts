@@ -36,6 +36,7 @@ export function normalizeSavedReading(row: ProvidedReading | SavedReading): Save
       : [];
   const blob = `${title} ${notes ?? ""}`;
   const parsed = literalAuthorFromSaved({ title, url, notes });
+  const origin = "origin" in row ? row.origin ?? null : null;
   return {
     title: title || (url ? url : "Untitled source"),
     url,
@@ -43,6 +44,7 @@ export function normalizeSavedReading(row: ProvidedReading | SavedReading): Save
     author: author || parsed?.author || null,
     year: year || parsed?.year || null,
     extraUrls,
+    origin,
   };
 }
 

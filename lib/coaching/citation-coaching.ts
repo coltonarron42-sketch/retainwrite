@@ -14,8 +14,8 @@ import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
 import { extractInTextCitations, type ParsedInTextCitation } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { scholarlyArticleTitleOrNull } from "@/lib/flow-checks/citation-interstitial-title";
-import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
+import { sourceDisplayTitle } from "@/lib/intake/source-check-label";
+import { normalizeIntakeSourceUrl, sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
 import { sameWork } from "@/lib/stage1/readings";
 
 function citationStyleIsMla(citationStyle: string | null | undefined): boolean {
@@ -96,6 +96,8 @@ export type CitationCoachInput = {
   citationStyle: string | null;
   sourceIdeaIds?: string[];
   paperText?: string;
+  /** Source-check cache titles keyed by normalized URL. Display only. */
+  intakeChecksByUrl?: Record<string, { url: string; cacheTitle: string }>;
 };
 
 /** In-text citation minimum from rubric or sheet wording only (not source count). */
@@ -237,38 +239,14 @@ export function confirmedSourceMatch(
   return score >= minScore || distinctive || Boolean(passage);
 }
 
-export function coachTitlePresentation(title: string): string {
-  const base = title.replace(/\s+/g, " ").trim();
-  if (!base) return title;
-  if (base !== base.toLowerCase() && /[A-Z]/.test(base)) return base;
-  if (base !== base.toLowerCase()) return base;
-  if (base.length <= 24 && /[?!]\s*$/.test(base)) {
-    return base.charAt(0).toUpperCase() + base.slice(1);
-  }
-  const cap = (word: string) =>
-    word
-      .split("-")
-      .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : part))
-      .join("-");
-  return base
-    .split(/\s+/)
-    .map((word, index) => {
-      if (!word) return word;
-      const lower = word.toLowerCase();
-      if (index > 0 && lower.length <= 3 && /^(of|in|on|the|and|for|a|an|to)$/.test(lower)) return lower;
-      return cap(lower);
-    })
-    .join(" ");
-}
-
-export function coachDisplayTitleForReading(reading: SavedReading): string {
-  const stripped = reading.title
-    .replace(/\s+by\s+.+$/i, "")
-    .trim()
-    .replace(/[.:,;…]+\s*$/g, "")
-    .trim();
-  const scholarly = scholarlyArticleTitleOrNull(stripped) ?? stripped;
-  return coachTitlePresentation(scholarly);
+export function coachDisplayTitleForReading(
+  reading: SavedReading,
+  intakeChecksByUrl?: Record<string, { url: string; cacheTitle: string }>,
+): string {
+  const stripped = reading.title.replace(/\s+by\s+.+$/i, "").trim();
+  const url = reading.url?.trim();
+  const check = url ? intakeChecksByUrl?.[normalizeIntakeSourceUrl(url)] : undefined;
+  return sourceDisplayTitle({ title: stripped, url, cacheTitle: check?.cacheTitle });
 }
 
 export function comesFromCitationCoachLine(title: string): string {
@@ -340,7 +318,7 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
   const body = sourceBodyForReading(reading, input.sourceTexts);
   const snippet = body ? passageSnippetFromSource(sentence, body) : null;
   const cite = inTextCitationForReading(reading, input.citationStyle);
-  const title = coachDisplayTitleForReading(reading);
+  const title = coachDisplayTitleForReading(reading, input.intakeChecksByUrl);
   if (snippet && cite) {
     return `That's citeable — it lines up with ${title}. From your source: "${snippet}" You could support it with something like ${cite}. Want help working that in?`;
   }

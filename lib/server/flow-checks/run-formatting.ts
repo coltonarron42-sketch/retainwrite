@@ -46,6 +46,7 @@ export function readingsFromRequirements(requirements: AssignmentRequirements | 
         author: row.author,
         year: row.year,
         extraUrls: row.extraUrls,
+        origin: row.origin,
       }),
     );
   }
@@ -80,8 +81,9 @@ export async function buildFormattingForPortal(
   const confirmRaw = saves.find((row) => row.field_key === CONFIRM_CHAT_FIELD)?.draft_text;
   const confirmTurns = parseConfirmTurns(confirmRaw ?? null);
   const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+  const savedSources = readingsFromRequirements(portal.requirements);
   let readings = backfillReadingsFromContext({
-    readings: readingsFromRequirements(portal.requirements),
+    readings: savedSources,
     assignmentText,
     confirmTurns,
   });
@@ -139,6 +141,8 @@ export async function buildFormattingForPortal(
     })),
     drafts: portal.drafts,
     readings,
+    savedSources,
+    intakeChecksByUrl,
     sourceTexts: sourceTextMap(loaded, readings),
     citationOverrides: input?.citationOverrides,
     readingDetailPatches: input?.readingDetailPatches,

@@ -34,6 +34,7 @@ export function buildCitationCoachingFlags(input: {
   citationStyle: string | null;
   requirements: AssignmentRequirements | null;
   assignmentText?: string;
+  intakeChecksByUrl?: Record<string, { url: string; cacheTitle: string }>;
 }): FlowFlag[] {
   const flags: FlowFlag[] = [];
   const anchor = input.sentences[0];
@@ -119,6 +120,7 @@ export function buildCitationCoachingFlags(input: {
         sourceTexts: input.sourceTexts,
         citationStyle: input.citationStyle,
         paperText,
+        intakeChecksByUrl: input.intakeChecksByUrl,
       });
       if (!coach) continue;
       const claimSentenceKey = `${row.sectionKey}:${sentence.toLowerCase()}`;

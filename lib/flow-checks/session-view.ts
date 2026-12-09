@@ -12,7 +12,7 @@ import {
   nextUnresolvedFlag,
   reviewItems,
 } from "@/lib/flow-checks/progress";
-import { dedupeReadingTitlesForDropdown, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
+import { formattingSourceDropdownTitles, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
 import type { FlowAnalysis, FlowChecksProgress, FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
 
 export type ClientFormattingSummary = {
@@ -26,12 +26,9 @@ export type ClientFormattingSummary = {
 };
 
 export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
-  const readingTitles = dedupeReadingTitlesForDropdown(result.savedReadings ?? [], [
-    ...(result.readingTitles ?? []),
-    ...result.insertedCitations.map((row) => row.readingTitle),
-    ...result.missingDetails,
-    ...result.bibliography.map((row) => row.readingTitle),
-  ]);
+  const readingTitles = result.readingTitles?.length
+    ? result.readingTitles
+    : formattingSourceDropdownTitles(result.savedReadings ?? []);
   const mla = (result.paper.citationStyle ?? "").toUpperCase().includes("MLA");
   const savedHeading = result.studentFormattingChoices?.headingDetails;
   const studentName = savedHeading?.studentName?.trim() || result.paper.studentName?.trim() || "";

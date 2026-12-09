@@ -42,7 +42,7 @@ describe("QA n=152 intake polish", () => {
 
   it("confirms on short approvals at the read-back step instead of paste-hold", () => {
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toMatch(/currentAsk === "sources"[\s\S]*setPasteHeld\(true\)/);
-    expect(confirm).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*void onConfirm\(\)/);
+    expect(confirm).toMatch(/if \(isQuickConfirm\(text\)\)[\s\S]*void onConfirm\(\)/);
+    expect(confirm).toMatch(/const showGenericSourceUpload = true/);
   });
 });

@@ -53,7 +53,7 @@ describe("QA n=148 intake PDF upload", () => {
   it("shows Upload another source for the whole intake confirm card", () => {
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toMatch(/showGenericSourceUpload[\s\S]*Upload another source/);
-    expect(confirm).toMatch(/const showGenericSourceUpload = confirmLabel !== BEGIN_COACHING/);
+    expect(confirm).toMatch(/const showGenericSourceUpload = true/);
   });
 });
 
