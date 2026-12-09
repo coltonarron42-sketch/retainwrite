@@ -15,10 +15,7 @@ function titlesMatch(saved: string, harvested: string): boolean {
   const a = normalizeReadingTitleKey(saved);
   const b = normalizeReadingTitleKey(harvested);
   if (!a || !b) return false;
-  if (a === b) return true;
-  if (a.length >= 12 && b.includes(a)) return true;
-  if (b.length >= 12 && a.includes(b)) return true;
-  return false;
+  return a === b;
 }
 
 /** Fill missing author/year/url on saved readings from assignment text and Stage 1 chat (literal only). */

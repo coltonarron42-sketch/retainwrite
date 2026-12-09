@@ -273,7 +273,7 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
     blocks.push(paragraph(paperTitle, paper, { bold: false, center: true }));
     blocks.push(paragraph("", paper));
   } else if (paper.titlePage) {
-    if (paper.runningHead) blocks.push(paragraph(paper.runningHead, paper));
+    if (paper.runningHead) blocks.push(paragraph(`RUNNING HEAD: ${paper.runningHead}`, paper));
     blocks.push(paragraph(paperTitle, paper, { bold: titleBold, center: true }));
     if (paper.studentName) blocks.push(paragraph(paper.studentName, paper, { center: true }));
     if (paper.course) blocks.push(paragraph(paper.course, paper, { center: true }));
@@ -295,30 +295,58 @@ export function studentDocx(paper: StudentPaper): Uint8Array {
     blocks.push(paragraph(paper.referenceTitle, paper, { bold: true, center: true }));
     for (const line of paper.referenceLines) blocks.push(paragraph(line, paper, { hanging: true }));
   }
-  const footer = paper.pageNumbers
-    ? '<w:footerReference w:type="default" r:id="rId2"/>'
-    : "";
+  const useHeaderPages = Boolean(paper.pageNumbers && (paper.mlaHeading || paper.runningHead));
+  const headerRef = useHeaderPages ? '<w:headerReference w:type="default" r:id="rId2"/>' : "";
+  const footerRef = paper.pageNumbers && !useHeaderPages ? '<w:footerReference w:type="default" r:id="rId3"/>' : "";
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${footer}</w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${blocks.join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${headerRef}${footerRef}</w:sectPr></w:body></w:document>`;
+  const contentOverrides = [
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>',
+  ];
+  if (useHeaderPages) {
+    contentOverrides.push(
+      '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+    );
+  }
+  if (paper.pageNumbers && !useHeaderPages) {
+    contentOverrides.push(
+      '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>',
+    );
+  }
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${contentOverrides.join("")}</Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
-  const wordRels = paper.pageNumbers
+  const wordRelParts: string[] = [];
+  if (useHeaderPages) {
+    wordRelParts.push(
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
+    );
+  }
+  if (paper.pageNumbers && !useHeaderPages) {
+    wordRelParts.push(
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>',
+    );
+  }
+  const wordRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wordRelParts.join("")}</Relationships>`;
+  const headerTitle = paper.runningHead ? xmlEscape(paper.runningHead) : xmlEscape(paperTitle).slice(0, 50);
+  const headerXml = useHeaderPages
     ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`
-    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
-  const footerXml = paper.pageNumbers
-    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${headerTitle}</w:t></w:r><w:r><w:tab/></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>`
     : null;
+  const footerXml =
+    paper.pageNumbers && !useHeaderPages
+      ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve"> </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`
+      : null;
   const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(contentTypes),
     "_rels/.rels": strToU8(rels),
     "word/document.xml": strToU8(document),
     "word/_rels/document.xml.rels": strToU8(wordRels),
   };
+  if (headerXml) files["word/header1.xml"] = strToU8(headerXml);
   if (footerXml) files["word/footer1.xml"] = strToU8(footerXml);
   return zipSync(files);
 }
