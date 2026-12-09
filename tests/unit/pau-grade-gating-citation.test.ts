@@ -6,8 +6,11 @@ import {
   shouldRecommendPauGrade,
 } from "@/lib/flow-checks/complete";
 import { completeFinalPass, emptyFlowProgress } from "@/lib/flow-checks/progress";
+import { clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
+import { clientSafePauGradeSnapshot } from "@/lib/pau-grade/section-texts";
+import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import {
-  bibliographyMatchKeys,
+  bibliographyFromReadings,
   extractInTextCitations,
   runCitationAudit,
 } from "@/lib/pau-grade/citation-audit";
@@ -35,62 +38,98 @@ describe("Pau grade gating (#259)", () => {
     expect(ui).toContain("data-flow-formatting-footer");
     expect(ui).not.toMatch(/advance\("grade"\)/);
   });
+
+  it("passes citationAudit through client-safe grade payloads on GET", () => {
+    const snapshot: PauGradeSnapshot = {
+      v: 1,
+      at: 1,
+      totalPercent: 80,
+      reasoning: "r",
+      basis: "student_goals",
+      sections: [],
+      sectionTexts: { intro: "secret" },
+      citationAudit: {
+        status: "ok",
+        notes: ["In-text citations and your references list match."],
+        orphanedInText: [],
+        uncitedBibliography: [],
+        cannotCheckBibliography: [],
+      },
+    };
+    const safe = clientSafePauGradeSnapshot(snapshot);
+    expect(safe.citationAudit?.status).toBe("ok");
+    expect(safe).not.toHaveProperty("sectionTexts");
+    const payload = clientSafePauGradePayload({ ok: true, snapshot, historyCount: 1 });
+    expect((payload.snapshot as PauGradeSnapshot).citationAudit?.notes.length).toBe(1);
+  });
 });
 
 describe("Pau grade citation audit", () => {
-  const bibliography = [
-    {
-      readingTitle: "Servant Leadership and Community Engagement",
-      line: "Servant Leadership and Community Engagement. (2014).",
-      needsDetails: true,
-    },
-    {
-      readingTitle: "Goleman (2014)",
-      line: "Goleman (2014).",
-      needsDetails: false,
-    },
-  ];
-
-  it("flags in-text cites missing from the bibliography", () => {
-    const body = "Leadership matters (Unknown, 2020).";
-    const audit = runCitationAudit({ bodyTexts: [body], bibliography });
-    expect(audit.status).toBe("issues");
-    expect(audit.orphanedInText).toContain("(Unknown, 2020)");
-  });
-
-  it("flags bibliography entries without in-text cites", () => {
+  it("matches (Goleman, 2013) to a title-only saved reading with by Daniel Goleman", () => {
+    const readings = [
+      {
+        title: "What Makes a Leader? by Daniel Goleman",
+        notes: "Harvard Business Review, 2013.",
+      },
+    ];
+    const bibliography = bibliographyFromReadings(readings);
     const audit = runCitationAudit({
-      bodyTexts: ["A paragraph with no citations."],
+      bodyTexts: ["Emotional skill matters (Goleman, 2013) for teams."],
       bibliography,
-    });
-    expect(audit.uncitedBibliography).toContain("Servant Leadership and Community Engagement");
-    expect(audit.uncitedBibliography).toContain("Goleman (2014)");
-  });
-
-  it("passes when author-year pairs match", () => {
-    const audit = runCitationAudit({
-      bodyTexts: ["Teams improve when leaders listen (Goleman, 2014)."],
-      bibliography: [
-        {
-          readingTitle: "Goleman (2014)",
-          line: "Goleman (2014).",
-          needsDetails: false,
-        },
-      ],
     });
     expect(audit.status).toBe("ok");
     expect(audit.orphanedInText).toHaveLength(0);
     expect(audit.uncitedBibliography).toHaveLength(0);
   });
 
-  it("matches title-only bibliography lines by shared title words and year", () => {
+  it("detects narrative Goleman (2013) citations", () => {
+    const readings = [{ title: "What Makes a Leader? by Daniel Goleman", notes: "2013" }];
+    const bibliography = bibliographyFromReadings(readings);
+    const cites = extractInTextCitations("Goleman (2013) argues that leaders need empathy.");
+    expect(cites.some((c) => c.authorKey === "goleman" && c.year === "2013")).toBe(true);
+    const audit = runCitationAudit({
+      bodyTexts: ["Goleman (2013) argues that leaders need empathy."],
+      bibliography,
+    });
+    expect(audit.orphanedInText).toHaveLength(0);
+  });
+
+  it("reports title-only readings without literal author as cannot-check, not mismatch", () => {
+    const readings = [
+      { title: "Servant Leadership and Community Engagement", notes: "" },
+      { title: "Goleman (2014)", notes: "" },
+    ];
+    const bibliography = bibliographyFromReadings(readings);
+    const audit = runCitationAudit({
+      bodyTexts: ["A paragraph with no citations."],
+      bibliography,
+    });
+    expect(audit.cannotCheckBibliography).toContain("Servant Leadership and Community Engagement");
+    expect(audit.uncitedBibliography).not.toContain("Servant Leadership and Community Engagement");
+    expect(audit.uncitedBibliography).toContain("Goleman (2014)");
+  });
+
+  it("flags a checkable author-year cite that does not match any reference", () => {
+    const bibliography = bibliographyFromReadings([{ title: "Goleman (2014)", notes: "" }]);
+    const audit = runCitationAudit({
+      bodyTexts: ["Teams fail (Goleman, 2020) without trust."],
+      bibliography,
+    });
+    expect(audit.status).toBe("issues");
+    expect(audit.orphanedInText.join(" ")).toMatch(/Goleman, 2020/);
+  });
+
+  it("matches title-only bibliography when the citation literally contains the title", () => {
+    const readings = [
+      {
+        title: "Servant Leadership and Community Engagement",
+        notes: "2014",
+      },
+    ];
+    const bibliography = bibliographyFromReadings(readings);
     const body =
       "Teams grow (Servant Leadership and Community Engagement, 2014) when leaders listen.";
-    expect(extractInTextCitations(body).length).toBe(1);
-    const audit = runCitationAudit({
-      bodyTexts: [body],
-      bibliography: [bibliography[0]!],
-    });
+    const audit = runCitationAudit({ bodyTexts: [body], bibliography });
     expect(audit.orphanedInText).toHaveLength(0);
     expect(audit.uncitedBibliography).toHaveLength(0);
   });
@@ -99,5 +138,12 @@ describe("Pau grade citation audit", () => {
     const audit = runCitationAudit({ bodyTexts: ["Plain body."], bibliography: [] });
     expect(audit.status).toBe("nothing_to_check");
     expect(audit.notes[0]).toMatch(/no saved readings/i);
+  });
+
+  it("uses a single rebuild path in citationAuditCorpusForGrade", () => {
+    const src = readFileSync("lib/server/pau-grade/citation-audit-source.ts", "utf8");
+    expect(src).toContain("buildFormattingForPortal");
+    expect(src).not.toContain("formattingConfirmed");
+    expect(src).not.toContain("buildFlowFormattingResult");
   });
 });

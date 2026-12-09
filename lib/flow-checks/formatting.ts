@@ -51,11 +51,13 @@ export function literalAuthorFromSaved(reading: SavedReading): LiteralAuthor | n
       return { author, year: parenTail[2]! };
     }
   }
-  const byMatch = `${title} ${notes}`.match(/\bby\s+([A-Za-z][A-Za-z\s.'-]{1,60})(?:\s*[,.]|$)/i);
-  if (byMatch) {
-    const author = byMatch[1]!.trim();
-    const year = `${title} ${notes}`.match(YEAR_IN_TEXT)?.[0] ?? null;
-    return { author, year };
+  const byInTitle = title.match(/\bby\s+([A-Za-z][A-Za-z\s.'-]{1,48})\s*$/i);
+  if (byInTitle) {
+    const author = byInTitle[1]!.trim();
+    if (author.split(/\s+/).length <= 4 && author.length >= 2) {
+      const year = `${title} ${notes}`.match(YEAR_IN_TEXT)?.[0] ?? null;
+      return { author, year };
+    }
   }
   const surnameYear = title.match(/^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+((19|20)\d{2})\b/);
   if (surnameYear) {

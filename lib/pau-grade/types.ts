@@ -29,6 +29,7 @@ export type PauGradeCitationAudit = {
   notes: string[];
   orphanedInText: string[];
   uncitedBibliography: string[];
+  cannotCheckBibliography: string[];
 };
 
 export type PauGradeSnapshot = {

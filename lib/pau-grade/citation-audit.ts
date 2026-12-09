@@ -1,17 +1,49 @@
 // SOP: coaching only, never generate submission text
 
-import type { BibliographyEntry } from "@/lib/flow-checks/formatting";
+import {
+  bibliographyLine,
+  literalAuthorFromSaved,
+  type BibliographyEntry,
+  type SavedReading,
+} from "@/lib/flow-checks/formatting";
 import type { PauGradeCitationAudit } from "@/lib/pau-grade/types";
 
 export type { PauGradeCitationAudit };
 
 export type ParsedInTextCitation = {
-  raw: string;
+  display: string;
   authorKey: string | null;
   year: string | null;
+  /** Long title inside a parenthetical citation. */
+  titleInCite?: string | null;
 };
 
-const YEAR = /(19|20)\d{2}/;
+const YEAR = /\b(19|20)\d{2}\b/;
+
+export type CitationAuditBibliographyEntry = BibliographyEntry & {
+  literalAuthor: string | null;
+  literalYear: string | null;
+};
+
+export function enrichBibliographyForAudit(
+  bibliography: BibliographyEntry[],
+  readings: SavedReading[],
+): CitationAuditBibliographyEntry[] {
+  const byTitle = new Map(
+    readings.map((reading) => [reading.title.replace(/\s+/g, " ").trim(), reading]),
+  );
+  return bibliography.map((entry) => {
+    const reading = byTitle.get(entry.readingTitle);
+    const literal = reading ? literalAuthorFromSaved(reading) : null;
+    const blob = reading ? `${reading.title} ${reading.notes ?? ""}` : entry.line;
+    const yearFromSaved = blob.match(YEAR)?.[0] ?? null;
+    return {
+      ...entry,
+      literalAuthor: literal?.author ?? null,
+      literalYear: literal?.year ?? yearFromSaved,
+    };
+  });
+}
 
 function normalizeAuthorKey(author: string): string {
   const parts = author.trim().split(/\s+/).filter(Boolean);
@@ -20,31 +52,56 @@ function normalizeAuthorKey(author: string): string {
 }
 
 function normalizeTitleKey(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return title
+    .toLowerCase()
+    .replace(/\s+by\s+.+$/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function citationKey(cite: ParsedInTextCitation): string {
+  return `${cite.authorKey ?? ""}|${cite.year ?? ""}|${cite.display}`;
 }
 
 export function extractInTextCitations(bodyText: string): ParsedInTextCitation[] {
   const out: ParsedInTextCitation[] = [];
   const seen = new Set<string>();
+
+  const push = (cite: ParsedInTextCitation) => {
+    const key = citationKey(cite);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(cite);
+  };
+
+  for (const match of bodyText.matchAll(
+    /\b([A-Za-z][A-Za-z.'-]{1,50})\s+\(((19|20)\d{2})\)(?=[\s,.;:!?]|$)/g,
+  )) {
+    push({
+      display: `${match[1]} (${match[2]})`,
+      authorKey: normalizeAuthorKey(match[1]!),
+      year: match[2]!,
+    });
+  }
+
   for (const match of bodyText.matchAll(/\(([^)]+)\)/g)) {
     const inner = match[1]?.trim() ?? "";
     if (!inner || inner.length > 160) continue;
-    if (seen.has(inner)) continue;
+
     const titleYear = inner.match(/^(.{8,120}?),\s*((19|20)\d{2})$/);
     if (titleYear && titleYear[1]!.trim().split(/\s+/).length >= 3) {
-      seen.add(inner);
-      out.push({
-        raw: inner,
+      push({
+        display: `(${inner})`,
         authorKey: null,
         year: titleYear[2]!,
+        titleInCite: normalizeTitleKey(titleYear[1]!),
       });
       continue;
     }
     const apa = inner.match(/^([A-Za-z][A-Za-z\s.'-]{0,60}?),\s*((19|20)\d{2})$/);
     if (apa) {
-      seen.add(inner);
-      out.push({
-        raw: inner,
+      push({
+        display: `(${inner})`,
         authorKey: normalizeAuthorKey(apa[1]!),
         year: apa[2]!,
       });
@@ -52,9 +109,8 @@ export function extractInTextCitations(bodyText: string): ParsedInTextCitation[]
     }
     const mla = inner.match(/^([A-Za-z][A-Za-z\s.'-]{0,60}?)\s+((19|20)\d{2})$/);
     if (mla) {
-      seen.add(inner);
-      out.push({
-        raw: inner,
+      push({
+        display: `(${inner})`,
         authorKey: normalizeAuthorKey(mla[1]!),
         year: mla[2]!,
       });
@@ -63,73 +119,105 @@ export function extractInTextCitations(bodyText: string): ParsedInTextCitation[]
   return out;
 }
 
-export type BibliographyMatchKey = {
-  readingTitle: string;
-  authorKey: string | null;
-  year: string | null;
-  titleKey: string;
-};
-
-export function bibliographyMatchKeys(entry: BibliographyEntry): BibliographyMatchKey {
-  const titleKey = normalizeTitleKey(entry.readingTitle);
-  const year = entry.line.match(YEAR)?.[0] ?? null;
-  const title = entry.readingTitle.replace(/\s+/g, " ").trim();
-  const authorInTitle = title.match(/^([A-Za-z][A-Za-z\s.'-]{1,40})\s+\((19|20)\d{2}\)$/);
-  const authorKey = authorInTitle ? normalizeAuthorKey(authorInTitle[1]!) : null;
-  return {
-    readingTitle: entry.readingTitle,
-    authorKey,
-    year,
-    titleKey,
-  };
+function bibAuthorKey(bib: CitationAuditBibliographyEntry): string | null {
+  if (!bib.literalAuthor) return null;
+  return normalizeAuthorKey(bib.literalAuthor);
 }
 
-function inTextMatchesBibliography(cite: ParsedInTextCitation, bib: BibliographyMatchKey): boolean {
-  if (cite.authorKey && bib.authorKey && cite.year && bib.year) {
-    return cite.authorKey === bib.authorKey && cite.year === bib.year;
+function titleLiterallyInCite(cite: ParsedInTextCitation, bib: CitationAuditBibliographyEntry): boolean {
+  const titleKey = normalizeTitleKey(bib.readingTitle);
+  if (!titleKey || titleKey.length < 8) return false;
+  const citeBlob =
+    (cite.titleInCite ?? cite.display).toLowerCase().replace(/[()]/g, " ");
+  if (citeBlob.includes(titleKey)) return true;
+  if (cite.year && bib.literalYear && cite.year === bib.literalYear) {
+    const words = titleKey.split(/\s+/).filter((w) => w.length > 3);
+    const hits = words.filter((w) => citeBlob.includes(w)).length;
+    return words.length > 0 && hits >= words.length;
   }
-  if (!bib.authorKey && cite.year && bib.year && cite.year === bib.year) {
-    const titleWords = bib.titleKey.split(/\s+/).filter((w) => w.length > 3);
-    const citeBlob = cite.raw.toLowerCase();
-    const hits = titleWords.filter((w) => citeBlob.includes(w)).length;
-    return hits >= Math.min(2, titleWords.length);
+  return false;
+}
+
+function inTextMatchesBibliography(
+  cite: ParsedInTextCitation,
+  bib: CitationAuditBibliographyEntry,
+): boolean {
+  const authorKey = bibAuthorKey(bib);
+  if (authorKey && cite.authorKey) {
+    if (cite.authorKey !== authorKey) return false;
+    if (bib.literalYear && cite.year) return bib.literalYear === cite.year;
+    return true;
   }
-  if (!bib.authorKey && !cite.authorKey) {
-    const titleWords = bib.titleKey.split(/\s+/).filter((w) => w.length > 3);
-    const citeBlob = cite.raw.toLowerCase();
-    return titleWords.length > 0 && titleWords.every((w) => citeBlob.includes(w) || bib.titleKey.includes(w));
+  if (!authorKey && !cite.authorKey) {
+    return titleLiterallyInCite(cite, bib);
   }
+  return false;
+}
+
+function citeIsCheckable(
+  cite: ParsedInTextCitation,
+  bibliography: CitationAuditBibliographyEntry[],
+): boolean {
+  if (cite.authorKey) {
+    return bibliography.some((bib) => bibAuthorKey(bib) === cite.authorKey);
+  }
+  return bibliography.some((bib) => !bibAuthorKey(bib) && titleLiterallyInCite(cite, bib));
+}
+
+function bibliographyIsCheckable(
+  bib: CitationAuditBibliographyEntry,
+  bodyLower: string,
+): boolean {
+  if (bibAuthorKey(bib)) return true;
+  const titleKey = normalizeTitleKey(bib.readingTitle);
+  if (titleKey.length >= 8 && bodyLower.includes(titleKey)) return true;
   return false;
 }
 
 export function runCitationAudit(input: {
   bodyTexts: string[];
-  bibliography: BibliographyEntry[];
+  bibliography: CitationAuditBibliographyEntry[];
 }): PauGradeCitationAudit {
   const body = input.bodyTexts.join("\n");
+  const bodyLower = body.toLowerCase();
   const inText = extractInTextCitations(body);
   const bibliography = input.bibliography;
+
+  const cannotCheckBibliography = bibliography
+    .filter((bib) => !bibliographyIsCheckable(bib, bodyLower))
+    .map((bib) => bib.readingTitle);
+
   if (!bibliography.length && !inText.length) {
     return {
       status: "nothing_to_check",
       notes: ["No saved readings and no in-text citations to compare."],
       orphanedInText: [],
       uncitedBibliography: [],
+      cannotCheckBibliography: [],
     };
   }
-  const bibKeys = bibliography.map((entry) => bibliographyMatchKeys(entry));
+
+  const checkableBib = bibliography.filter((bib) => bibliographyIsCheckable(bib, bodyLower));
   const orphanedInText: string[] = [];
   const matchedBib = new Set<string>();
 
   for (const cite of inText) {
-    const hit = bibKeys.find((bib) => inTextMatchesBibliography(cite, bib));
+    if (!citeIsCheckable(cite, checkableBib)) continue;
+    const hit = checkableBib.find((bib) => inTextMatchesBibliography(cite, bib));
     if (hit) matchedBib.add(hit.readingTitle);
-    else orphanedInText.push(`(${cite.raw})`);
+    else orphanedInText.push(cite.display);
   }
 
-  const uncitedBibliography = bibKeys.filter((bib) => !matchedBib.has(bib.readingTitle)).map((bib) => bib.readingTitle);
+  const uncitedBibliography = checkableBib
+    .filter((bib) => bibAuthorKey(bib) && !matchedBib.has(bib.readingTitle))
+    .map((bib) => bib.readingTitle);
 
   const notes: string[] = [];
+  if (cannotCheckBibliography.length) {
+    notes.push(
+      `These saved readings still need author details (or a clear title in your paper) before Pau can check citations: ${cannotCheckBibliography.join("; ")}.`,
+    );
+  }
   if (orphanedInText.length) {
     notes.push(
       `These in-text citations are not on your references list yet: ${orphanedInText.join(", ")}.`,
@@ -140,19 +228,57 @@ export function runCitationAudit(input: {
       `These references have no matching in-text citation in your paper: ${uncitedBibliography.join("; ")}.`,
     );
   }
-  if (!orphanedInText.length && !uncitedBibliography.length && (inText.length || bibliography.length)) {
-    notes.push("In-text citations and your references list match.");
-    return { status: "ok", notes, orphanedInText, uncitedBibliography };
+  if (!orphanedInText.length && !uncitedBibliography.length && !cannotCheckBibliography.length) {
+    if (inText.length || checkableBib.length) {
+      notes.push("In-text citations and your references list match.");
+      return {
+        status: "ok",
+        notes,
+        orphanedInText,
+        uncitedBibliography,
+        cannotCheckBibliography,
+      };
+    }
   }
-  if (!orphanedInText.length && !uncitedBibliography.length) {
+  if (
+    !orphanedInText.length &&
+    !uncitedBibliography.length &&
+    cannotCheckBibliography.length &&
+    !inText.length
+  ) {
+    return {
+      status: "nothing_to_check",
+      notes,
+      orphanedInText,
+      uncitedBibliography,
+      cannotCheckBibliography,
+    };
+  }
+  if (!orphanedInText.length && !uncitedBibliography.length && cannotCheckBibliography.length) {
+    return {
+      status: "ok",
+      notes,
+      orphanedInText,
+      uncitedBibliography,
+      cannotCheckBibliography,
+    };
+  }
+  if (!orphanedInText.length && !uncitedBibliography.length && !inText.length && !bibliography.length) {
     return {
       status: "nothing_to_check",
       notes: ["No saved readings and no in-text citations to compare."],
       orphanedInText: [],
       uncitedBibliography: [],
+      cannotCheckBibliography: [],
     };
   }
-  return { status: "issues", notes, orphanedInText, uncitedBibliography };
+  return {
+    status: orphanedInText.length || uncitedBibliography.length ? "issues" : "ok",
+    notes,
+    orphanedInText,
+    uncitedBibliography,
+    cannotCheckBibliography,
+  };
 }
 
 const REFS_SECTION_TITLES = new Set(["references", "works cited", "bibliography"]);
@@ -174,4 +300,15 @@ export function bodySectionsFromStudentPaper(
     if (section.text.trim()) bodyTexts.push(section.text);
   }
   return { bodyTexts, bibliographyLines };
+}
+
+/** For tests: build audit bibliography from saved readings only. */
+export function bibliographyFromReadings(
+  readings: SavedReading[],
+  citationStyle: string | null = "APA 7",
+): CitationAuditBibliographyEntry[] {
+  const lines = readings
+    .filter((r) => r.title?.trim())
+    .map((r) => bibliographyLine(r, citationStyle));
+  return enrichBibliographyForAudit(lines, readings);
 }

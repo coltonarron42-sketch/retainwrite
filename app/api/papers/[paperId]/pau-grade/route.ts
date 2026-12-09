@@ -20,7 +20,7 @@ import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { runCitationAudit } from "@/lib/pau-grade/citation-audit";
 import { loadPaperPortal } from "@/lib/papers/load";
-import { citationAuditCorpusForGrade, flowProgressFromSaves } from "@/lib/server/pau-grade/citation-audit-source";
+import { citationAuditCorpusForGrade } from "@/lib/server/pau-grade/citation-audit-source";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
 import { createClient } from "@/lib/supabase/server";
@@ -196,7 +196,6 @@ export async function POST(_request: Request, ctx: Ctx) {
     }
   }
 
-  const flowProgress = flowProgressFromSaves(saves ?? []);
   const portal = await loadPaperPortal(user.id, paperId);
   const { data: profile } = await supabase
     .from("profiles")
@@ -205,11 +204,7 @@ export async function POST(_request: Request, ctx: Ctx) {
     .maybeSingle();
   const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
   if (portal) {
-    const corpus = citationAuditCorpusForGrade({
-      portal,
-      studentName,
-      formattingConfirmed: Boolean(flowProgress.formattingConfirmed),
-    });
+    const corpus = citationAuditCorpusForGrade({ portal, studentName });
     snapshot = { ...snapshot, citationAudit: runCitationAudit(corpus) };
   }
 
