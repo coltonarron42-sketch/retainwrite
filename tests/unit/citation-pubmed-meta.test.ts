@@ -75,4 +75,24 @@ describe("citation pubmed esummary", () => {
     expect(citeHintFromPageMeta(meta!, "APA 7")).toBe("(Jorge & Robinson, 2003)");
     expect(citeHintFromPageMeta(meta!, "MLA 9")).toBe("(Jorge and Robinson)");
   });
+
+  it("strips Jr before initials so APA uses Beasley et al., not CM", () => {
+    expect(normalizePubMedEsSummaryAuthor("Beasley CM Jr")).toBe("Beasley, CM");
+    const meta = parsePubMedEsSummaryJson("2", {
+      result: {
+        uids: ["2"],
+        "2": {
+          title: "Antidepressant trial safety",
+          authors: [
+            { name: "Beasley CM Jr", authtype: "Author" },
+            { name: "Dornseif BE", authtype: "Author" },
+            { name: "Bosomworth JC", authtype: "Author" },
+          ],
+          pubdate: "2007",
+        },
+      },
+    });
+    expect(meta?.authors[0]).toBe("Beasley, CM");
+    expect(citeHintFromPageMeta(meta!, "APA 7")).toBe("(Beasley et al., 2007)");
+  });
 });

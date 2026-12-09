@@ -165,9 +165,7 @@ describe("citation article search", () => {
       "APA 7",
       { fetchMeta, fetchCrossref, claimSentence: "Placebo trials raise consent issues." },
     );
-    expect(picks[0]!.title).toBe(bareUrl);
-    expect(picks[0]!.why).toBe("");
-    expect(picks[0]!.citeHint).toMatch(/author/i);
+    expect(picks).toHaveLength(0);
   });
 
   it("leaves why empty when JSON why is missing (title + link only)", () => {

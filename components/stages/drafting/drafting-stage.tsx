@@ -813,6 +813,8 @@ export function DraftingStage({
     if (!result.skipped) {
       boxTouched.current = true;
       setCitationNudge(null);
+      setCitationArticleResults([]);
+      setCitationArticleMessage(null);
     }
     setError(null);
   }
