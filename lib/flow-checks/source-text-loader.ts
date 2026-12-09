@@ -5,8 +5,22 @@ import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
 
 const MAX_BYTES = 120_000;
 const DEFAULT_TIMEOUT_MS = 8_000;
+const OJS_LANDING_TIMEOUT_MS = 6_000;
+const OJS_GALLEY_TIMEOUT_MS = 8_000;
+const OJS_PDF_TIMEOUT_MS = 28_000;
 
 export type FetchImpl = typeof fetch;
+
+export type OjsLoadBudgets = {
+  landingMs?: number;
+  galleyMs?: number;
+  pdfMs?: number;
+};
+
+function warnSourceLoadFailure(stage: string, err: unknown) {
+  const name = err instanceof Error ? err.name : "Error";
+  console.warn(`[source-text-loader] ${stage} failed: ${name}`);
+}
 
 function stripHtml(html: string): string {
   return html
@@ -91,12 +105,18 @@ export async function fetchPubMedAbstract(
     if (!res.ok) return null;
     const text = (await res.text()).trim();
     return normalizeBody(text);
-  } catch {
+  } catch (err) {
+    warnSourceLoadFailure("pubmed_fetch", err);
     return null;
   }
 }
 
-async function fetchBytes(url: string, fetchImpl: FetchImpl, timeoutMs: number): Promise<Uint8Array | null> {
+async function fetchBytes(
+  url: string,
+  fetchImpl: FetchImpl,
+  timeoutMs: number,
+  stage: string,
+): Promise<Uint8Array | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -105,11 +125,15 @@ async function fetchBytes(url: string, fetchImpl: FetchImpl, timeoutMs: number):
       headers: { "User-Agent": "RetainWrite/1.0 (flow-checks source match)" },
     });
     clearTimeout(timer);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[source-text-loader] ${stage} failed: HttpError`);
+      return null;
+    }
     const buf = await res.arrayBuffer();
     const slice = buf.byteLength > MAX_BYTES ? buf.slice(0, MAX_BYTES) : buf;
     return new Uint8Array(slice);
-  } catch {
+  } catch (err) {
+    warnSourceLoadFailure(stage, err);
     return null;
   }
 }
@@ -118,9 +142,10 @@ function isPdfBytes(bytes: Uint8Array): boolean {
   return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
 }
 
-async function textFromFetchedBytes(bytes: Uint8Array): Promise<string | null> {
+async function textFromFetchedBytes(bytes: Uint8Array, stage: string): Promise<string | null> {
   if (isPdfBytes(bytes)) {
     const extracted = await extractPdfTextServer(bytes);
+    if (!extracted) console.warn(`[source-text-loader] ${stage} failed: PdfExtractEmpty`);
     return normalizeBody(extracted);
   }
   const html = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
@@ -131,36 +156,47 @@ async function fetchDocumentText(
   url: string,
   fetchImpl: FetchImpl,
   timeoutMs: number,
+  stage: string,
 ): Promise<string | null> {
-  const bytes = await fetchBytes(url, fetchImpl, timeoutMs);
+  const bytes = await fetchBytes(url, fetchImpl, timeoutMs, stage);
   if (!bytes) return null;
-  return textFromFetchedBytes(bytes);
+  return textFromFetchedBytes(bytes, stage);
 }
 
 async function loadOjsArticleViaGalley(
   landingHtml: string,
   landingUrl: string,
   fetchImpl: FetchImpl,
-  timeoutMs: number,
+  budgets: OjsLoadBudgets,
 ): Promise<string | null> {
-  const galleyHref = ojsGalleyHrefFromLanding(landingHtml, landingUrl);
-  if (!galleyHref) return null;
+  const galleyMs = budgets.galleyMs ?? OJS_GALLEY_TIMEOUT_MS;
+  const pdfMs = budgets.pdfMs ?? OJS_PDF_TIMEOUT_MS;
 
-  const galleyBytes = await fetchBytes(galleyHref, fetchImpl, timeoutMs);
+  const galleyHref = ojsGalleyHrefFromLanding(landingHtml, landingUrl);
+  if (!galleyHref) {
+    console.warn("[source-text-loader] ojs_galley_resolve failed: GalleyHrefMissing");
+    return null;
+  }
+
+  const galleyBytes = await fetchBytes(galleyHref, fetchImpl, galleyMs, "ojs_galley_fetch");
   if (!galleyBytes) return null;
 
   if (isPdfBytes(galleyBytes)) {
-    return normalizeBody(await extractPdfTextServer(galleyBytes));
+    return textFromFetchedBytes(galleyBytes, "ojs_galley_pdf_extract");
   }
 
   const galleyHtml = new TextDecoder("utf-8", { fatal: false }).decode(galleyBytes);
   const pdfUrl = ojsPdfUrlFromGalleyHtml(galleyHtml, galleyHref);
   if (pdfUrl) {
-    const pdfText = await fetchDocumentText(pdfUrl, fetchImpl, timeoutMs);
+    const pdfText = await fetchDocumentText(pdfUrl, fetchImpl, pdfMs, "ojs_pdf_fetch");
     if (pdfText) return pdfText;
   }
 
-  return normalizeBody(stripHtml(galleyHtml));
+  const fromGalleyHtml = normalizeBody(stripHtml(galleyHtml));
+  if (!fromGalleyHtml) {
+    console.warn("[source-text-loader] ojs_galley_html failed: LowQualityText");
+  }
+  return fromGalleyHtml;
 }
 
 export async function fetchHtmlPage(
@@ -181,7 +217,8 @@ export async function fetchHtmlPage(
     const slice = buf.byteLength > MAX_BYTES ? buf.slice(0, MAX_BYTES) : buf;
     const html = new TextDecoder("utf-8", { fatal: false }).decode(slice);
     return { html, finalUrl: res.url || url };
-  } catch {
+  } catch (err) {
+    warnSourceLoadFailure("html_page_fetch", err);
     return null;
   }
 }
@@ -189,10 +226,12 @@ export async function fetchHtmlPage(
 /** Resolve scholarly body text for a reading URL (PubMed abstract, OJS PDF, or guarded HTML). */
 export async function loadSourceTextForUrl(
   url: string,
-  options?: { fetchImpl?: FetchImpl; timeoutMs?: number },
+  options?: { fetchImpl?: FetchImpl; timeoutMs?: number; ojsBudgets?: OjsLoadBudgets },
 ): Promise<string | null> {
   const fetchImpl = options?.fetchImpl ?? fetch;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const ojsBudgets = options?.ojsBudgets ?? {};
+  const landingMs = ojsBudgets.landingMs ?? OJS_LANDING_TIMEOUT_MS;
   const pmid = pubmedIdFromUrl(url);
   if (pmid) {
     const abstract = await fetchPubMedAbstract(pmid, fetchImpl, timeoutMs);
@@ -202,7 +241,15 @@ export async function loadSourceTextForUrl(
   if (!page) return null;
   const ojs = isOjsArticleViewUrl(url) || isOjsArticleViewUrl(page.finalUrl);
   if (ojs) {
-    const fromGalley = await loadOjsArticleViaGalley(page.html, page.finalUrl, fetchImpl, timeoutMs);
+    const landingBody = normalizeBody(stripHtml(page.html));
+    if (!landingBody) {
+      console.warn("[source-text-loader] ojs_landing_text failed: LowQualityText");
+    }
+    const fromGalley = await loadOjsArticleViaGalley(page.html, page.finalUrl, fetchImpl, {
+      landingMs,
+      galleyMs: ojsBudgets.galleyMs,
+      pdfMs: ojsBudgets.pdfMs,
+    });
     if (fromGalley) return fromGalley;
     return null;
   }
