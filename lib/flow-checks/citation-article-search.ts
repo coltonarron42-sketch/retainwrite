@@ -1,0 +1,173 @@
+// SOP: coaching only, never generate submission text
+
+import {
+  RESEARCH_SEARCH_CALLS,
+  grokResearch,
+  type ResearchResult,
+  type ResearchSource,
+} from "@/lib/ai/grok-research";
+import { isDiscoveryHost, passes, sourcePlace, sourcePlaceRank } from "@/lib/coach/source-quality";
+import { inTextCitationForReading } from "@/lib/flow-checks/citation-claims";
+import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
+
+export type CitationArticlePick = {
+  title: string;
+  url: string;
+  why: string;
+  citeHint: string;
+};
+
+export const CITATION_ARTICLE_NO_RESULTS =
+  "I couldn't find scholarly articles with real links for that claim. Try your library database or a source you already have.";
+
+export const CITATION_ARTICLE_HELP_PROMPT = "Want help locating a passage?";
+
+export type GrokResearchFn = typeof grokResearch;
+
+const URL_IN_JSON = /https?:\/\/[^\s"'<>]+/g;
+
+function parseWhyJson(text: string, allowed: Set<string>): { url: string; why: string }[] {
+  const out: { url: string; why: string }[] = [];
+  const blob = text.trim();
+  const fence = blob.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1] ?? blob;
+  try {
+    const parsed = JSON.parse(fence) as { articles?: unknown; picks?: unknown };
+    const rows: unknown[] = Array.isArray(parsed.articles)
+      ? parsed.articles
+      : Array.isArray(parsed.picks)
+        ? parsed.picks
+        : [];
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const url = String((row as { url?: string }).url ?? "").trim();
+      const why = String((row as { why?: string; reason?: string }).why ?? (row as { reason?: string }).reason ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!allowed.has(url) || why.length < 12 || why.length > 220) continue;
+      out.push({ url, why });
+    }
+  } catch {
+    /* fall through */
+  }
+  if (out.length) return out.slice(0, 3);
+  for (const url of [...allowed]) {
+    const esc = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = blob.match(new RegExp(`${esc}[^\\n]{0,80}?[—-]\\s*([^\\n.!?]{12,200})`, "i"));
+    if (m) out.push({ url, why: m[1]!.trim() });
+  }
+  return out.slice(0, 3);
+}
+
+export function filterScholarlySources(sources: ResearchSource[]): ResearchSource[] {
+  return sources
+    .filter((s) => /^https?:\/\//i.test(s.url) && passes(s.url) && !isDiscoveryHost(s.url))
+    .sort((a, b) => sourcePlaceRank(sourcePlace(b.url)) - sourcePlaceRank(sourcePlace(a.url)));
+}
+
+export function citeHintForArticleTitle(title: string, citationStyle: string | null): string {
+  const reading = normalizeSavedReading({ title: title.replace(/\s+/g, " ").trim() });
+  const hint = inTextCitationForReading(reading, citationStyle);
+  if (hint) return hint;
+  const style = (citationStyle ?? "APA").toUpperCase();
+  const short = title.replace(/\s+by\s+.+$/i, "").replace(/[?.]+$/g, "").trim();
+  const words = short.split(/\s+/).filter(Boolean);
+  const clip = words.length > 4 ? `${words.slice(0, 4).join(" ")}…` : short;
+  if (style.includes("MLA") && clip.length >= 4) return `("${clip}")`;
+  return "Add the author and publication year from the article when you cite it.";
+}
+
+export function mergeArticlePicks(input: {
+  sources: ResearchSource[];
+  whyRows: { url: string; why: string }[];
+  citationStyle: string | null;
+}): CitationArticlePick[] {
+  const byUrl = new Map(input.sources.map((s) => [s.url, s]));
+  const picks: CitationArticlePick[] = [];
+  for (const row of input.whyRows) {
+    const src = byUrl.get(row.url);
+    if (!src) continue;
+    const title = src.title.replace(/\s+/g, " ").trim() || row.url;
+    picks.push({
+      title,
+      url: src.url,
+      why: row.why,
+      citeHint: citeHintForArticleTitle(title, input.citationStyle),
+    });
+  }
+  if (picks.length) return picks.slice(0, 3);
+  return filterScholarlySources(input.sources)
+    .slice(0, 3)
+    .map((s) => ({
+      title: s.title.trim() || s.url,
+      url: s.url,
+      why: "This page came up in a scholarly search for your claim — skim it and see whether it supports your sentence.",
+      citeHint: citeHintForArticleTitle(s.title, input.citationStyle),
+    }));
+}
+
+export function articlePicksFromResearch(
+  result: ResearchResult,
+  citationStyle: string | null,
+): CitationArticlePick[] {
+  if (!result.ok || !result.sources.length) return [];
+  const allowed = filterScholarlySources(result.sources);
+  if (!allowed.length) return [];
+  const allowedUrls = new Set(allowed.map((s) => s.url));
+  const whyRows = parseWhyJson(result.text ?? result.raw, allowedUrls);
+  return mergeArticlePicks({ sources: allowed, whyRows, citationStyle });
+}
+
+export async function runCitationArticleSearch(input: {
+  sentence: string;
+  topic: string;
+  citationStyle: string | null;
+  research?: GrokResearchFn;
+  timeoutMs?: number;
+}): Promise<{ articles: CitationArticlePick[]; message: string | null }> {
+  const research = input.research ?? grokResearch;
+  const sentence = input.sentence.replace(/\s+/g, " ").trim().slice(0, 500);
+  const topic = input.topic.replace(/\s+/g, " ").trim().slice(0, 400);
+  const system = `You help a student find real scholarly articles to cite (coaching only; never write their paper sentence).
+Search the web for peer-reviewed or institutional sources that could support the flagged claim.
+End with ONLY a JSON object: {"articles":[{"url":"https://...","why":"one plain sentence on why it fits the claim"}]}.
+Use at most 3 articles. Every url MUST be a real https URL from your search results — never invent links, titles, authors, years, or quotes.`;
+  const user = JSON.stringify({
+    paperTopic: topic || "the assignment topic",
+    claimSentence: sentence,
+    task: "Find 1-3 scholarly sources that could support this claim; explain briefly why each fits.",
+  });
+  const r = await research({
+    system,
+    user,
+    effort: "low",
+    search: true,
+    maxSearches: RESEARCH_SEARCH_CALLS,
+    timeoutMs: input.timeoutMs ?? 28_000,
+    topic: topic || sentence.slice(0, 80),
+  });
+  let articles = articlePicksFromResearch(r, input.citationStyle);
+  if (r.ok) {
+    articles = dropPicksWithoutToolUrl(articles, [
+      ...r.sources.map((s) => s.url),
+      ...urlsMentionedInResearch(r),
+    ]);
+  }
+  if (!articles.length) {
+    return { articles: [], message: CITATION_ARTICLE_NO_RESULTS };
+  }
+  const teach =
+    "Here are real pages you can check — read them yourself and put the idea in your own words; I won't add anything to your draft.";
+  return { articles, message: teach };
+}
+
+/** Drop any pick whose url was not present in tool output. */
+export function dropPicksWithoutToolUrl(picks: CitationArticlePick[], toolUrls: string[]): CitationArticlePick[] {
+  const allowed = new Set(toolUrls.filter((u) => /^https?:\/\//i.test(u)));
+  return picks.filter((p) => allowed.has(p.url));
+}
+
+export function urlsMentionedInResearch(result: ResearchResult): string[] {
+  if (!result.ok) return [];
+  const extra = (result.text ?? "").match(URL_IN_JSON) ?? [];
+  return [...new Set([...result.sources.map((s) => s.url), ...extra])];
+}
