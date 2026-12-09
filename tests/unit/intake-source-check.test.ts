@@ -205,4 +205,15 @@ describe("intake source check per link", () => {
     expect(result.entry.via).toBe("upload");
     expect(result.needsPdf).toBe(false);
   });
+
+  it("short student upload is still readable_full (no 6k bar)", async () => {
+    const short = "A. Placeholder PDF extract with enough words to be non-empty student upload text.";
+    const result = await runIntakeSourceCheckForUrl("https://example.com/broken", {
+      uploadedText: short,
+      uploadedVia: "upload",
+    });
+    expect(result.entry.status).toBe("readable_full");
+    expect(result.entry.charCount).toBe(short.length);
+    expect(result.needsPdf).toBe(false);
+  });
 });

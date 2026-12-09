@@ -51,7 +51,7 @@ import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStu
 import { applySourceCheckTitlesToReadings } from "@/lib/intake/reading-source-check-sync";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { IntakeSourcePdfUploads } from "@/components/stages/stage1/intake-source-pdf-uploads";
-import { intakeSourceCheckBusyLine } from "@/lib/intake/source-check-copy";
+import { intakeSourceCheckBusyLine, intakeSourceChecksNeedingPdf } from "@/lib/intake/source-check-copy";
 import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import {
   INTAKE_SOURCE_PDF_MAX_BYTES,
@@ -673,10 +673,11 @@ export function PauPauConfirm({
       push({ role: "pau", paras: ["Please pick a PDF for that source link."] });
       return;
     }
+    const priorStatus = intakeSourceChecks.find((row) => row.url === linkUrl)?.status;
     setBusy(true);
     try {
       const pdfBase64 = await fileBase64(file);
-      const sc = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
+      const res = await fetch(`/api/papers/${paperId}/assignment/readings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -684,20 +685,52 @@ export function PauPauConfirm({
           url: linkUrl,
           pdfBase64,
         }),
-      })
-        .then((res) => res.json())
-        .catch(() => null)) as { paras?: string[]; check?: IntakeSourceCheckEntry } | null;
+      });
+      const sc = (await res.json().catch(() => null)) as {
+        error?: string;
+        paras?: string[];
+        check?: IntakeSourceCheckEntry;
+      } | null;
+      if (!res.ok) {
+        const msg =
+          typeof sc?.error === "string" && sc.error.trim()
+            ? sc.error
+            : "I couldn't save that PDF. Try again in a moment.";
+        push({ role: "pau", paras: [msg] });
+        return;
+      }
       if (sc?.check) mergeIntakeSourceChecks([sc.check]);
       await refetchIntakeSourceChecks();
+      const flipped = sc?.check?.status === "readable_full" && priorStatus !== "readable_full";
+      if (!sc?.check || sc.check.status !== "readable_full") {
+        push({
+          role: "pau",
+          paras: sc?.paras?.length
+            ? sc.paras
+            : ["I still couldn't read full text from that PDF. Try a different file if you have one."],
+        });
+        return;
+      }
       await addReading({
         url: linkUrl,
-        title: sc?.check?.cacheTitle,
+        title: sc.check.cacheTitle,
         notes: `Uploaded PDF: ${file.name}`,
         origin: "manual",
       });
       push({
         role: "pau",
-        paras: sc?.paras ?? [`Nice, I've got the PDF for that source.`],
+        paras:
+          flipped && sc.paras?.length
+            ? sc.paras
+            : sc.paras?.length
+              ? sc.paras
+              : ["Nice — I've got the PDF for that source."],
+      });
+    } catch (err) {
+      console.error("[intake] upload pdf failed", err);
+      push({
+        role: "pau",
+        paras: ["Something went wrong reading that PDF. Try again, or pick a different file."],
       });
     } finally {
       setBusy(false);
@@ -710,6 +743,7 @@ export function PauPauConfirm({
     t.role === "pau" ? [{ key: `confirm:${i}`, text: t.paras.join(" "), turn: i === lastPau }] : [],
   );
   const lastParas = lastPau >= 0 ? (turns[lastPau] as { paras: string[] }).paras : [];
+  const showGenericSourceUpload = intakeSourceChecksNeedingPdf(intakeSourceChecks).length > 0;
 
   return (
     <>
@@ -787,6 +821,30 @@ export function PauPauConfirm({
         </p>
       ) : null}
       <IntakeSourcePdfUploads entries={intakeSourceChecks} busy={busy} onUpload={uploadPdfForSourceUrl} />
+      {showGenericSourceUpload ? (
+        <div className="flex flex-wrap gap-2 pt-1" data-generic-source-upload>
+          <DsButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => fileInput.current?.click()}
+          >
+            {busy ? "Reading the file…" : "Upload another source"}
+          </DsButton>
+          <input
+            ref={fileInput}
+            type="file"
+            className="hidden"
+            aria-label="Upload another source PDF"
+            accept=".pdf,.docx,.txt,.md,.html,application/pdf"
+            onChange={(e) => {
+              void uploadSource(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      ) : null}
       {confirmLabel === BEGIN_COACHING && ask !== "topic" ? (
         <AssignmentSummaryCard
           requirements={requirements}

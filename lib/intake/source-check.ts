@@ -9,8 +9,11 @@ import {
   pubmedIdFromCitationUrl,
 } from "@/lib/flow-checks/citation-pubmed-meta";
 import { loadSourceTextForUrl, type FetchImpl } from "@/lib/flow-checks/source-text-loader";
+import {
+  classifyIntakeSourceText,
+  classifyIntakeUploadedSourceText,
+} from "@/lib/intake/source-check-classify";
 import { pickIntakeSourceCacheTitle } from "@/lib/intake/source-check-label";
-import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
 import {
   openAlexOaUrl,
   pmcArticleUrl,
@@ -25,35 +28,15 @@ import type {
   IntakeSourceCheckVia,
 } from "@/lib/intake/source-check-types";
 
+export {
+  classifyIntakeSourceText,
+  classifyIntakeUploadedSourceText,
+  INTAKE_UPLOAD_SHORT_TEXT_CHARS,
+  isReadableFullSourceText,
+} from "@/lib/intake/source-check-classify";
+
 export const INTAKE_SOURCE_CHECK_BUDGET_MS = 20_000;
 const DIRECT_LOAD_MS = 12_000;
-
-const SECTION_MARKER_RE = /\b(introduction|methods|results|discussion|references)\b/gi;
-
-function scholarlySectionMarkerCount(body: string): number {
-  const found = new Set<string>();
-  for (const m of body.matchAll(SECTION_MARKER_RE)) {
-    if (m[0]) found.add(m[0].toLowerCase());
-  }
-  return found.size;
-}
-
-/** Full article text — above abstract length; used for OA hits and uploads. */
-export function isReadableFullSourceText(text: string | null | undefined): boolean {
-  const body = text?.replace(/\s+/g, " ").trim() ?? "";
-  if (!body || body.length < 80 || isLowQualitySourceText(body)) return false;
-  if (body.length >= 6_000) return true;
-  return body.length >= 3_000 && scholarlySectionMarkerCount(body) >= 2;
-}
-
-export function classifyIntakeSourceText(text: string | null | undefined): IntakeSourceCheckStatus {
-  const body = text?.replace(/\s+/g, " ").trim() ?? "";
-  if (!body || body.length < 80) return "unreadable";
-  if (isReadableFullSourceText(body)) return "readable_full";
-  if (isLowQualitySourceText(body) && body.length < 200) return "unreadable";
-  if (body.length >= 80) return "abstract_only";
-  return "unreadable";
-}
 
 function directLoadStatus(url: string, direct: string | null | undefined): IntakeSourceCheckStatus {
   const trimmed = direct?.replace(/\s+/g, " ").trim() ?? "";
@@ -178,14 +161,14 @@ export async function runIntakeSourceCheckForUrl(
 
   if (options?.uploadedText?.trim()) {
     const body = options.uploadedText.replace(/\s+/g, " ").trim().slice(0, 120_000);
-    const status = classifyIntakeSourceText(body);
+    const status = classifyIntakeUploadedSourceText(body);
     const via = options.uploadedVia ?? "upload";
     const cacheTitle = await resolveIntakeSourceCacheTitle(url, fetchImpl, deadline, labelOpts);
     logIntakeSourceCheck(status, via, url);
     return {
       entry: entryWithTitle({ url, status, via, charCount: body.length, checkedAt }, cacheTitle),
-      text: status === "readable_full" ? body : status === "abstract_only" ? body : null,
-      needsPdf: status !== "readable_full",
+      text: status === "readable_full" ? body : null,
+      needsPdf: false,
     };
   }
 

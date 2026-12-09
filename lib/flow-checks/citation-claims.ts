@@ -19,6 +19,7 @@ import {
   matchTokens,
   stemOverlapHits,
 } from "@/lib/flow-checks/paraphrase-overlap";
+import { isReadableFullSourceText } from "@/lib/intake/source-check-classify";
 
 export type UncertainCitation = {
   sectionKey: string;
@@ -346,6 +347,18 @@ function historicalReportReading(input: {
   return pick;
 }
 
+/** Source-level ranking: full-text bonus only when there is real overlap with the sentence. */
+export function sourceRankingOverlapScore(sentence: string, body: string): number {
+  const rawStem = stemOverlapHits(sentence, body);
+  let score = rawStem;
+  const distinctive = distinctivePhraseMatch(sentence, body);
+  const paraphrase = paraphraseIdeaOverlap(sentence, body);
+  if (distinctive) score += 8;
+  if (paraphrase) score += 4;
+  if (isReadableFullSourceText(body) && (rawStem >= 2 || distinctive || paraphrase)) score += 3;
+  return score;
+}
+
 export function bestReadingBySourceOverlap(input: {
   sentence: string;
   readings: SavedReading[];
@@ -377,8 +390,8 @@ export function bestReadingBySourceOverlap(input: {
       if (exclusive.has(w)) exclusiveHits += 2;
     }
     const sharedHits = words.filter((w) => rawContentTokens(body).includes(w)).length;
-    const stemHits = stemOverlapHits(input.sentence, body);
-    const score = exclusiveHits + sharedHits + Math.min(stemHits, 4);
+    const stemHits = sourceRankingOverlapScore(input.sentence, body);
+    const score = exclusiveHits + sharedHits + Math.min(stemHits, 8);
     if (score > bestScore) {
       secondScore = bestScore;
       bestScore = score;
@@ -676,9 +689,10 @@ export function resolveReadingForSentence(input: {
       !sentenceLooksSourceDerived(input.sentence) &&
       bestParaHits >= 4 &&
       bestParaHits - secondPara >= 1;
+    const minParaHits = multiSource ? 8 : 4;
     if (
       bestPara &&
-      bestParaHits >= 4 &&
+      bestParaHits >= minParaHits &&
       (bestParaHits - secondPara >= 2 || carryParaEligible) &&
       !(multiSource && sentenceLooksSourceDerived(input.sentence))
     ) {
