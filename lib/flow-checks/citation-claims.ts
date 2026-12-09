@@ -19,7 +19,7 @@ import {
   matchTokens,
   stemOverlapHits,
 } from "@/lib/flow-checks/paraphrase-overlap";
-import { isReadableFullSourceText } from "@/lib/intake/source-check";
+import { isReadableFullSourceText } from "@/lib/intake/source-check-classify";
 
 export type UncertainCitation = {
   sectionKey: string;

@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { intakeSourceCheckDisplayLabel } from "@/lib/intake/source-check-label";
-import { INTAKE_UPLOAD_SHORT_TEXT_CHARS } from "@/lib/intake/source-check";
+import { INTAKE_UPLOAD_SHORT_TEXT_CHARS } from "@/lib/intake/source-check-classify";
 import type { IntakeSourceCheckEntry, IntakeSourceCheckStatus } from "@/lib/intake/source-check-types";
 
 function quotedLabel(entry: IntakeSourceCheckEntry): string {
