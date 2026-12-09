@@ -4,6 +4,8 @@ import { buildCitationCoachingFlags } from "@/lib/flow-checks/citation-coaching-
 import { dedupeFlowFlags, orderFlowFlags } from "@/lib/flow-checks/progress";
 import type { FlowAnalysis, LocatedSentence } from "@/lib/flow-checks/types";
 import { loadPaperPortal } from "@/lib/papers/load";
+import { intakeSourceChecksByUrl } from "@/lib/intake/reading-source-check-sync";
+import { readIntakeSourceCheckCacheFromSaves } from "@/lib/intake/source-check-types";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
 import { persistSourceTextCache } from "@/lib/server/flow-checks/persist-source-text-cache";
 import { resolveSourceTextsForCoaching } from "@/lib/server/flow-checks/resolve-source-texts";
@@ -39,6 +41,7 @@ export async function attachCitationCoachingToAnalysis(input: {
     citationStyle: portal.requirements?.citationStyle?.value ?? null,
     requirements: portal.requirements ?? null,
     assignmentText,
+    intakeChecksByUrl: intakeSourceChecksByUrl(readIntakeSourceCheckCacheFromSaves(input.saves, input.paperId)),
   });
   const keep = input.analysis.flags.filter((f) => f.type !== "citation_count" && f.type !== "citation_claim");
   const seenCitationFlagIds = new Set<string>();

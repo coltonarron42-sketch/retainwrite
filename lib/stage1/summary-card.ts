@@ -6,11 +6,7 @@
  */
 import type { AssignmentRequirements, CitationStyle, LengthValue } from "@/lib/assignment/schema";
 import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
-import {
-  hostPathLabelForUrl,
-  intakeSourceCheckDisplayLabel,
-  isRejectedIntakeSourceLabel,
-} from "@/lib/intake/source-check-label";
+import { sourceDisplayTitle } from "@/lib/intake/source-check-label";
 import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import { assignmentSectionsFromRequirements, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 
@@ -105,12 +101,11 @@ function summarySourceTitle(row: {
   title?: string | null;
   url?: string | null;
 }, check?: IntakeSourceCheckEntry): string {
-  if (check) return intakeSourceCheckDisplayLabel(check);
-  const title = (row.title ?? "").replace(/\s+/g, " ").trim();
-  if (title && !isRejectedIntakeSourceLabel(title)) return title;
-  const url = row.url?.trim();
-  if (url && /^https?:\/\//i.test(url)) return hostPathLabelForUrl(url);
-  return title;
+  return sourceDisplayTitle({
+    title: row.title,
+    url: row.url,
+    cacheTitle: check?.cacheTitle,
+  });
 }
 
 export function summaryCardFacts(

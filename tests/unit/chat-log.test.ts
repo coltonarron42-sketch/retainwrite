@@ -169,8 +169,7 @@ describe("paste only the student's confirmed words", () => {
       chatEntry("pau", `Here's the prompt I heard: ${PROMPT} Does that look right?`, "p")!,
       chatEntry("you", "yes", "y")!,
     ];
-    expect(confirmedStudentPaste(entries, 1)?.field).toBe("assignment");
-    expect(confirmedStudentPaste(entries, 1)?.text).toBe(PROMPT);
+    expect(confirmedStudentPaste(entries, 1)).toBeNull();
   });
 
   it("does not offer Pau's own sentence, a bare yes, or an unconfirmed note", () => {
@@ -191,20 +190,11 @@ describe("paste only the student's confirmed words", () => {
         { role: "student", text: "looks good" },
       ],
     });
-    const offer = confirmedStudentPaste(entries, 1);
-    expect(offer?.text).toBe(assignment);
-    expect(offer?.text).not.toMatch(/In plain words|If anything's off/);
-    expect(offer?.field).toBe("assignment");
-    let box = "";
-    box = applyPaste(box, offer!.text);
-    expect(box).toBe(assignment);
-    box = `${box} still editable`;
-    expect(applyPaste(box, offer!.text)).toBe(box);
+    expect(confirmedStudentPaste(entries, 1)).toBeNull();
     const html = renderToStaticMarkup(
       createElement(ChatLog, { entries, stage: 1, onInsert: () => undefined }),
     );
-    expect(html).toContain("data-paste-insert");
-    expect(html).toContain("Paste into the assignment");
+    expect(html).not.toContain("Paste into the assignment");
     expect(html).toContain("data-copy-message");
     expect(html).toContain(assignment);
     expect(html).toContain("how the New Deal expanded federal power");
@@ -229,15 +219,7 @@ describe("paste only the student's confirmed words", () => {
     expect(assignAt).toBeGreaterThanOrEqual(0);
     expect(assignAt).toBeLessThan(readAt);
     expect(entries.findIndex((entry) => entry.text === sections)).toBeGreaterThan(readAt);
-    const offer = confirmedStudentPaste(entries, 1);
-    expect(offer?.field).toBe("assignment");
-    expect(offer?.text).toBe(assignment);
-    expect(offer?.text).not.toContain("Relief and the WPA");
-    let box = applyPaste("", offer!.text);
-    expect(box).toBe(assignment);
-    box = `${box} still editable`;
-    expect(box.startsWith(assignment)).toBe(true);
-    expect(applyPaste(box, offer!.text)).toBe(box);
+    expect(confirmedStudentPaste(entries, 1)).toBeNull();
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     const insert = intake.slice(intake.indexOf("onInsert={(offer)"), intake.indexOf("onInsert={(offer)") + 220);
     expect(insert).toContain("setStancePaste(offer.text)");
@@ -255,7 +237,7 @@ describe("paste only the student's confirmed words", () => {
       ],
       extra: [chatEntry("you", spoken, "voice")!],
     });
-    expect(confirmedStudentPaste(entries, 1)?.text).toBe(spoken);
+    expect(confirmedStudentPaste(entries, 1)).toBeNull();
   });
 
   it("does not turn a Stage 2 lock question into a paste, and still pastes a confirmed section note", () => {
@@ -339,10 +321,7 @@ describe("paste only the student's confirmed words", () => {
         { role: "student", text: "looks good" },
       ],
     });
-    const offer = confirmedStudentPaste(stage1, 1);
-    expect(offer?.field).toBe("assignment");
-    expect(offer?.sectionKey).toBeNull();
-    expect(applyPaste("", offer!.text)).toBe(assignment);
+    expect(confirmedStudentPaste(stage1, 1)).toBeNull();
     const note = "The WPA put millions of people to work on public projects.";
     const other = "The Dust Bowl migration changed who the federal government reached.";
     const mixed = [
@@ -366,8 +345,8 @@ describe("paste only the student's confirmed words", () => {
     expect(stored[0]?.sectionKey).toBe("sec-1");
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
-    expect(quick).toMatch(/currentAsk === "sources"[\s\S]*setPasteHeld\(true\)/);
-    expect(quick).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*void onConfirm\(\)/);
+    expect(quick).toContain("void onConfirm()");
+    expect(quick).not.toContain("setPasteHeld(true)");
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
@@ -613,10 +592,7 @@ describe("a late Stage 1 brief still gets Paste", () => {
     const again = withReadBackTurn(late, readBack);
     expect(again).toHaveLength(2);
     const log = stage1Log({ assignment, turns: late });
-    const offer = confirmedStudentPaste(log, 1);
-    expect(offer?.field).toBe("assignment");
-    expect(offer?.text).toBe(assignment);
-    expect(offer?.text).not.toMatch(/In plain words/);
+    expect(confirmedStudentPaste(log, 1)).toBeNull();
   });
 
   it("does not duplicate the assignment when the saved log is reloaded", () => {

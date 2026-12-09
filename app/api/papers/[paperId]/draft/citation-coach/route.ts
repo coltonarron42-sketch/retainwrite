@@ -4,6 +4,8 @@ import { draftCitationCoachMessage } from "@/lib/coaching/citation-coaching";
 import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
+import { intakeSourceChecksByUrl } from "@/lib/intake/reading-source-check-sync";
+import { readIntakeSourceCheckCacheFromSaves } from "@/lib/intake/source-check-types";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
 import { persistSourceTextCache } from "@/lib/server/flow-checks/persist-source-text-cache";
 import { resolveSourceTextsForCoaching } from "@/lib/server/flow-checks/resolve-source-texts";
@@ -66,6 +68,7 @@ export async function POST(request: Request, ctx: Ctx) {
     citationStyle: portal.requirements?.citationStyle?.value ?? null,
     sourceIdeaIds: body.sourceIdeaIds,
     paperText,
+    intakeChecksByUrl: intakeSourceChecksByUrl(readIntakeSourceCheckCacheFromSaves(saves ?? [], paperId)),
   });
 
   if (resolved.cacheGrew) {

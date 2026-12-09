@@ -16,6 +16,7 @@ import {
 import type { StudentPaper } from "@/lib/papers/student-paper";
 import { studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { sourceDisplayTitle } from "@/lib/intake/source-check-label";
 import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { splitSentences } from "@/lib/text/sentences";
 
@@ -26,6 +27,7 @@ export type SavedReading = {
   author?: string | null;
   year?: string | null;
   extraUrls?: string[];
+  origin?: "manual" | "document_text" | "pdf_annotation" | "extracted_title" | null;
 };
 
 export type StudentFormattingChoices = {
@@ -62,7 +64,14 @@ function normDropdownTitleKey(title: string): string {
     .replace(/[^\w\s]/g, "");
 }
 
-/** Formatting source picker: one row per URL, then per normalized title. */
+/** Student-saved sources only. Sheet-extracted bibliography rows drop out once the student has saved their own. */
+export function studentSavedReadingsForDropdown(readings: SavedReading[]): SavedReading[] {
+  const saved = readings.filter((row) => row.origin === "manual" || row.origin === "pdf_annotation");
+  if (saved.length) return saved;
+  return readings.filter((row) => row.origin !== "extracted_title" && row.origin !== "document_text");
+}
+
+/** Formatting source picker: saved sources only, one row per URL, then per normalized title. */
 export function dedupeReadingTitlesForDropdown(
   readings: SavedReading[],
   extraTitles: string[] = [],
@@ -94,6 +103,20 @@ export function dedupeReadingTitlesForDropdown(
     add(extra, match?.url);
   }
   return ordered;
+}
+
+export function formattingSourceDropdownTitles(
+  readings: SavedReading[],
+  intakeChecksByUrl?: Record<string, { url: string; cacheTitle: string }>,
+): string[] {
+  const saved = studentSavedReadingsForDropdown(readings);
+  const deduped = dedupeReadingTitlesForDropdown(saved);
+  return deduped.map((title) => {
+    const row = saved.find((reading) => reading.title.replace(/\s+/g, " ").trim() === title);
+    const url = row?.url?.trim();
+    const check = url ? intakeChecksByUrl?.[normalizeIntakeSourceUrl(url)] : undefined;
+    return sourceDisplayTitle({ title, url, cacheTitle: check?.cacheTitle });
+  });
 }
 
 export type BibliographyEntry = {
@@ -307,6 +330,9 @@ export function buildFlowFormattingResult(input: {
   sections: { key: string; title: string; ideas?: string[] | null; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
   readings: SavedReading[];
+  /** Assignment saved sources for the dropdown. Citation matching still uses `readings`. */
+  savedSources?: SavedReading[];
+  intakeChecksByUrl?: Record<string, { url: string; cacheTitle: string }>;
   sourceTexts?: Map<string, string>;
   citationOverrides?: CitationOverride[];
   readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
@@ -406,7 +432,7 @@ export function buildFlowFormattingResult(input: {
     };
   }
   const formatSummary = buildHonestFormatSummary(paper, style, cited.inserted.length);
-  const readingTitles = dedupeReadingTitlesForDropdown(readings);
+  const readingTitles = formattingSourceDropdownTitles(input.savedSources ?? readings, input.intakeChecksByUrl);
   return {
     v: 1,
     at: Date.now(),
@@ -418,7 +444,7 @@ export function buildFlowFormattingResult(input: {
     uncertainCitations: cited.uncertain,
     formatSummary,
     readingTitles,
-    savedReadings: readings.map((r) => ({ ...r, title: r.title.replace(/\s+/g, " ").trim() })),
+    savedReadings: (input.savedSources ?? readings).map((r) => ({ ...r, title: r.title.replace(/\s+/g, " ").trim() })),
     studentFormattingChoices: {
       uncertainPicks: [...(input.citationOverrides ?? [])],
       headingDetails: input.headingDetailPatches

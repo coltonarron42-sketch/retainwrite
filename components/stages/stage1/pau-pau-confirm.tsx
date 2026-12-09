@@ -377,20 +377,12 @@ export function PauPauConfirm({
     push({ role: "student", text });
     const currentAsk = ask;
 
-  if (isQuickConfirm(text)) {
+    if (isQuickConfirm(text)) {
       if (currentAsk === "topic") {
         push({ role: "pau", paras: ["Before we start I need the topic.", PAU_PAU_ASK_TEXT.topic] });
         return;
       }
-      if (currentAsk === "sources") {
-        setPasteHeld(true);
-        return;
-      }
-      if (confirmLabel !== BEGIN_COACHING) {
-        void onConfirm();
-        return;
-      }
-      setPasteHeld(true);
+      void onConfirm();
       return;
     }
     setPasteHeld(false);
@@ -754,7 +746,7 @@ export function PauPauConfirm({
     t.role === "pau" ? [{ key: `confirm:${i}`, text: t.paras.join(" "), turn: i === lastPau }] : [],
   );
   const lastParas = lastPau >= 0 ? (turns[lastPau] as { paras: string[] }).paras : [];
-  const showGenericSourceUpload = confirmLabel !== BEGIN_COACHING;
+  const showGenericSourceUpload = true;
 
   return (
     <>
