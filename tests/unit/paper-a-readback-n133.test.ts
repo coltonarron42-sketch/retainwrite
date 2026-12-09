@@ -69,6 +69,8 @@ describe("QA n=133 paper C topic and sections", () => {
     expect(text).toMatch(/at least two sources/i);
     expect(text).toMatch(/Works Cited page/);
     expect(text).not.toMatch(/\?\./);
+    expect(text).toMatch(/You ready to get rolling\?/);
+    expect(text).not.toMatch(/couldn't make out every detail/i);
   });
 });
 

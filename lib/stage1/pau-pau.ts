@@ -330,9 +330,10 @@ const SAID_BACK = [
  * with confidence ≥ 0.6 (the model read, or a labeled line). A topic must also
  * look like a topic. Everything else is left out, and Pau asks instead.
  */
-export function trustedView(req: AssignmentRequirements): { view: AssignmentRequirements; skipped: number } {
+export function trustedView(req: AssignmentRequirements, sheetText = ""): { view: AssignmentRequirements; skipped: number } {
   const empty = emptyRequirements();
   const view = { ...req };
+  const soleTopic = soleNumberedTopicChoice(sheetText);
   let skipped = 0;
   for (const key of SAID_BACK) {
     const field = req[key] as { value: unknown; confidence: number; confirmed?: boolean } | undefined;
@@ -343,7 +344,9 @@ export function trustedView(req: AssignmentRequirements): { view: AssignmentRequ
     }
     if (!ok) {
       Object.assign(view, { [key]: empty[key] });
-      if (key === "topic" || key === "length" || key === "citationStyle" || key === "requiredSources" || key === "course") skipped++;
+      const countsSkipped =
+        key === "topic" || key === "length" || key === "citationStyle" || key === "requiredSources" || key === "course";
+      if (countsSkipped && !(key === "topic" && soleTopic)) skipped++;
     }
   }
   return { view, skipped };
@@ -421,7 +424,7 @@ export type SummaryOptions = {
  * what it is → what it needs → how it's graded → when and what about → wrap-up.
  */
 export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: SummaryOptions = {}): string[] {
-  const { view: req, skipped } = trustedView(full);
+  const { view: req, skipped } = trustedView(full, opts.sheetText ?? "");
   const length = lengthPhrase(req);
   const citation = citationPhrase(req, opts.sheetText ?? "");
   const lead = SUMMARY_OPENERS[openerIndex(opts.seed)]!;
@@ -523,7 +526,7 @@ function readBackParasRaw(
     const facts = body[0] ?? "";
     // t265u: the read-back always names the sections, length and citation style the sheet gives,
     // plus what success looks like. The parts list used to drop out whenever "must include" was set.
-    const { view } = trustedView(full);
+    const { view } = trustedView(full, opts.sheetText ?? "");
     const plan = assignmentSectionsFromRequirements(view, { mustInclude: p.mustInclude, sheetText: opts.sheetText ?? "" });
     const sectionTitles = plan.map((s) => s.title);
     const listedAsSections = sectionTitles.length > 0;
