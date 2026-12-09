@@ -84,13 +84,36 @@ async function syncAssignmentReadingTitlesFromChecks(
     .eq("user_id", userId);
 }
 
+async function loadProvidedReadings(
+  supabase: Supabase,
+  paperId: string,
+  userId: string,
+): Promise<ProvidedReading[]> {
+  const { data: row } = await supabase
+    .from("assignments")
+    .select("requirements")
+    .eq("paper_id", paperId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!row?.requirements || typeof row.requirements !== "object") return [];
+  const field = (row.requirements as Record<string, unknown>).providedReadings as { value?: ProvidedReading[] } | undefined;
+  return field?.value ?? [];
+}
+
 export async function persistIntakeSourceCheckResults(
   supabase: Supabase,
   input: { paperId: string; userId: string; results: IntakeSourceCheckResult[] },
 ): Promise<void> {
   const prior = await loadIntakeSourcePersistState(supabase, input.paperId, input.userId);
+  const readings = await loadProvidedReadings(supabase, input.paperId, input.userId);
   const checkCache = mergeCheckCache(prior.checks, input.results.map((r) => r.entry));
-  const sourceText = mergeSourceTextCacheWithResults(prior.sourceText, input.results, checkCache, prior.checks);
+  const sourceText = mergeSourceTextCacheWithResults(
+    prior.sourceText,
+    input.results,
+    checkCache,
+    prior.checks,
+    readings,
+  );
   const now = new Date().toISOString();
   await supabase.from("paper_autosaves").upsert(
     [

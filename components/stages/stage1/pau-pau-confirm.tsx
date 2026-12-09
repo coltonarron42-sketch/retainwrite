@@ -753,7 +753,10 @@ export function PauPauConfirm({
   );
   const lastParas = lastPau >= 0 ? (turns[lastPau] as { paras: string[] }).paras : [];
   const showGenericSourceUpload =
-    ask === "sources" || intakeSourceChecksNeedingPdf(intakeSourceChecks).length > 0;
+    confirmLabel !== BEGIN_COACHING &&
+    (ask === "sources" ||
+      intakeSourceChecks.length > 0 ||
+      (requirements.providedReadings?.value?.length ?? 0) > 0);
 
   return (
     <>

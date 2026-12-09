@@ -7,6 +7,7 @@ import {
   FLOW_FORMATTING_QUESTION,
   allFlagsResolved,
   clientFlagView,
+  dedupeFlowFlags,
   flowPhase,
   nextUnresolvedFlag,
   reviewItems,
@@ -68,7 +69,7 @@ export function buildFlowSessionView(input: {
   formatting?: FlowFormattingResult | null;
   paperId?: string;
 }) {
-  const { flags } = input.analysis;
+  const flags = dedupeFlowFlags(input.analysis.flags, input.sentences);
   const phase = flowPhase(flags, input.progress, input.mode);
   const base: Record<string, unknown> = {
     ok: true,

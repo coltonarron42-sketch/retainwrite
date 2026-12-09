@@ -14,6 +14,7 @@ import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
 import { extractInTextCitations, type ParsedInTextCitation } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { scholarlyArticleTitleOrNull } from "@/lib/flow-checks/citation-interstitial-title";
 import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
 import { sameWork } from "@/lib/stage1/readings";
 
@@ -236,12 +237,45 @@ export function confirmedSourceMatch(
   return score >= minScore || distinctive || Boolean(passage);
 }
 
+function coachTitlePresentation(title: string): string {
+  const base = title.replace(/\s+/g, " ").trim();
+  if (!base) return title;
+  if (base !== base.toLowerCase() && /[A-Z]/.test(base)) return base;
+  if (base !== base.toLowerCase()) return base;
+  if (base.length <= 24 && /[?!]\s*$/.test(base)) {
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  }
+  const cap = (word: string) =>
+    word
+      .split("-")
+      .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : part))
+      .join("-");
+  return base
+    .split(/\s+/)
+    .map((word, index) => {
+      if (!word) return word;
+      const lower = word.toLowerCase();
+      if (index > 0 && lower.length <= 3 && /^(of|in|on|the|and|for|a|an|to)$/.test(lower)) return lower;
+      return cap(lower);
+    })
+    .join(" ");
+}
+
 export function coachDisplayTitleForReading(reading: SavedReading): string {
-  return reading.title
+  const stripped = reading.title
     .replace(/\s+by\s+.+$/i, "")
     .trim()
     .replace(/[.:,;…]+\s*$/g, "")
     .trim();
+  const scholarly = scholarlyArticleTitleOrNull(stripped) ?? stripped;
+  return coachTitlePresentation(scholarly);
+}
+
+export function comesFromCitationCoachLine(title: string): string {
+  if (/[?!]\s*$/.test(title)) {
+    return `That sounds like it comes from ${title} Consider citing it — want help?`;
+  }
+  return `That sounds like it comes from ${title}. Consider citing it — want help?`;
 }
 
 /** Verbatim excerpt from source text only (never composed). */
@@ -316,7 +350,7 @@ export function draftCitationCoachMessage(input: CitationCoachInput): string | n
   if (snippet) {
     return `That's citeable and matches ${title}. From your source: "${snippet}" Want help turning it into a citation?`;
   }
-  return `That sounds like it comes from ${title}. Consider citing it — want help?`;
+  return comesFromCitationCoachLine(title);
 }
 
 export function sectionTracksSourcesWithoutCitations(

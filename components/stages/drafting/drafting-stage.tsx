@@ -281,6 +281,14 @@ export function DraftingStage({
   }, [savedDrafts]);
 
   useEffect(() => {
+    if (!citationNudge || !draft.trim()) return;
+    setCitationNudge(null);
+    setCitationCoachTarget(null);
+    setCitationArticleResults([]);
+    setCitationArticleMessage(null);
+  }, [draft, citationNudge]);
+
+  useEffect(() => {
     if (!focusSection) return;
     boxTouched.current = false;
     const saved = savedSectionText(typeof savedContent === "string" ? savedContent : savedDrafts[focusSection]);

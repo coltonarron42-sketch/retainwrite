@@ -1,8 +1,6 @@
 // SOP: coaching only, never generate submission text
 
 import type { SavedReading } from "@/lib/flow-checks/formatting";
-import { isReadableFullSourceText } from "@/lib/intake/source-check-classify";
-
 export const SOURCE_TEXT_URL_PREFIX = "url:";
 
 export function normalizeIntakeSourceUrl(url: string): string {
@@ -34,11 +32,6 @@ export function sourceTextBodyForReading(
   if (url && /^https?:\/\//i.test(url)) {
     const key = sourceTextStorageKeyForUrl(url);
     const fromUrl = map.get(key)?.trim() ?? "";
-    if (fromUrl && fromTitle) {
-      if (fromUrl.length < 300 && fromTitle.length >= fromUrl.length) return fromTitle;
-      if (!isReadableFullSourceText(fromUrl) && isReadableFullSourceText(fromTitle)) return fromTitle;
-      return fromUrl.length >= fromTitle.length ? fromUrl : fromTitle;
-    }
     if (fromUrl) return fromUrl;
   }
   return fromTitle;

@@ -6,9 +6,14 @@ import { sourceTextStorageKeyForUrl } from "@/lib/intake/source-text-storage";
 const PAPER_ID = "2d4db14a-58a3-4bb3-a286-31cf8832c2c3";
 const USER_ID = "user-n150";
 const LINK = "https://pubmed.ncbi.nlm.nih.gov/11387859/";
+const LA_VAQUE_TITLE = "The Ethical Use of Placebo Controls in Clinical Research: The Declaration of Helsinki.";
+const UPLOAD_TEXT = "Uploaded full text from student PDF with enough words to coach.";
+const PRIOR_ABSTRACT = `Abstract placeholder for La Vaque. ${"Ethics and placebo controls. ".repeat(110)}`;
 
 vi.mock("server-only", () => ({}));
-const extractPdfTextServer = vi.hoisted(() => vi.fn(async () => "Uploaded full text from student PDF with enough words to coach."));
+const extractPdfTextServer = vi.hoisted(() =>
+  vi.fn(async () => "Uploaded full text from student PDF with enough words to coach."),
+);
 vi.mock("@/lib/papers/pdf-extract-server", () => ({ extractPdfTextServer }));
 vi.mock("@/lib/demo/session-server", () => ({ getDemoSession: async () => null }));
 vi.mock("@/lib/env", async (orig) => ({ ...(await orig<typeof import("@/lib/env")>()), hasSupabaseConfig: () => true }));
@@ -24,10 +29,27 @@ vi.mock("@/lib/supabase/server", () => ({
       const chain = {
         select: () => chain,
         eq: () => chain,
-        in: async () => ({ data: [], error: null }),
+        in: async () => ({
+          data: [
+            {
+              field_key: sourceTextCacheKey(PAPER_ID),
+              draft_text: JSON.stringify({ [LA_VAQUE_TITLE]: PRIOR_ABSTRACT }),
+            },
+          ],
+          error: null,
+        }),
         maybeSingle: async () => {
           if (table === "papers") return { data: { id: PAPER_ID }, error: null };
-          if (table === "assignments") return { data: { requirements: { providedReadings: { value: [] } } }, error: null };
+          if (table === "assignments") {
+            return {
+              data: {
+                requirements: {
+                  providedReadings: { value: [{ title: LA_VAQUE_TITLE, url: LINK, origin: "manual" }] },
+                },
+              },
+              error: null,
+            };
+          }
           return { data: null, error: null };
         },
         update: () => chain,
@@ -75,7 +97,11 @@ describe("QA n=150 upload_pdf route persistence", () => {
     expect(checks.byUrl[urlKey!]?.via).toBe("upload");
 
     const sourceTexts = JSON.parse(String(textUpsert!.draft_text)) as Record<string, string>;
-    expect(sourceTexts[sourceTextStorageKeyForUrl(LINK)]).toMatch(/Uploaded full text/i);
+    const urlStorageKey = sourceTextStorageKeyForUrl(LINK);
+    expect(sourceTexts[urlStorageKey]).toBe(UPLOAD_TEXT);
+    expect(sourceTexts[LA_VAQUE_TITLE]).toBe(UPLOAD_TEXT);
+    expect(sourceTexts[LA_VAQUE_TITLE]).not.toBe(PRIOR_ABSTRACT);
+    expect(sourceTexts[LA_VAQUE_TITLE].length).toBeLessThan(200);
     vi.unstubAllGlobals();
   });
 });
