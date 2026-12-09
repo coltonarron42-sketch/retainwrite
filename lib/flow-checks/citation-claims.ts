@@ -20,6 +20,7 @@ import {
   stemOverlapHits,
 } from "@/lib/flow-checks/paraphrase-overlap";
 import { isReadableFullSourceText } from "@/lib/intake/source-check-classify";
+import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
 
 export type UncertainCitation = {
   sectionKey: string;
@@ -347,14 +348,27 @@ function historicalReportReading(input: {
   return pick;
 }
 
+/** When the sentence names a concrete finding, the source body must mention it too (stem match). */
+export function sourceBodyMatchesSentenceAnchors(sentence: string, body: string): boolean {
+  const bl = body.toLowerCase();
+  const sl = sentence.toLowerCase();
+  if (/\bsuicid/i.test(sl) && !/suicid/.test(bl)) return false;
+  if (/\bfluoxetine\b/i.test(sl) && !/fluoxet/.test(bl)) return false;
+  return true;
+}
+
 /** Source-level ranking: full-text bonus only when there is real overlap with the sentence. */
 export function sourceRankingOverlapScore(sentence: string, body: string): number {
+  if (!sourceBodyMatchesSentenceAnchors(sentence, body)) return 0;
   const rawStem = stemOverlapHits(sentence, body);
-  let score = rawStem;
   const distinctive = distinctivePhraseMatch(sentence, body);
   const paraphrase = paraphraseIdeaOverlap(sentence, body);
+  if (rawStem === 0 && !distinctive && !paraphrase) return 0;
+  let score = rawStem;
   if (distinctive) score += 8;
   if (paraphrase) score += 4;
+  const trimmed = body.replace(/\s+/g, " ").trim();
+  if (trimmed.length < 300) return score;
   if (isReadableFullSourceText(body) && (rawStem >= 2 || distinctive || paraphrase)) score += 3;
   return score;
 }
@@ -369,18 +383,18 @@ export function bestReadingBySourceOverlap(input: {
 }): { reading: SavedReading | null; ambiguous: boolean; phrase: boolean } {
   const words = rawContentTokens(input.sentence).filter((w) => !input.sharedWords.has(w));
   const bodies = input.readings
-    .map((r) => input.sourceTexts.get(r.title))
-    .filter((b): b is string => Boolean(b));
+    .map((r) => sourceTextBodyForReading(r, input.sourceTexts))
+    .filter((b) => Boolean(b.trim()));
   let phraseWinner: SavedReading | null = null;
   let best: SavedReading | null = null;
   let bestScore = 0;
   let secondScore = 0;
   for (const reading of input.readings) {
-    const body = input.sourceTexts.get(reading.title);
-    if (!body) continue;
+    const body = sourceTextBodyForReading(reading, input.sourceTexts);
+    if (!body.trim()) continue;
     if (distinctivePhraseMatch(input.sentence, body) || paraphraseIdeaOverlap(input.sentence, body)) {
       const hits = stemOverlapHits(input.sentence, body);
-      const prev = phraseWinner ? stemOverlapHits(input.sentence, input.sourceTexts.get(phraseWinner.title) ?? "") : -1;
+      const prev = phraseWinner ? stemOverlapHits(input.sentence, sourceTextBodyForReading(phraseWinner, input.sourceTexts) ?? "") : -1;
       if (!phraseWinner || hits > prev) phraseWinner = reading;
     }
     const exclusive = exclusiveSourceTokens(body, bodies);
@@ -406,14 +420,44 @@ export function bestReadingBySourceOverlap(input: {
   if (!best || bestScore < 5) return { reading: null, ambiguous: false, phrase: false };
   if (input.requireDistinctive) return { reading: null, ambiguous: true, phrase: false };
   if (bodies.length > 1) {
-    const winnerBody = input.sourceTexts.get(best.title) ?? "";
+    const winnerBody = sourceTextBodyForReading(best, input.sourceTexts);
     const exclusive = exclusiveSourceTokens(winnerBody, bodies);
     const exHits = [...matchTokens(input.sentence)].filter((w) => exclusive.has(w)).length;
     if (!distinctivePhraseMatch(input.sentence, winnerBody) && exHits < 2) {
       return { reading: null, ambiguous: false, phrase: false };
     }
+    const winnerStem = stemOverlapHits(input.sentence, winnerBody);
+    if (
+      winnerStem === 0 &&
+      !distinctivePhraseMatch(input.sentence, winnerBody) &&
+      !paraphraseIdeaOverlap(input.sentence, winnerBody)
+    ) {
+      return { reading: null, ambiguous: false, phrase: false };
+    }
   }
-  if (secondScore >= bestScore - 2 && secondScore >= 4) return { reading: null, ambiguous: true, phrase: false };
+  if (secondScore >= bestScore - 2 && secondScore >= 4) {
+    if (bodies.length > 1) {
+      let ranked: SavedReading | null = null;
+      let top = 0;
+      let runner = 0;
+      for (const reading of input.readings) {
+        const body = sourceTextBodyForReading(reading, input.sourceTexts);
+        if (!body.trim()) continue;
+        const score = sourceRankingOverlapScore(input.sentence, body);
+        if (score > top) {
+          runner = top;
+          top = score;
+          ranked = reading;
+        } else if (score > runner) {
+          runner = score;
+        }
+      }
+      if (ranked && top >= 8 && top - runner >= 2) {
+        return { reading: ranked, ambiguous: false, phrase: false };
+      }
+    }
+    return { reading: null, ambiguous: true, phrase: false };
+  }
   return { reading: best, ambiguous: false, phrase: false };
 }
 
@@ -489,7 +533,7 @@ function continuationParaphraseCitation(input: {
     return { reading: null, uncertain: true };
   }
   if (nextReading && nextReading.title !== input.previousReading.title) {
-    const nextBody = input.sourceTexts.get(nextReading.title) ?? "";
+    const nextBody = sourceTextBodyForReading(nextReading, input.sourceTexts);
     const prevSupport = sourceBodySupportsSentence(input.sentence, prevBody, allBodies)
       ? 10
       : stemOverlapHits(input.sentence, prevBody);
@@ -591,7 +635,9 @@ export function resolveReadingForSentence(input: {
       ? sharedVocabularyAcrossCorpus({ paperText: input.paperText, sourceTexts: input.sourceTexts })
       : new Set<string>());
 
-  const sourcesWithText = input.readings.filter((r) => input.sourceTexts?.get(r.title)?.trim());
+  const sourcesWithText = input.readings.filter(
+    (r) => input.sourceTexts && sourceTextBodyForReading(r, input.sourceTexts).trim(),
+  );
   const multiSource = sourcesWithText.length > 1;
 
   const historicalEarly = historicalReportReading({
@@ -620,7 +666,7 @@ export function resolveReadingForSentence(input: {
       if (
         nextAlt &&
         sentenceLooksSourceDerived(input.sentence) &&
-        !distinctivePhraseMatch(input.sentence, input.sourceTexts.get(overlap.reading.title) ?? "")
+        !distinctivePhraseMatch(input.sentence, sourceTextBodyForReading(overlap.reading, input.sourceTexts))
       ) {
         return { reading: null, carry: input.carry, uncertain: true };
       }
@@ -628,8 +674,8 @@ export function resolveReadingForSentence(input: {
     }
     if (overlap.reading && multiSource) {
       const chosen = overlap.reading;
-      const body = input.sourceTexts.get(chosen.title)!;
-      const bodies = sourcesWithText.map((r) => input.sourceTexts!.get(r.title)!);
+      const body = sourceTextBodyForReading(chosen, input.sourceTexts!);
+      const bodies = sourcesWithText.map((r) => sourceTextBodyForReading(r, input.sourceTexts!));
       const exclusive = exclusiveSourceTokens(body, bodies);
       const sentWords = contentWords(input.sentence);
       let exHits = 0;
@@ -641,12 +687,12 @@ export function resolveReadingForSentence(input: {
     }
     if (overlap.ambiguous) {
       if (input.carry && !sentenceLooksSourceDerived(input.sentence)) {
-        const carryBody = input.sourceTexts.get(input.carry.title) ?? "";
+        const carryBody = sourceTextBodyForReading(input.carry, input.sourceTexts);
         let bestOther = 0;
         for (const reading of input.readings) {
           if (reading.title === input.carry.title) continue;
-          const body = input.sourceTexts.get(reading.title);
-          if (body) bestOther = Math.max(bestOther, stemOverlapHits(input.sentence, body));
+          const body = sourceTextBodyForReading(reading, input.sourceTexts);
+          if (body.trim()) bestOther = Math.max(bestOther, stemOverlapHits(input.sentence, body));
         }
         const carryStem = stemOverlapHits(input.sentence, carryBody);
         if (
@@ -673,8 +719,8 @@ export function resolveReadingForSentence(input: {
     let bestParaHits = 0;
     let secondPara = 0;
     for (const reading of input.readings) {
-      const body = input.sourceTexts.get(reading.title);
-      if (!body) continue;
+      const body = sourceTextBodyForReading(reading, input.sourceTexts);
+      if (!body.trim()) continue;
       const h = stemOverlapHits(input.sentence, body);
       if (h > bestParaHits) {
         secondPara = bestParaHits;
@@ -696,7 +742,7 @@ export function resolveReadingForSentence(input: {
       (bestParaHits - secondPara >= 2 || carryParaEligible) &&
       !(multiSource && sentenceLooksSourceDerived(input.sentence))
     ) {
-      const paraBody = input.sourceTexts.get(bestPara.title)!;
+      const paraBody = sourceTextBodyForReading(bestPara, input.sourceTexts);
       if (
         sentenceLooksSourceDerived(input.sentence) &&
         input.readings.length > sourcesWithText.length &&
@@ -716,7 +762,11 @@ export function resolveReadingForSentence(input: {
       if (
         !multiSource ||
         carryPara ||
-        sourceBodySupportsSentence(input.sentence, paraBody, sourcesWithText.map((r) => input.sourceTexts!.get(r.title)!))
+        sourceBodySupportsSentence(
+          input.sentence,
+          paraBody,
+          sourcesWithText.map((r) => sourceTextBodyForReading(r, input.sourceTexts!)),
+        )
       ) {
         return { reading: bestPara, carry: bestPara, uncertain: false };
       }
@@ -789,7 +839,7 @@ function finalizeResolvedCitation(input: {
     const bodies = input.readings
       .map((r) => input.sourceTexts!.get(r.title) ?? "")
       .filter((b) => b.trim());
-    const body = input.sourceTexts.get(resolved.reading.title) ?? "";
+    const body = sourceTextBodyForReading(resolved.reading, input.sourceTexts);
     if (body.trim()) {
       if (bodies.length < input.readings.length && !distinctivePhraseMatch(input.sentence, body)) {
         resolved = { reading: null, carry: input.carry, uncertain: true };

@@ -128,7 +128,7 @@ export async function buildFormattingForPortal(
     })),
     drafts: portal.drafts,
     readings,
-    sourceTexts: sourceTextMap(loaded),
+    sourceTexts: sourceTextMap(loaded, readings),
     citationOverrides: input?.citationOverrides,
     readingDetailPatches: input?.readingDetailPatches,
     headingDetailPatches: sanitizedHeading,

@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { DsButton } from "@/components/ui/ds-button";
 import { intakeSourceCheckDisplayLabel } from "@/lib/intake/source-check-label";
 import { intakeSourceChecksNeedingPdf } from "@/lib/intake/source-check-copy";
+import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 
 type Props = {
@@ -16,7 +17,11 @@ type Props = {
 export function IntakeSourcePdfUploads({ entries, busy, onUpload }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingUrl = useRef<string | null>(null);
-  const needs = intakeSourceChecksNeedingPdf(entries);
+  const needs = [
+    ...new Map(
+      intakeSourceChecksNeedingPdf(entries).map((entry) => [normalizeIntakeSourceUrl(entry.url), entry]),
+    ).values(),
+  ];
   if (!needs.length) return null;
 
   return (

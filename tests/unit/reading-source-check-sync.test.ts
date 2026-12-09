@@ -6,6 +6,7 @@ import {
 } from "@/lib/intake/reading-source-check-sync";
 import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import type { IntakeSourceCheckResult } from "@/lib/intake/source-check";
+import { sourceTextStorageKeyForUrl } from "@/lib/intake/source-text-storage";
 
 const url = "https://pmc.ncbi.nlm.nih.gov/articles/PMC123/";
 
@@ -54,7 +55,34 @@ describe("reading title sync from intake source checks", () => {
     );
     expect(merged["I read these sources:"]).toBeUndefined();
     expect(merged["pubmed.ncbi.nlm.nih.gov/PMC123"]).toBeUndefined();
-    expect(merged[check.cacheTitle]?.length).toBeGreaterThan(1000);
+    const storageKey = sourceTextStorageKeyForUrl(url);
+    expect(merged[storageKey]?.length).toBeGreaterThan(1000);
+    expect(merged[check.cacheTitle]).toBeUndefined();
+  });
+
+  it("stores short student uploads under the source URL key", () => {
+    const upload: IntakeSourceCheckResult = {
+      entry: {
+        url,
+        status: "readable_full",
+        via: "upload",
+        charCount: 90,
+        cacheTitle: "Wrong guessed title",
+        checkedAt: new Date().toISOString(),
+      },
+      needsPdf: false,
+      text: "Short uploaded extract for this link only.".repeat(2),
+    };
+    const merged = mergeSourceTextCacheWithResults(
+      { "Are Placebo-Controlled Studies Ethical": "long cadesky text" },
+      [upload],
+      { v: 1, byUrl: { [url]: upload.entry } },
+      null,
+    );
+    const key = sourceTextStorageKeyForUrl(url);
+    expect(merged[key]?.length).toBeGreaterThan(10);
+    expect(merged["Wrong guessed title"]).toBeUndefined();
+    expect(merged["Are Placebo-Controlled Studies Ethical"]).toBe("long cadesky text");
   });
 });
 

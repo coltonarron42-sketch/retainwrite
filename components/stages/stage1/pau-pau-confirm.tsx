@@ -49,6 +49,8 @@ import {
 } from "@/lib/stage1/confirm-reply";
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
 import { applySourceCheckTitlesToReadings } from "@/lib/intake/reading-source-check-sync";
+import { titleFromGenericSourceUpload } from "@/lib/stage1/generic-source-upload-title";
+import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { IntakeSourcePdfUploads } from "@/components/stages/stage1/intake-source-pdf-uploads";
 import { intakeSourceCheckBusyLine, intakeSourceChecksNeedingPdf } from "@/lib/intake/source-check-copy";
@@ -178,7 +180,10 @@ export function PauPauConfirm({
     })
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null)) as { checks?: IntakeSourceCheckEntry[] } | null;
-    if (data && Array.isArray(data.checks)) setIntakeSourceChecks(data.checks);
+    if (data && Array.isArray(data.checks)) {
+      const byUrl = new Map(data.checks.map((entry) => [normalizeIntakeSourceUrl(entry.url), entry]));
+      setIntakeSourceChecks([...byUrl.values()]);
+    }
   }
 
   useEffect(() => {
@@ -643,19 +648,19 @@ export function PauPauConfirm({
   async function uploadSource(file: File | undefined) {
     if (!file) return;
     setBusy(true);
-    // Title from the file's own first line; the student's file name otherwise.
     const read = await extractFileText(paperId, file).catch(() => null);
-    const firstLine = read && read.ok ? read.text.split(/\n/).map((l) => l.trim()).find((l) => l.length >= 6) : null;
+    const uploadTitle =
+      read && read.ok ? titleFromGenericSourceUpload(file, read) : file.name.replace(/\.pdf$/i, "").trim() || file.name;
     // The reading's text is what Pau summarizes when they haven't read it (north star B).
     if (read && read.ok && read.text.trim()) {
       void fetch(`/api/papers/${paperId}/intake/brief`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reading", title: (firstLine ?? file.name).slice(0, 120), text: read.text.slice(0, 200_000) }),
+        body: JSON.stringify({ action: "reading", title: uploadTitle.slice(0, 120), text: read.text.slice(0, 200_000) }),
       }).catch(() => undefined);
     }
     await addReading({
-      title: (firstLine && firstLine.length <= 140 ? firstLine : file.name).slice(0, 300),
+      title: uploadTitle.slice(0, 300),
       notes: `Uploaded file: ${file.name}`,
       origin: "manual",
     });
@@ -743,7 +748,8 @@ export function PauPauConfirm({
     t.role === "pau" ? [{ key: `confirm:${i}`, text: t.paras.join(" "), turn: i === lastPau }] : [],
   );
   const lastParas = lastPau >= 0 ? (turns[lastPau] as { paras: string[] }).paras : [];
-  const showGenericSourceUpload = intakeSourceChecksNeedingPdf(intakeSourceChecks).length > 0;
+  const showGenericSourceUpload =
+    ask === "sources" || intakeSourceChecksNeedingPdf(intakeSourceChecks).length > 0;
 
   return (
     <>

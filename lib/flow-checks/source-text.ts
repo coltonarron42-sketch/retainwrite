@@ -3,7 +3,7 @@
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
 import { loadSourceTextForUrl } from "@/lib/flow-checks/source-text-loader";
-import { sameWork } from "@/lib/stage1/readings";
+import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
 
 const MAX_BYTES = 120_000;
 const TIMEOUT_MS = 8_000;
@@ -29,7 +29,11 @@ export function readSourceTextCacheFromSaves(
   }
 }
 
-/** Merge flow-check cache with uploaded reading bodies (paper_context), keyed by saved reading title. */
+function normTitleKey(title: string): string {
+  return title.replace(/\s+/g, " ").trim().toLowerCase().replace(/[^\w\s]/g, "");
+}
+
+/** Merge paper_context uploads; never attach upload text to a different saved source by fuzzy title. */
 export function mergeUploadedReadingBodies(input: {
   readings: SavedReading[];
   cache: SourceTextCache | null | undefined;
@@ -39,7 +43,8 @@ export function mergeUploadedReadingBodies(input: {
   for (const reading of input.readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
     if (!title || merged[title]?.trim()) continue;
-    const hit = input.uploaded.find((row) => row.text.trim() && sameWork(row.title, title));
+    const nt = normTitleKey(title);
+    const hit = input.uploaded.find((row) => row.text.trim() && normTitleKey(row.title) === nt);
     if (hit) merged[title] = hit.text.replace(/\s+/g, " ").trim().slice(0, MAX_UPLOAD_CHARS);
   }
   return merged;
@@ -93,6 +98,18 @@ export function sourceTextCacheGrew(before: SourceTextCache | null | undefined, 
   return false;
 }
 
-export function sourceTextMap(cache: SourceTextCache | null | undefined): Map<string, string> {
-  return new Map(Object.entries(cache ?? {}).filter(([, v]) => v.trim().length > 0));
+export function sourceTextMap(
+  cache: SourceTextCache | null | undefined,
+  readings?: SavedReading[],
+): Map<string, string> {
+  const map = new Map(Object.entries(cache ?? {}).filter(([, v]) => v.trim().length > 0));
+  if (readings?.length) {
+    for (const reading of readings) {
+      const title = reading.title.replace(/\s+/g, " ").trim();
+      if (!title || map.get(title)?.trim()) continue;
+      const body = sourceTextBodyForReading(reading, map);
+      if (body.trim()) map.set(title, body);
+    }
+  }
+  return map;
 }

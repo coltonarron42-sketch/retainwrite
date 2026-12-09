@@ -9,6 +9,11 @@ import {
 } from "@/lib/intake/source-check-label";
 import type { IntakeSourceCheckCache, IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 import type { IntakeSourceCheckResult } from "@/lib/intake/source-check";
+import {
+  normalizeIntakeSourceUrl,
+  sourceTextStorageKeyForUrl,
+  urlFromSourceTextStorageKey,
+} from "@/lib/intake/source-text-storage";
 
 function publicUrl(row: { url?: string | null }): string | null {
   const u = (row.url ?? "").trim();
@@ -19,13 +24,18 @@ export function intakeSourceChecksByUrl(
   cache: IntakeSourceCheckCache | null | undefined,
 ): Record<string, IntakeSourceCheckEntry> {
   const out: Record<string, IntakeSourceCheckEntry> = {};
-  for (const entry of Object.values(cache?.byUrl ?? {})) out[entry.url] = entry;
+  for (const entry of Object.values(cache?.byUrl ?? {})) {
+    const url = normalizeIntakeSourceUrl(entry.url);
+    out[url] = { ...entry, url };
+  }
   return out;
 }
 
 export function entriesFromResults(results: IntakeSourceCheckResult[]): Record<string, IntakeSourceCheckEntry> {
   const out: Record<string, IntakeSourceCheckEntry> = {};
-  for (const row of results) out[row.entry.url] = row.entry;
+  for (const row of results) {
+    out[normalizeIntakeSourceUrl(row.entry.url)] = { ...row.entry, url: normalizeIntakeSourceUrl(row.entry.url) };
+  }
   return out;
 }
 
@@ -55,10 +65,20 @@ export function applySourceCheckTitlesToReadings(
 }
 
 function isStaleSourceTextKeyForUrl(key: string, entry: IntakeSourceCheckEntry): boolean {
-  if (key === entry.cacheTitle) return false;
+  const canonical = sourceTextStorageKeyForUrl(entry.url);
+  if (key === canonical) return false;
   if (isRejectedIntakeSourceLabel(key)) return true;
-  if (key === entry.url || key === hostPathLabelForUrl(entry.url)) return true;
+  const keyUrl = urlFromSourceTextStorageKey(key);
+  if (keyUrl && normalizeIntakeSourceUrl(keyUrl) === normalizeIntakeSourceUrl(entry.url)) return key !== canonical;
+  if (key === entry.cacheTitle || key === entry.url || key === hostPathLabelForUrl(entry.url)) return true;
   return false;
+}
+
+function shouldPersistSourceTextBody(result: IntakeSourceCheckResult): boolean {
+  const text = result.text?.replace(/\s+/g, " ").trim() ?? "";
+  if (!text) return false;
+  if (result.entry.status === "readable_full") return true;
+  return result.entry.via === "upload";
 }
 
 export function mergeSourceTextCacheWithResults(
@@ -72,16 +92,16 @@ export function mergeSourceTextCacheWithResults(
     if (!isRejectedIntakeSourceLabel(key)) next[key] = body;
   }
   for (const result of results) {
-    if (result.entry.status !== "readable_full" || !result.text?.trim()) continue;
-    const entry = checkCache.byUrl[result.entry.url] ?? result.entry;
-    const previous = priorCheckCache?.byUrl[result.entry.url];
-    if (previous?.cacheTitle && previous.cacheTitle !== entry.cacheTitle) {
-      delete next[previous.cacheTitle];
-    }
+    if (!shouldPersistSourceTextBody(result)) continue;
+    const url = normalizeIntakeSourceUrl(result.entry.url);
+    const entry = checkCache.byUrl[url] ?? { ...result.entry, url };
+    const previous = priorCheckCache?.byUrl[url];
+    if (previous?.cacheTitle) delete next[previous.cacheTitle];
     for (const key of Object.keys(next)) {
       if (isStaleSourceTextKeyForUrl(key, entry)) delete next[key];
     }
-    next[entry.cacheTitle] = result.text.replace(/\s+/g, " ").trim().slice(0, 120_000);
+    const storageKey = sourceTextStorageKeyForUrl(url);
+    next[storageKey] = result.text!.replace(/\s+/g, " ").trim().slice(0, 120_000);
   }
   return next;
 }

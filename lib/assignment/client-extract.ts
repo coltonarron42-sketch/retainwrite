@@ -33,6 +33,8 @@ export type ClientExtractResult =
       kind: FileKind;
       text: string;
       method: "txt" | "pdf_text" | "docx" | "ocr_grok_vision";
+      /** PDF document Title metadata when present. */
+      documentTitle?: string;
       /** Pages files: their embedded preview was read. */
       note?: string;
       /** Re-encoded JPEG for photos (EXIF dropped), used for the storage copy. */
@@ -420,7 +422,17 @@ async function readPdf(paperId: string, data: Uint8Array): Promise<ClientExtract
   }
   const text = pageTexts.filter(Boolean).join("\n\n").trim();
   if (!text) return { ok: false, kind: "pdf", error: "We couldn't find any text in this PDF." };
-  return { ok: true, kind: "pdf", text, method };
+  let documentTitle: string | undefined;
+  try {
+    const meta = await doc.getMetadata();
+    const raw = (meta?.info as { Title?: string } | null | undefined)?.Title;
+    if (typeof raw === "string" && raw.replace(/\s+/g, " ").trim().length >= 3) {
+      documentTitle = raw.replace(/\s+/g, " ").trim();
+    }
+  } catch {
+    documentTitle = undefined;
+  }
+  return { ok: true, kind: "pdf", text, method, documentTitle };
 }
 
 async function readPhoto(paperId: string, file: Blob, kind: FileKind): Promise<ClientExtractResult> {

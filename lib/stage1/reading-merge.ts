@@ -116,5 +116,42 @@ export function mergeProvidedReadings(list: ProvidedReading[], incoming: Provide
   }
 
   authorOnlyIncoming.forEach((row, i) => mergeOneIncoming(out, row, i));
+  return dedupeProvidedReadings(out);
+}
+
+function normalizeReadingUrl(url?: string | null): string | null {
+  const trimmed = (url ?? "").trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    return new URL(trimmed).href;
+  } catch {
+    return trimmed;
+  }
+}
+
+/** Collapse duplicate saved sources (URL first, then normalized title). */
+export function dedupeProvidedReadings(list: ProvidedReading[]): ProvidedReading[] {
+  const byUrl = new Map<string, ProvidedReading>();
+  const noUrl: ProvidedReading[] = [];
+  for (const row of list) {
+    const url = normalizeReadingUrl(row.url);
+    if (url) {
+      const prev = byUrl.get(url);
+      byUrl.set(url, prev ? mergeOne(prev, row) : row);
+    } else {
+      noUrl.push(row);
+    }
+  }
+  const out = [...byUrl.values()];
+  for (const row of noUrl) {
+    const title = normTitle(row.title ?? "");
+    if (!title) {
+      out.push(row);
+      continue;
+    }
+    const idx = out.findIndex((ex) => normTitle(ex.title ?? "") === title);
+    if (idx >= 0) out[idx] = mergeOne(out[idx]!, row);
+    else out.push(row);
+  }
   return out;
 }

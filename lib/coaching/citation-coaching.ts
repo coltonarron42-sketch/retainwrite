@@ -6,6 +6,7 @@ import {
   resolveReadingForSentence,
   sentenceAttributesSourceAuthor,
   shouldSkipCitation,
+  sourceBodyMatchesSentenceAnchors,
 } from "@/lib/flow-checks/citation-claims";
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { readingNamedInSentence, sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
@@ -13,6 +14,7 @@ import { readingAuthorYear } from "@/lib/flow-checks/reading-details";
 import { distinctivePhraseMatch, stemOverlapHits } from "@/lib/flow-checks/paraphrase-overlap";
 import { extractInTextCitations, type ParsedInTextCitation } from "@/lib/pau-grade/citation-audit";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
 import { sameWork } from "@/lib/stage1/readings";
 
 function citationStyleIsMla(citationStyle: string | null | undefined): boolean {
@@ -176,13 +178,7 @@ export function countDistinctSourcesCited(
 }
 
 export function sourceBodyForReading(reading: SavedReading, sourceTexts: Map<string, string>): string {
-  const title = reading.title.replace(/\s+/g, " ").trim();
-  const direct = sourceTexts.get(title) ?? sourceTexts.get(reading.title) ?? "";
-  if (direct.trim()) return direct;
-  for (const [key, body] of sourceTexts) {
-    if (body.trim() && sameWork(key, title)) return body;
-  }
-  return "";
+  return sourceTextBodyForReading(reading, sourceTexts);
 }
 
 function sentenceLooksEmpirical(sentence: string): boolean {
@@ -228,6 +224,7 @@ export function confirmedSourceMatch(
   if (readingNamedInSentence(sentence, reading)) return true;
   const body = sourceBodyForReading(reading, sourceTexts);
   if (!body.trim()) return false;
+  if (!sourceBodyMatchesSentenceAnchors(sentence, body)) return false;
   const passage = passageSnippetFromSource(sentence, body);
   const distinctive = distinctivePhraseMatch(sentence, body);
   if (sentenceLooksNormativeClaim(sentence)) {
