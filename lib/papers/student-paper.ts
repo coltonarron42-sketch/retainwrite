@@ -391,11 +391,20 @@ const PDF_BODY_LEFT = 72;
 const PDF_BODY_FIRST_INDENT = 108;
 const PDF_HANG_CONT = 108;
 
-function pageStream(lines: PdfPlacement[], lineGap = 16, pageNum?: number): string {
+function pageStream(
+  lines: PdfPlacement[],
+  lineGap = 16,
+  pageNum?: number,
+  runningHead?: string | null,
+): string {
   let y = 740;
   const cmds = ["BT", "/F1 12 Tf"];
+  const headerY = y + 8;
+  if (runningHead?.trim()) {
+    cmds.push(`1 0 0 1 72 ${headerY} Tm (${pdfEscape(runningHead.trim())}) Tj`);
+  }
   if (pageNum != null && pageNum > 0) {
-    cmds.push(`1 0 0 1 520 ${y + 8} Tm (${pdfEscape(String(pageNum))}) Tj`);
+    cmds.push(`1 0 0 1 520 ${headerY} Tm (${pdfEscape(String(pageNum))}) Tj`);
   }
   for (const line of lines) {
     if (y < 72) break;
@@ -478,13 +487,24 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   }
   const lineGap = paper.doubleSpaced ? 24 : 16;
   const filtered = pages.filter((page) => page.length);
+  const apaHead =
+    (paper.citationStyle ?? "").toUpperCase().includes("APA") && paper.runningHead?.trim()
+      ? paper.runningHead.trim()
+      : null;
   const streams = filtered.map((page, i) =>
-    pageStream(page, lineGap, paper.pageNumbers ? i + 1 : undefined),
+    pageStream(page, lineGap, paper.pageNumbers ? i + 1 : undefined, apaHead),
   );
   return pdfBytes(
     streams.length
       ? streams
-      : [pageStream([{ text: pdfText(paper.title), x: PDF_BODY_LEFT }], lineGap, paper.pageNumbers ? 1 : undefined)],
+      : [
+          pageStream(
+            [{ text: pdfText(paper.title), x: PDF_BODY_LEFT }],
+            lineGap,
+            paper.pageNumbers ? 1 : undefined,
+            apaHead,
+          ),
+        ],
   );
 }
 

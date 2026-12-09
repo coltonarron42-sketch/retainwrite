@@ -7,6 +7,7 @@ import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { loadPaperPortal } from "@/lib/papers/load";
+import { mergeFormattingChoices } from "@/lib/flow-checks/formatting";
 import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowAnalysis, readFlowFormatting, writeFlowFormatting } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
@@ -146,13 +147,18 @@ export async function POST(request: Request, ctx: Ctx) {
     .maybeSingle();
   const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
 
+  const storedFormatting = await readFlowFormatting(paperId, user.id);
+  const merged = mergeFormattingChoices(storedFormatting, {
+    uncertainPicks: body.uncertainPicks,
+    headingDetails: body.headingDetails,
+  });
   const { formatting, sourceTextCache } = await buildFormattingForPortal(portal, studentName, {
     saves: saves ?? [],
     paperId,
     userId: user.id,
-    citationOverrides: body.uncertainPicks,
+    citationOverrides: merged.citationOverrides,
     readingDetailPatches: body.readingDetails,
-    headingDetailPatches: body.headingDetails,
+    headingDetailPatches: merged.headingDetailPatches,
   });
   await writeFlowFormatting(paperId, user.id, formatting);
   await supabase.from("paper_autosaves").upsert(

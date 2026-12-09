@@ -27,6 +27,11 @@ export type SavedReading = {
   extraUrls?: string[];
 };
 
+export type StudentFormattingChoices = {
+  uncertainPicks: CitationOverride[];
+  headingDetails?: { studentName?: string; instructorName?: string; due?: string };
+};
+
 export type FlowFormattingResult = {
   v: 1;
   at: number;
@@ -43,6 +48,7 @@ export type FlowFormattingResult = {
   }[];
   formatSummary?: string[];
   readingTitles?: string[];
+  studentFormattingChoices?: StudentFormattingChoices;
 };
 
 export type BibliographyEntry = {
@@ -367,6 +373,69 @@ export function buildFlowFormattingResult(input: {
     uncertainCitations: cited.uncertain,
     formatSummary,
     readingTitles,
+    studentFormattingChoices: {
+      uncertainPicks: [...(input.citationOverrides ?? [])],
+      headingDetails: input.headingDetailPatches
+        ? {
+            studentName: input.headingDetailPatches.studentName?.trim() || undefined,
+            instructorName: input.headingDetailPatches.instructorName?.trim() || undefined,
+            due: input.headingDetailPatches.due?.trim() || undefined,
+          }
+        : undefined,
+    },
+  };
+}
+
+/** Replay picks and heading details saved on the formatted result. */
+export function formattingChoicesReplay(stored: FlowFormattingResult | null | undefined): {
+  citationOverrides?: CitationOverride[];
+  headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
+} {
+  const choices = stored?.studentFormattingChoices;
+  if (!choices) return {};
+  const heading = choices.headingDetails;
+  const hasHeading =
+    heading &&
+    (heading.studentName?.trim() || heading.instructorName?.trim() || heading.due?.trim());
+  return {
+    citationOverrides: choices.uncertainPicks?.length ? choices.uncertainPicks : undefined,
+    headingDetailPatches: hasHeading ? heading : undefined,
+  };
+}
+
+export function mergeFormattingChoices(
+  stored: FlowFormattingResult | null | undefined,
+  incoming: {
+    uncertainPicks?: CitationOverride[];
+    headingDetails?: { studentName?: string; instructorName?: string; due?: string };
+  },
+): {
+  citationOverrides?: CitationOverride[];
+  headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
+} {
+  const prior = stored?.studentFormattingChoices;
+  const picks = new Map<string, CitationOverride>();
+  for (const row of prior?.uncertainPicks ?? []) {
+    picks.set(`${row.sectionKey}:${row.sentenceIndex}`, row);
+  }
+  for (const row of incoming.uncertainPicks ?? []) {
+    picks.set(`${row.sectionKey}:${row.sentenceIndex}`, row);
+  }
+  const heading = {
+    ...prior?.headingDetails,
+    ...incoming.headingDetails,
+  };
+  const hasHeading =
+    heading.studentName?.trim() || heading.instructorName?.trim() || heading.due?.trim();
+  return {
+    citationOverrides: picks.size ? [...picks.values()] : undefined,
+    headingDetailPatches: hasHeading
+      ? {
+          studentName: heading.studentName?.trim() || undefined,
+          instructorName: heading.instructorName?.trim() || undefined,
+          due: heading.due?.trim() || undefined,
+        }
+      : undefined,
   };
 }
 
@@ -393,8 +462,16 @@ function buildHonestFormatSummary(paper: StudentPaper, style: string, insertedCo
       lines.push(`MLA heading: missing ${missing.join(", ")}.`);
     }
   }
-  if (apa && paper.runningHead) lines.push("APA running head in the Word header on each page.");
-  if (paper.pageNumbers) lines.push("Page numbers in the Word header (top right).");
+  if (apa && paper.runningHead) {
+    lines.push("APA running head in the Word header on each page.");
+    lines.push("APA running head top left and page number top right in the PDF.");
+  }
+  if (paper.pageNumbers && !(apa && paper.runningHead)) {
+    lines.push("Page numbers in the Word header (top right).");
+  }
+  if (paper.pageNumbers && mla) {
+    lines.push("Page numbers in the Word header (top right).");
+  }
   if (paper.doubleSpaced && paper.timesNewRoman && paper.fontSizePt === 12) {
     lines.push("Times New Roman 12 pt and double spacing.");
   }
@@ -419,9 +496,11 @@ export function draftHashesMatch(
   return true;
 }
 
-/** Export always rebuilds from current drafts; stored snapshot is not served when hashes differ. */
+/** Export uses a fresh build (with replayed student choices) when drafts still match stored hashes. */
 export function formattedExportPaper(stored: FlowFormattingResult, fresh: FlowFormattingResult): StudentPaper {
-  void stored;
+  if (!draftHashesMatch(stored.sectionHashes, fresh.sectionHashes)) {
+    return fresh.paper;
+  }
   return fresh.paper;
 }
 
@@ -435,6 +514,7 @@ export function parseFlowFormattingResult(raw: string | null | undefined): FlowF
     const parsed = JSON.parse(raw) as FlowFormattingResult;
     if (parsed?.v !== 1 || !parsed.paper?.sections) return null;
     if (!parsed.sectionHashes) parsed.sectionHashes = {};
+    if (!parsed.studentFormattingChoices) parsed.studentFormattingChoices = { uncertainPicks: [] };
     return parsed;
   } catch {
     return null;

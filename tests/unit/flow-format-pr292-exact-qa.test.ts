@@ -3,7 +3,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import { apaPublicationFromAssignment, bibliographyExportParts } from "@/lib/flow-checks/assignment-bibliography";
-import { applyReadingsToSections, bibliographyLine, buildFlowFormattingResult } from "@/lib/flow-checks/formatting";
+import {
+  applyReadingsToSections,
+  bibliographyLine,
+  buildFlowFormattingResult,
+  formattedExportPaper,
+  mergeFormattingChoices,
+  parseFlowFormattingResult,
+} from "@/lib/flow-checks/formatting";
+import { plansFromStudentSections } from "@/lib/coaching/namedSections";
+import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { backfillReadingsFromContext, isAssignmentPromptReading } from "@/lib/flow-checks/reading-backfill";
 import { studentDocx, studentPdf } from "@/lib/papers/student-paper";
 import { stripSummaryListMarker, summaryCardFacts } from "@/lib/stage1/summary-card";
@@ -69,6 +78,37 @@ function headerXml(docx: Uint8Array): string {
 }
 
 describe("PR292 exact QA inputs", () => {
+  it("Stage 1 A/B/C card inputs from exact QA replies", () => {
+    const sheetA =
+      "Introduction. Body paragraphs. Conclusion. Reference list in APA. Running head on each page.";
+    expect(
+      assignmentSections({
+        sheetText: sheetA,
+        structuralRequirements: ["Introduction", "Body", "Conclusion", "Reference list in APA"],
+      }).map((s) => s.title),
+    ).toEqual(["Introduction", "Body", "Conclusion"]);
+    expect(plansFromStudentSections(readingsReplyB)).toEqual([]);
+    const req: AssignmentRequirements = {
+      ...emptyRequirements(),
+      topic: { value: "Gettysburg Address", confidence: 1, confirmed: true, source: "student_entered" },
+      promptQuestion: {
+        value: "- The historical context: What was the historical occasion for the speech?",
+        confidence: 1,
+        confirmed: true,
+        source: "extracted",
+      },
+    };
+    expect(summaryCardFacts(req).title).toBe("Gettysburg Address");
+  });
+
+  it("La Vaque APA reference uses only the journal after the full title", () => {
+    const reading = paperA[1]!;
+    const line = bibliographyLine(reading, "APA 7", { forExport: true, assignmentText: assignmentARefs }).line;
+    expect(line).toContain("Applied Psychophysiology Biofeedback, 26, 23-37.");
+    expect(line).not.toMatch(/Helsinki\. the Declaration/i);
+    expect(line).not.toMatch(/Declaration of Helsinki\. the Declaration/i);
+  });
+
   it("A APA reference export has no duplicated author lead", () => {
     const reading = paperA[0]!;
     const line = bibliographyLine(reading, "APA 7", { forExport: true, assignmentText: assignmentARefs }).line;
@@ -207,6 +247,11 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
     expect(hdr).toMatch(/POSITION PAPER/i);
     expect(hdr).toMatch(/PAGE/i);
 
+    const pdfA = studentPdf(a.paper);
+    const pdfRaw = new TextDecoder("latin1").decode(pdfA);
+    expect(pdfRaw).toMatch(/POSITION PAPER/i);
+    expect(a.formatSummary?.some((row) => /running head top left/i.test(row))).toBe(true);
+
     const docxC = studentDocx(c.paper);
     const mlaHdr = headerXml(docxC);
     expect(mlaHdr).not.toMatch(/Gettysburg Address Analysis/);
@@ -232,5 +277,63 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
         },
       }),
     );
+  });
+
+  it("student uncertain pick and MLA heading details survive confirm and export rebuild", () => {
+    const base = buildFlowFormattingResult({
+      title: "Civil Disobedience Essay",
+      citationStyle: "MLA 9",
+      course: "ENG 101",
+      sections: [{ key: "body", title: "Body", status: "confirmed" }],
+      drafts: {
+        body: shamSentence,
+      },
+      readings: paperA,
+      sourceTexts: new Map([
+        [paperA[0]!.title, load("cadesky_2001_mjm.txt")],
+        [paperA[1]!.title, load("la_vaque_2001.txt")],
+      ]),
+    });
+    const merged = mergeFormattingChoices(base, {
+      uncertainPicks: [{ sectionKey: "body", sentenceIndex: 0, readingTitle: paperA[1]!.title }],
+      headingDetails: { studentName: "Jordan Lee", instructorName: "Prof. Quinn", due: "April 3, 2026" },
+    });
+    const withChoices = buildFlowFormattingResult({
+      title: "Civil Disobedience Essay",
+      citationStyle: "MLA 9",
+      course: "ENG 101",
+      sections: [{ key: "body", title: "Body", status: "confirmed" }],
+      drafts: { body: shamSentence },
+      readings: paperA,
+      sourceTexts: new Map([
+        [paperA[0]!.title, load("cadesky_2001_mjm.txt")],
+        [paperA[1]!.title, load("la_vaque_2001.txt")],
+      ]),
+      citationOverrides: merged.citationOverrides,
+      headingDetailPatches: merged.headingDetailPatches,
+    });
+    const stored = parseFlowFormattingResult(JSON.stringify(withChoices))!;
+    const confirmReplay = mergeFormattingChoices(stored, {});
+    const confirmed = buildFlowFormattingResult({
+      title: "Civil Disobedience Essay",
+      citationStyle: "MLA 9",
+      course: "ENG 101",
+      sections: [{ key: "body", title: "Body", status: "confirmed" }],
+      drafts: { body: shamSentence },
+      readings: paperA,
+      sourceTexts: new Map([
+        [paperA[0]!.title, load("cadesky_2001_mjm.txt")],
+        [paperA[1]!.title, load("la_vaque_2001.txt")],
+      ]),
+      citationOverrides: confirmReplay.citationOverrides,
+      headingDetailPatches: confirmReplay.headingDetailPatches,
+    });
+    const exportPaper = formattedExportPaper(stored, confirmed);
+    expect(exportPaper.studentName).toBe("Jordan Lee");
+    expect(exportPaper.instructorName).toBe("Prof. Quinn");
+    expect(exportPaper.due).toBe("April 3, 2026");
+    const bodyText = exportPaper.sections.map((s) => s.text).join(" ");
+    expect(bodyText).toMatch(/La Vaque/);
+    expect(confirmed.studentFormattingChoices?.headingDetails?.studentName).toBe("Jordan Lee");
   });
 });

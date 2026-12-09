@@ -52,22 +52,29 @@ export function apaPublicationFromAssignment(assignmentText: string | null | und
     const lower = line.toLowerCase();
     if (!lower.includes(last) || !line.includes(meta.year)) continue;
     if (workWords.length >= 2 && workWords.filter((w) => lower.includes(w)).length < 2) continue;
-    const m = line.match(/([A-Za-z][A-Za-z\s.'&-]+),\s*(\d+)\s*,\s*([\d–-]+)\s*\.?\s*(?:https?:\/\/\S+)?\s*$/);
-    if (m) {
-      const journal = m[1]!.trim();
-      if (
-        journal.length < 6 ||
-        journal.length > 80 ||
-        /[?()]/.test(journal) ||
-        /^\d+$/.test(journal) ||
-        /^[A-Z]\.\s*\(\s*(?:19|20)\d{2}/.test(journal)
-      ) {
-        continue;
-      }
-      const vol = m[2]!;
-      const pages = m[3]!.replace(/–/g, "-");
-      return `${journal}, ${vol}, ${pages}.`;
+    const tail = line.match(/,\s*(\d+)\s*,\s*([\d–-]+)\s*\.?\s*(?:https?:\/\/\S+)?\s*$/);
+    if (!tail) continue;
+    const vol = tail[1]!;
+    const pages = tail[2]!.replace(/–/g, "-");
+    const yearMark = `(${meta.year}).`;
+    const yearIdx = line.indexOf(yearMark);
+    if (yearIdx < 0) continue;
+    const afterYear = line.slice(yearIdx + yearMark.length).trim();
+    const volIdx = afterYear.lastIndexOf(`, ${vol},`);
+    if (volIdx < 0) continue;
+    const beforeVol = afterYear.slice(0, volIdx).trim();
+    const splitAt = Math.max(beforeVol.lastIndexOf(". "), beforeVol.lastIndexOf("? "));
+    const journal = (splitAt >= 0 ? beforeVol.slice(splitAt + 2) : beforeVol).trim();
+    if (
+      journal.length < 6 ||
+      journal.length > 80 ||
+      /[?()]/.test(journal) ||
+      /^\d+$/.test(journal) ||
+      /^[A-Z]\.\s*\(\s*(?:19|20)\d{2}/.test(journal)
+    ) {
+      continue;
     }
+    return `${journal}, ${vol}, ${pages}.`;
   }
   return null;
 }
@@ -83,7 +90,14 @@ export function bibliographyExportParts(
   };
 }
 
-/** Organization authors: drop a leading “the” when the assignment saved one. */
+/** Organization authors: drop a leading “the” when the saved author is an organization name. */
 export function bibliographyAuthorDisplay(author: string): string {
-  return author.trim().replace(/^the\s+/i, "");
+  const trimmed = author.trim();
+  if (
+    /^the\s+/i.test(trimmed) &&
+    /\b(of|for|and|department|university|congress|institute|center|centre|library)\b/i.test(trimmed)
+  ) {
+    return trimmed.replace(/^the\s+/i, "");
+  }
+  return trimmed;
 }

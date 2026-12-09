@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { bibliographyAuthorDisplay } from "@/lib/flow-checks/assignment-bibliography";
 import { applyReadingsToSections, bibliographyLine, buildFlowFormattingResult } from "@/lib/flow-checks/formatting";
 import { mergeProvidedReadings, titlesOverlap } from "@/lib/stage1/reading-merge";
 import { assignmentSections, displaySectionLabel, kindOfSection } from "@/lib/stage1/assignment-sections";
+import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
 import { studentDocx, studentPdf } from "@/lib/papers/student-paper";
 
@@ -54,6 +56,11 @@ describe("cit129 merge and Stage 1", () => {
     expect(sections.map((s) => s.title)).not.toContain("Reference list in APA");
   });
 
+  it("strips leading the only for organization authors", () => {
+    expect(bibliographyAuthorDisplay("the Library of Congress")).toBe("Library of Congress");
+    expect(bibliographyAuthorDisplay("The New Yorker")).toBe("The New Yorker");
+  });
+
   it("strips list markers from section card titles", () => {
     expect(displaySectionLabel("- The historical context: What was the occasion")).toMatch(/^The historical context/);
   });
@@ -65,6 +72,7 @@ describe("cit129 merge and Stage 1", () => {
     expect(captured.length).toBe(2);
     expect(captured[0]?.author).toMatch(/Thoreau/i);
     expect(captured[1]?.year).toBe("1963");
+    expect(plansFromStudentSections(msg)).toEqual([]);
   });
 });
 

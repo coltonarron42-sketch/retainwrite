@@ -5,7 +5,7 @@ import { loadPaperPortal } from "@/lib/papers/load";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
-import { formattedExportPaper } from "@/lib/flow-checks/formatting";
+import { formattedExportPaper, formattingChoicesReplay } from "@/lib/flow-checks/formatting";
 import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowFormatting } from "@/lib/server/flow-checks/store";
 import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
@@ -57,9 +57,12 @@ export async function GET(request: Request, ctx: Ctx) {
       .select("field_key, draft_text")
       .eq("paper_id", paperId)
       .eq("user_id", user.id);
+    const replay = formattingChoicesReplay(formatted);
     const { formatting: fresh } = await buildFormattingForPortal(portal, studentName, {
       saves: saves ?? [],
       paperId,
+      citationOverrides: replay.citationOverrides,
+      headingDetailPatches: replay.headingDetailPatches,
     });
     const paper = formattedExportPaper(formatted, fresh);
     const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
