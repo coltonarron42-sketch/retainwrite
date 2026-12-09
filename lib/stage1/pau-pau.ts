@@ -19,6 +19,7 @@ import { emptyRequirements } from "@/lib/assignment/schema";
 import { indefiniteArticle, withArticle } from "@/lib/copy/articles";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { isPlaceholderTopic, lengthFromWords } from "@/lib/assignment/parse-fallback";
+import { soleNumberedTopicChoice } from "@/lib/assignment/paper-title";
 import { asQuestion, cleanTopic, isQuestionTopic, topicMidSentence } from "@/lib/copy/topic-phrase";
 
 import { displayWork, isGenericSourceRequirement, namedWorksFrom, readingsLine } from "@/lib/stage1/readings";
@@ -798,7 +799,9 @@ export function sourcesMissing(req: AssignmentRequirements): boolean {
 /** The single most important missing thing, or null. Topic cannot be skipped. */
 export function pauPauNextAsk(full: AssignmentRequirements, dismissed: ReadonlySet<PauPauAsk>, sheetText = ""): PauPauAsk | null {
   const req = trustedView(full).view;
-  const topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
+  let topic = cleanTopic(req.topic.value) || cleanTopic(req.promptQuestion.value);
+  const soleChoice = soleNumberedTopicChoice(sheetText);
+  if ((!topic || isPlaceholderTopic(topic)) && soleChoice) topic = soleChoice;
   if (!topic || isPlaceholderTopic(topic)) return "topic";
   // Named course readings only (a chapter, article, or textbook). A generic
   // "cite N sources / one peer-reviewed study" requirement is summary text, not an upload ask (QA #94).
