@@ -87,6 +87,42 @@ describe("reading title sync from intake source checks", () => {
     expect(merged[title]?.length).toBeLessThan(200);
   });
 
+  it("preserves prior url: keys when a later merge only has abstract_only scrape rows", () => {
+    const upload: IntakeSourceCheckResult = {
+      entry: {
+        url,
+        status: "readable_full",
+        via: "upload",
+        charCount: 90,
+        cacheTitle: "Ethical Use of Placebo Controls",
+        checkedAt: new Date().toISOString(),
+      },
+      needsPdf: false,
+      text: "Short uploaded extract for this link only.".repeat(2),
+    };
+    const priorKey = sourceTextStorageKeyForUrl(url);
+    const prior = { [priorKey]: "Short uploaded extract for this link only.".repeat(2), ExampleTitle: "same" };
+    const scrape: IntakeSourceCheckResult = {
+      entry: {
+        url,
+        status: "abstract_only",
+        via: "direct",
+        charCount: 4000,
+        cacheTitle: "Ethical Use of Placebo Controls",
+        checkedAt: new Date().toISOString(),
+      },
+      needsPdf: false,
+      text: "Long abstract ".repeat(200),
+    };
+    const merged = mergeSourceTextCacheWithResults(
+      prior,
+      [scrape],
+      { v: 1, byUrl: { [url]: upload.entry } },
+      { v: 1, byUrl: { [url]: upload.entry } },
+    );
+    expect(merged[priorKey]).toMatch(/Short uploaded extract/);
+  });
+
   it("stores short student uploads under the source URL key", () => {
     const upload: IntakeSourceCheckResult = {
       entry: {

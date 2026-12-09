@@ -1,10 +1,12 @@
 // SOP: coaching only, never generate submission text
 
+import { coachTitlePresentation } from "@/lib/coaching/citation-coaching";
 import {
   isCitationInterstitialTitle,
   scholarlyArticleTitleOrNull,
 } from "@/lib/flow-checks/citation-interstitial-title";
 import { messageHasSourceCue } from "@/lib/stage1/source-capture";
+import { SOURCE_TEXT_URL_PREFIX } from "@/lib/intake/source-text-storage";
 
 /** Readable host + short path (never the student's chat text). */
 export function hostPathLabelForUrl(url: string): string {
@@ -22,6 +24,7 @@ export function hostPathLabelForUrl(url: string): string {
 export function isRejectedIntakeSourceLabel(label: string | null | undefined): boolean {
   const t = label?.replace(/\s+/g, " ").trim() ?? "";
   if (!t) return true;
+  if (t.startsWith(SOURCE_TEXT_URL_PREFIX)) return false;
   if (/^untitled source$/i.test(t)) return true;
   if (/^untitled$/i.test(t)) return true;
   if (isCitationInterstitialTitle(t)) return true;
@@ -48,6 +51,10 @@ export function pickIntakeSourceCacheTitle(input: {
 
 export function intakeSourceCheckDisplayLabel(entry: { url: string; cacheTitle: string }): string {
   const t = entry.cacheTitle.replace(/\s+/g, " ").trim();
-  if (!isRejectedIntakeSourceLabel(t) && t !== entry.url) return t.length > 72 ? `${t.slice(0, 69)}…` : t;
+  if (!isRejectedIntakeSourceLabel(t) && t !== entry.url) {
+    const scholarly = scholarlyArticleTitleOrNull(t) ?? t;
+    const shown = coachTitlePresentation(scholarly);
+    return shown.length > 72 ? `${shown.slice(0, 69)}…` : shown;
+  }
   return hostPathLabelForUrl(entry.url);
 }

@@ -16,6 +16,7 @@ import {
 import type { StudentPaper } from "@/lib/papers/student-paper";
 import { studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { splitSentences } from "@/lib/text/sentences";
 
 export type SavedReading = {
@@ -48,8 +49,52 @@ export type FlowFormattingResult = {
   }[];
   formatSummary?: string[];
   readingTitles?: string[];
+  savedReadings?: SavedReading[];
   studentFormattingChoices?: StudentFormattingChoices;
 };
+
+function normDropdownTitleKey(title: string): string {
+  return title
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, "")
+    .replace(/[^\w\s]/g, "");
+}
+
+/** Formatting source picker: one row per URL, then per normalized title. */
+export function dedupeReadingTitlesForDropdown(
+  readings: SavedReading[],
+  extraTitles: string[] = [],
+): string[] {
+  const urlToTitle = new Map<string, string>();
+  const normSeen = new Set<string>();
+  const ordered: string[] = [];
+
+  const add = (title: string, url?: string | null) => {
+    const t = title.replace(/\s+/g, " ").trim();
+    if (!t) return;
+    const norm = normDropdownTitleKey(t);
+    if (url && /^https?:\/\//i.test(url)) {
+      const urlKey = normalizeIntakeSourceUrl(url);
+      if (urlToTitle.has(urlKey)) return;
+      urlToTitle.set(urlKey, t);
+      normSeen.add(norm);
+      ordered.push(t);
+      return;
+    }
+    if (normSeen.has(norm)) return;
+    normSeen.add(norm);
+    ordered.push(t);
+  };
+
+  for (const row of readings) add(row.title, row.url);
+  for (const extra of extraTitles) {
+    const match = readings.find((row) => normDropdownTitleKey(row.title) === normDropdownTitleKey(extra));
+    add(extra, match?.url);
+  }
+  return ordered;
+}
 
 export type BibliographyEntry = {
   readingTitle: string;
@@ -361,7 +406,7 @@ export function buildFlowFormattingResult(input: {
     };
   }
   const formatSummary = buildHonestFormatSummary(paper, style, cited.inserted.length);
-  const readingTitles = [...new Set(readings.map((r) => r.title.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  const readingTitles = dedupeReadingTitlesForDropdown(readings);
   return {
     v: 1,
     at: Date.now(),
@@ -373,6 +418,7 @@ export function buildFlowFormattingResult(input: {
     uncertainCitations: cited.uncertain,
     formatSummary,
     readingTitles,
+    savedReadings: readings.map((r) => ({ ...r, title: r.title.replace(/\s+/g, " ").trim() })),
     studentFormattingChoices: {
       uncertainPicks: [...(input.citationOverrides ?? [])],
       headingDetails: input.headingDetailPatches
