@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyRequirements, type AssignmentRequirements } from "@/lib/assignment/schema";
-import { readBackParas } from "@/lib/stage1/pau-pau";
-import { gradedLinesForReadback } from "@/lib/stage1/pau-pau";
+import { gradedLinesForReadback, readBackParas } from "@/lib/stage1/pau-pau";
+import { gradedSentence } from "@/lib/stage1/readback-tidy";
 import { parseApaReferenceLine, readbackReadingPhrase } from "@/lib/stage1/readback-reading-label";
 import { summaryCardFacts } from "@/lib/stage1/summary-card";
 
@@ -36,13 +36,37 @@ const paperBPlainN132 = {
   graded: [] as string[],
 };
 
+function paperAGradingSentence(req: AssignmentRequirements, graded: string[]): string {
+  const items = gradedLinesForReadback(req, graded, paperASheet);
+  return gradedSentence(items);
+}
+
 describe("QA n=132 paper A read-back", () => {
   it("adds sheet format grading when stored rubric and graded are empty", () => {
     const req = paperAReqN132();
-    expect(gradedLinesForReadback(req, [], paperASheet).join(" ")).toMatch(/one-point deduction/i);
+    expect(paperAGradingSentence(req, [])).toMatch(/graded so that.*one-point deduction/i);
     const text = readBackParas(req, { plain: paperAPlainN132, sheetText: paperASheet, seed: "16961f2b" }).join(" ");
     expect(text).toMatch(/graded so that|graded on/i);
     expect(text).toMatch(/one-point deduction/i);
+    expect(text).not.toMatch(/graded on format\b/i);
+  });
+
+  it("replaces lone stored graded format with sheet detail (n=131 shape)", () => {
+    const req = paperAReqN132();
+    expect(paperAGradingSentence(req, ["format"])).toMatch(/graded so that.*one-point deduction/i);
+    expect(paperAGradingSentence(req, ["format"])).not.toMatch(/graded on format\b/i);
+    expect(gradedLinesForReadback(req, ["format"], paperASheet)).toEqual([
+      "any deviation from the required formatting costs a one-point deduction for each format deviation",
+    ]);
+  });
+
+  it("uses graded so that when stored graded already holds the detail", () => {
+    const req = paperAReqN132();
+    const detail = "one-point deduction for each format deviation";
+    const sentence = paperAGradingSentence(req, [detail]);
+    expect(sentence).toMatch(/^It's graded so that any deviation from the required formatting costs/i);
+    expect(sentence).not.toMatch(/graded on one-point deduction/i);
+    expect(gradedLinesForReadback(req, [detail], paperASheet)).toHaveLength(1);
   });
 
   it("lists four readings as titles without citation strings or assigned-reading labels", () => {

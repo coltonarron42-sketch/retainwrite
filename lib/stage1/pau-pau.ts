@@ -625,6 +625,10 @@ function mentionsFormatGrading(lines: string[]): boolean {
   return lines.some((i) => /one-point deduction|format deviation/i.test(i));
 }
 
+function isBareFormatLabel(line: string): boolean {
+  return /^(?:format|formatting)$/i.test(line.replace(/\s+/g, " ").trim());
+}
+
 /** Prefer concrete sheet grading (e.g. one-point format deductions) over a lone "format" label. */
 export function gradedLinesForReadback(
   req: AssignmentRequirements,
@@ -633,19 +637,21 @@ export function gradedLinesForReadback(
 ): string[] {
   let items = mergeGradedLines(req, graded);
   const sheetClause = sheetFormatGradingClause(sheetText);
-  if (sheetClause && !mentionsFormatGrading(items)) items = [...items, sheetClause];
-
-  const blob = items.join(" ").trim().toLowerCase();
-  if (blob === "format" || blob === "formatting") {
-    if (sheetClause) return [sheetClause];
-    const fromRules = (req.formattingRules.value ?? []).find((row) =>
-      /one[- ]point deduction|format deviation/i.test(row),
-    );
-    if (fromRules) {
-      return ["any deviation from the required formatting costs one point for each format deviation"];
+  if (sheetClause) {
+    const withoutFormat = items.filter((i) => !isBareFormatLabel(i) && !mentionsFormatGrading([i]));
+    const touchedFormat = withoutFormat.length !== items.length;
+    if (!items.length || touchedFormat) items = [...withoutFormat, sheetClause];
+  } else {
+    const blob = items.join(" ").trim().toLowerCase();
+    if (blob === "format" || blob === "formatting") {
+      const fromRules = (req.formattingRules.value ?? []).find((row) =>
+        /one[- ]point deduction|format deviation/i.test(row),
+      );
+      if (fromRules) {
+        return ["any deviation from the required formatting costs one point for each format deviation"];
+      }
     }
   }
-  if (!items.length && sheetClause) return [sheetClause];
   return items;
 }
 
