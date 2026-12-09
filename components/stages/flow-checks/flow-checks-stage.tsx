@@ -65,6 +65,11 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [addedSource, setAddedSource] = useState({ title: "", author: "", year: "" });
   const [headingEdits, setHeadingEdits] = useState({ studentName: "", instructorName: "", due: "" });
   const [reapplying, setReapplying] = useState(false);
+  const [articleLoading, setArticleLoading] = useState(false);
+  const [articleMessage, setArticleMessage] = useState<string | null>(null);
+  const [articleResults, setArticleResults] = useState<
+    { title: string; url: string; why: string; citeHint: string }[]
+  >([]);
 
   useEffect(() => {
     const hd = session?.formatting?.headingDetails;
@@ -101,6 +106,8 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         return;
       }
       setSession(data);
+      setArticleMessage(null);
+      setArticleResults([]);
       if (data.flag) setDraft(data.flag.context.current);
     } finally {
       setLoading(false);
@@ -164,6 +171,35 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       setSession(data);
     } finally {
       setReapplying(false);
+    }
+  }
+
+  async function findCitationArticles() {
+    const flag = session?.flag;
+    if (!flag || flag.type !== "citation_claim") return;
+    setArticleLoading(true);
+    setError(null);
+    setArticleMessage(null);
+    setArticleResults([]);
+    try {
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/citation-articles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sentence: flag.context.current, flagId: flag.id }),
+      });
+      const data = (await res.json()) as {
+        message?: string | null;
+        articles?: { title: string; url: string; why: string; citeHint: string }[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error ?? "Couldn't search for articles right now.");
+        return;
+      }
+      setArticleMessage(data.message ?? null);
+      setArticleResults(data.articles ?? []);
+    } finally {
+      setArticleLoading(false);
     }
   }
 
@@ -538,6 +574,49 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
           data-flow-edit
         />
       </label>
+      {flag.type === "citation_claim" &&
+      (flag.exampleSentence?.includes("Want help") || flag.suggestion?.includes("Want help")) ? (
+        <FlowPanel title="Find a scholarly article">
+          <p className="text-sm text-ds-muted">
+            I can search for real articles related to your sentence. You still write the citation and the wording.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              data-flow-citation-search
+              disabled={articleLoading}
+              onClick={() => void findCitationArticles()}
+            >
+              {articleLoading ? "Searching…" : "Yes — find articles"}
+            </Button>
+          </div>
+          {articleMessage ? <p className="mt-3 text-sm text-ds-ink">{articleMessage}</p> : null}
+          {articleResults.length ? (
+            <ul className="mt-3 space-y-3 text-sm" data-flow-citation-articles>
+              {articleResults.map((row) => (
+                <li key={row.url} className="rounded-md border border-ds-border px-3 py-2">
+                  <a href={row.url} target="_blank" rel="noreferrer" className="font-medium text-ds-ink underline">
+                    {row.title}
+                  </a>
+                  <p className="mt-1 text-ds-muted">{row.why}</p>
+                  <p className="mt-1 text-ds-muted">
+                    Cite hint: <span className="text-ds-ink">{row.citeHint}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {articleMessage && !articleResults.length && !articleLoading ? (
+            <p className="mt-2 text-sm text-ds-muted" data-flow-citation-empty>
+              No linked articles passed the source check.
+            </p>
+          ) : null}
+          {articleResults.length ? (
+            <p className="mt-3 text-sm text-ds-muted">Which one might support your sentence, if any?</p>
+          ) : null}
+        </FlowPanel>
+      ) : null}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       <div className="flex flex-wrap gap-3">
         <Button type="button" data-flow-fix onClick={() => void advance("fix")}>
