@@ -1,0 +1,10 @@
+{
+  "ask": "You are writing a position paper that answers whether placebo trials in depression treatment studies are ethical.",
+  "mustInclude": [
+    "Are placebo-controlled studies ethical in psychiatric research?",
+    "Cruel and unusual treatment",
+    "A Comment on La Vaque and Rossiter",
+    "title page with the paper number and title"
+  ],
+  "graded": []
+}

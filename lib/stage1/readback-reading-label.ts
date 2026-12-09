@@ -3,6 +3,7 @@
  * SOP: coaching only, never generate submission text.
  */
 import { readingFields, stripLead } from "@/lib/stage1/reading-label";
+import { lookupSheetReference } from "@/lib/stage1/sheet-facts";
 
 const APA_YEAR = /\((\d{4})\)\.\s+(.+)$/;
 
@@ -60,24 +61,37 @@ function tidyTitle(title: string): string {
   return title.replace(/\s+/g, " ").trim().replace(/^[“"‘']|[”"’']$/g, "");
 }
 
+function enrichFromSheet(title: string, author: string | null | undefined, year: string | null | undefined, sheetText: string) {
+  if (author && year) return { author, year };
+  const hit = sheetText ? lookupSheetReference(title, sheetText) : null;
+  if (!hit) return { author: author ?? null, year: year ?? null };
+  return { author: author ?? hit.author, year: year ?? hit.year };
+}
+
 /** One line for "A strong answer needs …" — title-first, no raw citation punctuation. */
-export function readbackReadingPhrase(text: string): string | null {
+export function readbackReadingPhrase(text: string, sheetText = ""): string | null {
   const t = stripLead(text.replace(/\s+/g, " ").trim());
   if (!t) return null;
   const apa = parseApaReferenceLine(t);
   if (apa) return formatReadbackReading(apa.title, apa.author, apa.year);
   const f = readingFields(t);
-  if (f?.title) return formatReadbackReading(tidyTitle(f.title), f.author, null);
+  if (f?.title) {
+    const fromSheet = enrichFromSheet(f.title, f.author, null, sheetText);
+    return formatReadbackReading(tidyTitle(f.title), fromSheet.author, fromSheet.year);
+  }
   if (f?.asWritten && !looksLikeApaReferenceLine(f.asWritten)) {
     const inner = parseApaReferenceLine(f.asWritten);
     if (inner) return formatReadbackReading(inner.title, inner.author, inner.year);
     return tidyTitle(f.asWritten);
   }
   if (looksLikeApaReferenceLine(t)) return null;
-  return tidyTitle(t);
+  const clean = tidyTitle(t);
+  const fromSheet = enrichFromSheet(clean, null, null, sheetText);
+  if (fromSheet.author || fromSheet.year) return formatReadbackReading(clean, fromSheet.author, fromSheet.year);
+  return clean;
 }
 
-export function readbackReadingPhraseFromRow(row: ReadingRow): string | null {
+export function readbackReadingPhraseFromRow(row: ReadingRow, sheetText = ""): string | null {
   const title = row.title?.replace(/\s+/g, " ").trim();
   if (!title) return null;
   const apa = parseApaReferenceLine(title);
@@ -85,8 +99,9 @@ export function readbackReadingPhraseFromRow(row: ReadingRow): string | null {
   const author = row.author?.trim();
   const year = row.year?.trim();
   const clean = tidyTitle(title);
-  if (author || year) return formatReadbackReading(clean, author, year);
-  const fromFields = readbackReadingPhrase(title);
+  const fromSheet = enrichFromSheet(clean, author, year, sheetText);
+  if (fromSheet.author || fromSheet.year) return formatReadbackReading(clean, fromSheet.author, fromSheet.year);
+  const fromFields = readbackReadingPhrase(title, sheetText);
   return fromFields ?? clean;
 }
 

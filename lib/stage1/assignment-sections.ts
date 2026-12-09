@@ -353,8 +353,36 @@ export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: bo
   return out;
 }
 
+/** Dash bullets after "break down … into … parts" (QA n=134 C). */
+export function analysisPartsFromSheet(sheetText: string): string[] {
+  const text = sheetText.replace(/\r\n/g, "\n");
+  const lead = /break down your (?:analysis|paper) into (?:three|\d+) parts?/i.exec(text);
+  if (!lead) return [];
+  const tail = text.slice(lead.index! + lead[0].length);
+  const countMatch = /into\s+(three|\d+)\s+parts?/i.exec(lead[0]!);
+  const limit =
+    countMatch?.[1]?.toLowerCase() === "three" ? 3 : countMatch?.[1] ? Number(countMatch[1]) : 8;
+  const out: string[] = [];
+  for (const m of tail.matchAll(/^\s*[-–•]\s*([^\n]+)/gm)) {
+    const line = m[1]!.trim();
+    if (
+      !line ||
+      /^(?:SOURCE REQUIREMENT|Page length|FORMAT)\b/i.test(line) ||
+      /^At least (?:two|\d+) sources?\b/i.test(line)
+    ) {
+      break;
+    }
+    if (limit && out.length >= limit) break;
+    const label = /^The\s+(.+?):\s*/i.exec(line)?.[1]?.trim() ?? line.split(":")[0]!.trim();
+    if (label.length >= 3) out.push(label.replace(/\s+/g, " "));
+  }
+  return out;
+}
+
 /** "Sections: Introduction with thesis; Body paragraphs…" from the sheet. */
 export function sectionsFromSheet(sheetText: string): string[] {
+  const parts = analysisPartsFromSheet(sheetText);
+  if (parts.length) return parts;
   const t = (sheetText ?? "").replace(/\s+/g, " ").trim();
   if (!t) return [];
   const line = t.match(/\b(?:sections?|structure|organization|outline)\s*:\s*(.+?)(?=\.\s+[A-Z]|\.?$)/i);

@@ -4,6 +4,7 @@
  * client read-back and the server's material lookup.
  */
 import { stripLead } from "@/lib/stage1/reading-label";
+import { isReadbackRequirementLine } from "@/lib/stage1/assignment-sections";
 
 type Field<T> = { value?: T | null } | undefined;
 type ReqLike = {
@@ -94,7 +95,9 @@ export function namedWorksFrom(req: ReqLike | null | undefined, sheetText = ""):
   const fromTypes = src?.types?.match(/(?:including|one must be|must include)\s+(?:the\s+)?(.+)$/i)?.[1]?.split(/;\s*|\s+and\s+(?=[A-Z“"'])/) ?? [];
   const provided = (req?.providedReadings?.value ?? []).filter((r) => r.origin !== "manual").map((r) => r.title ?? "").filter(Boolean);
   const text = [sheetText, req?.promptQuestion?.value ?? "", req?.otherInstructions?.value ?? ""].join(" ");
-  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)].map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, "")).filter((x) => x.length >= 6 && !isGenericSourceRequirement(x));
+  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)]
+    .map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, ""))
+    .filter((x) => x.length >= 6 && !isGenericSourceRequirement(x) && !isReadbackRequirementLine(x));
   const out: string[] = [];
   for (const w of all) if (!out.some((o) => sameWork(o, w))) out.push(w);
   return out.slice(0, 5);
@@ -117,11 +120,12 @@ export function displayWork(w: string): string {
 
 /** "Readings to cover: …" when the read-back didn't already name every one of them. */
 export function readingsLine(works: string[], said: string): string | null {
-  if (!works.length) return null;
+  const named = works.filter((w) => !isReadbackRequirementLine(w.replace(/\s+/g, " ").trim()));
+  if (!named.length) return null;
   const s = norm(said);
-  const missing = works.filter((w) => !keyWords(w).some((k) => s.includes(k)));
+  const missing = named.filter((w) => !keyWords(w).some((k) => s.includes(k)));
   if (!missing.length) return null;
-  const names = works.map(displayWork);
+  const names = named.map(displayWork);
   const list = names.length === 1 ? names[0]! : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
   return `Readings to cover: ${list}.`;
 }

@@ -1,0 +1,21 @@
+{
+  "topic": { "value": "Are placebo trials in depression treatment studies ethical?", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "course": { "value": "PSYD33H3S - Current Topics in Clinical Psychology", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "length": { "value": { "pagesMax": 8, "raw": "8 pages" }, "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "dueDate": { "value": "Feb. 11", "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "paperType": { "value": "position paper", "source": "extracted", "confirmed": true, "confidence": 0.9 },
+  "citationStyle": { "value": "APA 7", "source": "extracted", "confirmed": true, "confidence": 0.85 },
+  "rubricCriteria": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 },
+  "structuralRequirements": { "value": ["reference list"], "source": "extracted", "confirmed": true, "confidence": 0.8 },
+  "providedReadings": {
+    "value": [
+      { "title": "Cruel and unusual treatment", "origin": "extracted" },
+      { "title": "A Comment on La Vaque and Rossiter", "origin": "extracted" },
+      { "title": "The ethical use of placebo controls in clinical research: the Declaration of Helsinki", "author": "La Vaque", "year": "2001", "origin": "manual" },
+      { "title": "Are placebo-controlled studies ethical in psychiatric research?", "author": "Cadesky", "year": "2001", "origin": "manual" }
+    ],
+    "source": "student_edited",
+    "confirmed": true,
+    "confidence": 0.8
+  }
+}
