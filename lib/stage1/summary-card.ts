@@ -64,7 +64,11 @@ export function spacingCardValue(rules: string[] | null | undefined, sheetText =
   return null;
 }
 
-export function citationCardValue(style: CitationStyle | string | null | undefined): string | null {
+export function citationCardValue(
+  style: CitationStyle | string | null | undefined,
+  sheetText = "",
+): string | null {
+  if (/\bAPA\s*6(?:th)?(?:\s*ed\.?)?/i.test(sheetText)) return "APA 6th";
   const t = (style ?? "").toString().replace(/\s+/g, " ").trim();
   return t || null;
 }
@@ -92,7 +96,7 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
   const title = picked || null;
   const sections = assignmentSectionsFromRequirements(req, { sheetText, namedByStudent: namedSections });
   const length = lengthCardValue(req.length.value);
-  const citation = citationCardValue(req.citationStyle.value);
+  const citation = citationCardValue(req.citationStyle.value, sheetText);
   const due = req.dueDate.value?.replace(/\s+/g, " ").trim() || null;
   const rubricCount = req.rubricCriteria.value?.length ?? 0;
   const citeNote = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])]

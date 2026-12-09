@@ -108,9 +108,9 @@ describe("3: the hesitation offer folds into the current reply", () => {
 });
 
 describe("4: openers are full sentences with specific citation styles", () => {
-  it("no fragments, and 'This is for ENG 101 with Prof. Dana Ruiz: a …'", () => {
+  it("no fragments, and 'This is for ENG 101 with Prof. Dana Ruiz. A …'", () => {
     const text = pauPauSummaryBubbles(sheet(), { seed: 0 }).join(" ");
-    expect(text).toContain("This is for ENG 101 with Prof. Dana Ruiz: a 1,200–1,500-word argumentative essay in MLA 9 format.");
+    expect(text).toContain("This is for ENG 101 with Prof. Dana Ruiz. A 1,200–1,500-word argumentative essay in MLA 9 format.");
     expect(text).not.toMatch(/looks like|let's see here|…/i);
     for (const lead of SUMMARY_OPENERS) expect(lead).toMatch(/[.]$/);
   });

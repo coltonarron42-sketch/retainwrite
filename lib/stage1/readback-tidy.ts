@@ -30,6 +30,9 @@ const joinAnd = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : xs.length ==
 export function gradedSentence(items: string[]): string {
   const xs = items.map((x) => x.replace(/\s+/g, " ").replace(/[.;,\s]+$/, "").trim()).filter(Boolean);
   if (!xs.length) return "";
+  if (xs.length === 1 && /deviation from the required formatting costs/i.test(xs[0]!)) {
+    return `It's graded so that ${xs[0]!.charAt(0).toLowerCase() + xs[0]!.slice(1)}.`;
+  }
   const lower = (x: string) => (/^[A-Z][a-z]/.test(x) && !/^[A-Z][a-z]+\s+[A-Z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x);
   const verbs = xs.filter((x) => VERB_START.test(x)).map(lower);
   const nouns = xs.filter((x) => !VERB_START.test(x)).map(lower);

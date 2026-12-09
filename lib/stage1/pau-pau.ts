@@ -33,7 +33,8 @@ function count(n: number): string {
   return NUMBER_WORDS[n] ?? String(n);
 }
 
-function citationPhrase(req: AssignmentRequirements): string | null {
+function citationPhrase(req: AssignmentRequirements, sheetText = ""): string | null {
+  if (/\bAPA\s*6(?:th)?(?:\s*ed\.?)?/i.test(sheetText)) return "APA 6th format";
   const style = req.citationStyle.value;
   if (!style) return null;
   if (style === "other") return req.citationStyleOther?.trim() ? `${req.citationStyleOther.trim()} format` : null;
@@ -49,8 +50,8 @@ function citationPhrase(req: AssignmentRequirements): string | null {
 function coursePhrase(req: AssignmentRequirements): string | null {
   const course = req.course.value?.replace(/\s+/g, " ").trim();
   if (!course) return null;
-  // UTSC-style codes include a suffix letter-digit block (PSYD33H3S - …): keep the full course name.
-  if (/^[A-Z]{2,5}\d{2,4}[A-Z]\d*(?:\s*[-–]\s*|\s+)/i.test(course)) return course;
+  // UTSC-style codes (PSYD33H3S - …): keep the full course name including campus parenthetical.
+  if (/^[A-Z]{2,5}\d{2,4}[A-Z][A-Z0-9]*\s*[-–]\s+/i.test(course)) return course;
   const code = course.match(/^([A-Z]{2,5}\s?-?\d{2,4}[A-Z]?)\b/);
   if (code && course.length > code[1].length + 3) return code[1];
   return course.length > 80 ? course.slice(0, 80).replace(/\s+\S*$/, "") : course;
@@ -199,6 +200,39 @@ function shortSource(raw: string): string | null {
   return raw.slice(0, 100).replace(/\s+\S*$/, "") + "…";
 }
 
+/** Readings for "A strong answer needs …" on the plain read-back. */
+export function readbackStrongReadings(
+  req: AssignmentRequirements,
+  mustInclude: string[],
+  sectionTitles: string[],
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const titleKey = (label: string) =>
+    label
+      .replace(/\s*\([^)]*\)\s*$/, "")
+      .replace(/[?,!.:;]+$/, "")
+      .trim()
+      .toLowerCase();
+  const add = (label: string) => {
+    const t = label.replace(/\s+/g, " ").trim();
+    if (!t || !readbackMustIncludeItem(t) || isFormatRequirementPhrase(t)) return;
+    const key = titleKey(t);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(t);
+  };
+  for (const row of req.providedReadings.value ?? []) {
+    const title = row.title?.replace(/\s+/g, " ").trim();
+    if (!title) continue;
+    const author = row.author?.trim();
+    const year = row.year?.trim();
+    add(author ? `${title} (${author}${year ? `, ${year}` : ""})` : title);
+  }
+  for (const item of nonSectionMustInclude(mustInclude, sectionTitles)) add(item);
+  return out.slice(0, 5);
+}
+
 /** Saved readings with author/year when the student provided them. */
 export function savedReadingsPhrase(req: AssignmentRequirements): string | null {
   const rows = req.providedReadings.value ?? [];
@@ -326,7 +360,10 @@ export const SUMMARY_OPENERS: ReadonlyArray<string> = [
  */
 function factsSentence(course: string | null, instructor: string | null, what: string | null): string {
   const where = course && instructor ? `${course} with ${instructor}` : course ?? (instructor ? `${instructor}'s class` : null);
-  if (where && what) return `This is for ${where}: ${what}.`;
+  if (where && what) {
+    const rest = what.charAt(0).toUpperCase() + what.slice(1);
+    return `This is for ${where}. ${rest.endsWith(".") ? rest : `${rest}.`}`;
+  }
   if (where) return `This is for ${where}.`;
   if (what) return `This is ${what}.`;
   return "";
@@ -363,7 +400,7 @@ export type SummaryOptions = {
 export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: SummaryOptions = {}): string[] {
   const { view: req, skipped } = trustedView(full);
   const length = lengthPhrase(req);
-  const citation = citationPhrase(req);
+  const citation = citationPhrase(req, opts.sheetText ?? "");
   const lead = SUMMARY_OPENERS[openerIndex(opts.seed)]!;
   const what = length ? `${length}${citation ? ` in ${citation}` : ""}` : citation ? `a paper in ${citation}` : null;
   const facts = factsSentence(coursePhrase(req), instructorPhrase(req, opts.sheetText ?? ""), what);
@@ -476,14 +513,12 @@ function readBackParasRaw(
     const formatLeftover = leftover.filter((item) => !isLengthOrCitationFact(item));
     const sources = sourcesPhrase(view);
     const sourcesLine = sources ? `It calls for ${sources}.` : "";
-    const strong = nonSectionMustInclude(p.mustInclude, sectionTitles)
-      .filter((item) => !isFormatRequirementPhrase(item))
-      .filter((item) => {
+    const strong = readbackStrongReadings(view, p.mustInclude, sectionTitles).filter((item) => {
       if (!sourcesLine) return true;
       const key = item.toLowerCase().replace(/^(?:a|an|the|one)\s+/, "").trim();
       return !key || !sourcesLine.toLowerCase().includes(key);
     });
-    const gradedItems = mergeGradedLines(view, p.graded);
+    const gradedItems = gradedLinesForReadback(view, p.graded, opts.sheetText ?? "");
     const plainParas = [
       [facts, citationGapLine(view, opts.pendingAsk ?? null)].filter(Boolean).join(" "),
       `In plain words, here's what it's asking: ${syncAskLength(p.ask, view).replace(/\s+/g, " ").trim()}`,
@@ -561,6 +596,33 @@ export function nonSectionMustInclude(mustInclude: string[], sectionTitles: stri
 }
 
 /** Every stored rubric line, including points, plus any extra graded phrases. */
+/** Prefer concrete sheet grading (e.g. one-point format deductions) over a lone "format" label. */
+export function gradedLinesForReadback(
+  req: AssignmentRequirements,
+  graded: string[],
+  sheetText: string,
+): string[] {
+  let items = mergeGradedLines(req, graded);
+  const blob = items.join(" ").trim().toLowerCase();
+  if (blob === "format" || blob === "formatting") {
+    const fromSheet =
+      sheetText.match(/[^.\n]*\bdeviation from[^.\n]*one-point deduction[^.\n]*/i) ??
+      sheetText.match(/[^.\n]*one-point deduction[^.\n]*format deviation[^.\n]*/i);
+    if (fromSheet) {
+      return [fromSheet[0]!.replace(/\s+/g, " ").trim().replace(/[.;]+$/, "").replace(/^any deviation from this formatting will result in /i, "any deviation from the required formatting costs ")];
+    }
+    const fromRules = (req.formattingRules.value ?? []).find((row) =>
+      /one[- ]point deduction|format deviation/i.test(row),
+    );
+    if (fromRules) {
+      return [
+        "any deviation from the required formatting costs one point for each format deviation",
+      ];
+    }
+  }
+  return items;
+}
+
 export function mergeGradedLines(req: AssignmentRequirements, graded: string[] = []): string[] {
   const fromCard = (req.rubricCriteria.value ?? []).map((c) => {
     const name = c.name.replace(/\s+/g, " ").trim();
