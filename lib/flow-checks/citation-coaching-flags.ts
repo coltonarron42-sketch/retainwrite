@@ -81,6 +81,7 @@ export function buildCitationCoachingFlags(input: {
   let claimFlags = 0;
   let carry: ReturnType<typeof resolveReadingForSentence>["carry"] = null;
   const paperText = input.paperText;
+  const seenClaimSentences = new Set<string>();
   for (const row of input.sentences) {
     if (claimFlags >= MAX_CLAIM_FLAGS) break;
     const sentence = row.text.replace(/\s+/g, " ").trim();
@@ -120,6 +121,9 @@ export function buildCitationCoachingFlags(input: {
         paperText,
       });
       if (!coach) continue;
+      const claimSentenceKey = `${row.sectionKey}:${sentence.toLowerCase()}`;
+      if (seenClaimSentences.has(claimSentenceKey)) continue;
+      seenClaimSentences.add(claimSentenceKey);
       const body = sourceBodyForReading(resolved.reading, input.sourceTexts);
       const snippet = body ? passageSnippetFromSource(sentence, body) : null;
       flags.push({

@@ -61,6 +61,7 @@ import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
+import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
 import { wordCount } from "@/lib/utils";
 
 type Props = {
@@ -243,6 +244,8 @@ export function DraftingStage({
     setLocalSectionDrafts: Dispatch<SetStateAction<Record<string, string | null | undefined>>>;
     setCitationNudge: (msg: string | null) => void;
     setCitationCoachTarget: (target: { sectionKey: string; sentence: string } | null) => void;
+    setCitationArticleResults: Dispatch<SetStateAction<{ title: string; url: string; why: string; citeHint: string }[]>>;
+    setCitationArticleMessage: Dispatch<SetStateAction<string | null>>;
     currentKind: string;
     suppressPrompts: boolean;
     setClosingOffer: (v: boolean) => void;
@@ -520,13 +523,21 @@ export function DraftingStage({
           }
         }
         if (ctx.persist) {
-          ctx.setCitationCoachTarget({ sectionKey: request.sectionKey, sentence: request.sentence });
-          fetchDraftCitationCoach({
-            paperId: ctx.paperId,
-            sectionKey: request.sectionKey,
-            sentence: request.sentence,
-            onMessage: ctx.setCitationNudge,
-          });
+          const commitSentence = request.sentence.replace(/\s+/g, " ").trim();
+          if (sentenceHasParentheticalCitation(commitSentence)) {
+            ctx.setCitationNudge(null);
+            ctx.setCitationCoachTarget(null);
+            ctx.setCitationArticleResults([]);
+            ctx.setCitationArticleMessage(null);
+          } else {
+            ctx.setCitationCoachTarget({ sectionKey: request.sectionKey, sentence: request.sentence });
+            fetchDraftCitationCoach({
+              paperId: ctx.paperId,
+              sectionKey: request.sectionKey,
+              sentence: request.sentence,
+              onMessage: ctx.setCitationNudge,
+            });
+          }
         }
         return true;
       },
@@ -548,6 +559,8 @@ export function DraftingStage({
     setLocalSectionDrafts,
     setCitationNudge,
     setCitationCoachTarget,
+    setCitationArticleResults,
+    setCitationArticleMessage,
     currentKind: plan[index]?.kind ?? "",
     suppressPrompts,
     setClosingOffer,

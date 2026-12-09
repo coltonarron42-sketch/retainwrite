@@ -23,6 +23,7 @@ export function isRejectedIntakeSourceLabel(label: string | null | undefined): b
   const t = label?.replace(/\s+/g, " ").trim() ?? "";
   if (!t) return true;
   if (/^untitled source$/i.test(t)) return true;
+  if (/^untitled$/i.test(t)) return true;
   if (isCitationInterstitialTitle(t)) return true;
   if (/^i can read these in full:/i.test(t)) return true;
   if (/^i read these sources/i.test(t)) return true;

@@ -4,6 +4,7 @@ import { sourceTextCacheKey, type SourceTextCache } from "@/lib/flow-checks/sour
 import {
   applySourceCheckTitlesToReadings,
   mergeSourceTextCacheWithResults,
+  pickStrongerIntakeSourceCheckEntry,
 } from "@/lib/intake/reading-source-check-sync";
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import type { IntakeSourceCheckCache, IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
@@ -20,7 +21,7 @@ function mergeCheckCache(prior: IntakeSourceCheckCache | null, entries: IntakeSo
   const byUrl = { ...(prior?.byUrl ?? {}) };
   for (const entry of entries) {
     const url = normalizeIntakeSourceUrl(entry.url);
-    byUrl[url] = { ...entry, url };
+    byUrl[url] = pickStrongerIntakeSourceCheckEntry(byUrl[url], entry);
   }
   return { v: 1, byUrl };
 }

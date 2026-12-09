@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   applySourceCheckTitlesToReadings,
+  mergeIntakeSourceCheckByUrl,
   mergeSourceTextCacheWithResults,
 } from "@/lib/intake/reading-source-check-sync";
 import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
@@ -83,6 +84,17 @@ describe("reading title sync from intake source checks", () => {
     expect(merged[key]?.length).toBeGreaterThan(10);
     expect(merged["Wrong guessed title"]).toBeUndefined();
     expect(merged["Are Placebo-Controlled Studies Ethical"]).toBe("long cadesky text");
+  });
+});
+
+describe("intake source check merge preserves upload", () => {
+  it("keeps readable_full upload when a later save would scrape abstract_only", () => {
+    const uploaded = entry("Article title");
+    uploaded.via = "upload";
+    const scraped = { ...entry("pubmed abstract page"), status: "abstract_only" as const, via: "direct" as const };
+    const merged = mergeIntakeSourceCheckByUrl({ [url]: uploaded }, { [url]: scraped });
+    expect(merged[url]?.status).toBe("readable_full");
+    expect(merged[url]?.via).toBe("upload");
   });
 });
 

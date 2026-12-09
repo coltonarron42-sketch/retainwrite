@@ -31,12 +31,49 @@ export function intakeSourceChecksByUrl(
   return out;
 }
 
+export function intakeSourceCheckRank(entry: IntakeSourceCheckEntry): number {
+  let score = 0;
+  if (entry.status === "readable_full") score += 20;
+  else if (entry.status === "abstract_only") score += 10;
+  if (entry.via === "upload") score += 6;
+  return score;
+}
+
+/** Prefer uploaded full text over a later abstract-only link scrape for the same URL. */
+export function pickStrongerIntakeSourceCheckEntry(
+  prior: IntakeSourceCheckEntry | undefined,
+  incoming: IntakeSourceCheckEntry,
+): IntakeSourceCheckEntry {
+  const url = normalizeIntakeSourceUrl(incoming.url);
+  const next = { ...incoming, url };
+  if (!prior) return next;
+  const keepPrior = intakeSourceCheckRank(prior) > intakeSourceCheckRank(next);
+  return keepPrior ? { ...prior, url: normalizeIntakeSourceUrl(prior.url) } : next;
+}
+
+export function mergeIntakeSourceCheckByUrl(
+  prior: Record<string, IntakeSourceCheckEntry>,
+  incoming: Record<string, IntakeSourceCheckEntry>,
+): Record<string, IntakeSourceCheckEntry> {
+  const out = { ...prior };
+  for (const [rawUrl, entry] of Object.entries(incoming)) {
+    const url = normalizeIntakeSourceUrl(rawUrl);
+    out[url] = pickStrongerIntakeSourceCheckEntry(out[url], entry);
+  }
+  return out;
+}
+
 export function entriesFromResults(results: IntakeSourceCheckResult[]): Record<string, IntakeSourceCheckEntry> {
   const out: Record<string, IntakeSourceCheckEntry> = {};
   for (const row of results) {
-    out[normalizeIntakeSourceUrl(row.entry.url)] = { ...row.entry, url: normalizeIntakeSourceUrl(row.entry.url) };
+    const url = normalizeIntakeSourceUrl(row.entry.url);
+    out[url] = pickStrongerIntakeSourceCheckEntry(out[url], row.entry);
   }
   return out;
+}
+
+export function shouldSkipIntakeSourceRecheck(entry: IntakeSourceCheckEntry | undefined): boolean {
+  return Boolean(entry && entry.status === "readable_full" && entry.via === "upload");
 }
 
 export function applySourceCheckTitlesToReadings(
