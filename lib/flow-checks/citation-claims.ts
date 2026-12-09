@@ -79,7 +79,7 @@ function isTopicOverview(sentence: string): boolean {
 
 function isStudentRecommendation(sentence: string): boolean {
   const t = sentence.trim();
-  return /^(Researchers|We|People|Society|Students)\b/i.test(t) && /\b(just )?(need|should|must|have to)\b/i.test(t);
+  return /^(Researchers|We|People|Society|Students|Cities)\b/i.test(t) && /\b(just )?(need|should|must|have to)\b/i.test(t);
 }
 
 function isStudentSynthesisConclusion(sentence: string): boolean {
@@ -277,6 +277,45 @@ function sentenceAnchorsReading(sentence: string, reading: SavedReading): boolea
   return titleMatchScore(sentence, reading) >= 80 || readingAsReportingSubject(sentence, reading);
 }
 
+function readingAnchoredInNextSentence(
+  nextSentence: string | undefined,
+  readings: SavedReading[],
+  exclude?: SavedReading,
+): SavedReading | null {
+  if (!nextSentence?.trim()) return null;
+  for (const reading of readings) {
+    if (exclude && reading.title === exclude.title) continue;
+    if (sentenceAnchorsReading(nextSentence, reading)) return reading;
+  }
+  return null;
+}
+
+function historicalReportReading(input: {
+  sentence: string;
+  readings: SavedReading[];
+  sourceTexts?: Map<string, string>;
+  carry: SavedReading | null;
+}): SavedReading | null {
+  if (!readsLikeHistoricalReport(input.sentence)) return null;
+  const exhibitions = input.readings.filter((r) => /exhibition/i.test(r.title));
+  if (exhibitions.length !== 1) return null;
+  const pick = exhibitions[0]!;
+  const body = input.sourceTexts?.get(pick.title) ?? "";
+  if (body.trim()) {
+    if (distinctivePhraseMatch(input.sentence, body) || stemOverlapHits(input.sentence, body) >= 3) {
+      return pick;
+    }
+    const speeches = input.readings.filter((r) => !/exhibition/i.test(r.title));
+    const speechHits = speeches.some((r) => {
+      const speechBody = input.sourceTexts?.get(r.title) ?? "";
+      return speechBody.trim() && stemOverlapHits(input.sentence, speechBody) >= 4;
+    });
+    if (!speechHits) return pick;
+    return null;
+  }
+  return pick;
+}
+
 export function bestReadingBySourceOverlap(input: {
   sentence: string;
   readings: SavedReading[];
@@ -357,6 +396,12 @@ function continuationParaphraseCitation(input: {
   sharedWords: Set<string>;
 }): { reading: SavedReading | null; uncertain: boolean } {
   if (shouldSkipCitation(input.sentence)) return { reading: null, uncertain: false };
+  if (
+    readsLikeHistoricalReport(input.sentence) &&
+    /exhibition/i.test(input.previousReading.title)
+  ) {
+    return { reading: input.previousReading, uncertain: false };
+  }
   if (sentenceNamesDifferentSource(input.sentence, input.previousReading, input.readings)) {
     return { reading: null, uncertain: false };
   }
@@ -379,6 +424,14 @@ function continuationParaphraseCitation(input: {
       return { reading: null, uncertain: false };
     }
     return { reading: input.previousReading, uncertain: false };
+  }
+  if (
+    nextReading &&
+    nextReading.title !== input.previousReading.title &&
+    sentenceLooksSourceDerived(input.sentence) &&
+    !distinctivePhraseMatch(input.sentence, prevBody)
+  ) {
+    return { reading: null, uncertain: true };
   }
   if (nextReading && nextReading.title !== input.previousReading.title) {
     const nextBody = input.sourceTexts.get(nextReading.title) ?? "";
@@ -441,6 +494,7 @@ export function resolveReadingForSentence(input: {
   sectionKey?: string;
   paperText?: string;
   sharedWords?: Set<string>;
+  nextSentence?: string;
 }): { reading: SavedReading | null; carry: SavedReading | null; uncertain: boolean } {
   const ctx = {
     sentence: input.sentence,
@@ -484,6 +538,16 @@ export function resolveReadingForSentence(input: {
   const sourcesWithText = input.readings.filter((r) => input.sourceTexts?.get(r.title)?.trim());
   const multiSource = sourcesWithText.length > 1;
 
+  const historicalEarly = historicalReportReading({
+    sentence: input.sentence,
+    readings: input.readings,
+    sourceTexts: input.sourceTexts,
+    carry: input.carry,
+  });
+  if (historicalEarly) {
+    return { reading: historicalEarly, carry: historicalEarly, uncertain: false };
+  }
+
   if (input.sourceTexts?.size) {
     const overlap = bestReadingBySourceOverlap({
       sentence: input.sentence,
@@ -495,6 +559,14 @@ export function resolveReadingForSentence(input: {
       return { reading: overlap.reading, carry: overlap.reading, uncertain: false };
     }
     if (overlap.reading && !multiSource) {
+      const nextAlt = readingAnchoredInNextSentence(input.nextSentence, input.readings, overlap.reading);
+      if (
+        nextAlt &&
+        sentenceLooksSourceDerived(input.sentence) &&
+        !distinctivePhraseMatch(input.sentence, input.sourceTexts.get(overlap.reading.title) ?? "")
+      ) {
+        return { reading: null, carry: input.carry, uncertain: true };
+      }
       return { reading: overlap.reading, carry: overlap.reading, uncertain: false };
     }
     if (overlap.reading && multiSource) {
@@ -521,7 +593,7 @@ export function resolveReadingForSentence(input: {
         const carryStem = stemOverlapHits(input.sentence, carryBody);
         if (
           carryStem >= 4 &&
-          carryStem >= bestOther + 2 &&
+          carryStem >= bestOther + 1 &&
           !sentenceNamesDifferentSource(input.sentence, input.carry, input.readings)
         ) {
           return { reading: input.carry, carry: input.carry, uncertain: false };
@@ -554,17 +626,27 @@ export function resolveReadingForSentence(input: {
         secondPara = h;
       }
     }
+    const carryParaEligible =
+      Boolean(input.carry?.title === bestPara?.title) &&
+      !sentenceLooksSourceDerived(input.sentence) &&
+      bestParaHits >= 4 &&
+      bestParaHits - secondPara >= 1;
     if (
       bestPara &&
       bestParaHits >= 4 &&
-      bestParaHits - secondPara >= 2 &&
+      (bestParaHits - secondPara >= 2 || carryParaEligible) &&
       !(multiSource && sentenceLooksSourceDerived(input.sentence))
     ) {
       const paraBody = input.sourceTexts.get(bestPara.title)!;
-      const carryPara =
-        input.carry?.title === bestPara.title &&
-        !sentenceLooksSourceDerived(input.sentence) &&
-        bestParaHits - secondPara >= 2;
+      const carryPara = carryParaEligible;
+      const nextAlt = readingAnchoredInNextSentence(input.nextSentence, input.readings, bestPara);
+      if (
+        nextAlt &&
+        sentenceLooksSourceDerived(input.sentence) &&
+        !distinctivePhraseMatch(input.sentence, paraBody)
+      ) {
+        return { reading: null, carry: input.carry, uncertain: true };
+      }
       if (
         !multiSource ||
         carryPara ||
@@ -576,6 +658,16 @@ export function resolveReadingForSentence(input: {
     if (multiSource && sentenceLooksSourceDerived(input.sentence)) {
       return { reading: null, carry: input.carry, uncertain: true };
     }
+  }
+
+  const historical = historicalReportReading({
+    sentence: input.sentence,
+    readings: input.readings,
+    sourceTexts: input.sourceTexts,
+    carry: input.carry,
+  });
+  if (historical) {
+    return { reading: historical, carry: historical, uncertain: false };
   }
 
   if (readsLikeHistoricalReport(input.sentence) || sentenceLooksSourceDerived(input.sentence)) {
@@ -630,8 +722,8 @@ export function planCitationsForSection(input: {
       ? sharedVocabularyAcrossCorpus({ paperText, sourceTexts: input.sourceTexts })
       : new Set<string>();
   let carry: SavedReading | null = null;
-  let previousSentence = "";
-  let previousReading: SavedReading | null = null;
+  let anchorSentence = "";
+  let anchorReading: SavedReading | null = null;
   input.sentences.forEach((sentence, sentenceIndex) => {
     if (!sentence.trim() || sentenceHasParentheticalCitation(sentence)) return;
     let resolved = resolveReadingForSentence({
@@ -643,12 +735,13 @@ export function planCitationsForSection(input: {
       sectionKey: input.sectionKey,
       paperText,
       sharedWords,
+      nextSentence: input.sentences[sentenceIndex + 1] ?? "",
     });
-    if (!resolved.reading && !resolved.uncertain && previousReading && !shouldSkipCitation(sentence)) {
+    if (!resolved.reading && !resolved.uncertain && anchorReading && !shouldSkipCitation(sentence)) {
       const continued = continuationParaphraseCitation({
         sentence,
-        previousSentence,
-        previousReading,
+        previousSentence: anchorSentence,
+        previousReading: anchorReading,
         nextSentence: input.sentences[sentenceIndex + 1] ?? "",
         readings: input.readings,
         sourceTexts: input.sourceTexts,
@@ -660,6 +753,10 @@ export function planCitationsForSection(input: {
         resolved = { reading: null, carry, uncertain: true };
       }
     }
+    if (!resolved.reading && !resolved.uncertain && shouldSkipCitation(sentence)) {
+      anchorReading = null;
+      anchorSentence = "";
+    }
     carry = resolved.carry;
     if (resolved.uncertain) {
       uncertain.push({
@@ -668,9 +765,19 @@ export function planCitationsForSection(input: {
         sentence,
         reason: "This sentence may draw on a source, but Pau could not tell which one.",
       });
+      if (shouldSkipCitation(sentence)) {
+        anchorReading = null;
+        anchorSentence = "";
+      }
       return;
     }
-    if (!resolved.reading) return;
+    if (!resolved.reading) {
+      if (shouldSkipCitation(sentence)) {
+        anchorReading = null;
+        anchorSentence = "";
+      }
+      return;
+    }
     const cite = inTextCitationForReading(resolved.reading, input.citationStyle);
     if (!cite || cite === "()") {
       uncertain.push({
@@ -688,8 +795,8 @@ export function planCitationsForSection(input: {
       citation: cite,
     });
     citedTitles.add(resolved.reading.title);
-    previousSentence = sentence;
-    previousReading = resolved.reading;
+    anchorSentence = sentence;
+    anchorReading = resolved.reading;
   });
   return { plans, uncertain, citedTitles };
 }

@@ -3,7 +3,7 @@
 import type { SavedReading } from "@/lib/flow-checks/formatting";
 import { normalizeReadingTitleKey, normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
-import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
+import { isAuthorOnlyCaptureTitle, mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import type { ConfirmTurn } from "@/lib/stage1/confirm-reply";
 
@@ -64,7 +64,19 @@ export function backfillReadingsFromContext(input: {
     if (peer && !peer.url) peer.url = url;
   }
 
-  out = out.filter((row) => !isUrlTitle(row.title));
+  const asProvided: ProvidedReading[] = out
+    .filter((row) => !isUrlTitle(row.title))
+    .map((r) => ({
+      title: r.title,
+      url: r.url ?? undefined,
+      notes: r.notes ?? undefined,
+      author: r.author ?? undefined,
+      year: r.year ?? undefined,
+      extraUrls: r.extraUrls,
+      origin: "manual" as const,
+    }));
+  out = mergeProvidedReadings(asProvided, harvested).map((r) => normalizeSavedReading(r));
+  out = out.filter((row) => !isUrlTitle(row.title) && !isAuthorOnlyCaptureTitle(row.title));
   return out.map((r) => normalizeSavedReading(r));
 }
 
