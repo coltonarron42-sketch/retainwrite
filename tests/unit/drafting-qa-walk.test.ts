@@ -67,6 +67,7 @@ describe("drafting QA #244 paper home CTA", () => {
     expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Ready" })).toBe(true);
     expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Drafting" })).toBe(true);
     expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Coaching" })).toBe(false);
+    expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Flow checks" })).toBe(true);
     expect(continueDraftingLabel({ sections, drafts: {}, resume: null })).toBe("Start drafting");
     expect(
       continueDraftingLabel({ sections, drafts: { body1: "x" }, resume: { stage: 5, sectionKey: "body1", screen: "drafting" } }),

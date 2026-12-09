@@ -4,12 +4,20 @@ import { COACHING_CONCEPT_LEAD_IN } from "@/lib/flow-checks/coaching-pattern";
 import type { FlowFlag, FlowFlagType } from "@/lib/flow-checks/types";
 
 const BASE: Record<FlowFlagType, string> = {
-  transition: "This jump between sections may feel abrupt.",
-  thesis_support: "This paragraph may not show how the idea supports your thesis.",
-  repeated_idea: "You may be repeating an idea you already covered.",
-  choppy_order: "These sentences may feel out of order or choppy.",
-  logic_fit: "This sentence may not follow smoothly from the line before it.",
+  transition: "This section jump may need a clearer bridge.",
+  thesis_support: "This line may not tie back to your thesis yet.",
+  repeated_idea: "This idea may repeat one you already used.",
+  choppy_order: "These sentences may feel out of order.",
+  logic_fit: "This line may not follow smoothly from the one before it.",
+  intro_conclusion: "Your conclusion may not match what the intro promised.",
 };
+
+/** Short transition coaching shown by default (not a replacement sentence). */
+export function shortTransitionCoaching(hint: string): string {
+  const sample = hint.replace(/\s+/g, " ").trim();
+  const snippet = sample.split(/\s+/).slice(0, 8).join(" ");
+  return `Try bridging with a phrase like “${snippet}…”`;
+}
 
 export function reasonForFlagType(type: FlowFlagType): string {
   return BASE[type];
@@ -30,14 +38,23 @@ export type ClientCoachingView = {
 };
 
 export function clientCoachingView(flag: FlowFlag): ClientCoachingView {
-  const exampleSentence =
-    flag.type === "transition" ? flag.transitionHint?.trim() ?? null : flag.conceptExample?.trim() ?? null;
-  const structureNote = flag.structureNote?.trim() ?? null;
-  const leadIn = flag.type !== "transition" && exampleSentence ? COACHING_CONCEPT_LEAD_IN : null;
+  if (flag.type === "transition") {
+    const hint = flag.transitionHint?.trim() ?? "";
+    const exampleSentence = hint ? shortTransitionCoaching(hint) : null;
+    return {
+      structureNote: null,
+      leadIn: null,
+      exampleSentence,
+      protectExample: false,
+      fullText: exampleSentence,
+    };
+  }
+  const exampleSentence = flag.conceptExample?.trim() ?? null;
+  const leadIn = exampleSentence ? COACHING_CONCEPT_LEAD_IN : null;
   const protectExample = Boolean(flag.exampleOnTopic && exampleSentence);
-  const chunks = [structureNote, leadIn, exampleSentence].filter(Boolean);
+  const chunks = [leadIn, exampleSentence].filter(Boolean);
   return {
-    structureNote,
+    structureNote: null,
     leadIn,
     exampleSentence,
     protectExample,

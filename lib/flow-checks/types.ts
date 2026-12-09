@@ -10,7 +10,10 @@ export type FlowFlagType =
   | "thesis_support"
   | "repeated_idea"
   | "choppy_order"
-  | "logic_fit";
+  | "logic_fit"
+  | "intro_conclusion";
+
+export const FLOW_CHECKS_FORMATTING_KEY = "server:flow_checks_formatting";
 
 export type FlowFlag = {
   id: string;
@@ -43,6 +46,7 @@ export type FlowChecksProgress = {
   resolved: Record<string, FlagResolution>;
   reviewSeen?: boolean;
   finalPassDone?: boolean;
+  formattingConfirmed?: boolean;
 };
 
 export type LocatedSentence = {

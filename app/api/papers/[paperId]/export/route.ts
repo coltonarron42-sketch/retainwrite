@@ -5,6 +5,7 @@ import { loadPaperPortal } from "@/lib/papers/load";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import { readFlowFormatting } from "@/lib/server/flow-checks/store";
 import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,7 @@ export async function GET(request: Request, ctx: Ctx) {
   const url = new URL(request.url);
   const format = url.searchParams.get("format");
   const withGrade = url.searchParams.get("withGrade") === "1";
+  const flowFormatted = url.searchParams.get("flowFormatted") === "1";
   if (format !== "docx" && format !== "pdf") {
     return NextResponse.json({ error: "Use format=docx or format=pdf" }, { status: 400 });
   }
@@ -43,6 +45,24 @@ export async function GET(request: Request, ctx: Ctx) {
     portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
       ? portal.requirements.citationStyle.value
       : portal.requirements?.citationStyleOther || portal.paper.citation_style;
+  if (flowFormatted) {
+    const formatted = await readFlowFormatting(paperId, user.id);
+    if (!formatted?.paper) {
+      return NextResponse.json({ error: "Formatted export not ready" }, { status: 404 });
+    }
+    const bytes = format === "docx" ? studentDocx(formatted.paper) : studentPdf(formatted.paper);
+    const type =
+      format === "docx"
+        ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        : "application/pdf";
+    return new NextResponse(Buffer.from(bytes), {
+      headers: {
+        "Content-Type": type,
+        "Content-Disposition": `attachment; filename="${exportFilename(formatted.paper.title, format)}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   let paper = studentPaperFromSaved({
     title: portal.paper.title,
     studentName,

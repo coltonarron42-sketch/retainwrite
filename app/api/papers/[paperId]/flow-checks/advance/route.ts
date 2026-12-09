@@ -3,7 +3,9 @@ import { z } from "zod";
 import { replaceSectionSentence } from "@/lib/flow-checks/fix";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import {
+  allFlagsResolved,
   completeFinalPass,
+  confirmFormatting,
   markFlag,
   nextUnresolvedFlag,
   parseFlowProgress,
@@ -19,14 +21,16 @@ import { sectionSentencesKey } from "@/lib/papers/sentence-records";
 import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib/papers/section-sentence-save";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
-import { readFlowAnalysis, writeFlowAnalysis } from "@/lib/server/flow-checks/store";
+import { loadPaperPortal } from "@/lib/papers/load";
+import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
+import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowFormatting } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
-  action: z.enum(["fix", "skip", "final_pass_done", "grade"]),
+  action: z.enum(["fix", "skip", "final_pass_done", "grade", "formatting_confirm"]),
   flagId: z.string().max(120).optional(),
   text: z.string().max(4000).optional(),
 });
@@ -105,14 +109,39 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ ok: true, href: `/app/papers/${paperId}/pau-grade` });
   }
 
-  if (body.action === "final_pass_done") {
+  if (body.action === "formatting_confirm") {
+    const portal = await loadPaperPortal(user.id, paperId);
+    if (!portal) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
+    const formatting = buildFormattingForPortal(portal, studentName);
+    await writeFlowFormatting(paperId, user.id, formatting);
+    progress = confirmFormatting(completeFinalPass(progress));
+  } else if (body.action === "final_pass_done") {
     progress = completeFinalPass(progress);
   } else {
     const flag =
       (body.flagId && analysis.flags.find((row) => row.id === body.flagId)) ||
       nextUnresolvedFlag(analysis.flags, progress);
     if (!flag) {
-      return NextResponse.json(buildFlowSessionView({ analysis, progress, sentences, mode: "work" }));
+      if (allFlagsResolved(analysis.flags, progress) && !progress.finalPassDone) {
+        progress = completeFinalPass(progress);
+      }
+      const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
+      return NextResponse.json(
+        buildFlowSessionView({
+          analysis,
+          progress,
+          sentences,
+          mode: "work",
+          formatting,
+          paperId,
+        }),
+      );
     }
     if (body.action === "fix") {
       const replacement = body.text?.trim();
@@ -177,6 +206,9 @@ export async function POST(request: Request, ctx: Ctx) {
       };
     }
     progress = markFlag(progress, flag.id, body.action === "fix" ? "fixed" : "skipped");
+    if (allFlagsResolved(analysis.flags, progress) && !progress.finalPassDone) {
+      progress = completeFinalPass(progress);
+    }
   }
 
   const now = new Date().toISOString();
@@ -204,12 +236,15 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("user_id", user.id);
 
   const refreshedSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+  const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
   return NextResponse.json(
     buildFlowSessionView({
       analysis,
       progress,
       sentences: refreshedSentences,
       mode: "work",
+      formatting,
+      paperId,
     }),
   );
 }

@@ -97,6 +97,24 @@ export function analyzeFlowHeuristic(input: {
     }
   }
 
+  const introRow = input.sentences.find((row) => sectionKindOf(row.sectionKind) === "intro");
+  const conclusionRow = [...input.sentences].reverse().find((row) => sectionKindOf(row.sectionKind) === "conclusion");
+  if (introRow && conclusionRow) {
+    const introTokens = new Set(tokens(introRow.text));
+    const closeTokens = tokens(conclusionRow.text);
+    const overlap = closeTokens.filter((t) => introTokens.has(t)).length;
+    if (introTokens.size >= 2 && overlap < Math.min(2, closeTokens.length)) {
+      flags.push({
+        id: `intro_close:${conclusionRow.sectionKey}:${conclusionRow.sentenceIndex}`,
+        type: "intro_conclusion",
+        sectionKey: conclusionRow.sectionKey,
+        sentenceIndex: conclusionRow.sentenceIndex,
+        reason: reasonForFlagType("intro_conclusion"),
+        conceptExample: OFF_TOPIC_COACHING_EXAMPLES.intro_conclusion,
+      });
+    }
+  }
+
   const seen = new Set<string>();
   return flags.filter((flag) => {
     const key = `${flag.type}:${flag.sectionKey}:${flag.sentenceIndex}`;

@@ -6,7 +6,7 @@ import { sentenceContextWindow } from "@/lib/flow-checks/context";
 import { replaceSectionSentence } from "@/lib/flow-checks/fix";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import {
-  FLOW_EXHAUSTED_MESSAGE,
+  FLOW_CLEAN_DECLARATION,
   FLOW_FINAL_PASS_LINE,
   emptyFlowProgress,
   markFlag,
@@ -62,11 +62,12 @@ describe("A2 context window prev/next", () => {
 
 describe("A3 no auto-replace path and reason per type", () => {
   it("keeps reasons keyed to flag type and has no apply button in the UI", () => {
-    expect(reasonForFlagType("transition")).toMatch(/abrupt/i);
+    expect(reasonForFlagType("transition")).toMatch(/bridge/i);
     expect(reasonForFlagType("thesis_support")).toMatch(/thesis/i);
-    expect(reasonForFlagType("repeated_idea")).toMatch(/repeating/i);
-    expect(reasonForFlagType("choppy_order")).toMatch(/choppy/i);
+    expect(reasonForFlagType("repeated_idea")).toMatch(/repeat/i);
+    expect(reasonForFlagType("choppy_order")).toMatch(/out of order/i);
     expect(reasonForFlagType("logic_fit")).toMatch(/follow/i);
+    expect(reasonForFlagType("intro_conclusion")).toMatch(/intro/i);
     const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
     expect(ui).not.toMatch(/auto-replace|apply suggestion/i);
     expect(ui).toContain("data-flow-fix");
@@ -93,19 +94,25 @@ describe("A4 fix saves to own section key and skip advances", () => {
   });
 });
 
-describe("A5 exhausted state and read-only review", () => {
-  it("shows the exhausted message and a read-only review list", () => {
+describe("A5 formatting prompt and read-only review", () => {
+  it("moves to formatting after flags are resolved and keeps review read-only", () => {
     const flags: FlowFlag[] = [
       { id: "f1", type: "transition", sectionKey: "intro", sentenceIndex: 0, reason: "r" },
     ];
     const progress = markFlag(emptyFlowProgress(), "f1", "fixed");
     const analysis: FlowAnalysis = { v: 1, flags, at: 1 };
-    const view = buildFlowSessionView({ analysis, progress, sentences, mode: "work" });
-    expect(view.phase).toBe("final_pass");
+    expect(flowPhase(flags, progress, "work")).toBe("flow_clean");
+    const view = buildFlowSessionView({
+      analysis,
+      progress: { ...progress, finalPassDone: true },
+      sentences,
+      mode: "work",
+    });
+    expect(view.phase).toBe("formatting_prompt");
     const review = buildFlowSessionView({ analysis, progress, sentences, mode: "review" });
     expect(review.readOnly).toBe(true);
     expect(reviewItems(flags, progress, sentences)).toHaveLength(1);
-    expect(readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8")).toContain("data-flow-exhausted");
+    expect(readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8")).toContain("data-flow-formatting-prompt");
   });
 });
 
@@ -115,7 +122,7 @@ describe("A6 final pass never re-flags", () => {
     const progress = markFlag(emptyFlowProgress(), "f1", "skipped");
     expect(finalPassDoesNotReflag(flags, progress)).toBe(true);
     expect(FLOW_FINAL_PASS_LINE).toMatch(/one last time/i);
-    expect(flowPhase(flags, progress, "work")).toBe("final_pass");
+    expect(flowPhase(flags, progress, "work")).toBe("flow_clean");
   });
 });
 
@@ -142,11 +149,11 @@ describe("A8 resume at next open flag", () => {
 });
 
 describe("A9 zero flags", () => {
-  it("goes straight to the exhausted message", () => {
+  it("goes to flow clean when there are no flags", () => {
     const analysis: FlowAnalysis = { v: 1, flags: [], at: 1 };
     const view = buildFlowSessionView({ analysis, progress: emptyFlowProgress(), sentences, mode: "work" });
-    expect(view.phase).toBe("exhausted");
-    expect(view.message).toBe(FLOW_EXHAUSTED_MESSAGE);
+    expect(view.phase).toBe("flow_clean");
+    expect(view.message).toBe(FLOW_CLEAN_DECLARATION);
   });
 });
 

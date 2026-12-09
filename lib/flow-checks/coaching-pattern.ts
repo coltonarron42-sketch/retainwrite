@@ -13,6 +13,7 @@ export const COACHING_STRUCTURE_NOTES: Record<FlowFlagType, string> = {
   repeated_idea: "Put the fresh angle in the subject; fold or replace the repeated idea in the support.",
   choppy_order: "Lead with what came before in the subject; use the next phrase to connect this line forward.",
   logic_fit: "State the setup in the subject; let the turn word carry the contrast in the support.",
+  intro_conclusion: "Match what the intro promises with what the conclusion delivers.",
 };
 
 /** Complete coaching sentences on a neutral topic (not the student's paper). */
@@ -25,6 +26,8 @@ export const OFF_TOPIC_COACHING_EXAMPLES: Record<FlowFlagType, string> = {
     "Instead of repeating the lunch menu, she added how the chef sources herbs from the hillside garden.",
   choppy_order: "The gears slipped on the uphill climb, which is why the rider shifted before the crest.",
   logic_fit: "First the choir held the low note, however the soprano lifted the phrase at the chorus.",
+  intro_conclusion:
+    "The intro promised tighter campus hours, and the conclusion shows how those hours helped students finish projects.",
 };
 
 export function hintHasBlankPlaceholder(text: string): boolean {
