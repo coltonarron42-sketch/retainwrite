@@ -14,7 +14,7 @@ export function cleanCapturedAuthor(author: string | null | undefined): string |
 }
 
 const TITLE_LEAD_IN =
-  /^\s*(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are|readings are|my readings are)\s+/i;
+  /^\s*(?:sources?|my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are|readings are|my readings are)\s*:?\s*/i;
 
 /** Drop conversational lead-ins accidentally captured as the title. */
 export function cleanCapturedTitle(title: string | null | undefined): string | null {

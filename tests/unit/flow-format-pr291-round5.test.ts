@@ -33,22 +33,22 @@ const paperCReadings = [
 
 function sourceMapA(): Map<string, string> {
   return new Map([
-    [paperAReadings[0]!.title, loadSource("paper-a-cadesky.txt")],
-    [paperAReadings[1]!.title, loadSource("paper-a-helsinki.txt")],
+    [paperAReadings[0]!.title, loadSource("cadesky_2001_mjm.txt")],
+    [paperAReadings[1]!.title, loadSource("la_vaque_2001.txt")],
   ]);
 }
 
 function sourceMapB(): Map<string, string> {
   return new Map([
-    [paperBReadings[0]!.title, loadSource("thoreau-civil-disobedience.txt")],
-    [paperBReadings[1]!.title, loadSource("paper-b-king.txt")],
+    [paperBReadings[0]!.title, loadSource("thoreau_pg71.txt")],
+    [paperBReadings[1]!.title, loadSource("king_letter_upenn.txt")],
   ]);
 }
 
 function sourceMapC(): Map<string, string> {
   return new Map([
-    [paperCReadings[0]!.title, loadSource("paper-c-lincoln.txt")],
-    [paperCReadings[1]!.title, loadSource("paper-c-loc.txt")],
+    [paperCReadings[0]!.title, loadSource("gettysburg_avalon.txt")],
+    [paperCReadings[1]!.title, loadSource("gettysburg_loc.txt")],
   ]);
 }
 

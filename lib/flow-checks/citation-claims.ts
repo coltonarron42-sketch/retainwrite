@@ -10,6 +10,12 @@ import {
   mlaAuthorLabel,
   readingAuthorYear,
 } from "@/lib/flow-checks/reading-details";
+import {
+  contentWords,
+  distinctivePhraseMatch,
+  matchTokens,
+  stemOverlapHits,
+} from "@/lib/flow-checks/paraphrase-overlap";
 
 export type UncertainCitation = {
   sectionKey: string;
@@ -114,7 +120,7 @@ function sentenceLooksSourceDerived(sentence: string): boolean {
   const t = sentence.trim();
   if (t.length < 32) return false;
   if (reportsSourceContent(t)) return true;
-  return /\b(should|must|because|therefore|instead|compared|effective|suggests|demonstrates|indicates|percent|increase|decrease|evidence|moral|duty|disobey|conscience)\b/i.test(
+  return /\b(should|must|because|therefore|instead|compared|effective|suggests|demonstrates|indicates|percent|increase|decrease|evidence)\b/i.test(
     t,
   );
 }
@@ -130,7 +136,7 @@ export function shouldSkipCitation(sentence: string): boolean {
 }
 
 const AGENT_VERB =
-  "(?:also\\s+)?(?:writes|wrote|says|said|argues|argued|asks|asked|notes|noted|points out|explains|states)";
+  "(?:also\\s+)?(?:writes|wrote|says|said|argues|argued|asks|asked|notes|noted|points out|explains|states|found|showed|reported)";
 
 function authorAsReportingAgent(sentence: string, reading: SavedReading): boolean {
   const meta = readingAuthorYear(reading);
@@ -207,84 +213,50 @@ function resolveDiscourseReference(input: {
   return null;
 }
 
-const STOP_WORDS = new Set([
-  "about",
-  "after",
-  "again",
-  "against",
-  "among",
-  "because",
-  "being",
-  "between",
-  "could",
-  "during",
-  "every",
-  "first",
-  "from",
-  "have",
-  "into",
-  "more",
-  "other",
-  "people",
-  "research",
-  "should",
-  "their",
-  "there",
-  "these",
-  "those",
-  "through",
-  "treatment",
-  "trial",
-  "trials",
-  "when",
-  "which",
-  "while",
-  "with",
-  "would",
-]);
-
-const CONCEPT_ALIASES: string[][] = [
-  ["conscience", "conscientious"],
-  ["government", "legislator", "state"],
-  ["rules", "law", "laws", "legislator"],
-  ["men", "man", "person", "people", "citizen", "citizens"],
-  ["subjects", "subject", "second", "afterward", "afterwards"],
-];
-
 function rawContentTokens(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 4 && !STOP_WORDS.has(w));
-}
-
-function conceptTokens(text: string): Set<string> {
-  const words = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 4);
-  const out = new Set<string>();
-  for (const w of words) {
-    out.add(w);
-    for (const group of CONCEPT_ALIASES) {
-      if (group.includes(w)) {
-        for (const g of group) out.add(g);
-      }
-    }
-  }
-  return out;
+  return [...matchTokens(text)];
 }
 
 function exclusiveSourceTokens(body: string, allBodies: string[]): Set<string> {
-  const mine = new Set([...conceptTokens(body)].filter((w) => w.length >= 4));
+  const mine = contentWords(body);
   const other = new Set<string>();
   for (const b of allBodies) {
     if (b === body) continue;
-    for (const w of conceptTokens(b)) other.add(w);
+    for (const w of contentWords(b)) other.add(w);
   }
   return new Set([...mine].filter((w) => !other.has(w)));
+}
+
+const GENERIC_RESEARCH_WORDS = new Set([
+  "clinical",
+  "compare",
+  "compared",
+  "patient",
+  "patients",
+  "placebo",
+  "research",
+  "researcher",
+  "researchers",
+  "study",
+  "studies",
+  "therapy",
+  "therapies",
+  "treatment",
+  "treatments",
+]);
+
+function sourceBodySupportsSentence(sentence: string, body: string, allBodies: string[] = [body]): boolean {
+  if (!body.trim()) return false;
+  if (distinctivePhraseMatch(sentence, body)) return true;
+  const exclusive = exclusiveSourceTokens(body, allBodies);
+  const sentWords = contentWords(sentence);
+  let exHits = 0;
+  for (const t of exclusive) {
+    if (GENERIC_RESEARCH_WORDS.has(t)) continue;
+    if (sentWords.has(t)) exHits += 1;
+  }
+  if (exHits >= 2) return true;
+  return allBodies.length === 1 && stemOverlapHits(sentence, body) >= 5;
 }
 
 export function sharedVocabularyAcrossCorpus(input: {
@@ -301,28 +273,8 @@ export function sharedVocabularyAcrossCorpus(input: {
   return new Set([...counts.entries()].filter(([, n]) => n >= 2).map(([w]) => w));
 }
 
-function distinctivePhraseMatch(sentence: string, body: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-  const s = norm(sentence);
-  const b = norm(body);
-  const words = s.split(" ").filter((w) => w.length > 2);
-  for (let len = 3; len >= 3; len--) {
-    for (let i = 0; i + len <= words.length; i++) {
-      const phrase = words.slice(i, i + len).join(" ");
-      if (phrase.length >= 14 && b.includes(phrase)) return true;
-    }
-  }
-  return false;
-}
-
-function paraphraseConceptHits(sentence: string, body: string): number {
-  const s = conceptTokens(sentence);
-  const b = conceptTokens(body);
-  let hits = 0;
-  for (const w of s) {
-    if (b.has(w)) hits += 1;
-  }
-  return hits;
+function sentenceAnchorsReading(sentence: string, reading: SavedReading): boolean {
+  return titleMatchScore(sentence, reading) >= 80 || readingAsReportingSubject(sentence, reading);
 }
 
 export function bestReadingBySourceOverlap(input: {
@@ -348,14 +300,14 @@ export function bestReadingBySourceOverlap(input: {
       phraseWinner = reading;
     }
     const exclusive = exclusiveSourceTokens(body, bodies);
-    const sConcepts = conceptTokens(input.sentence);
+    const sTokens = matchTokens(input.sentence);
     let exclusiveHits = 0;
-    for (const w of sConcepts) {
+    for (const w of sTokens) {
       if (exclusive.has(w)) exclusiveHits += 2;
     }
     const sharedHits = words.filter((w) => rawContentTokens(body).includes(w)).length;
-    const conceptHits = paraphraseConceptHits(input.sentence, body);
-    const score = exclusiveHits + sharedHits + Math.min(conceptHits, 4);
+    const stemHits = stemOverlapHits(input.sentence, body);
+    const score = exclusiveHits + sharedHits + Math.min(stemHits, 4);
     if (score > bestScore) {
       secondScore = bestScore;
       bestScore = score;
@@ -367,6 +319,14 @@ export function bestReadingBySourceOverlap(input: {
   if (phraseWinner) return { reading: phraseWinner, ambiguous: false, phrase: true };
   if (!best || bestScore < 5) return { reading: null, ambiguous: false, phrase: false };
   if (input.requireDistinctive) return { reading: null, ambiguous: true, phrase: false };
+  if (bodies.length > 1) {
+    const winnerBody = input.sourceTexts.get(best.title) ?? "";
+    const exclusive = exclusiveSourceTokens(winnerBody, bodies);
+    const exHits = [...matchTokens(input.sentence)].filter((w) => exclusive.has(w)).length;
+    if (!distinctivePhraseMatch(input.sentence, winnerBody) && exHits < 2) {
+      return { reading: null, ambiguous: false, phrase: false };
+    }
+  }
   if (secondScore >= bestScore - 2 && secondScore >= 4) return { reading: null, ambiguous: true, phrase: false };
   return { reading: best, ambiguous: false, phrase: false };
 }
@@ -383,7 +343,7 @@ function looksLikeSourceContinuation(sentence: string, prevBody: string): boolea
   if (sentenceLooksSourceDerived(sentence)) return true;
   if (readsLikeHistoricalReport(sentence)) return true;
   if (reportsSourceContent(sentence)) return true;
-  if (prevBody && paraphraseConceptHits(sentence, prevBody) >= 2) return true;
+  if (prevBody && stemOverlapHits(sentence, prevBody) >= 3) return true;
   return false;
 }
 
@@ -391,6 +351,7 @@ function continuationParaphraseCitation(input: {
   sentence: string;
   previousSentence: string;
   previousReading: SavedReading;
+  nextSentence?: string;
   readings: SavedReading[];
   sourceTexts?: Map<string, string>;
   sharedWords: Set<string>;
@@ -400,11 +361,55 @@ function continuationParaphraseCitation(input: {
     return { reading: null, uncertain: false };
   }
   const prevBody = input.sourceTexts?.get(input.previousReading.title) ?? "";
+  const allBodies = input.sourceTexts
+    ? [...input.sourceTexts.values()].filter((b) => b.trim())
+    : [];
+  const nextReading = input.nextSentence?.trim()
+    ? input.readings.find((r) => sentenceAnchorsReading(input.nextSentence!, r))
+    : undefined;
+  if (!input.sourceTexts?.size) {
+    if (nextReading && nextReading.title !== input.previousReading.title && sentenceLooksSourceDerived(input.sentence)) {
+      return { reading: null, uncertain: true };
+    }
+    if (
+      !looksLikeSourceContinuation(input.sentence, "") &&
+      !authorAsReportingAgent(input.previousSentence, input.previousReading) &&
+      stemOverlapHits(input.sentence, input.previousSentence) < 2
+    ) {
+      return { reading: null, uncertain: false };
+    }
+    return { reading: input.previousReading, uncertain: false };
+  }
+  if (nextReading && nextReading.title !== input.previousReading.title) {
+    const nextBody = input.sourceTexts.get(nextReading.title) ?? "";
+    const prevSupport = sourceBodySupportsSentence(input.sentence, prevBody, allBodies)
+      ? 10
+      : stemOverlapHits(input.sentence, prevBody);
+    const nextSupport = sourceBodySupportsSentence(input.sentence, nextBody, allBodies)
+      ? 10
+      : stemOverlapHits(input.sentence, nextBody);
+    if (nextSupport > prevSupport + 1) {
+      return { reading: null, uncertain: true };
+    }
+  }
   if (!looksLikeSourceContinuation(input.sentence, prevBody)) {
     return { reading: null, uncertain: false };
   }
-  if (!input.sourceTexts?.size) {
-    return { reading: input.previousReading, uncertain: false };
+  if (
+    allBodies.length > 1 &&
+    sentenceLooksSourceDerived(input.sentence) &&
+    !distinctivePhraseMatch(input.sentence, prevBody)
+  ) {
+    return { reading: null, uncertain: true };
+  }
+  if (
+    !sourceBodySupportsSentence(input.sentence, prevBody, allBodies) &&
+    !(
+      !sentenceLooksSourceDerived(input.sentence) &&
+      stemOverlapHits(input.sentence, prevBody) >= 4
+    )
+  ) {
+    return { reading: null, uncertain: true };
   }
   const all = bestReadingBySourceOverlap({
     sentence: input.sentence,
@@ -421,11 +426,8 @@ function continuationParaphraseCitation(input: {
   if (all.reading && all.reading.title !== input.previousReading.title) {
     return { reading: null, uncertain: true };
   }
-  if (prevBody && paraphraseConceptHits(input.sentence, prevBody) >= 2) {
-    return { reading: input.previousReading, uncertain: false };
-  }
   if (!all.reading) {
-    return { reading: input.previousReading, uncertain: false };
+    return { reading: null, uncertain: true };
   }
   return { reading: input.previousReading, uncertain: false };
 }
@@ -499,10 +501,43 @@ export function resolveReadingForSentence(input: {
       const body = input.sourceTexts.get(overlap.reading.title)!;
       const bodies = sourcesWithText.map((r) => input.sourceTexts!.get(r.title)!);
       const exclusive = exclusiveSourceTokens(body, bodies);
-      const exHits = [...conceptTokens(input.sentence)].filter((w) => exclusive.has(w)).length;
+      const sentWords = contentWords(input.sentence);
+      let exHits = 0;
+      for (const t of exclusive) {
+        if (GENERIC_RESEARCH_WORDS.has(t)) continue;
+        if (sentWords.has(t)) exHits += 1;
+      }
       if (exHits >= 2) return { reading: overlap.reading, carry: overlap.reading, uncertain: false };
     }
-    if (overlap.ambiguous) return { reading: null, carry: input.carry, uncertain: true };
+    if (overlap.ambiguous) {
+      if (input.carry && !sentenceLooksSourceDerived(input.sentence)) {
+        const carryBody = input.sourceTexts.get(input.carry.title) ?? "";
+        let bestOther = 0;
+        for (const reading of input.readings) {
+          if (reading.title === input.carry.title) continue;
+          const body = input.sourceTexts.get(reading.title);
+          if (body) bestOther = Math.max(bestOther, stemOverlapHits(input.sentence, body));
+        }
+        const carryStem = stemOverlapHits(input.sentence, carryBody);
+        if (
+          carryStem >= 4 &&
+          carryStem >= bestOther + 2 &&
+          !sentenceNamesDifferentSource(input.sentence, input.carry, input.readings)
+        ) {
+          return { reading: input.carry, carry: input.carry, uncertain: false };
+        }
+      }
+      return { reading: null, carry: input.carry, uncertain: true };
+    }
+
+    if (
+      multiSource &&
+      sentenceLooksSourceDerived(input.sentence) &&
+      !overlap.phrase &&
+      !overlap.reading
+    ) {
+      return { reading: null, carry: input.carry, uncertain: true };
+    }
 
     let bestPara: SavedReading | null = null;
     let bestParaHits = 0;
@@ -510,7 +545,7 @@ export function resolveReadingForSentence(input: {
     for (const reading of input.readings) {
       const body = input.sourceTexts.get(reading.title);
       if (!body) continue;
-      const h = paraphraseConceptHits(input.sentence, body);
+      const h = stemOverlapHits(input.sentence, body);
       if (h > bestParaHits) {
         secondPara = bestParaHits;
         bestParaHits = h;
@@ -519,8 +554,27 @@ export function resolveReadingForSentence(input: {
         secondPara = h;
       }
     }
-    if (bestPara && bestParaHits >= 4 && bestParaHits - secondPara >= 2) {
-      return { reading: bestPara, carry: bestPara, uncertain: false };
+    if (
+      bestPara &&
+      bestParaHits >= 4 &&
+      bestParaHits - secondPara >= 2 &&
+      !(multiSource && sentenceLooksSourceDerived(input.sentence))
+    ) {
+      const paraBody = input.sourceTexts.get(bestPara.title)!;
+      const carryPara =
+        input.carry?.title === bestPara.title &&
+        !sentenceLooksSourceDerived(input.sentence) &&
+        bestParaHits - secondPara >= 2;
+      if (
+        !multiSource ||
+        carryPara ||
+        sourceBodySupportsSentence(input.sentence, paraBody, sourcesWithText.map((r) => input.sourceTexts!.get(r.title)!))
+      ) {
+        return { reading: bestPara, carry: bestPara, uncertain: false };
+      }
+    }
+    if (multiSource && sentenceLooksSourceDerived(input.sentence)) {
+      return { reading: null, carry: input.carry, uncertain: true };
     }
   }
 
@@ -590,11 +644,12 @@ export function planCitationsForSection(input: {
       paperText,
       sharedWords,
     });
-    if (!resolved.reading && previousReading && !shouldSkipCitation(sentence)) {
+    if (!resolved.reading && !resolved.uncertain && previousReading && !shouldSkipCitation(sentence)) {
       const continued = continuationParaphraseCitation({
         sentence,
         previousSentence,
         previousReading,
+        nextSentence: input.sentences[sentenceIndex + 1] ?? "",
         readings: input.readings,
         sourceTexts: input.sourceTexts,
         sharedWords,

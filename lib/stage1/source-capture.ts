@@ -48,7 +48,8 @@ function apaAuthorsFromLead(lead: string): string | null {
 }
 
 function parseApaBibliographyLine(withoutUrls: string): ProvidedReading | null {
-  const trimmed = withoutUrls.replace(/^(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?)\s*:\s*/i, "").trim();
+  const trimmed = withoutUrls.replace(/^(?:sources?|my sources?(?:\s+are)?|our sources?(?:\s+are)?)\s*:?\s*/i, "").trim();
+  if (/\sby\s/i.test(trimmed)) return null;
   const parenForm = trimmed.match(
     /^(.+?)\s*\((1[89]\d{2}|20\d{2})\)(?:\.\s*(.+)|\s*$)/i,
   );
@@ -81,14 +82,9 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
   const url = urls[0] ?? null;
   const withoutUrls = text.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ").trim();
 
-  const apa = parseApaBibliographyLine(withoutUrls);
-  if (apa) {
-    return { ...apa, url: url ?? undefined, extraUrls: urls.slice(1), origin: "manual" };
-  }
+  const stripped = withoutUrls.replace(/^(?:sources?|my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are)\s*:?\s*/i, "").trim();
 
-  if (!chunkLooksLikeSource(text)) return null;
-
-  const quotedBy = withoutUrls.match(
+  const quotedBy = stripped.match(
     /["“]([^"”]{3,})["”]\s+by\s+([^(]+?)(?:\s*\((1[89]\d{2}|20\d{2})\)|\s*,\s*(1[89]\d{2}|20\d{2})|\s*[,.]\s*(1[89]\d{2}|20\d{2})|\s*$)/i,
   );
   if (quotedBy) {
@@ -103,7 +99,7 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     };
   }
 
-  const titleByAuthorParen = withoutUrls.match(/^(.+?)\s+by\s+(.+?)\s*\((1[89]\d{2}|20\d{2})\)/i);
+  const titleByAuthorParen = stripped.match(/^(.+?)\s+by\s+(.+?)\s*\((1[89]\d{2}|20\d{2})\)/i);
   if (titleByAuthorParen) {
     const title = stripQuotes(titleByAuthorParen[1]!.trim());
     const author = cleanCapturedAuthor(titleByAuthorParen[2]!.trim()) ?? undefined;
@@ -118,7 +114,14 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     };
   }
 
-  const titleByAuthor = withoutUrls.match(/^(.+?)\s+by\s+(.+?),\s*(1[89]\d{2}|20\d{2})\b/i);
+  const apa = parseApaBibliographyLine(withoutUrls);
+  if (apa) {
+    return { ...apa, url: url ?? undefined, extraUrls: urls.slice(1), origin: "manual" };
+  }
+
+  if (!chunkLooksLikeSource(text)) return null;
+
+  const titleByAuthor = stripped.match(/^(.+?)\s+by\s+(.+?),\s*(1[89]\d{2}|20\d{2})\b/i);
   if (titleByAuthor) {
     const title = stripQuotes(titleByAuthor[1]!.trim());
     const author = cleanCapturedAuthor(titleByAuthor[2]!.trim()) ?? undefined;
@@ -133,12 +136,12 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     };
   }
 
-  const looseBy = withoutUrls.match(/^(.+?)\s+by\s+(.+)$/i);
-  if (looseBy && YEAR.test(withoutUrls)) {
+  const looseBy = stripped.match(/^(.+?)\s+by\s+(.+)$/i);
+  if (looseBy && YEAR.test(stripped)) {
     return {
       title: stripQuotes(looseBy[1]!.trim()),
       author: looseBy[2]!.replace(/\s*,\s*\d{4}.*$/, "").trim(),
-      year: withoutUrls.match(YEAR)?.[0],
+      year: stripped.match(YEAR)?.[0],
       url: url ?? undefined,
       extraUrls: urls.slice(1),
       origin: "manual",
