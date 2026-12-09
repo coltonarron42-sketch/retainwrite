@@ -50,6 +50,40 @@ export function requiredSourcesFromSheet(sheetText: string): { countMin: number 
   return { countMin: n };
 }
 
+/** Count sentence plus paraphrase/quotation rules — not a named source or types field to keep. */
+export function isSourceRequirementBlurb(text: string): boolean {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (/^at least\s+one\s+(?:paraphrase|summary|direct quotation)/i.test(t)) return true;
+  if (
+    /^at least\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+sources?\b/i.test(t) &&
+    /\b(?:must include|you must include)\b/i.test(t) &&
+    /\b(?:paraphrase|summary|direct quotation|quotation)\b/i.test(t)
+  ) {
+    return true;
+  }
+  if (/\b(?:paraphrase|summary|direct quotation|quotation)\b/i.test(t) && /\b(?:speech|writing|analyzing)\b/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+/** Drop sheet-level source blurbs when count comes from the sheet. */
+export function sanitizeStoredSourceFields(
+  types: string,
+  notes: string,
+  sheetText: string,
+): { types: string; notes: string } {
+  const clean = (s: string) => (isSourceRequirementBlurb(s) ? "" : s.replace(/\s+/g, " ").trim());
+  let outTypes = clean(types);
+  let outNotes = clean(notes);
+  if (requiredSourcesFromSheet(sheetText)) {
+    if (isSourceRequirementBlurb(outTypes)) outTypes = "";
+    if (isSourceRequirementBlurb(outNotes)) outNotes = "";
+  }
+  return { types: outTypes, notes: outNotes };
+}
+
 /** Page or word length stated on the sheet (e.g. "Page length: 4-6 pages"). */
 export function lengthFromAssignmentSheet(sheetText: string): LengthValue | null {
   const t = sheetText.replace(/\r\n/g, "\n");

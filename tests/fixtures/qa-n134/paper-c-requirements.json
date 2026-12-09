@@ -14,10 +14,15 @@
     "confidence": 0.5
   },
   "requiredSources": {
-    "value": { "countMin": 2, "types": "", "notes": "", "scholarlyRequired": false },
+    "value": {
+      "countMin": 2,
+      "types": "At least two sources and you must include at least one paraphrase or summary or direct quotation from the speech or writing you are analyzing",
+      "notes": "",
+      "scholarlyRequired": false
+    },
     "source": "extracted",
     "confirmed": true,
-    "confidence": 0.9
+    "confidence": 0.4
   },
   "structuralRequirements": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 },
   "providedReadings": { "value": [], "source": "extracted", "confirmed": true, "confidence": 0 }

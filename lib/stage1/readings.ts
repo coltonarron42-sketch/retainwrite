@@ -95,7 +95,9 @@ export function namedWorksFrom(req: ReqLike | null | undefined, sheetText = ""):
   const fromTypes = src?.types?.match(/(?:including|one must be|must include)\s+(?:the\s+)?(.+)$/i)?.[1]?.split(/;\s*|\s+and\s+(?=[A-Z“"'])/) ?? [];
   const provided = (req?.providedReadings?.value ?? []).filter((r) => r.origin !== "manual").map((r) => r.title ?? "").filter(Boolean);
   const text = [sheetText, req?.promptQuestion?.value ?? "", req?.otherInstructions?.value ?? ""].join(" ");
-  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)].map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, "")).filter((x) => x.length >= 6 && !isGenericSourceRequirement(x));
+  const all = [...fromNotes, ...fromTypes, ...provided, ...titlesInText(text), ...readingsLineWorks(text)]
+    .map((x) => x.replace(/\s+/g, " ").trim().replace(/[.,;]+$/, ""))
+    .filter((x) => x.length >= 6 && !isGenericSourceRequirement(x) && !isReadbackRequirementLine(x));
   const out: string[] = [];
   for (const w of all) if (!out.some((o) => sameWork(o, w))) out.push(w);
   return out.slice(0, 5);

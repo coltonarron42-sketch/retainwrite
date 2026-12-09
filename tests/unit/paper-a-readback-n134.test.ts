@@ -41,7 +41,12 @@ describe("QA n=134 sheet recovery", () => {
     expect(lengthFromAssignmentSheet(cSheet)?.pagesMax).toBe(6);
     const req = load("tests/fixtures/qa-n134/paper-c-requirements.json");
     expect(pauPauNextAsk(req, new Set(), cSheet)).not.toBe("length");
-    const text = readBackParas(req, { plain: plain("tests/fixtures/qa-n134/paper-c-readback-plain.json"), sheetText: cSheet, seed: "n134c" }).join(" ");
+    const text = readBackParas(req, {
+      plain: plain("tests/fixtures/qa-n134/paper-c-readback-plain.json"),
+      sheetText: cSheet,
+      seed: "n134c",
+      pendingAsk: null,
+    }).join(" ");
     expect(text).toMatch(/4.?6.page/i);
     expect(text).toMatch(/historical context/i);
     expect(text).toMatch(/issues at stake/i);
@@ -50,7 +55,8 @@ describe("QA n=134 sheet recovery", () => {
     expect(text).not.toMatch(/Readings to cover:.*paraphrase/i);
     expect(text).not.toMatch(/\?\./);
     expect(text).toMatch(/You ready to get rolling/);
-    expect(text).toMatch(/It calls for at least two sources/);
+    expect(text).toMatch(/It calls for at least two sources\./);
+    expect(text).not.toMatch(/including the at least one paraphrase/i);
     expect(text).not.toMatch(/couldn't make out every detail/);
     expect(text).not.toMatch(/\d[–-]\d+\s+pages\s+paper/i);
     expect(summaryCardFacts(req, cSheet).sections.length).toBe(3);
@@ -63,8 +69,8 @@ describe("QA n=134 sheet recovery", () => {
     expect(paras[0]).toMatch(/English 103: Composition and Critical Thinking/);
     expect(paras[0]).not.toMatch(/A paper in MLA 9 format\./);
     expect(paras[0]).toMatch(/4.?6.page.*MLA 9/i);
-    expect(paras[1]).toMatch(/4.?6.page paper/i);
-    expect(paras[1]).not.toMatch(/pages paper/i);
+    expect(paras[2]).toMatch(/It calls for at least two sources\./);
+    expect(paras[2]).not.toMatch(/including the at least one paraphrase/i);
   });
 
   it("dedupes format needs and recovers sources when stored confidence is low", () => {

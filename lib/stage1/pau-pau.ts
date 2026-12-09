@@ -10,6 +10,8 @@ import {
   lengthFromAssignmentSheet,
   readingApaLinesFromSheet,
   requiredSourcesFromSheet,
+  sanitizeStoredSourceFields,
+  isSourceRequirementBlurb,
 } from "@/lib/stage1/sheet-facts";
 import { gradedSentence } from "@/lib/stage1/readback-tidy";
 import { oneQuipParas } from "@/lib/coach/quips";
@@ -199,6 +201,7 @@ export function namedSources(req: AssignmentRequirements): string[] {
   if (!raw) return [];
   return raw
     .split(/;\s*/)
+    .filter((part) => !isSourceRequirementBlurb(part.replace(/\s+/g, " ").trim()))
     .map((part) => shortSource(part))
     .filter((x): x is string => Boolean(x));
 }
@@ -206,6 +209,7 @@ export function namedSources(req: AssignmentRequirements): string[] {
 function shortSource(raw: string): string | null {
   raw = raw.replace(/\s+/g, " ").trim();
   if (!raw) return null;
+  if (isSourceRequirementBlurb(raw)) return null;
   if (/title page|cover page|reference list|works cited|bibliography/i.test(raw)) return null;
   if (isGenericSourceRequirement(raw)) return null;
   const title = (raw.match(/[“"]([^”"]{4,90})[”"]/) ?? raw.match(/(?:^|\s)['‘]([^'’]{4,90})['’](?=\s|$|[,.;)])/))?.[1]?.replace(/[.,]+$/, "");
@@ -282,7 +286,7 @@ export function sourcesPhrase(req: AssignmentRequirements): string | null {
   let base: string | null = null;
   const types = (sources.types ?? "").replace(/\s+/g, " ").trim();
   const notes = (sources.notes ?? "").replace(/\s+/g, " ").trim();
-  const typed = types && types.length <= 120 ? types : "";
+  const typed = types && types.length <= 120 && !isSourceRequirementBlurb(types) ? types : "";
   // Prefer the sheet's own wording when it already names the mix (QA #98: don't upgrade
   // "credible sources, including one peer-reviewed" into all peer-reviewed, and don't
   // re-append a generic "including" fragment as a named work).
@@ -391,11 +395,12 @@ export function trustedView(req: AssignmentRequirements, sheetText = ""): { view
         const fromSheet = requiredSourcesFromSheet(sheetText);
         const prior = (field.value ?? {}) as { countMin?: number; types?: string; notes?: string; scholarlyRequired?: boolean };
         if (fromSheet) {
+          const cleaned = sanitizeStoredSourceFields(prior.types ?? "", prior.notes ?? "", sheetText);
           view.requiredSources = {
             value: {
               countMin: fromSheet.countMin,
-              types: prior.types ?? "",
-              notes: prior.notes ?? "",
+              types: cleaned.types,
+              notes: cleaned.notes,
               scholarlyRequired: prior.scholarlyRequired ?? false,
             },
             source: "extracted",
