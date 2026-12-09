@@ -38,14 +38,12 @@ export function isAuthorOnlyCaptureTitle(title: string): boolean {
   return !/\b(studies|research|disobedience|letter|address|placebo|ethical)\b/i.test(t);
 }
 
-function titlesOverlap(a: string, b: string): boolean {
+/** Two readings match only when normalized titles are the same (not when one title is a prefix of another work). */
+export function titlesOverlap(a: string, b: string): boolean {
   const na = normTitle(a);
   const nb = normTitle(b);
   if (!na || !nb) return false;
-  if (na === nb) return true;
-  if (na.length >= 8 && nb.includes(na)) return true;
-  if (nb.length >= 8 && na.includes(nb)) return true;
-  return false;
+  return na === nb;
 }
 
 function mergeOne(existing: ProvidedReading, incoming: ProvidedReading): ProvidedReading {

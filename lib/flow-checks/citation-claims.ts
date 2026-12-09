@@ -13,6 +13,7 @@ import {
 import {
   contentWords,
   distinctivePhraseMatch,
+  paraphraseIdeaOverlap,
   matchTokens,
   stemOverlapHits,
 } from "@/lib/flow-checks/paraphrase-overlap";
@@ -79,6 +80,12 @@ function isTopicOverview(sentence: string): boolean {
 
 function isStudentRecommendation(sentence: string): boolean {
   const t = sentence.trim();
+  if (
+    /^People\b/i.test(t) &&
+    /\b(for themselves|informed|placebo|join a study|clinical trial)\b/i.test(t)
+  ) {
+    return false;
+  }
   return /^(Researchers|We|People|Society|Students|Cities)\b/i.test(t) && /\b(just )?(need|should|must|have to)\b/i.test(t);
 }
 
@@ -248,6 +255,7 @@ const GENERIC_RESEARCH_WORDS = new Set([
 function sourceBodySupportsSentence(sentence: string, body: string, allBodies: string[] = [body]): boolean {
   if (!body.trim()) return false;
   if (distinctivePhraseMatch(sentence, body)) return true;
+  if (paraphraseIdeaOverlap(sentence, body)) return true;
   const exclusive = exclusiveSourceTokens(body, allBodies);
   const sentWords = contentWords(sentence);
   let exHits = 0;
@@ -335,7 +343,7 @@ export function bestReadingBySourceOverlap(input: {
   for (const reading of input.readings) {
     const body = input.sourceTexts.get(reading.title);
     if (!body) continue;
-    if (distinctivePhraseMatch(input.sentence, body)) {
+    if (distinctivePhraseMatch(input.sentence, body) || paraphraseIdeaOverlap(input.sentence, body)) {
       phraseWinner = reading;
     }
     const exclusive = exclusiveSourceTokens(body, bodies);

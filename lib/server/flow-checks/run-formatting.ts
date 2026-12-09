@@ -90,6 +90,7 @@ export async function buildFormattingForPortal(
   const result = buildFlowFormattingResult({
     title: portal.paper.title,
     studentName,
+    instructorName: portal.requirements?.instructor?.value ?? null,
     course: portal.requirements?.course.value || portal.paper.course,
     due: portal.requirements?.dueDate.value || portal.paper.due_date,
     citationStyle: style,

@@ -25,6 +25,7 @@ export type ClientFormattingSummary = {
 export function clientFormattingSummary(result: FlowFormattingResult): ClientFormattingSummary {
   const readingTitles = [
     ...new Set([
+      ...(result.readingTitles ?? []),
       ...result.insertedCitations.map((row) => row.readingTitle),
       ...result.missingDetails,
       ...result.bibliography.map((row) => row.readingTitle),

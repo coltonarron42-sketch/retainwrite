@@ -62,6 +62,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
   const [readingEdits, setReadingEdits] = useState<Record<string, { author: string; year: string }>>({});
   const [uncertainPicks, setUncertainPicks] = useState<Record<string, string>>({});
+  const [addedSource, setAddedSource] = useState({ title: "", author: "", year: "" });
   const [reapplying, setReapplying] = useState(false);
 
   useEffect(() => {
@@ -115,6 +116,14 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
           year: readingEdits[title]?.year?.trim() || undefined,
         }))
         .filter((row) => row.author || row.year);
+      const extraTitle = addedSource.title.trim();
+      if (extraTitle) {
+        readingDetails.push({
+          title: extraTitle,
+          author: addedSource.author.trim() || undefined,
+          year: addedSource.year.trim() || undefined,
+        });
+      }
       const uncertainPicksList = (fmt.uncertainCitations ?? [])
         .map((row) => {
           const key = `${row.sectionKey}:${row.sentenceIndex}`;
@@ -228,7 +237,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
                 return (
                   <li key={key}>
                     <p>
-                      {row.reason} &ldquo;{row.sentence.slice(0, 120)}&rdquo;
+                      {row.reason} &ldquo;{row.sentence}&rdquo;
                     </p>
                     <label className="mt-1 block text-ds-ink">
                       Source for this sentence
@@ -290,7 +299,35 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             </ul>
           </FlowPanel>
         ) : null}
-        {fmt?.missingDetails.length || fmt?.uncertainCitations?.length ? (
+        <FlowPanel title="Add a source that was not saved">
+          <div className="grid gap-2 text-sm sm:grid-cols-3">
+            <label className="text-ds-muted sm:col-span-3">
+              Title
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.title}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, title: e.target.value }))}
+              />
+            </label>
+            <label className="text-ds-muted">
+              Author
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.author}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, author: e.target.value }))}
+              />
+            </label>
+            <label className="text-ds-muted">
+              Year
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.year}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, year: e.target.value }))}
+              />
+            </label>
+          </div>
+        </FlowPanel>
+        {fmt?.missingDetails.length || fmt?.uncertainCitations?.length || addedSource.title.trim() ? (
           <Button
             type="button"
             data-flow-formatting-reapply

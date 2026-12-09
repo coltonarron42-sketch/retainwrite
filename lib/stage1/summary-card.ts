@@ -24,6 +24,7 @@ export type SummaryCardFacts = {
   citationMissing: boolean;
   /** Double spacing when the assignment states it. */
   spacing: string | null;
+  sources: { title: string; author: string | null; year: string | null; url: string | null }[];
 };
 
 function pagesLabel(length: LengthValue): string | null {
@@ -83,6 +84,13 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
   const rubricCount = req.rubricCriteria.value?.length ?? 0;
   const citeNote = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])]
     .find((x) => /works cited|references(?: page| list)?|bibliography/i.test(x));
+  const sources = (req.providedReadings.value ?? []).map((row) => ({
+    title: (row.title ?? "").replace(/\s+/g, " ").trim(),
+    author: row.author?.trim() || null,
+    year: row.year?.trim() || null,
+    url: row.url?.trim() && /^https?:\/\//i.test(row.url.trim()) ? row.url.trim() : null,
+  })).filter((row) => row.title);
+
   return {
     title,
     sections,
@@ -96,5 +104,6 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
     lengthMissing: !length,
     citationMissing: !citation,
     spacing: spacingCardValue(req.formattingRules.value, sheetText),
+    sources,
   };
 }

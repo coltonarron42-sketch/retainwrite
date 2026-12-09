@@ -9,12 +9,16 @@ export type StudentSection = { title: string; text: string };
 
 export type StudentPaper = {
   title: string;
+  /** Title page line when assignment names a paper number, e.g. Paper #2: … */
+  displayTitle?: string;
   /** Stored name only. Empty when the account has no display name. */
   studentName: string | null;
+  instructorName?: string | null;
   course: string | null;
   due: string | null;
   citationStyle: string | null;
   titlePage: boolean;
+  runningHead?: string | null;
   /** From assignment formattingRules when present (e.g. double-spaced). */
   doubleSpaced?: boolean;
   /** Times New Roman in Word when assignment rules request it. */
@@ -22,11 +26,26 @@ export type StudentPaper = {
   fontSizePt?: number;
   pageNumbers?: boolean;
   mlaHeading?: boolean;
+  bodyFirstLineIndent?: boolean;
   omitSectionHeadings?: boolean;
   referenceTitle?: string;
   referenceLines?: string[];
+  referencePageBreak?: boolean;
   sections: StudentSection[];
 };
+
+function titlePageDisplayTitle(title: string, assignmentText?: string | null): string {
+  const blob = assignmentText ?? "";
+  const num = blob.match(/position\s+paper\s+#(\d+)/i) ?? blob.match(/paper\s+#(\d+)/i);
+  if (!num) return title;
+  return `Paper #${num[1]}: ${title}`;
+}
+
+function runningHeadFromAssignment(assignmentText: string | null | undefined, title: string): string | null {
+  if (!/running\s+head/i.test(assignmentText ?? "")) return null;
+  const words = title.split(/\s+/).filter(Boolean);
+  return words.slice(0, 6).join(" ").toUpperCase();
+}
 
 export function formattingOptionsFromRules(
   rules: string[] | null | undefined,
@@ -143,6 +162,7 @@ export function studentPaperFromSaved(input: {
   omitSkeletonHeadings?: boolean;
   referenceTitle?: string;
   referenceLines?: string[];
+  instructorName?: string | null;
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
@@ -171,22 +191,27 @@ export function studentPaperFromSaved(input: {
   const styleUp = (citationStyle ?? "").toUpperCase();
   const apa = styleUp.includes("APA");
   const mla = styleUp.includes("MLA");
+  const titlePage = needsTitlePage({
+    formattingRules: input.formattingRules,
+    citationStyle: input.citationStyle,
+    text: input.assignmentText,
+  });
   return {
     title,
+    displayTitle: titlePage ? titlePageDisplayTitle(title, input.assignmentText) : title,
     studentName: studentName || null,
+    instructorName: (input.instructorName ?? "").trim() || null,
     course: input.course?.trim() || null,
     due: input.due?.trim() || null,
     citationStyle,
-    titlePage: needsTitlePage({
-      formattingRules: input.formattingRules,
-      citationStyle: input.citationStyle,
-      text: input.assignmentText,
-    }),
+    titlePage,
+    runningHead: apa ? runningHeadFromAssignment(input.assignmentText, title) : null,
     doubleSpaced: layout.doubleSpaced,
     timesNewRoman: layout.timesNewRoman,
     fontSizePt: layout.fontSizePt,
     pageNumbers: apa || mla,
     mlaHeading: mla,
+    bodyFirstLineIndent: apa || mla,
     omitSectionHeadings: input.omitSkeletonHeadings ?? false,
     referenceTitle: input.referenceTitle,
     referenceLines: input.referenceLines,
@@ -202,10 +227,17 @@ function xmlEscape(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function paragraph(text: string, paper: StudentPaper, opts?: { bold?: boolean; center?: boolean }): string {
+function paragraph(
+  text: string,
+  paper: StudentPaper,
+  opts?: { bold?: boolean; center?: boolean; firstLineIndent?: boolean; hanging?: boolean; pageBreakBefore?: boolean },
+): string {
   const pPr: string[] = [];
   if (paper.doubleSpaced) pPr.push('<w:spacing w:line="480" w:lineRule="auto"/>');
   if (opts?.center) pPr.push('<w:jc w:val="center"/>');
+  if (opts?.firstLineIndent) pPr.push('<w:ind w:firstLine="720"/>');
+  if (opts?.hanging) pPr.push('<w:ind w:left="720" w:hanging="720"/>');
+  if (opts?.pageBreakBefore) pPr.push('<w:pageBreakBefore/>');
   const rPrParts: string[] = [];
   if (opts?.bold) rPrParts.push("<w:b/>");
   if (paper.fontSizePt) rPrParts.push(`<w:sz w:val="${paper.fontSizePt * 2}"/>`);
@@ -222,37 +254,46 @@ function paragraph(text: string, paper: StudentPaper, opts?: { bold?: boolean; c
 
 function bodyParagraphs(text: string, paper: StudentPaper): string[] {
   const chunks = text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
-  if (chunks.length <= 1) return [paragraph(text, paper)];
-  return chunks.map((chunk) => paragraph(chunk, paper));
+  const indent = paper.bodyFirstLineIndent ? { firstLineIndent: true } : undefined;
+  if (chunks.length <= 1) return [paragraph(text, paper, indent)];
+  return chunks.map((chunk) => paragraph(chunk, paper, indent));
 }
 
 /** A .docx whose body is the student's text. No extra prose. */
 export function studentDocx(paper: StudentPaper): Uint8Array {
   const blocks: string[] = [];
+  const paperTitle = paper.displayTitle ?? paper.title;
+  const titleBold = !(paper.mlaHeading && !paper.titlePage);
   if (paper.mlaHeading && !paper.titlePage) {
     if (paper.studentName) blocks.push(paragraph(paper.studentName, paper));
+    if (paper.instructorName) blocks.push(paragraph(paper.instructorName, paper));
     if (paper.course) blocks.push(paragraph(paper.course, paper));
     if (paper.due) blocks.push(paragraph(paper.due, paper));
     blocks.push(paragraph("", paper));
-    blocks.push(paragraph(paper.title, paper, { bold: true, center: true }));
+    blocks.push(paragraph(paperTitle, paper, { bold: false, center: true }));
     blocks.push(paragraph("", paper));
   } else if (paper.titlePage) {
-    blocks.push(paragraph(paper.title, paper, { bold: true, center: true }));
-    if (paper.studentName) blocks.push(paragraph(paper.studentName, paper));
-    if (paper.course) blocks.push(paragraph(paper.course, paper));
-    if (paper.due) blocks.push(paragraph(paper.due, paper));
+    if (paper.runningHead) blocks.push(paragraph(paper.runningHead, paper));
+    blocks.push(paragraph(paperTitle, paper, { bold: titleBold, center: true }));
+    if (paper.studentName) blocks.push(paragraph(paper.studentName, paper, { center: true }));
+    if (paper.course) blocks.push(paragraph(paper.course, paper, { center: true }));
+    if (paper.due) blocks.push(paragraph(paper.due, paper, { center: true }));
     blocks.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
   } else {
-    blocks.push(paragraph(paper.title, paper, { bold: true }));
+    blocks.push(paragraph(paperTitle, paper, { bold: titleBold }));
   }
   for (const section of paper.sections) {
     if (!paper.omitSectionHeadings) blocks.push(paragraph(section.title, paper, { bold: true }));
     blocks.push(...bodyParagraphs(section.text, paper));
   }
   if (paper.referenceTitle && paper.referenceLines?.length) {
-    blocks.push(paragraph("", paper));
+    if (paper.referencePageBreak) {
+      blocks.push(paragraph("", paper, { pageBreakBefore: true }));
+    } else {
+      blocks.push(paragraph("", paper));
+    }
     blocks.push(paragraph(paper.referenceTitle, paper, { bold: true, center: true }));
-    for (const line of paper.referenceLines) blocks.push(paragraph(line, paper));
+    for (const line of paper.referenceLines) blocks.push(paragraph(line, paper, { hanging: true }));
   }
   const footer = paper.pageNumbers
     ? '<w:footerReference w:type="default" r:id="rId2"/>'
@@ -319,12 +360,18 @@ function wrapLine(text: string, width = 78): string[] {
   return lines;
 }
 
-function pageStream(lines: string[], lineGap = 16): string {
+function pageStream(lines: string[], lineGap = 16, pageNum?: number): string {
   let y = 740;
   const cmds = ["BT", "/F1 12 Tf"];
+  if (pageNum != null && pageNum > 0) {
+    cmds.push(`1 0 0 1 520 ${y + 8} Tm (${pdfEscape(String(pageNum))}) Tj`);
+  }
   for (const line of lines) {
     if (y < 72) break;
-    cmds.push(`1 0 0 1 72 ${y} Tm (${pdfEscape(line)}) Tj`);
+    const centered = line.startsWith("__CENTER__");
+    const content = centered ? line.slice("__CENTER__".length) : line;
+    const x = centered ? 156 : 72;
+    cmds.push(`1 0 0 1 ${x} ${y} Tm (${pdfEscape(content)}) Tj`);
     y -= lineGap;
   }
   cmds.push("ET");
@@ -337,22 +384,25 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
   const push = (text: string) => {
     lines.push(...wrapLine(text));
   };
+  const paperTitle = paper.displayTitle ?? paper.title;
   if (paper.mlaHeading && !paper.titlePage) {
     if (paper.studentName) push(paper.studentName);
+    if (paper.instructorName) push(paper.instructorName);
     if (paper.course) push(paper.course);
     if (paper.due) push(paper.due);
     lines.push("");
-    push(paper.title);
+    lines.push(`__CENTER__${paperTitle}`);
     lines.push("");
   } else if (paper.titlePage) {
-    push(paper.title);
+    if (paper.runningHead) push(paper.runningHead);
+    lines.push(`__CENTER__${paperTitle}`);
     lines.push("");
     if (paper.studentName) push(paper.studentName);
     if (paper.course) push(paper.course);
     if (paper.due) push(paper.due);
     lines.push("\f");
   } else {
-    push(paper.title);
+    push(paperTitle);
     lines.push("");
   }
   for (const section of paper.sections) {
@@ -361,6 +411,7 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
     lines.push("");
   }
   if (paper.referenceTitle && paper.referenceLines?.length) {
+    if (paper.referencePageBreak) lines.push("\f");
     push(paper.referenceTitle);
     for (const line of paper.referenceLines) push(line);
     lines.push("");
@@ -372,12 +423,19 @@ export function studentPdf(paper: StudentPaper): Uint8Array {
       continue;
     }
     const page = pages[pages.length - 1]!;
+    if (line.startsWith("__CENTER__")) {
+      page.push(line);
+      continue;
+    }
     if (page.length >= 40) pages.push([]);
     pages[pages.length - 1]!.push(line);
   }
   const lineGap = paper.doubleSpaced ? 24 : 16;
-  const streams = pages.filter((page) => page.length).map((page) => pageStream(page, lineGap));
-  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)], lineGap)]);
+  const filtered = pages.filter((page) => page.length);
+  const streams = filtered.map((page, i) =>
+    pageStream(page, lineGap, paper.pageNumbers ? i + 1 : undefined),
+  );
+  return pdfBytes(streams.length ? streams : [pageStream([pdfText(paper.title)], lineGap, paper.pageNumbers ? 1 : undefined)]);
 }
 
 function pdfBytes(streams: string[]): Uint8Array {

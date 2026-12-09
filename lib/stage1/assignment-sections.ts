@@ -16,11 +16,13 @@ export type PaperSectionPlan = {
 };
 
 /** Format-only parts: not Stage 2 loop tabs. */
-const FORMAT_ONLY = /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|bibliography|abstract)$/i;
+const FORMAT_ONLY =
+  /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|reference list(?: in apa)?|bibliography|abstract)$/i;
 
 /** Trim a sheet or student title. Never title-case: keep the wording they typed. */
 export function displaySectionLabel(raw: string): string {
-  const t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
+  let t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
+  t = t.replace(/^\s*[-*•]\s+/, "").replace(/^\s*\d+[.)]\s+/, "");
   return t;
 }
 

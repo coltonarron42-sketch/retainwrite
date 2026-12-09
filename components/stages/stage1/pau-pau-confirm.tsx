@@ -47,7 +47,7 @@ import {
   clarifyingAsk,
   rulesClassify,
 } from "@/lib/stage1/confirm-reply";
-import { readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
+import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 
 type Props = {
@@ -249,7 +249,8 @@ export function PauPauConfirm({
   }
 
   function mergeSourcesFromText(text: string) {
-    const captured = readingsMentionedInStudentText(text);
+    let captured = readingsFromSourcesMessage(text);
+    if (!captured.length) captured = readingsMentionedInStudentText(text);
     if (!captured.length) return;
     const req = reqRef.current;
     const list = mergeProvidedReadings(req.providedReadings.value ?? [], captured);
@@ -316,13 +317,20 @@ export function PauPauConfirm({
     }
     setPasteHeld(false);
 
+    if (messageHasSourceCue(text) && readingsFromSourcesMessage(text).length >= 1) {
+      mergeSourcesFromText(text);
+    }
+
     // The sheet named no sections. A list they type is saved on the session, not on the card.
     const sheetNamed = assignmentSections({
       sheetText: sheetText ?? "",
       structuralRequirements: reqRef.current.structuralRequirements?.value ?? null,
     });
     const namedPlans = sheetNamed.length ? [] : plansFromStudentSections(text);
-    if (utteranceNamesSections(text, namedPlans.map((plan) => plan.title))) {
+    if (
+      !(messageHasSourceCue(text) && readingsFromSourcesMessage(text).length >= 1) &&
+      utteranceNamesSections(text, namedPlans.map((plan) => plan.title))
+    ) {
       const titles = namedPlans.map((plan) => plan.title);
       const next = sessionForNamedTitles({ assignmentText: sheetText ?? "", titles, utterance: text });
       const ok = await persistField(paperId, {
