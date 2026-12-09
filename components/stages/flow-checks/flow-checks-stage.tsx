@@ -120,6 +120,12 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     void load("work");
   }, [load]);
 
+  useEffect(() => {
+    setArticleMessage(null);
+    setArticleResults([]);
+    setArticleLoading(false);
+  }, [session?.flag?.id]);
+
   function coachingCopyBlocked(text: string): boolean {
     return textMatchesCoachingExample(text, coachingBlocklist);
   }
@@ -245,6 +251,8 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       return;
     }
     setSession(data);
+    setArticleMessage(null);
+    setArticleResults([]);
     if (data.flag) setDraft(data.flag.context.current);
     else setDraft("");
   }

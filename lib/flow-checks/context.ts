@@ -6,12 +6,11 @@ export function sentenceContextWindow(
   sentences: LocatedSentence[],
   flag: { sectionKey: string; sentenceIndex: number },
 ): { prev?: string; current: string; next?: string } {
-  const index = sentences.findIndex(
-    (row) => row.sectionKey === flag.sectionKey && row.sentenceIndex === flag.sentenceIndex,
-  );
+  const inSection = sentences.filter((row) => row.sectionKey === flag.sectionKey);
+  const index = inSection.findIndex((row) => row.sentenceIndex === flag.sentenceIndex);
   if (index < 0) return { current: "" };
-  const current = sentences[index]!.text;
-  const prev = index > 0 ? sentences[index - 1]!.text : undefined;
-  const next = index < sentences.length - 1 ? sentences[index + 1]!.text : undefined;
+  const current = inSection[index]!.text;
+  const prev = index > 0 ? inSection[index - 1]!.text : undefined;
+  const next = index < inSection.length - 1 ? inSection[index + 1]!.text : undefined;
   return { prev, current, next };
 }

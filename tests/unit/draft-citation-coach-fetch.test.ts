@@ -3,6 +3,7 @@ import { fetchDraftCitationCoach } from "@/lib/drafting/draft-citation-coach-fet
 
 describe("fetchDraftCitationCoach", () => {
   it("calls citation-coach after commit when focusSection editing is active", async () => {
+    // focusSection path: drafting-stage still invokes the coach after a successful persist
     const fetchImpl = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ message: "Consider citing that source." }), { status: 200 }),
     ) as typeof fetch;

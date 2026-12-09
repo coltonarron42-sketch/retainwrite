@@ -94,6 +94,38 @@ describe("citation article search", () => {
     expect(research).not.toHaveBeenCalled();
   });
 
+  it("enriches PubMed picks from esummary with per-title why lines", async () => {
+    const fetchMeta = vi.fn().mockResolvedValue(null);
+    const fetchPubmed = vi.fn().mockResolvedValue({
+      title: "Fluoxetine, placebo, and suicide in depression trials",
+      authors: ["La Vaque TJ"],
+      year: "2001",
+    });
+    const fetchCrossref = vi.fn();
+    const picks = await enrichCitationArticlePicks(
+      [
+        {
+          title: "https://pubmed.ncbi.nlm.nih.gov/11387859/",
+          url: "https://pubmed.ncbi.nlm.nih.gov/11387859/",
+          why: "",
+          citeHint: "Add the author",
+        },
+      ],
+      "APA 7",
+      {
+        fetchMeta,
+        fetchPubmed,
+        fetchCrossref,
+        claimSentence: "Suicide rates did not differ between placebo and fluoxetine.",
+      },
+    );
+    expect(picks[0]!.title).toMatch(/Fluoxetine/i);
+    expect(picks[0]!.citeHint).toMatch(/La Vaque|2001/);
+    expect(picks[0]!.why).toMatch(/Fluoxetine/i);
+    expect(fetchPubmed).toHaveBeenCalled();
+    expect(fetchCrossref).not.toHaveBeenCalled();
+  });
+
   it("fills title, cite hint, and claim-specific why from mocked Crossref when page meta is walled", async () => {
     const fetchMeta = vi.fn().mockResolvedValue(null);
     const fetchCrossref = vi.fn().mockResolvedValue({

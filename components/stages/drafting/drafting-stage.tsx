@@ -43,6 +43,7 @@ import {
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
+import { splitCitationCoachHelpOffer } from "@/lib/drafting/citation-coach-nudge";
 import { fetchDraftCitationCoach } from "@/lib/drafting/draft-citation-coach-fetch";
 import {
   createSerialSentenceSaveQueue,
@@ -241,6 +242,7 @@ export function DraftingStage({
     setError: (msg: string | null) => void;
     setLocalSectionDrafts: Dispatch<SetStateAction<Record<string, string | null | undefined>>>;
     setCitationNudge: (msg: string | null) => void;
+    setCitationCoachTarget: (target: { sectionKey: string; sentence: string } | null) => void;
     currentKind: string;
     suppressPrompts: boolean;
     setClosingOffer: (v: boolean) => void;
@@ -259,6 +261,12 @@ export function DraftingStage({
   const [ideaCursor, setIdeaCursor] = useState(0);
   const [lightNote, setLightNote] = useState<string | null>(null);
   const [citationNudge, setCitationNudge] = useState<string | null>(null);
+  const [citationCoachTarget, setCitationCoachTarget] = useState<{ sectionKey: string; sentence: string } | null>(null);
+  const [citationArticleLoading, setCitationArticleLoading] = useState(false);
+  const [citationArticleMessage, setCitationArticleMessage] = useState<string | null>(null);
+  const [citationArticleResults, setCitationArticleResults] = useState<
+    { title: string; url: string; why: string; citeHint: string }[]
+  >([]);
   const [logicTier, setLogicTier] = useState<"pass" | "moderate" | "strong" | null>(null);
   const [logicContinued, setLogicContinued] = useState(false);
   const [serverFlags, setServerFlags] = useState<ReadbackFlag[]>([]);
@@ -512,6 +520,7 @@ export function DraftingStage({
           }
         }
         if (ctx.persist) {
+          ctx.setCitationCoachTarget({ sectionKey: request.sectionKey, sentence: request.sentence });
           fetchDraftCitationCoach({
             paperId: ctx.paperId,
             sectionKey: request.sectionKey,
@@ -538,6 +547,7 @@ export function DraftingStage({
     setError,
     setLocalSectionDrafts,
     setCitationNudge,
+    setCitationCoachTarget,
     currentKind: plan[index]?.kind ?? "",
     suppressPrompts,
     setClosingOffer,
@@ -738,6 +748,33 @@ export function DraftingStage({
   if (!current) return null;
 
   const readyNextLabel = readyForNextSectionLabel(plan, index);
+
+  async function openDraftCitationHelp() {
+    if (!citationCoachTarget) return;
+    setCitationArticleLoading(true);
+    setCitationArticleMessage(null);
+    setCitationArticleResults([]);
+    try {
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/citation-articles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sentence: citationCoachTarget.sentence }),
+      });
+      const data = (await res.json()) as {
+        message?: string | null;
+        articles?: { title: string; url: string; why: string; citeHint: string }[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error ?? "Couldn't search for articles right now.");
+        return;
+      }
+      setCitationArticleMessage(data.message ?? null);
+      setCitationArticleResults(data.articles ?? []);
+    } finally {
+      setCitationArticleLoading(false);
+    }
+  }
 
   async function saveSentence() {
     if (!current || !draft.trim()) return;
@@ -1163,10 +1200,47 @@ export function DraftingStage({
                 </aside>
               ) : null}
               {lightNote ? <p className="text-sm text-rw-ink/70" data-draft-light>{lightNote}</p> : null}
-              {citationNudge ? (
-                <p className="text-sm text-rw-ink/80" data-draft-citation-coach>
-                  {citationNudge}
-                </p>
+              {citationNudge ? (() => {
+                const { lead, helpLabel } = splitCitationCoachHelpOffer(citationNudge);
+                return (
+                  <p className="text-sm text-rw-ink/80" data-draft-citation-coach>
+                    {lead}
+                    {helpLabel ? (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="font-medium text-rw-teal underline underline-offset-2"
+                          data-draft-citation-help
+                          disabled={citationArticleLoading}
+                          onClick={() => void openDraftCitationHelp()}
+                        >
+                          {helpLabel}
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
+                );
+              })() : null}
+              {citationArticleMessage || citationArticleResults.length ? (
+                <div className="rounded-md border border-rw-ink/15 bg-white px-3 py-2 text-sm" data-draft-citation-articles>
+                  {citationArticleMessage ? <p className="text-rw-ink/80">{citationArticleMessage}</p> : null}
+                  {citationArticleResults.length ? (
+                    <ul className="mt-2 space-y-2">
+                      {citationArticleResults.map((row) => (
+                        <li key={row.url}>
+                          <a href={row.url} target="_blank" rel="noreferrer" className="font-medium text-rw-teal underline">
+                            {row.title}
+                          </a>
+                          {row.why.trim() ? <p className="mt-1 text-rw-ink/70">{row.why}</p> : null}
+                          <p className="mt-1 text-rw-ink/60">
+                            Cite hint: <span className="text-rw-ink/80">{row.citeHint}</span>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
               ) : null}
               {logicTier && logicTier !== "pass" && !logicContinued ? (
                 <div data-draft-logic>
