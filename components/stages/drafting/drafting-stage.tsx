@@ -1,7 +1,7 @@
 "use client";
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,8 @@ import {
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
-import { commitSentence, sentencesFromStoredProse } from "@/lib/drafting/sentences";
+import { createSerialSentenceSaveQueue } from "@/lib/drafting/serial-section-sentence-save";
+import { sentencesFromStoredProse } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
 import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
 import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
@@ -218,6 +219,30 @@ export function DraftingStage({
     onPersistBlocked: () => setCoachingPasteError(COACHING_PASTE_SAVE_ERROR),
   });
   const [saved, setSaved] = useState<Saved>({});
+  const savedRef = useRef<Saved>({});
+  savedRef.current = saved;
+  const [sentenceCommitPending, setSentenceCommitPending] = useState(0);
+  type SentencePersistCtx = {
+    paperId: string;
+    persist: boolean;
+    paperStage: number;
+    focusSection: string | null;
+    keepReady: boolean;
+    plan: FrameworkParagraph[];
+    paragraphs: FrameworkParagraph[] | null;
+    coachingPasteBlocked: (text: string) => boolean;
+    draftRowsFromFacts: () => DraftSectionRow[];
+    localSectionDrafts: Record<string, string | null | undefined>;
+    setCoachingPasteError: (msg: string | null) => void;
+    setError: (msg: string | null) => void;
+    setLocalSectionDrafts: Dispatch<SetStateAction<Record<string, string | null | undefined>>>;
+    setCitationNudge: (msg: string | null) => void;
+    currentKind: string;
+    suppressPrompts: boolean;
+    setClosingOffer: (v: boolean) => void;
+  };
+  const sentencePersistCtx = useRef<SentencePersistCtx>({} as SentencePersistCtx);
+  const sentenceSaveQueueRef = useRef<ReturnType<typeof createSerialSentenceSaveQueue> | null>(null);
   const [screen, setScreen] = useState<DraftScreen>("zoomed_in");
   const [checked, setChecked] = useState(false);
   const [promptCursor, setPromptCursor] = useState(0);
@@ -374,6 +399,155 @@ export function DraftingStage({
       };
     });
   }
+
+  if (!sentenceSaveQueueRef.current) {
+    sentenceSaveQueueRef.current = createSerialSentenceSaveQueue({
+      getSentences: (sectionKey) => {
+        const ctx = sentencePersistCtx.current;
+        if (ctx.focusSection === sectionKey) {
+          const prose = committedSectionRef.current;
+          return prose.trim() ? sentencesFromStoredProse(prose) : [];
+        }
+        return savedRef.current[sectionKey] ?? [];
+      },
+      setSentences: (sectionKey, sentences) => {
+        const ctx = sentencePersistCtx.current;
+        if (ctx.focusSection === sectionKey) {
+          const merged = sentences.join(" ");
+          committedSectionRef.current = merged;
+          setCommittedSectionText(merged);
+          setLocalSectionDrafts((prev) => ({ ...prev, [sectionKey]: merged }));
+          return;
+        }
+        savedRef.current = { ...savedRef.current, [sectionKey]: sentences };
+        setSaved(savedRef.current);
+      },
+      persist: async (request) => {
+        const ctx = sentencePersistCtx.current;
+        const rows = ctx.draftRowsFromFacts();
+        const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(rows, request.sectionKey, request.proseBefore);
+        const editingFocus = ctx.focusSection === request.sectionKey;
+        const sectionText = editingFocus ? request.nextSentences.join(" ") : request.committed;
+        if (ctx.coachingPasteBlocked(sectionText) || ctx.coachingPasteBlocked(request.sentence)) {
+          ctx.setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+          return false;
+        }
+        if (!editingFocus) {
+          const editingLocked = Boolean(ctx.paragraphs?.length);
+          const statuses = ctx.plan.map((row) => ({
+            key: row.key,
+            sectionKey: row.sectionKey,
+            status: (savedRef.current[row.key]?.length ? "saved" : row.key === request.sectionKey ? "open" : "locked") as
+              | "locked"
+              | "open"
+              | "saved",
+            confirmed: editingLocked ? true : undefined,
+          }));
+          const writeRes = await fetch(`/api/papers/${ctx.paperId}/draft/write`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paragraphs: statuses, targetKey: request.sectionKey, text: request.sentence }),
+          });
+          if (!writeRes.ok) {
+            ctx.setError("Couldn't save this sentence. It is still in the box.");
+            return false;
+          }
+        }
+        if (!ctx.persist) return true;
+        const screenAfter = editingFocus
+          ? resumeAfterDraftSave({
+              sections: rows,
+              drafts: { ...ctx.localSectionDrafts, [request.sectionKey]: sectionText },
+              editing: { key: request.sectionKey, text: sectionText },
+            })
+          : null;
+        const savedResult = await persistFieldResult(ctx.paperId, {
+          fieldKey: editingFocus ? sectionContentKey(request.sectionKey) : `draft:${request.sectionKey}`,
+          text: sectionText,
+          submitted: true,
+          sentenceCommit: { text: request.sentence, sourceIdeaIds },
+          resume: {
+            stage: ctx.paperStage,
+            sectionKey: request.sectionKey,
+            screen: editingFocus ? (screenAfter === "ready" ? "ready" : "drafting") : ctx.keepReady ? "ready" : "drafting",
+          },
+        });
+        if (!savedResult.ok) {
+          if (isCoachingPastePersistError(savedResult.error)) {
+            ctx.setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+            return false;
+          }
+          ctx.setError(
+            editingFocus ? "Couldn't save this section. It is still in the box." : "Couldn't save this sentence. It is still in the box.",
+          );
+          return false;
+        }
+        await persistField(ctx.paperId, {
+          fieldKey: draftWipKey(editingFocus ? request.sectionKey : ctx.focusSection || request.sectionKey),
+          text: "",
+          submitted: false,
+          resume: {
+            stage: ctx.paperStage,
+            sectionKey: request.sectionKey,
+            screen: editingFocus ? (screenAfter === "ready" ? "ready" : "drafting") : ctx.keepReady ? "ready" : "drafting",
+          },
+        });
+        if (editingFocus) {
+          const structure = ghostDraftFromLocked(rows);
+          const kind = ctx.plan.find((row) => row.key === request.sectionKey)?.kind ?? ctx.currentKind;
+          if (
+            showConclusionClosingOffer({
+              sectionKey: request.sectionKey,
+              kind,
+              structure,
+              sectionText,
+              suppressPrompts: ctx.suppressPrompts,
+            })
+          ) {
+            ctx.setClosingOffer(true);
+          }
+        } else if (ctx.persist) {
+          void fetch(`/api/papers/${ctx.paperId}/draft/citation-coach`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sectionKey: request.sectionKey, sentence: request.sentence }),
+          })
+            .then(async (coachRes) => {
+              if (!coachRes.ok) return;
+              const data = (await coachRes.json()) as { message?: string | null };
+              if (data.message?.trim()) ctx.setCitationNudge(data.message.trim());
+            })
+            .catch(() => undefined);
+        }
+        return true;
+      },
+    });
+  }
+  sentencePersistCtx.current = {
+    paperId,
+    persist,
+    paperStage,
+    focusSection,
+    keepReady,
+    plan,
+    paragraphs,
+    coachingPasteBlocked,
+    draftRowsFromFacts,
+    localSectionDrafts,
+    setCoachingPasteError,
+    setError,
+    setLocalSectionDrafts,
+    setCitationNudge,
+    currentKind: plan[index]?.kind ?? "",
+    suppressPrompts,
+    setClosingOffer,
+  };
+
+  useEffect(() => {
+    const queue = sentenceSaveQueueRef.current;
+    if (!queue) return;
+    return queue.subscribePending(setSentenceCommitPending);
+  }, []);
 
   function rowDraftProse(sectionKey: string): string {
     if (focusSection) {
@@ -577,143 +751,27 @@ export function DraftingStage({
       setDecline(false);
       return;
     }
-    if (focusSection) {
-      const text = draft.trim();
-      const prior = committedSectionRef.current || committedSectionText;
-      const merged = prior ? `${prior} ${text}` : text;
-      if (coachingPasteBlocked(merged) || coachingPasteBlocked(text)) {
-        setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
-        return;
-      }
-      const rows = draftRowsFromFacts();
-      const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(rows, focusSection, prior);
-      const screenAfter = resumeAfterDraftSave({
-        sections: rows,
-        drafts: { ...localSectionDrafts, [focusSection]: merged },
-        editing: { key: focusSection, text: merged },
-      });
-      if (persist) {
-        const saved = await persistFieldResult(paperId, {
-          fieldKey: sectionContentKey(focusSection),
-          text: merged,
-          submitted: true,
-          sentenceCommit: { text, sourceIdeaIds },
-          resume: {
-            stage: paperStage,
-            sectionKey: focusSection,
-            screen: screenAfter === "ready" ? "ready" : "drafting",
-          },
-        });
-        if (!saved.ok) {
-          if (isCoachingPastePersistError(saved.error)) {
-            setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
-            return;
-          }
-          setError("Couldn't save this section. It is still in the box.");
-          return;
-        }
-        await persistField(paperId, {
-          fieldKey: draftWipKey(focusSection),
-          text: "",
-          submitted: false,
-          resume: { stage: paperStage, sectionKey: focusSection, screen: screenAfter === "ready" ? "ready" : "drafting" },
-        });
-      }
-      setLocalSectionDrafts((prev) => ({ ...prev, [focusSection]: merged }));
-      setCommittedSectionText(merged);
-      setError(null);
-      setDecline(false);
-      setDraft("");
-      const structure = ghostDraftFromLocked(rows);
-      if (
-        showConclusionClosingOffer({
-          sectionKey: focusSection,
-          kind: current.kind,
-          structure,
-          sectionText: merged,
-          suppressPrompts,
-        })
-      ) {
-        setClosingOffer(true);
-      }
-      return;
-    }
     const sentence = draft.trim();
-    if (coachingPasteBlocked(sentence)) {
+    const sectionKey = focusSection || current.key;
+    const priorPreview = focusSection
+      ? committedSectionRef.current || committedSectionText
+      : (savedRef.current[sectionKey] ?? []).join("\n");
+    const mergedPreview = focusSection ? (priorPreview ? `${priorPreview} ${sentence}` : sentence) : null;
+    if (coachingPasteBlocked(sentence) || (mergedPreview && coachingPasteBlocked(mergedPreview))) {
       setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
       return;
     }
-    const editingLocked = Boolean(paragraphs?.length);
-    const statuses = plan.map((row) => ({
-      key: row.key,
-      sectionKey: row.sectionKey,
-      status: (saved[row.key]?.length ? "saved" : row.key === current.key ? "open" : "locked") as
-        | "locked"
-        | "open"
-        | "saved",
-      confirmed: editingLocked ? true : undefined,
-    }));
-    const res = await fetch(`/api/papers/${paperId}/draft/write`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paragraphs: statuses, targetKey: current.key, text: draft }),
-    });
-    if (!res.ok) {
-      setError("Couldn't save this sentence. It is still in the box.");
-      return;
-    }
-    const nextSentences = commitSentence(saved[current.key] ?? [], sentence);
-    const committed = nextSentences.join("\n");
-    const proseBefore = (saved[current.key] ?? []).join("\n");
-    const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(draftRowsFromFacts(), current.key, proseBefore);
-    if (coachingPasteBlocked(committed)) {
-      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
-      return;
-    }
-    if (persist) {
-      const savedResult = await persistFieldResult(paperId, {
-        fieldKey: `draft:${current.key}`,
-        text: committed,
-        submitted: true,
-        sentenceCommit: { text: sentence, sourceIdeaIds },
-        resume: { stage: paperStage, sectionKey: current.key, screen: "drafting" },
-      });
-      if (!savedResult.ok) {
-        if (isCoachingPastePersistError(savedResult.error)) {
-          setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
-          return;
-        }
-        setError("Couldn't save this sentence. It is still in the box.");
-        return;
-      }
-    }
-    setSaved((prev) => ({ ...prev, [current.key]: nextSentences }));
-    boxTouched.current = true;
     setDraft("");
-    if (persist) {
-      await persistField(paperId, {
-        fieldKey: draftWipKey(focusSection || current.key),
-        text: "",
-        submitted: false,
-        resume: { stage: paperStage, sectionKey: current.key, screen: keepReady ? "ready" : "drafting" },
-      });
+    setDecline(false);
+    const queue = sentenceSaveQueueRef.current;
+    if (!queue) return;
+    const result = await queue.enqueue(sectionKey, sentence, []);
+    if (!result.ok) return;
+    if (!result.skipped) {
+      boxTouched.current = true;
+      setCitationNudge(null);
     }
     setError(null);
-    setDecline(false);
-    setCitationNudge(null);
-    if (persist) {
-      void fetch(`/api/papers/${paperId}/draft/citation-coach`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sectionKey: current.key, sentence }),
-      })
-        .then(async (coachRes) => {
-          if (!coachRes.ok) return;
-          const data = (await coachRes.json()) as { message?: string | null };
-          if (data.message?.trim()) setCitationNudge(data.message.trim());
-        })
-        .catch(() => undefined);
-    }
   }
 
   async function finishParagraph() {
@@ -1113,7 +1171,13 @@ export function DraftingStage({
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={() => void saveSentence()} disabled={!draft.trim()}>
+                <Button
+                  type="button"
+                  data-add-sentence
+                  onClick={() => void saveSentence()}
+                  disabled={!draft.trim()}
+                  aria-busy={sentenceCommitPending > 0 || undefined}
+                >
                   Add sentence
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setExample(labeledExample(current.kind))}>
