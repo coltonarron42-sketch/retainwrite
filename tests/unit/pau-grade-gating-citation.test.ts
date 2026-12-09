@@ -146,4 +146,52 @@ describe("Pau grade citation audit", () => {
     expect(src).not.toContain("formattingConfirmed");
     expect(src).not.toContain("buildFlowFormattingResult");
   });
+
+  it("flags (Smith, 2020) as orphaned when the only saved reading is by Goleman", () => {
+    const bibliography = bibliographyFromReadings([
+      { title: "What Makes a Leader? by Daniel Goleman", notes: "2013" },
+    ]);
+    const audit = runCitationAudit({
+      bodyTexts: ["Teams change fast (Smith, 2020)."],
+      bibliography,
+    });
+    expect(audit.orphanedInText.join(" ")).toMatch(/Smith, 2020/);
+  });
+
+  it("flags in-text citations as orphaned when there are no saved readings", () => {
+    const audit = runCitationAudit({
+      bodyTexts: ["A claim (Jones, 2019) needs a source."],
+      bibliography: [],
+    });
+    expect(audit.status).toBe("issues");
+    expect(audit.orphanedInText.join(" ")).toMatch(/Jones, 2019/);
+  });
+
+  it("flags an author-known reference as uncited when the paper has no citations", () => {
+    const bibliography = bibliographyFromReadings([{ title: "Goleman (2014)", notes: "" }]);
+    const audit = runCitationAudit({
+      bodyTexts: ["No parenthetical citations here."],
+      bibliography,
+    });
+    expect(audit.uncitedBibliography).toContain("Goleman (2014)");
+    expect(audit.orphanedInText).toHaveLength(0);
+  });
+
+  it("does not flag (Goleman, 2013) as orphaned when only a title-only reading without author exists", () => {
+    const bibliography = bibliographyFromReadings([
+      { title: "Servant Leadership and Community Engagement", notes: "2013" },
+    ]);
+    const audit = runCitationAudit({
+      bodyTexts: ["Leaders listen (Goleman, 2013) to teams."],
+      bibliography,
+    });
+    expect(audit.orphanedInText).toHaveLength(0);
+    expect(audit.cannotCheckBibliography).toContain("Servant Leadership and Community Engagement");
+  });
+
+  it("ignores bare years and common narrative false positives", () => {
+    const body = "We met in the spring (2013) and published (2014) later.";
+    const cites = extractInTextCitations(body);
+    expect(cites).toHaveLength(0);
+  });
 });

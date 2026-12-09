@@ -4,6 +4,7 @@ import {
   bibliographyLine,
   literalAuthorFromSaved,
   type BibliographyEntry,
+  type LiteralAuthor,
   type SavedReading,
 } from "@/lib/flow-checks/formatting";
 import type { PauGradeCitationAudit } from "@/lib/pau-grade/types";
@@ -25,6 +26,26 @@ export type CitationAuditBibliographyEntry = BibliographyEntry & {
   literalYear: string | null;
 };
 
+/**
+ * Like literalAuthorFromSaved, but parses "by Author" only from the saved title so
+ * publication names in notes are not absorbed into the author (audit-only; Flow checks
+ * keeps the shared helper unchanged).
+ */
+export function literalAuthorForCitationAudit(reading: SavedReading): LiteralAuthor | null {
+  const fromShared = literalAuthorFromSaved(reading);
+  const title = reading.title.replace(/\s+/g, " ").trim();
+  const notes = (reading.notes ?? "").replace(/\s+/g, " ").trim();
+  const byInTitle = title.match(/\bby\s+([A-Za-z][A-Za-z\s.'-]{1,48})\s*$/i);
+  if (byInTitle) {
+    const author = byInTitle[1]!.trim();
+    if (author.split(/\s+/).length <= 4 && author.length >= 2) {
+      const year = `${title} ${notes}`.match(YEAR)?.[0] ?? null;
+      return { author, year };
+    }
+  }
+  return fromShared;
+}
+
 export function enrichBibliographyForAudit(
   bibliography: BibliographyEntry[],
   readings: SavedReading[],
@@ -34,7 +55,7 @@ export function enrichBibliographyForAudit(
   );
   return bibliography.map((entry) => {
     const reading = byTitle.get(entry.readingTitle);
-    const literal = reading ? literalAuthorFromSaved(reading) : null;
+    const literal = reading ? literalAuthorForCitationAudit(reading) : null;
     const blob = reading ? `${reading.title} ${reading.notes ?? ""}` : entry.line;
     const yearFromSaved = blob.match(YEAR)?.[0] ?? null;
     return {
@@ -63,6 +84,43 @@ function citationKey(cite: ParsedInTextCitation): string {
   return `${cite.authorKey ?? ""}|${cite.year ?? ""}|${cite.display}`;
 }
 
+const NARRATIVE_NON_NAMES = new Set([
+  "a",
+  "an",
+  "and",
+  "as",
+  "at",
+  "by",
+  "for",
+  "from",
+  "in",
+  "is",
+  "it",
+  "of",
+  "on",
+  "or",
+  "published",
+  "spring",
+  "summer",
+  "fall",
+  "autumn",
+  "winter",
+  "the",
+  "this",
+  "that",
+  "was",
+  "were",
+  "when",
+  "while",
+  "with",
+]);
+
+function looksLikeNarrativeAuthor(word: string): boolean {
+  if (!/^[A-Z]/.test(word)) return false;
+  const stem = word.split(/[.'-]/)[0]!.toLowerCase();
+  return !NARRATIVE_NON_NAMES.has(stem);
+}
+
 export function extractInTextCitations(bodyText: string): ParsedInTextCitation[] {
   const out: ParsedInTextCitation[] = [];
   const seen = new Set<string>();
@@ -75,8 +133,9 @@ export function extractInTextCitations(bodyText: string): ParsedInTextCitation[]
   };
 
   for (const match of bodyText.matchAll(
-    /\b([A-Za-z][A-Za-z.'-]{1,50})\s+\(((19|20)\d{2})\)(?=[\s,.;:!?]|$)/g,
+    /\b([A-Z][A-Za-z.'-]{0,49})\s+\(((19|20)\d{2})\)(?=[\s,.;:!?]|$)/g,
   )) {
+    if (!looksLikeNarrativeAuthor(match[1]!)) continue;
     push({
       display: `${match[1]} (${match[2]})`,
       authorKey: normalizeAuthorKey(match[1]!),
@@ -87,6 +146,7 @@ export function extractInTextCitations(bodyText: string): ParsedInTextCitation[]
   for (const match of bodyText.matchAll(/\(([^)]+)\)/g)) {
     const inner = match[1]?.trim() ?? "";
     if (!inner || inner.length > 160) continue;
+    if (/^(19|20)\d{2}$/.test(inner)) continue;
 
     const titleYear = inner.match(/^(.{8,120}?),\s*((19|20)\d{2})$/);
     if (titleYear && titleYear[1]!.trim().split(/\s+/).length >= 3) {
@@ -154,14 +214,23 @@ function inTextMatchesBibliography(
   return false;
 }
 
-function citeIsCheckable(
+/** Whether this bibliography row can be compared to this specific in-text citation. */
+function bibliographyEntryComparableToCite(
+  cite: ParsedInTextCitation,
+  bib: CitationAuditBibliographyEntry,
+): boolean {
+  if (bibAuthorKey(bib)) return true;
+  if (cite.titleInCite) return true;
+  if (cite.authorKey) return false;
+  return titleLiterallyInCite(cite, bib);
+}
+
+function citationOrphanDecidable(
   cite: ParsedInTextCitation,
   bibliography: CitationAuditBibliographyEntry[],
 ): boolean {
-  if (cite.authorKey) {
-    return bibliography.some((bib) => bibAuthorKey(bib) === cite.authorKey);
-  }
-  return bibliography.some((bib) => !bibAuthorKey(bib) && titleLiterallyInCite(cite, bib));
+  if (!bibliography.length) return true;
+  return bibliography.every((bib) => bibliographyEntryComparableToCite(cite, bib));
 }
 
 function bibliographyIsCheckable(
@@ -202,14 +271,15 @@ export function runCitationAudit(input: {
   const matchedBib = new Set<string>();
 
   for (const cite of inText) {
-    if (!citeIsCheckable(cite, checkableBib)) continue;
-    const hit = checkableBib.find((bib) => inTextMatchesBibliography(cite, bib));
+    if (!citationOrphanDecidable(cite, bibliography)) continue;
+    const hit = bibliography.find((bib) => inTextMatchesBibliography(cite, bib));
     if (hit) matchedBib.add(hit.readingTitle);
     else orphanedInText.push(cite.display);
   }
 
-  const uncitedBibliography = checkableBib
-    .filter((bib) => bibAuthorKey(bib) && !matchedBib.has(bib.readingTitle))
+  const uncitedBibliography = bibliography
+    .filter((bib) => bibAuthorKey(bib) && bibliographyIsCheckable(bib, bodyLower))
+    .filter((bib) => !matchedBib.has(bib.readingTitle))
     .map((bib) => bib.readingTitle);
 
   const notes: string[] = [];
