@@ -172,7 +172,7 @@ export function DraftingStage({
     ? savedSectionText(typeof savedContent === "string" ? savedContent : savedDrafts[focusSection])
     : "";
   const boxSeed = draftBoxText(lockedSeed, savedContent);
-  const [draft, setDraft] = useState(() => (focusSection ? "" : boxSeed));
+  const [draft, setDraft] = useState(() => (focusSection ? "" : lockedSeed ? "" : boxSeed));
   const boxTouched = useRef(false);
   const boxSection = focusSection || plan[index]?.key || "section";
   const contentKey = sectionContentKey(focusSection ?? boxSection);

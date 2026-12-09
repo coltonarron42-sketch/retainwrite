@@ -57,7 +57,7 @@ describe("drafting QA #242 per-section isolation", () => {
 
   it("keeps the focus-section composer on saved draft, not notes prefill", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(stage).toMatch(/focusSection \? "" : boxSeed/);
+    expect(stage).toMatch(/focusSection \? "" : lockedSeed \? "" : boxSeed/);
     expect(stage).toContain("draftWipKey(focusSection)");
   });
 });
