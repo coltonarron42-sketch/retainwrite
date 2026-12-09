@@ -164,6 +164,7 @@ export function parseAssignmentFallback(
 
   // Citation style
   const citationMap: { re: RegExp; style: CitationStyle; evidence: string }[] = [
+    { re: /\bAPA\s*6(?:th)?(?:\s*ed\.?)?/i, style: "APA 7", evidence: "APA 6th ed." },
     { re: /\bAPA\s*7\b/i, style: "APA 7", evidence: "APA 7" },
     { re: /\bAPA\b/i, style: "APA 7", evidence: "APA" },
     { re: /\bMLA\s*9\b/i, style: "MLA 9", evidence: "MLA 9" },
