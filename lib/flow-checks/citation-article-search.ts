@@ -18,6 +18,7 @@ import {
   surnameFromCitationAuthor,
   type CitationPageMeta,
 } from "@/lib/flow-checks/citation-page-meta";
+import { fetchPubMedCitationMeta, pubmedIdFromCitationUrl } from "@/lib/flow-checks/citation-pubmed-meta";
 import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 
 export type CitationArticlePick = {
@@ -119,6 +120,17 @@ export function citeHintForArticleTitle(title: string, citationStyle: string | n
   return "Add the author and publication year from the article when you cite it.";
 }
 
+/** Per-article why from a verified title (not shared generic copy). */
+export function articleWhyFromPickTitle(title: string, claimSentence: string): string {
+  const clean = title.replace(/\s+/g, " ").trim();
+  if (!clean || /^https?:\/\//i.test(clean)) return "";
+  const shortTitle = clean.length > 110 ? `${clean.slice(0, 107)}…` : clean;
+  const claim = claimSentence.replace(/\s+/g, " ").trim();
+  if (!claim) return `This article: “${shortTitle}”.`;
+  const snippet = claim.length > 80 ? `${claim.slice(0, 77)}…` : claim;
+  return `“${shortTitle}” might speak to: ${snippet}`;
+}
+
 export function mergeArticlePicks(input: {
   sources: ResearchSource[];
   whyRows: { url: string; why: string }[];
@@ -145,12 +157,14 @@ export async function enrichCitationArticlePicks(
   options?: {
     fetchMeta?: typeof fetchCitationPageMeta;
     fetchCrossref?: typeof fetchCrossrefMetadataForUrl;
+    fetchPubmed?: typeof fetchPubMedCitationMeta;
     timeoutMs?: number;
     claimSentence?: string;
   },
 ): Promise<CitationArticlePick[]> {
   const fetchMeta = options?.fetchMeta ?? fetchCitationPageMeta;
   const fetchCrossref = options?.fetchCrossref ?? fetchCrossrefMetadataForUrl;
+  const fetchPubmed = options?.fetchPubmed ?? fetchPubMedCitationMeta;
   const budgetMs = options?.timeoutMs ?? 4_500;
   const perPickMs = Math.max(2_500, Math.floor(budgetMs / Math.max(picks.length, 1)));
   const claimSentence = options?.claimSentence?.replace(/\s+/g, " ").trim() ?? "";
@@ -160,7 +174,10 @@ export async function enrichCitationArticlePicks(
       const pageMeta = await fetchMeta(pick.url, perPickMs);
       let meta: CitationPageMeta | null = pageMeta;
       let crossref = null as Awaited<ReturnType<typeof fetchCrossrefMetadataForUrl>> | null;
-      if (pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
+      if (pubmedIdFromCitationUrl(pick.url)) {
+        const pubmedMeta = await fetchPubmed(pick.url, { timeoutMs: perPickMs });
+        if (pubmedMeta?.title) meta = pubmedMeta;
+      } else if (pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
         crossref = await fetchCrossref(pick.url, { timeoutMs: perPickMs });
         if (crossref?.title) {
           meta = { title: crossref.title, authors: crossref.authors, year: crossref.year };
@@ -174,6 +191,9 @@ export async function enrichCitationArticlePicks(
         } else if (meta?.title && !pageMetaLooksLikeUrlOnly(pageMeta, pick.title)) {
           why = articleWhyFromCrossrefMeta(claimSentence, { ...meta, abstract: null });
         }
+      }
+      if (!why && meta?.title?.trim() && !/^https?:\/\//i.test(meta.title)) {
+        why = articleWhyFromPickTitle(meta.title, claimSentence);
       }
       return {
         ...pick,

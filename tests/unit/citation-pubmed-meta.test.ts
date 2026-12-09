@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  fetchPubMedCitationMeta,
+  parsePubMedEsSummaryJson,
+  pubmedIdFromCitationUrl,
+} from "@/lib/flow-checks/citation-pubmed-meta";
+
+describe("citation pubmed esummary", () => {
+  it("reads pmid from PubMed URLs", () => {
+    expect(pubmedIdFromCitationUrl("https://pubmed.ncbi.nlm.nih.gov/11387859/")).toBe("11387859");
+  });
+
+  it("parses title, first author, and year from esummary JSON", () => {
+    const meta = parsePubMedEsSummaryJson("11387859", {
+      result: {
+        uids: ["11387859"],
+        "11387859": {
+          title: "The ethical use of placebo controls in clinical research",
+          authors: [
+            { name: "La Vaque TJ", authtype: "Author" },
+            { name: "Rossiter T", authtype: "Author" },
+          ],
+          pubdate: "2001 May",
+        },
+      },
+    });
+    expect(meta?.title).toMatch(/placebo controls/i);
+    expect(meta?.authors[0]).toMatch(/La Vaque/i);
+    expect(meta?.year).toBe("2001");
+  });
+
+  it("fetches esummary with mocked fetch", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          result: {
+            uids: ["11387859"],
+            "11387859": {
+              title: "Placebo ethics in trials",
+              authors: [{ name: "Smith J", authtype: "Author" }],
+              pubdate: "2019",
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    ) as typeof fetch;
+    const meta = await fetchPubMedCitationMeta("https://pubmed.ncbi.nlm.nih.gov/11387859/", {
+      fetchImpl,
+      timeoutMs: 2000,
+    });
+    expect(meta?.title).toBe("Placebo ethics in trials");
+    expect(String(vi.mocked(fetchImpl).mock.calls[0]?.[0])).toContain("esummary.fcgi");
+  });
+});

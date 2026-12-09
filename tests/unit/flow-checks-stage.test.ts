@@ -58,6 +58,13 @@ describe("A2 context window prev/next", () => {
     expect(window.current).toMatch(/Short line/);
     expect(window.prev).toMatch(/tired/);
   });
+
+  it("does not show sentences from other sections in prev/next", () => {
+    const window = sentenceContextWindow(sentences, { sectionKey: "intro", sentenceIndex: 0 });
+    expect(window.current).toMatch(/Teenagers need more sleep/i);
+    expect(window.prev).toBeUndefined();
+    expect(window.next).toBeUndefined();
+  });
 });
 
 describe("A3 no auto-replace path and reason per type", () => {
