@@ -15,35 +15,45 @@ function titlesMatch(saved: string, harvested: string): boolean {
   const a = normalizeReadingTitleKey(saved);
   const b = normalizeReadingTitleKey(harvested);
   if (!a || !b) return false;
-  if (a === b) return true;
-  if (a.length >= 12 && b.includes(a)) return true;
-  if (b.length >= 12 && a.includes(b)) return true;
+  return a === b;
+}
+
+/** Assignment prompt options often reuse the title as the author — never treat them as student sources. */
+export function isAssignmentPromptReading(row: ProvidedReading): boolean {
+  const title = (row.title ?? "").replace(/\s+/g, " ").trim();
+  if (!title) return true;
+  const author = (row.author ?? "").replace(/\s+/g, " ").trim();
+  if (author && normalizeReadingTitleKey(author) === normalizeReadingTitleKey(title)) return true;
+  if (!author && isAuthorOnlyCaptureTitle(title)) return false;
   return false;
 }
 
-/** Fill missing author/year/url on saved readings from assignment text and Stage 1 chat (literal only). */
+/** Fill missing author/year/url on saved readings from Stage 1 chat (literal only). Never adds new sources. */
 export function backfillReadingsFromContext(input: {
   readings: SavedReading[];
   assignmentText?: string | null;
   confirmTurns?: ConfirmTurn[] | null;
 }): SavedReading[] {
-  const blobs: string[] = [];
-  if (input.assignmentText?.trim()) blobs.push(input.assignmentText);
+  let harvestedFromStudent: ProvidedReading[] = [];
   for (const turn of input.confirmTurns ?? []) {
-    if (turn.role === "student" && turn.text?.trim()) blobs.push(turn.text);
-    if (turn.role === "pau") {
-      for (const para of turn.paras ?? []) blobs.push(para);
-    }
+    if (turn.role !== "student" || !turn.text?.trim()) continue;
+    harvestedFromStudent = [
+      ...harvestedFromStudent,
+      ...readingsFromSourcesMessage(turn.text).filter((row) => !isAssignmentPromptReading(row)),
+    ];
   }
-  let harvested: ProvidedReading[] = [];
-  for (const blob of blobs) {
-    harvested = mergeProvidedReadings(harvested, readingsFromSourcesMessage(blob));
+  let harvestedFromAssignment: ProvidedReading[] = [];
+  if (input.assignmentText?.trim()) {
+    harvestedFromAssignment = readingsFromSourcesMessage(input.assignmentText).filter(
+      (row) => !isAssignmentPromptReading(row),
+    );
   }
+  const enrichPool = [...harvestedFromStudent, ...harvestedFromAssignment];
   let out = input.readings.map((r) => normalizeSavedReading(r));
 
   for (const row of out) {
     if (isUrlTitle(row.title)) continue;
-    const match = harvested.find((h) => h.title && titlesMatch(row.title, h.title));
+    const match = enrichPool.find((h) => h.title && titlesMatch(row.title, h.title));
     if (!match) continue;
     if (!row.author && match.author) row.author = match.author;
     if (!row.year && match.year) row.year = match.year;
@@ -57,7 +67,7 @@ export function backfillReadingsFromContext(input: {
   for (const row of out) {
     if (!isUrlTitle(row.title)) continue;
     const url = (row.url ?? row.title).trim();
-    const host = harvested.find((h) => h.url === url || h.extraUrls?.includes(url));
+    const host = enrichPool.find((h) => h.url === url || h.extraUrls?.includes(url));
     const peer = host
       ? out.find((r) => !isUrlTitle(r.title) && host.title && titlesMatch(r.title, host.title))
       : out.find((r) => !isUrlTitle(r.title) && (r.url === url || r.extraUrls?.includes(url)));
@@ -75,8 +85,10 @@ export function backfillReadingsFromContext(input: {
       extraUrls: r.extraUrls,
       origin: "manual" as const,
     }));
-  out = mergeProvidedReadings(asProvided, harvested).map((r) => normalizeSavedReading(r));
+  const studentHarvest = harvestedFromStudent.filter((row) => !isAssignmentPromptReading(row));
+  out = mergeProvidedReadings(asProvided, studentHarvest).map((r) => normalizeSavedReading(r));
   out = out.filter((row) => !isUrlTitle(row.title) && !isAuthorOnlyCaptureTitle(row.title));
+  out = out.filter((row) => !isAssignmentPromptReading({ title: row.title, author: row.author ?? undefined }));
   return out.map((r) => normalizeSavedReading(r));
 }
 

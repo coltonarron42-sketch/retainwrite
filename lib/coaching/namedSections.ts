@@ -63,10 +63,16 @@ function expandCountedParts(parts: string[]): string[] {
   return out;
 }
 
+function looksLikeReadingsReply(text: string): boolean {
+  const t = text.trim();
+  if (/^\s*i\s+read\b/i.test(t)) return true;
+  return /\bby\s+[A-Z]/.test(t) && /["“]/.test(t) && /\b(18|19|20)\d{2}\b/.test(t);
+}
+
 /** Parse the student's own words into coaching sections. Empty if nothing usable was named. */
 export function plansFromStudentSections(text: string): PaperSectionPlan[] {
   const raw = (text ?? "").replace(/\s+/g, " ").trim();
-  if (!raw || JUNK.test(raw) || isLengthOrFormat(raw)) return [];
+  if (!raw || JUNK.test(raw) || isLengthOrFormat(raw) || looksLikeReadingsReply(raw)) return [];
   const parts = expandCountedParts(splitSectionParts(raw).filter((p) => p.length >= 3 && !JUNK.test(p)));
   return coachingSectionsFromTitles(parts, { exact: true });
 }

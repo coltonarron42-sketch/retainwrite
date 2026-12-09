@@ -18,9 +18,14 @@ export function readingAuthorYear(reading: SavedReading): LiteralAuthor | null {
   return literalAuthorFromSaved(reading);
 }
 
+function httpUrlOnly(raw: string | null | undefined): string | null {
+  const u = (raw ?? "").trim();
+  return /^https?:\/\//i.test(u) ? u : null;
+}
+
 export function normalizeSavedReading(row: ProvidedReading | SavedReading): SavedReading {
   const title = (row.title ?? "").replace(/\s+/g, " ").trim();
-  const url = (row.url ?? "").trim() || null;
+  const url = httpUrlOnly(row.url);
   const notes = (row.notes ?? "").replace(/\s+/g, " ").trim() || null;
   const author =
     cleanCapturedAuthor("author" in row && typeof row.author === "string" ? row.author.trim() : "") ?? "";
@@ -110,8 +115,10 @@ export function apaReferenceLead(author: string): string {
 }
 
 export function mlaWorksCitedAuthor(author: string): string {
-  if (/library of congress/i.test(author)) return author;
-  if (/\b(of|for)\s+the\s+/i.test(author)) return author;
+  const display = author.replace(/^the\s+/i, "").trim();
+  if (/\b(of|for)\s+the\s+/i.test(display) || (/\s/.test(display) && /\b(department|university|congress|institute|center|centre)\b/i.test(display))) {
+    return display;
+  }
   const hasJr = /\s+Jr\.?$/i.test(author);
   const core = author.replace(/\s+Jr\.?$/i, "").trim();
   const parts = core.split(/\s+/).filter(Boolean);

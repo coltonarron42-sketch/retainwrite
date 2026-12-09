@@ -78,6 +78,20 @@ export function stemOverlapHits(sentence: string, body: string): number {
   return hits;
 }
 
+/** Content-word overlap between sentence and source — not a fixed phrase list. */
+export function paraphraseIdeaOverlap(sentence: string, body: string): boolean {
+  const s = contentWords(sentence);
+  if (s.size < 3) return false;
+  const b = contentWords(body);
+  let hits = 0;
+  for (const w of s) {
+    if (b.has(w)) hits += 1;
+  }
+  const need = Math.min(4, Math.max(3, Math.ceil(s.size * 0.3)));
+  if (hits >= need) return true;
+  return stemOverlapHits(sentence, body) >= 5;
+}
+
 export function distinctivePhraseMatch(sentence: string, body: string): boolean {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
   const s = norm(sentence);

@@ -16,17 +16,43 @@ export type PaperSectionPlan = {
 };
 
 /** Format-only parts: not Stage 2 loop tabs. */
-const FORMAT_ONLY = /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|bibliography|abstract)$/i;
+const FORMAT_ONLY =
+  /^(?:an? |the )?((?:title|cover) page|works cited(?: page)?|references(?: page| list)?|reference list(?: in apa)?|bibliography|abstract)$/i;
+
+const FORMAT_EXCLUSION_LEAD = /^(?:excluding|except|not including)\s+/i;
+
+function formatOnlyFragment(fragment: string): boolean {
+  const f = fragment.replace(/^(?:an?|the)\s+/i, "").trim();
+  if (!f) return false;
+  if (FORMAT_ONLY.test(f)) return true;
+  if (/^(?:apa|mla|chicago|harvard)(?:\s+\d+(?:th)?(?:\s+edition|\s+ed\.?)?)?\s+reference\s+list$/i.test(f)) return true;
+  if (/^reference\s+list(?:\s+in\s+.+)?$/i.test(f)) return true;
+  if (/^reference\s+list\s*\([^)]+\)$/i.test(f)) return true;
+  if (/^reference\s+page$/i.test(f)) return true;
+  if (/^references\s+page$/i.test(f)) return true;
+  return false;
+}
+
+/** True when every part of a structural label is only format (title page, reference list, etc.). */
+export function isFormatOnlyStructuralLabel(title: string): boolean {
+  let t = title.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "");
+  t = t.replace(FORMAT_EXCLUSION_LEAD, "").trim();
+  if (!t) return false;
+  const parts = t.split(/\s*(?:;|,|\s+and\s+)\s*/i).map((p) => p.trim()).filter(Boolean);
+  const check = parts.length ? parts : [t];
+  return check.every((part) => formatOnlyFragment(part));
+}
 
 /** Trim a sheet or student title. Never title-case: keep the wording they typed. */
 export function displaySectionLabel(raw: string): string {
-  const t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
+  let t = raw.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "").replace(/^(include|includes|including|add|write|have)\s+/i, "");
+  t = t.replace(/^\s*[-*•]\s+/, "").replace(/^\s*\d+[.)]\s+/, "");
   return t;
 }
 
 export function kindOfSection(title: string): SectionKind | "format" {
   const t = title.replace(/\s+/g, " ").trim();
-  if (FORMAT_ONLY.test(t)) return "format";
+  if (isFormatOnlyStructuralLabel(t)) return "format";
   if (/counter-?argu|rebuttal|opposing view|other side/i.test(t)) return "counterargument";
   if (/\bconclus/i.test(t)) return "conclusion";
   if (/\bintro(?:duc|\b|s\b)|\bopening\b/i.test(t) || (/^\s*(?:a |the )?(?:clear )?thesis\b/i.test(t) && !/\bbody\b/i.test(t))) return "intro";

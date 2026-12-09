@@ -68,6 +68,7 @@ export async function buildFormattingForPortal(
     userId?: string;
     citationOverrides?: CitationOverride[];
     readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
+    headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
   },
 ) {
   const paperId = input?.paperId ?? portal.paper.id;
@@ -90,6 +91,7 @@ export async function buildFormattingForPortal(
   const result = buildFlowFormattingResult({
     title: portal.paper.title,
     studentName,
+    instructorName: portal.requirements?.instructor?.value ?? null,
     course: portal.requirements?.course.value || portal.paper.course,
     due: portal.requirements?.dueDate.value || portal.paper.due_date,
     citationStyle: style,
@@ -106,6 +108,7 @@ export async function buildFormattingForPortal(
     sourceTexts: sourceTextMap(loaded),
     citationOverrides: input?.citationOverrides,
     readingDetailPatches: input?.readingDetailPatches,
+    headingDetailPatches: input?.headingDetailPatches,
   });
   return { formatting: result, sourceTextCache: loaded };
 }

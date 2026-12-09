@@ -51,7 +51,7 @@ describe("item 1 — sham sentence with Cadesky text only", () => {
       citationStyle: "APA 7",
       sourceTexts: sourceMapCadeskyOnly(),
     });
-    expect(drafts.body1).not.toMatch(/sham\.\s*\(Cadesky/i);
+    expect(drafts.body1).not.toMatch(/sham\s*\(Cadesky/i);
     expect(uncertain.some((u) => /proven treatment/i.test(u.sentence))).toBe(true);
   });
 

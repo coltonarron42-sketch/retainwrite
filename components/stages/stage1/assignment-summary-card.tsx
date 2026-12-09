@@ -117,6 +117,27 @@ export function AssignmentSummaryCard({
             ) : null}
           </div>
         ) : null}
+        {facts.sources.length ? (
+          <div className="border-t border-ds-border px-6 py-5 md:px-8">
+            <p className={dsEyebrow}>Saved sources</p>
+            <ul className="mt-3 space-y-3 text-[15px] leading-[1.45] text-ds-ink">
+              {facts.sources.map((src) => (
+                <li key={src.title} data-assignment-source>
+                  <p className="font-medium">{src.title}</p>
+                  <p className="mt-0.5 text-ds-muted">
+                    {[src.author, src.year].filter(Boolean).join(", ") || NOT_STATED}
+                    {src.url ? (
+                      <>
+                        {" · "}
+                        <span className="break-all">{src.url}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
       <div className="flex justify-center pb-24 pt-6" data-begin-coaching-wrap>
         <DsButton

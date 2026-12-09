@@ -24,6 +24,7 @@ export type SummaryCardFacts = {
   citationMissing: boolean;
   /** Double spacing when the assignment states it. */
   spacing: string | null;
+  sources: { title: string; author: string | null; year: string | null; url: string | null }[];
 };
 
 function pagesLabel(length: LengthValue): string | null {
@@ -74,8 +75,18 @@ function knowsTitlePage(req: AssignmentRequirements): "required" | "not required
   return null;
 }
 
+export function stripSummaryListMarker(text: string): string {
+  return text.replace(/\s+/g, " ").trim().replace(/^\s*[-*•]\s+/, "").replace(/^\s*\d+[.)]\s+/, "");
+}
+
 export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
-  const title = (req.promptQuestion.value ?? req.topic.value ?? "").replace(/\s+/g, " ").trim() || null;
+  const topic = req.topic.value?.trim();
+  const prompt = req.promptQuestion.value?.trim();
+  const picked =
+    (topic && stripSummaryListMarker(topic)) ||
+    (prompt && stripSummaryListMarker(prompt)) ||
+    "";
+  const title = picked || null;
   const sections = assignmentSectionsFromRequirements(req, { sheetText, namedByStudent: namedSections });
   const length = lengthCardValue(req.length.value);
   const citation = citationCardValue(req.citationStyle.value);
@@ -83,6 +94,13 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
   const rubricCount = req.rubricCriteria.value?.length ?? 0;
   const citeNote = [...(req.structuralRequirements.value ?? []), ...(req.formattingRules.value ?? [])]
     .find((x) => /works cited|references(?: page| list)?|bibliography/i.test(x));
+  const sources = (req.providedReadings.value ?? []).map((row) => ({
+    title: (row.title ?? "").replace(/\s+/g, " ").trim(),
+    author: row.author?.trim() || null,
+    year: row.year?.trim() || null,
+    url: row.url?.trim() && /^https?:\/\//i.test(row.url.trim()) ? row.url.trim() : null,
+  })).filter((row) => row.title);
+
   return {
     title,
     sections,
@@ -96,5 +114,6 @@ export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", na
     lengthMissing: !length,
     citationMissing: !citation,
     spacing: spacingCardValue(req.formattingRules.value, sheetText),
+    sources,
   };
 }
