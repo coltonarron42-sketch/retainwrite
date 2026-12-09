@@ -185,18 +185,33 @@ export function sourceBodyForReading(reading: SavedReading, sourceTexts: Map<str
   return "";
 }
 
+function sentenceLooksEmpirical(sentence: string): boolean {
+  const t = sentence.replace(/\s+/g, " ").trim();
+  if (/\b(found|showed|reported|demonstrated|revealed|observed|concluded|indicated)\b/i.test(t)) return true;
+  if (/\b(no difference|compared|versus|vs\.|higher|lower|increased|decreased)\b/i.test(t)) return true;
+  if (/\b\d+(\.\d+)?%?\b/.test(t)) return true;
+  if (/\b(study|studies|trial|trials|survey|meta-analysis|experiment)\b/i.test(t) && /\b(rate|rates|result|results|effect|data)\b/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+export function sentenceLooksNormativeClaim(sentence: string): boolean {
+  const t = sentence.replace(/\s+/g, " ").trim();
+  if (/\b(I think|I believe|Personally|In my (?:view|opinion)|For me,)\b/i.test(t)) return true;
+  if (/\b(ought to|shouldn't|should not)\b/i.test(t)) return true;
+  if (/\bshould\b/i.test(t) && !sentenceLooksEmpirical(t)) return true;
+  return false;
+}
+
 /** Weighted overlap for ranking citeable sentences (higher = stronger source tie). */
 export function sourceCitationEvidenceScore(sentence: string, sourceBody: string): number {
   let score = stemOverlapHits(sentence, sourceBody);
   if (distinctivePhraseMatch(sentence, sourceBody)) score += 8;
   if (passageSnippetFromSource(sentence, sourceBody)) score += 10;
-  if (/\b(fluoxetine|suicide|no difference|suicide rates?|placebo-controlled)\b/i.test(sentence)) score += 4;
-  if (/\bshould be able to decide\b/i.test(sentence)) score = Math.min(score, 3);
+  if (sentenceLooksEmpirical(sentence)) score += 5;
+  if (sentenceLooksNormativeClaim(sentence)) score -= 6;
   return score;
-}
-
-function normativeDecideSentence(sentence: string): boolean {
-  return /\bshould be able to decide\b/i.test(sentence);
 }
 
 /** True when the sentence is tied to this reading via title or overlapping source text. */
@@ -204,15 +219,13 @@ export function confirmedSourceMatch(sentence: string, reading: SavedReading, so
   if (readingNamedInSentence(sentence, reading)) return true;
   const body = sourceBodyForReading(reading, sourceTexts);
   if (!body.trim()) return false;
-  const score = sourceCitationEvidenceScore(sentence, body);
-  if (normativeDecideSentence(sentence)) {
-    return (
-      score >= 14 ||
-      distinctivePhraseMatch(sentence, body) ||
-      Boolean(passageSnippetFromSource(sentence, body))
-    );
+  const passage = passageSnippetFromSource(sentence, body);
+  const distinctive = distinctivePhraseMatch(sentence, body);
+  if (sentenceLooksNormativeClaim(sentence)) {
+    return Boolean(passage) || distinctive;
   }
-  return score >= 4 || distinctivePhraseMatch(sentence, body) || Boolean(passageSnippetFromSource(sentence, body));
+  const score = sourceCitationEvidenceScore(sentence, body);
+  return score >= 4 || distinctive || Boolean(passage);
 }
 
 /** Verbatim excerpt from source text only (never composed). */
