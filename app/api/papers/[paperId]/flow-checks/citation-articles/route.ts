@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runCitationArticleSearch } from "@/lib/flow-checks/citation-article-search";
+import {
+  appendCitationArticleSearchStamp,
+  citationArticleSearchAllowed,
+  citationArticleSearchLogKey,
+} from "@/lib/flow-checks/citation-article-rate-limit";
 import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -42,6 +47,25 @@ export async function POST(request: Request, ctx: Ctx) {
   const portal = await loadPaperPortal(user.id, paperId);
   if (!portal) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  const logKey = citationArticleSearchLogKey(paperId);
+  const { data: logRow } = await supabase
+    .from("paper_autosaves")
+    .select("draft_text")
+    .eq("paper_id", paperId)
+    .eq("user_id", user.id)
+    .eq("field_key", logKey)
+    .maybeSingle();
+  if (!citationArticleSearchAllowed(logRow?.draft_text ?? null)) {
+    return NextResponse.json(
+      {
+        error: "search_limit",
+        message: "You've hit the limit of article searches for this paper for now. Try again in a little while.",
+        articles: [],
+      },
+      { status: 429 },
+    );
+  }
+
   const topic =
     portal.requirements?.topic?.value ??
     portal.requirements?.promptQuestion?.value ??
@@ -54,6 +78,19 @@ export async function POST(request: Request, ctx: Ctx) {
     topic,
     citationStyle: style,
   });
+
+  const nextLog = appendCitationArticleSearchStamp(logRow?.draft_text ?? null);
+  await supabase.from("paper_autosaves").upsert(
+    {
+      paper_id: paperId,
+      user_id: user.id,
+      field_key: logKey,
+      draft_text: nextLog,
+      submitted: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "paper_id,field_key" },
+  );
 
   return NextResponse.json({
     ok: true,

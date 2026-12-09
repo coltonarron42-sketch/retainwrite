@@ -95,6 +95,19 @@ export function reviewItems(
     }));
 }
 
+export function offersCitationArticleSearch(flagType: FlowFlag["type"]): boolean {
+  return flagType === "citation_claim" || flagType === "citation_count";
+}
+
+/** Flow UI: show data-flow-citation-search for citation coaching flags. */
+export function shouldRenderCitationArticleSearchPanel(input: {
+  type: string;
+  articleSearchOffered?: boolean;
+}): boolean {
+  if (input.articleSearchOffered !== undefined) return input.articleSearchOffered;
+  return offersCitationArticleSearch(input.type as FlowFlag["type"]);
+}
+
 export function clientFlagView(
   flag: FlowFlag,
   sentences: LocatedSentence[],
@@ -107,6 +120,7 @@ export function clientFlagView(
   leadIn: string | null;
   exampleSentence: string | null;
   exampleProtected: boolean;
+  articleSearchOffered: boolean;
   sectionKey: string;
   sectionTitle: string;
   context: { prev?: string; current: string; next?: string };
@@ -122,6 +136,7 @@ export function clientFlagView(
     leadIn: coaching.leadIn,
     exampleSentence: coaching.exampleSentence,
     exampleProtected: coaching.protectExample,
+    articleSearchOffered: offersCitationArticleSearch(flag.type),
     sectionKey: flag.sectionKey,
     sectionTitle: meta?.sectionTitle ?? flag.sectionKey,
     context: sentenceContextWindow(sentences, flag),

@@ -8,6 +8,7 @@ import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guar
 import {
   FLOW_CLEAN_DECLARATION,
   FLOW_FORMATTING_QUESTION,
+  shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
@@ -23,6 +24,7 @@ type FlagView = {
   exampleProtected: boolean;
   sectionKey: string;
   sectionTitle: string;
+  articleSearchOffered?: boolean;
   context: { prev?: string; current: string; next?: string };
 };
 
@@ -176,7 +178,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
 
   async function findCitationArticles() {
     const flag = session?.flag;
-    if (!flag || flag.type !== "citation_claim") return;
+    if (!flag || !shouldRenderCitationArticleSearchPanel(flag)) return;
     setArticleLoading(true);
     setError(null);
     setArticleMessage(null);
@@ -185,7 +187,13 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       const res = await fetch(`/api/papers/${paperId}/flow-checks/citation-articles`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sentence: flag.context.current, flagId: flag.id }),
+        body: JSON.stringify({
+          sentence:
+            flag.type === "citation_count"
+              ? `${flag.context.current} ${flag.reason}`.trim().slice(0, 2000)
+              : flag.context.current,
+          flagId: flag.id,
+        }),
       });
       const data = (await res.json()) as {
         message?: string | null;
@@ -574,11 +582,12 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
           data-flow-edit
         />
       </label>
-      {flag.type === "citation_claim" &&
-      (flag.exampleSentence?.includes("Want help") || flag.suggestion?.includes("Want help")) ? (
+      {shouldRenderCitationArticleSearchPanel(flag) ? (
         <FlowPanel title="Find a scholarly article">
           <p className="text-sm text-ds-muted">
-            I can search for real articles related to your sentence. You still write the citation and the wording.
+            {flag.type === "citation_count"
+              ? "I can search for real articles related to your paper topic. You still choose what to cite and write every sentence."
+              : "I can search for real articles related to your sentence. You still write the citation and the wording."}
           </p>
           <div className="mt-3 flex flex-wrap gap-3">
             <Button
