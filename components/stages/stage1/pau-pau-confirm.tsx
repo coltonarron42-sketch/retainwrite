@@ -49,6 +49,22 @@ import {
 } from "@/lib/stage1/confirm-reply";
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
+import { intakeSourceCheckBusyLine } from "@/lib/intake/source-check-copy";
+import {
+  INTAKE_SOURCE_PDF_MAX_BYTES,
+  INTAKE_SOURCE_PDF_TOO_LARGE_LINE,
+} from "@/lib/intake/source-check-upload";
+
+async function fileBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 
 type Props = {
   paperId: string;
@@ -140,6 +156,7 @@ export function PauPauConfirm({
   const [replyStatus, setReplyStatus] = useState("Thinking…");
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const pendingPdfUrl = useRef<string | null>(null);
   const turnsRef = useRef(turns);
   const reqRef = useRef(requirements);
   /** The material lookup, started the moment a message may need it (QA 7:02 AM latency). */
@@ -229,23 +246,26 @@ export function PauPauConfirm({
     onTurns(next);
   }
 
-  function persistReadingsList(list: ProvidedReading[]) {
+  async function persistReadingsList(list: ProvidedReading[]): Promise<string[]> {
     const req = reqRef.current;
     const field = markFieldConfirmed(req.providedReadings, { value: list });
     const next = { ...req, providedReadings: field, providedSources: field };
     reqRef.current = next;
     onChange(next);
-    void fetch(`/api/papers/${paperId}/assignment/readings`, {
+    const data = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "save", readings: list }),
-    }).catch(() => undefined);
+    })
+      .then((res) => res.json())
+      .catch(() => null)) as { paras?: string[] } | null;
+    return data?.paras ?? [];
   }
 
-  function addReading(reading: ProvidedReading) {
+  async function addReading(reading: ProvidedReading): Promise<string[]> {
     const req = reqRef.current;
     const list = mergeProvidedReadings(req.providedReadings.value ?? [], [reading]);
-    persistReadingsList(list);
+    return persistReadingsList(list);
   }
 
   function mergeSourcesFromText(text: string) {
@@ -390,11 +410,12 @@ export function PauPauConfirm({
         if (captured.length >= 1) {
           const req = reqRef.current;
           const list = mergeProvidedReadings(req.providedReadings.value ?? [], captured);
-          persistReadingsList(list);
+          setReplyStatus(intakeSourceCheckBusyLine());
+          const checkParas = await persistReadingsList(list);
           const after = new Set(dismissed).add("sources");
           push({
             role: "pau",
-            paras: ["Nice — I saved those sources with the details you gave.", followUp(after)],
+            paras: ["Nice — I saved those sources with the details you gave.", ...checkParas, followUp(after)],
             skip: "sources",
           });
           return;
@@ -404,27 +425,23 @@ export function PauPauConfirm({
       // A link while Pau is asking for sources: check it and keep it.
       const url = currentAsk === "sources" ? linkIn(text) : null;
       if (url) {
-        const check = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
+        setReplyStatus(intakeSourceCheckBusyLine());
+        const sc = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "check", url }),
+          body: JSON.stringify({ action: "source_check", url }),
         })
           .then((res) => res.json())
-          .catch(() => null)) as { ok?: boolean; reason?: string } | null;
-        if (!check?.ok) {
-          push({
-            role: "pau",
-            paras: [
-              check?.reason === "not_found"
-                ? "I couldn't open that link: the page says it doesn't exist. Double-check it, or upload the PDF instead."
-                : "I couldn't open that link. Double-check it, or upload the PDF instead.",
-            ],
-          });
-          return;
-        }
-        addReading({ url, origin: "manual" });
+          .catch(() => null)) as { paras?: string[]; needsPdf?: boolean } | null;
+        pendingPdfUrl.current = sc?.needsPdf ? url : null;
+        await addReading({ url, origin: "manual" });
         const after = new Set(dismissed).add("sources");
-        push({ role: "pau", paras: ["Nice, I've got that source.", followUp(after)], skip: "sources" });
+        const lines = sc?.paras?.length ? sc.paras : ["Nice, I've got that source."];
+        push({
+          role: "pau",
+          paras: [...lines, followUp(after)],
+          skip: "sources",
+        });
         return;
       }
 
@@ -573,7 +590,48 @@ export function PauPauConfirm({
 
   async function uploadSource(file: File | undefined) {
     if (!file) return;
+    if (file.size > INTAKE_SOURCE_PDF_MAX_BYTES) {
+      push({ role: "pau", paras: [INTAKE_SOURCE_PDF_TOO_LARGE_LINE] });
+      return;
+    }
     setBusy(true);
+    const titleFromFile =
+    file.name.replace(/\.pdf$/i, "").slice(0, 300) || "Uploaded source";
+    const linkUrl = pendingPdfUrl.current;
+    if (linkUrl && file.name.toLowerCase().endsWith(".pdf")) {
+      try {
+        const pdfBase64 = await fileBase64(file);
+        const sc = (await fetch(`/api/papers/${paperId}/assignment/readings`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "upload_pdf",
+            url: linkUrl,
+            title: titleFromFile,
+            pdfBase64,
+          }),
+        })
+          .then((res) => res.json())
+          .catch(() => null)) as { paras?: string[] } | null;
+        pendingPdfUrl.current = null;
+        await addReading({
+          url: linkUrl,
+          title: titleFromFile,
+          notes: `Uploaded PDF: ${file.name}`,
+          origin: "manual",
+        });
+        setBusy(false);
+        const after = new Set(dismissed).add("sources");
+        push({
+          role: "pau",
+          paras: [...(sc?.paras ?? [`Nice, I've got ${file.name}.`]), followUp(after)],
+          skip: "sources",
+        });
+        return;
+      } catch {
+        /* fall through to generic upload */
+      }
+    }
     // Title from the file's own first line; the student's file name otherwise.
     const read = await extractFileText(paperId, file).catch(() => null);
     const firstLine = read && read.ok ? read.text.split(/\n/).map((l) => l.trim()).find((l) => l.length >= 6) : null;
@@ -585,7 +643,7 @@ export function PauPauConfirm({
         body: JSON.stringify({ action: "reading", title: (firstLine ?? file.name).slice(0, 120), text: read.text.slice(0, 200_000) }),
       }).catch(() => undefined);
     }
-    addReading({
+    await addReading({
       title: (firstLine && firstLine.length <= 140 ? firstLine : file.name).slice(0, 300),
       notes: `Uploaded file: ${file.name}`,
       origin: "manual",
@@ -621,7 +679,7 @@ export function PauPauConfirm({
             {i === lastPau ? (
               <>
                 {ask === "sources" && confirmLabel !== BEGIN_COACHING ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1" data-intake-source-check>
                     <DsButton
                       type="button"
                       size="sm"
