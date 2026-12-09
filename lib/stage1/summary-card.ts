@@ -5,6 +5,7 @@
  * SOP: coaching only, never generate submission text.
  */
 import type { AssignmentRequirements, CitationStyle, LengthValue } from "@/lib/assignment/schema";
+import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
 import { assignmentSectionsFromRequirements, type PaperSectionPlan } from "@/lib/stage1/assignment-sections";
 
 export const SUMMARY_CARD_EYEBROW = "Here's what we found";
@@ -82,7 +83,9 @@ export function stripSummaryListMarker(text: string): string {
 export function summaryCardFacts(req: AssignmentRequirements, sheetText = "", namedSections?: string[] | null): SummaryCardFacts {
   const topic = req.topic.value?.trim();
   const prompt = req.promptQuestion.value?.trim();
+  const fromSheet = paperTitleFromAssignmentSheet(sheetText, topic || prompt || "");
   const picked =
+    fromSheet ||
     (topic && stripSummaryListMarker(topic)) ||
     (prompt && stripSummaryListMarker(prompt)) ||
     "";

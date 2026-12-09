@@ -7,7 +7,7 @@ import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { resolveReaderMode } from "@/lib/auth/reader-mode";
 import { clearDemoSession, getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
-import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
+import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { coerceDueDate } from "@/lib/papers/funding";
 import { logSessionEvent } from "@/lib/session-events";
@@ -59,10 +59,27 @@ export async function POST(request: Request, ctx: Ctx) {
     );
   }
 
+  let assignmentSheetText = "";
+  if (hasSupabaseConfig()) {
+    const supabaseForSheet = await createClient();
+    const {
+      data: { user: sheetUser },
+    } = await supabaseForSheet.auth.getUser();
+    if (sheetUser) {
+      const { data: asgRow } = await supabaseForSheet
+        .from("assignments")
+        .select("raw_text")
+        .eq("paper_id", paperId)
+        .eq("user_id", sheetUser.id)
+        .maybeSingle();
+      assignmentSheetText = asgRow?.raw_text ?? "";
+    }
+  }
+
+  const topicRaw = requirements.topic.value || requirements.promptQuestion.value || "";
+  const derivedTitle = paperTitleFromAssignmentSheet(assignmentSheetText, topicRaw) || null;
   const paperPatch = {
-    title:
-      derivedPaperTitle(requirements.topic.value || requirements.promptQuestion.value || "") ||
-      null,
+    title: derivedTitle,
     course: requirements.course.value,
     due_date: coerceDueDate(requirements.dueDate.value),
     required_length: formatLengthLabel(requirements.length.value),

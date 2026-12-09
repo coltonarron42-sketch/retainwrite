@@ -394,12 +394,17 @@ export function formattingChoicesReplay(stored: FlowFormattingResult | null | un
   const choices = stored?.studentFormattingChoices;
   if (!choices) return {};
   const heading = choices.headingDetails;
+  const fromPaper = stored?.paper;
+  const mergedHeading = {
+    studentName: heading?.studentName?.trim() || fromPaper?.studentName?.trim() || undefined,
+    instructorName: heading?.instructorName?.trim() || fromPaper?.instructorName?.trim() || undefined,
+    due: heading?.due?.trim() || fromPaper?.due?.trim() || undefined,
+  };
   const hasHeading =
-    heading &&
-    (heading.studentName?.trim() || heading.instructorName?.trim() || heading.due?.trim());
+    mergedHeading.studentName || mergedHeading.instructorName || mergedHeading.due;
   return {
     citationOverrides: choices.uncertainPicks?.length ? choices.uncertainPicks : undefined,
-    headingDetailPatches: hasHeading ? heading : undefined,
+    headingDetailPatches: hasHeading ? mergedHeading : undefined,
   };
 }
 
@@ -466,7 +471,7 @@ function buildHonestFormatSummary(paper: StudentPaper, style: string, insertedCo
     lines.push("APA running head in the Word header on each page.");
     lines.push("APA running head top left and page number top right in the PDF.");
   } else if (paper.pageNumbers) {
-    lines.push("Page numbers in the Word header (top right).");
+    lines.push("Page numbers in the Word header and PDF (top right).");
   }
   if (paper.doubleSpaced && paper.timesNewRoman && paper.fontSizePt === 12) {
     lines.push("Times New Roman 12 pt and double spacing.");

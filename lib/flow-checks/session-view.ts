@@ -34,6 +34,10 @@ export function clientFormattingSummary(result: FlowFormattingResult): ClientFor
     ]),
   ];
   const mla = (result.paper.citationStyle ?? "").toUpperCase().includes("MLA");
+  const savedHeading = result.studentFormattingChoices?.headingDetails;
+  const studentName = savedHeading?.studentName?.trim() || result.paper.studentName?.trim() || "";
+  const instructorName = savedHeading?.instructorName?.trim() || result.paper.instructorName?.trim() || "";
+  const due = savedHeading?.due?.trim() || result.paper.due?.trim() || "";
   return {
     missingDetails: result.missingDetails,
     insertedCount: result.insertedCitations.length,
@@ -42,15 +46,15 @@ export function clientFormattingSummary(result: FlowFormattingResult): ClientFor
     readingTitles,
     mlaHeadingGaps: mla
       ? {
-          name: !result.paper.studentName?.trim(),
-          instructor: !result.paper.instructorName?.trim(),
-          date: !result.paper.due?.trim(),
+          name: !studentName,
+          instructor: !instructorName,
+          date: !due,
         }
       : undefined,
     headingDetails: {
-      studentName: result.paper.studentName ?? "",
-      instructorName: result.paper.instructorName ?? "",
-      due: result.paper.due ?? "",
+      studentName,
+      instructorName,
+      due,
       course: result.paper.course ?? "",
     },
   };
@@ -91,10 +95,7 @@ export function buildFlowSessionView(input: {
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
   if (phase === "formatting_result") {
-    const applied = input.formatting?.formatSummary?.length
-      ? input.formatting.formatSummary.join(" ")
-      : "Formatted paper is ready to download.";
-    base.message = applied;
+    base.message = "Formatted paper is ready to download.";
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);
