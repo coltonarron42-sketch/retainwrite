@@ -28,7 +28,7 @@ describe("intake per-source PDF upload UI", () => {
     expect(perSource).toContain('Upload PDF for "');
     const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     expect(confirm).toContain("IntakeSourcePdfUploads");
-    expect(confirm).toMatch(/confirmLabel !== BEGIN_COACHING[\s\S]*IntakeSourcePdfUploads/);
+    expect(confirm).toMatch(/IntakeSourcePdfUploads entries=\{intakeSourceChecks\}/);
     expect(confirm).toMatch(/ask === "sources"[\s\S]*data-generic-source-upload[\s\S]*Upload a source PDF/);
     expect(confirm).toContain("extractFileText");
     expect(confirm).toContain('action: "reading"');

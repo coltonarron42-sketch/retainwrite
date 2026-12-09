@@ -1,6 +1,7 @@
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import { cleanCapturedAuthor, cleanCapturedTitle } from "@/lib/stage1/author-cleanup";
 import { linkIn } from "@/lib/stage1/confirm-reply";
+import { isRejectedIntakeSourceLabel } from "@/lib/intake/source-check-label";
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
 
@@ -148,13 +149,17 @@ function parseOneSourceLine(line: string): ProvidedReading | null {
     };
   }
   if (url && withoutUrls.length >= 4) {
-    return {
-      title: stripQuotes(withoutUrls.slice(0, 180)),
-      url,
-      extraUrls: urls.slice(1),
-      notes: withoutUrls,
-      origin: "manual",
-    };
+    const candidate = stripQuotes(withoutUrls.slice(0, 180));
+    if (!isRejectedIntakeSourceLabel(candidate)) {
+      return {
+        title: cleanCapturedTitle(candidate) ?? candidate,
+        url,
+        extraUrls: urls.slice(1),
+        notes: withoutUrls,
+        origin: "manual",
+      };
+    }
+    return { url, extraUrls: urls.slice(1), origin: "manual" };
   }
   if (url) return { url, origin: "manual" };
   return null;
@@ -173,7 +178,7 @@ export function splitSourceChunks(text: string): string[] {
 
   const oneLine = normalized.replace(/\s+/g, " ").trim();
   const conversational = oneLine
-    .replace(/^(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are)\s*:?\s*/i, "")
+    .replace(/^(?:my sources?(?:\s+are)?|our sources?(?:\s+are)?|the readings are|i read these sources?)\s*:?\s*/i, "")
     .replace(/[.!?]+$/, "")
     .trim();
   const base = conversational.length >= 8 ? conversational : oneLine;
@@ -224,7 +229,12 @@ export function readingsFromSourcesMessage(text: string): ProvidedReading[] {
     const u = linkIn(text)!;
     const rest = text.replace(u, "").trim();
     if (chunkLooksLikeSource(rest) || /by\s+[A-Z]/i.test(rest)) {
-      out.push(rest.length >= 4 ? { title: rest.slice(0, 160), url: u, origin: "manual" } : { url: u, origin: "manual" });
+      const title = rest.slice(0, 160);
+      if (rest.length >= 4 && !isRejectedIntakeSourceLabel(title)) {
+        out.push({ title, url: u, origin: "manual" });
+      } else {
+        out.push({ url: u, origin: "manual" });
+      }
     }
   }
   return out;

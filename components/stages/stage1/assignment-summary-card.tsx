@@ -15,12 +15,14 @@ import {
   summaryCardFacts,
 } from "@/lib/stage1/summary-card";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import type { IntakeSourceCheckEntry } from "@/lib/intake/source-check-types";
 
 type Props = {
   requirements: AssignmentRequirements;
   sheetText?: string;
   /** Sections the student named in chat, when the sheet left Sections blank. */
   namedSections?: string[] | null;
+  intakeSourceChecks?: IntakeSourceCheckEntry[];
   onConfirm: () => void;
   confirming?: boolean;
   confirmLabel?: string;
@@ -30,11 +32,12 @@ export function AssignmentSummaryCard({
   requirements,
   sheetText,
   namedSections,
+  intakeSourceChecks,
   onConfirm,
   confirming,
   confirmLabel = BEGIN_COACHING,
 }: Props) {
-  const facts = summaryCardFacts(requirements, sheetText ?? "", namedSections);
+  const facts = summaryCardFacts(requirements, sheetText ?? "", namedSections, intakeSourceChecks);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = btn.current;

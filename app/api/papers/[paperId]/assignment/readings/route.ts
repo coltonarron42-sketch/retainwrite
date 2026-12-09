@@ -8,6 +8,11 @@ import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
 import { intakeSourceCheckParas } from "@/lib/intake/source-check-copy";
 import { INTAKE_SOURCE_PDF_BASE64_MAX_CHARS } from "@/lib/intake/source-check-upload";
 import { runIntakeSourceCheckForUrl, runIntakeSourceChecksInParallel } from "@/lib/intake/source-check";
+import {
+  applySourceCheckTitlesToReadings,
+  entriesFromResults,
+  intakeSourceChecksByUrl,
+} from "@/lib/intake/reading-source-check-sync";
 import { loadIntakeSourcePersistState, persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
 import { createClient } from "@/lib/supabase/server";
 
@@ -150,9 +155,25 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   const requirements = row.requirements as Record<string, unknown>;
+  const urlRows = body.readings
+    .map((r) => {
+      const url = publicUrlFromReading(r);
+      return url ? { url } : null;
+    })
+    .filter((row): row is { url: string } => Boolean(row));
+  const priorChecks = await loadIntakeSourcePersistState(who.supabase, paperId, who.userId);
+  let sourceChecks: Awaited<ReturnType<typeof runIntakeSourceChecksInParallel>> = [];
+  if (urlRows.length) {
+    sourceChecks = await runIntakeSourceChecksInParallel(urlRows);
+  }
+  const checksByUrl = {
+    ...intakeSourceChecksByUrl(priorChecks.checks),
+    ...entriesFromResults(sourceChecks),
+  };
+  const readingsToSave = applySourceCheckTitlesToReadings(body.readings, checksByUrl);
   const field = {
     ...((requirements.providedReadings as Record<string, unknown> | undefined) ?? {}),
-    value: body.readings,
+    value: readingsToSave,
     confidence: 1,
     source: "student_entered",
     confirmed: true,
@@ -166,21 +187,13 @@ export async function POST(request: Request, ctx: Ctx) {
     console.error("[readings] save failed", { code: error.code });
     return NextResponse.json({ error: "Couldn't save that source." }, { status: 500 });
   }
-
-  const urlRows = body.readings
-    .map((r) => {
-      const url = publicUrlFromReading(r);
-      return url ? { url } : null;
-    })
-    .filter((row): row is { url: string } => Boolean(row));
-  let sourceChecks: Awaited<ReturnType<typeof runIntakeSourceChecksInParallel>> = [];
-  if (urlRows.length) {
-    sourceChecks = await runIntakeSourceChecksInParallel(urlRows);
+  if (sourceChecks.length) {
     await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: sourceChecks });
   }
   return NextResponse.json({
     ok: true,
     saved: true,
+    readings: readingsToSave,
     sourceChecks: sourceChecks.map((r) => r.entry),
     paras: intakeSourceCheckParas(sourceChecks.map((r) => r.entry)),
   });
