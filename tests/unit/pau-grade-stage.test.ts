@@ -86,11 +86,11 @@ describe("Pau grade #259", () => {
     expect(readFileSync("lib/papers/load.ts", "utf8")).toContain("latest_grade_percent");
   });
 
-  it("7) flow checks grade action routes to Pau grade", () => {
+  it("7) Pau grade page is reachable; flow checks no longer auto-routes grade", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
-    expect(advance).toContain("PAU_GRADE_SCREEN");
-    expect(advance).toContain("/pau-grade");
+    expect(advance).not.toMatch(/action === "grade"/);
     expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
     expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).not.toContain("placeholder");
+    expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("citationAudit");
   });
 });
