@@ -9,10 +9,14 @@ export function isJunkPdfDocumentTitle(title: string | null | undefined): boolea
   return false;
 }
 
+/** Filename stem for generic uploads: strip extension, underscores → spaces, preserve casing. */
+export function genericUploadFilenameStem(fileName: string): string {
+  const stem = fileName.replace(/\.[^.]+$/i, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return stem || fileName.replace(/\s+/g, " ").trim();
+}
+
 export function titleFromGenericSourceUpload(file: File, extracted: Extract<ClientExtractResult, { ok: true }>): string {
   const fromMeta = extracted.documentTitle?.replace(/\s+/g, " ").trim();
   if (fromMeta && !isJunkPdfDocumentTitle(fromMeta)) return fromMeta.slice(0, 300);
-  const base = file.name.replace(/\.pdf$/i, "").replace(/\s+/g, " ").trim();
-  const picked = base || file.name.replace(/\.pdf$/i, "").trim() || file.name;
-  return picked.slice(0, 300);
+  return genericUploadFilenameStem(file.name).slice(0, 300);
 }

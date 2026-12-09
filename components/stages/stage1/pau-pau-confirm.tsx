@@ -52,7 +52,8 @@ import {
   applySourceCheckTitlesToReadings,
   pickStrongerIntakeSourceCheckEntry,
 } from "@/lib/intake/reading-source-check-sync";
-import { titleFromGenericSourceUpload } from "@/lib/stage1/generic-source-upload-title";
+import { sourceDisplayTitle } from "@/lib/intake/source-check-label";
+import { genericUploadFilenameStem, titleFromGenericSourceUpload } from "@/lib/stage1/generic-source-upload-title";
 import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import { IntakeSourcePdfUploads } from "@/components/stages/stage1/intake-source-pdf-uploads";
@@ -647,7 +648,13 @@ export function PauPauConfirm({
     setBusy(true);
     const read = await extractFileText(paperId, file).catch(() => null);
     const uploadTitle =
-      read && read.ok ? titleFromGenericSourceUpload(file, read) : file.name.replace(/\.pdf$/i, "").trim() || file.name;
+      read && read.ok
+        ? sourceDisplayTitle({
+            title: titleFromGenericSourceUpload(file, read),
+            uploadFileName: file.name,
+            uploadDocumentTitle: read.documentTitle,
+          })
+        : genericUploadFilenameStem(file.name) || file.name;
     // The reading's text is what Pau summarizes when they haven't read it (north star B).
     if (read && read.ok && read.text.trim()) {
       void fetch(`/api/papers/${paperId}/intake/brief`, {

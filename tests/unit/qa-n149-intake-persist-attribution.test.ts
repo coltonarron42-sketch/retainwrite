@@ -72,6 +72,12 @@ describe("QA n=149 upload persistence and UI", () => {
       { ok: true, kind: "pdf", text: "First sentence should not become title.", method: "pdf_text" },
     );
     expect(fromName).toBe("my-source");
+    expect(
+      titleFromGenericSourceUpload(
+        new File(["x"], "Qa149_long.pdf", { type: "application/pdf" }),
+        { ok: true, kind: "pdf", text: "body", method: "pdf_text" },
+      ),
+    ).toBe("Qa149 long");
     const fromUntitled = titleFromGenericSourceUpload(
       new File(["x"], "real-source.pdf", { type: "application/pdf" }),
       { ok: true, kind: "pdf", text: "body", method: "pdf_text", documentTitle: "Microsoft Word - Draft" },

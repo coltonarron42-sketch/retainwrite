@@ -4,8 +4,12 @@ import {
   isCitationInterstitialTitle,
   scholarlyArticleTitleOrNull,
 } from "@/lib/flow-checks/citation-interstitial-title";
-import { messageHasSourceCue } from "@/lib/stage1/source-capture";
 import { SOURCE_TEXT_URL_PREFIX } from "@/lib/intake/source-text-storage";
+import {
+  genericUploadFilenameStem,
+  isJunkPdfDocumentTitle,
+} from "@/lib/stage1/generic-source-upload-title";
+import { messageHasSourceCue } from "@/lib/stage1/source-capture";
 
 /** Readable host + short path (never the student's chat text). */
 export function hostPathLabelForUrl(url: string): string {
@@ -85,6 +89,38 @@ function tidyDisplayPunctuation(title: string): string {
   return title.replace(/\.+$/g, "").trim();
 }
 
+function titleMatchesGenericUploadFilename(title: string, fileName: string): boolean {
+  const stem = genericUploadFilenameStem(fileName);
+  const normalized = genericUploadFilenameStem(title);
+  if (normalized && stem && normalized === stem) return true;
+  const rawStem = fileName.replace(/\.[^.]+$/i, "").trim();
+  return Boolean(rawStem && title.trim() === rawStem);
+}
+
+function looksLikeGenericUploadFilenameTitle(title: string, fileName?: string | null): boolean {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  if (fileName && titleMatchesGenericUploadFilename(t, fileName)) return true;
+  if (isHostOrUrlLabel(t)) return false;
+  if (isRejectedIntakeSourceLabel(t)) return false;
+  if (t.includes("_")) return true;
+  const literal = genericUploadFilenameStem(t);
+  if (
+    literal === t &&
+    /\d/.test(t) &&
+    !/[.!?]/.test(t) &&
+    t.split(/\s+/).length <= 4 &&
+    !/\b(?:of|the|and|for|with|from|about|studies|research|ethical|ethics)\b/i.test(t)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function genericUploadLiteralDisplayTitle(title: string): string {
+  return tidyDisplayPunctuation(genericUploadFilenameStem(title));
+}
+
 /**
  * Shared display title for the nudge, Saved sources, Flow flags, and the formatting dropdown.
  * Prefers a scholarly source-check title. Keeps a trailing ? or !. Does not add a period.
@@ -93,10 +129,33 @@ export function sourceDisplayTitle(input: {
   title?: string | null;
   url?: string | null;
   cacheTitle?: string | null;
+  /** When the saved title came from a generic file upload (filename stem). */
+  uploadFileName?: string | null;
+  uploadDocumentTitle?: string | null;
 }): string {
   const title = input.title?.replace(/\s+/g, " ").trim() ?? "";
   const cache = input.cacheTitle?.replace(/\s+/g, " ").trim() ?? "";
   const url = input.url?.trim() || null;
+  const uploadFileName = input.uploadFileName?.trim() || null;
+
+  if (
+    uploadFileName &&
+    title &&
+    looksLikeGenericUploadFilenameTitle(title, uploadFileName)
+  ) {
+    const doc =
+      input.uploadDocumentTitle?.replace(/\s+/g, " ").trim() ||
+      (cache && !isJunkPdfDocumentTitle(cache) ? cache : "");
+    if (doc && !isJunkPdfDocumentTitle(doc)) {
+      const scholarly = scholarlyArticleTitleOrNull(doc);
+      if (scholarly) return properCaseIfAllLowercase(tidyDisplayPunctuation(scholarly));
+      return tidyDisplayPunctuation(doc);
+    }
+    return genericUploadLiteralDisplayTitle(title || uploadFileName);
+  }
+  if (title && looksLikeGenericUploadFilenameTitle(title)) {
+    return genericUploadLiteralDisplayTitle(title);
+  }
   const cacheScholarly =
     cache && !isRejectedIntakeSourceLabel(cache) && !isHostOrUrlLabel(cache, url) && cache !== (url ?? "")
       ? scholarlyArticleTitleOrNull(cache)
