@@ -57,9 +57,10 @@ describe("QA n=137 live source fetch (optional)", () => {
   it("loads real bodies for Cadesky + La Vaque URLs when RUN_LIVE_SOURCE_FETCH=1", async () => {
     if (process.env.RUN_LIVE_SOURCE_FETCH !== "1") return;
     const { loadSourceTextForUrl } = await import("@/lib/flow-checks/source-text-loader");
-    const cadesky = await loadSourceTextForUrl("https://mjm.mcgill.ca/article/view/764", { timeoutMs: 20_000 });
+    const cadesky = await loadSourceTextForUrl("https://mjm.mcgill.ca/article/view/764", { timeoutMs: 45_000 });
     const lavaque = await loadSourceTextForUrl("https://pubmed.ncbi.nlm.nih.gov/11387859/", { timeoutMs: 15_000 });
-    expect(cadesky).toMatch(/fluoxetine|placebo/i);
+    expect(cadesky).toMatch(/Although the general use of placebos/i);
+    expect(cadesky).toMatch(/fluoxetine|autonomy/i);
     expect(lavaque).toMatch(/suicide|placebo|fluoxetine/i);
   });
 });

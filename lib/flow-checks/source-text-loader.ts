@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
+import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
 
 const MAX_BYTES = 120_000;
 const DEFAULT_TIMEOUT_MS = 8_000;
@@ -37,20 +38,37 @@ export function isOjsArticleViewUrl(url: string): boolean {
   }
 }
 
-/** First PDF/galley href on an OJS article landing page. */
-export function ojsPdfHrefFromHtml(html: string, pageUrl: string): string | null {
-  const patterns = [
-    /href="([^"]*\/article\/view\/\d+\/\d+\/pdf)"/i,
-    /href="([^"]*\/article\/download\/\d+\/\d+\/\d+)"/i,
-    /href="([^"]*\/article\/view\/\d+\/\d+)"/i,
-  ];
-  for (const re of patterns) {
-    const m = html.match(re);
-    if (!m?.[1]) continue;
+function hrefFromHtml(html: string, pageUrl: string, pattern: RegExp): string | null {
+  const m = html.match(pattern);
+  if (!m?.[1]) return null;
+  try {
+    return new URL(m[1], pageUrl).href;
+  } catch {
+    return null;
+  }
+}
+
+/** First galley or PDF href on an OJS article landing page. */
+export function ojsGalleyHrefFromLanding(html: string, pageUrl: string): string | null {
+  return (
+    hrefFromHtml(html, pageUrl, /href="([^"]*\/article\/view\/\d+\/\d+\/pdf)"/i) ??
+    hrefFromHtml(html, pageUrl, /href="([^"]*\/article\/download\/\d+\/\d+\/\d+)"/i) ??
+    hrefFromHtml(html, pageUrl, /href="([^"]*\/article\/view\/\d+\/\d+)"/i)
+  );
+}
+
+/** PDF download URL inside an OJS HTML galley (pdf.js viewer). */
+export function ojsPdfUrlFromGalleyHtml(html: string, galleyUrl: string): string | null {
+  const download =
+    hrefFromHtml(html, galleyUrl, /href="([^"]*\/article\/download\/\d+\/\d+\/\d+)"/i) ??
+    hrefFromHtml(html, galleyUrl, /href='([^']*\/article\/download\/\d+\/\d+\/\d+)'/i);
+  if (download) return download;
+  const fileParam = html.match(/[?&]file=([^"'&\s]+)/i)?.[1];
+  if (fileParam) {
     try {
-      return new URL(m[1], pageUrl).href;
+      return new URL(decodeURIComponent(fileParam), galleyUrl).href;
     } catch {
-      continue;
+      /* ignore */
     }
   }
   return null;
@@ -78,11 +96,7 @@ export async function fetchPubMedAbstract(
   }
 }
 
-async function fetchBinaryAsText(
-  url: string,
-  fetchImpl: FetchImpl,
-  timeoutMs: number,
-): Promise<string | null> {
+async function fetchBytes(url: string, fetchImpl: FetchImpl, timeoutMs: number): Promise<Uint8Array | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -94,38 +108,59 @@ async function fetchBinaryAsText(
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     const slice = buf.byteLength > MAX_BYTES ? buf.slice(0, MAX_BYTES) : buf;
-    const bytes = new Uint8Array(slice);
-    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
-      return await extractPdfText(bytes);
-    }
-    const text = new TextDecoder("utf-8", { fatal: false }).decode(slice);
-    return normalizeBody(stripHtml(text) || text);
+    return new Uint8Array(slice);
   } catch {
     return null;
   }
 }
 
-async function extractPdfText(bytes: Uint8Array): Promise<string | null> {
-  try {
-    const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-    const doc = await pdfjs.getDocument({ data: bytes }).promise;
-    const parts: string[] = [];
-    const limit = Math.min(doc.numPages, 18);
-    for (let pageNum = 1; pageNum <= limit; pageNum += 1) {
-      const page = await doc.getPage(pageNum);
-      const content = await page.getTextContent();
-      const line = content.items
-        .map((item) => ("str" in item ? String(item.str) : ""))
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (line) parts.push(line);
-    }
-    return normalizeBody(parts.join(" "));
-  } catch {
-    return null;
+function isPdfBytes(bytes: Uint8Array): boolean {
+  return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+}
+
+async function textFromFetchedBytes(bytes: Uint8Array): Promise<string | null> {
+  if (isPdfBytes(bytes)) {
+    const extracted = await extractPdfTextServer(bytes);
+    return normalizeBody(extracted);
   }
+  const html = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  return normalizeBody(stripHtml(html));
+}
+
+async function fetchDocumentText(
+  url: string,
+  fetchImpl: FetchImpl,
+  timeoutMs: number,
+): Promise<string | null> {
+  const bytes = await fetchBytes(url, fetchImpl, timeoutMs);
+  if (!bytes) return null;
+  return textFromFetchedBytes(bytes);
+}
+
+async function loadOjsArticleViaGalley(
+  landingHtml: string,
+  landingUrl: string,
+  fetchImpl: FetchImpl,
+  timeoutMs: number,
+): Promise<string | null> {
+  const galleyHref = ojsGalleyHrefFromLanding(landingHtml, landingUrl);
+  if (!galleyHref) return null;
+
+  const galleyBytes = await fetchBytes(galleyHref, fetchImpl, timeoutMs);
+  if (!galleyBytes) return null;
+
+  if (isPdfBytes(galleyBytes)) {
+    return normalizeBody(await extractPdfTextServer(galleyBytes));
+  }
+
+  const galleyHtml = new TextDecoder("utf-8", { fatal: false }).decode(galleyBytes);
+  const pdfUrl = ojsPdfUrlFromGalleyHtml(galleyHtml, galleyHref);
+  if (pdfUrl) {
+    const pdfText = await fetchDocumentText(pdfUrl, fetchImpl, timeoutMs);
+    if (pdfText) return pdfText;
+  }
+
+  return normalizeBody(stripHtml(galleyHtml));
 }
 
 export async function fetchHtmlPage(
@@ -165,12 +200,11 @@ export async function loadSourceTextForUrl(
   }
   const page = await fetchHtmlPage(url, fetchImpl, timeoutMs);
   if (!page) return null;
-  if (isOjsArticleViewUrl(url) || isOjsArticleViewUrl(page.finalUrl)) {
-    const pdfHref = ojsPdfHrefFromHtml(page.html, page.finalUrl);
-    if (pdfHref) {
-      const pdfText = await fetchBinaryAsText(pdfHref, fetchImpl, timeoutMs);
-      if (pdfText) return pdfText;
-    }
+  const ojs = isOjsArticleViewUrl(url) || isOjsArticleViewUrl(page.finalUrl);
+  if (ojs) {
+    const fromGalley = await loadOjsArticleViaGalley(page.html, page.finalUrl, fetchImpl, timeoutMs);
+    if (fromGalley) return fromGalley;
+    return null;
   }
   return normalizeBody(stripHtml(page.html));
 }

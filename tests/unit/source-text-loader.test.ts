@@ -4,12 +4,14 @@ import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
 import {
   fetchPubMedAbstract,
   loadSourceTextForUrl,
-  ojsPdfHrefFromHtml,
+  ojsGalleyHrefFromLanding,
+  ojsPdfUrlFromGalleyHtml,
   pubmedIdFromUrl,
 } from "@/lib/flow-checks/source-text-loader";
 import { loadSourceTextsForReadings } from "@/lib/flow-checks/source-text";
 
 const cadeskyLanding = readFileSync("tests/fixtures/qa-n137/cadesky_ojs_landing.html", "utf8");
+const cadeskyGalleyViewer = readFileSync("tests/fixtures/qa-n137/cadesky_ojs_galley_viewer.html", "utf8");
 const pubmedWall = readFileSync("tests/fixtures/qa-n137/pubmed_cookie_wall.html", "utf8");
 const laVaqueAbstract = readFileSync("tests/fixtures/qa-n137/la_vaque_efetch_abstract.txt", "utf8");
 const cadeskyArticle = readFileSync("tests/fixtures/qa-prod-cit128/sources/cadesky_2001_mjm.txt", "utf8");
@@ -24,10 +26,13 @@ describe("source text quality", () => {
 });
 
 describe("source text loader", () => {
-  it("finds OJS PDF href on article view pages", () => {
-    const html = `${cadeskyLanding}<a href="/article/view/764/921/pdf">PDF</a>`;
-    expect(ojsPdfHrefFromHtml(html, "https://mjm.mcgill.ca/article/view/764")).toBe(
-      "https://mjm.mcgill.ca/article/view/764/921/pdf",
+  it("finds galley href on article view pages and PDF download inside the viewer", () => {
+    const html = `${cadeskyLanding}<a href="/article/view/764/557">Full text</a>`;
+    expect(ojsGalleyHrefFromLanding(html, "https://mjm.mcgill.ca/article/view/764")).toBe(
+      "https://mjm.mcgill.ca/article/view/764/557",
+    );
+    expect(ojsPdfUrlFromGalleyHtml(cadeskyGalleyViewer, "https://mjm.mcgill.ca/article/view/764/557")).toBe(
+      "https://mjm.mcgill.ca/article/download/764/557/2400",
     );
   });
 
@@ -47,20 +52,29 @@ describe("source text loader", () => {
     expect(await fetchPubMedAbstract("11387859", fetchImpl)).toMatch(/placebo/i);
   });
 
-  it("follows OJS PDF link when landing HTML is junk", async () => {
-    const pdfBytes = new TextEncoder().encode("%PDF-1.4\n"); // force HTML fallback in test via strip
+  it("follows galley viewer to article/download when landing HTML is junk", async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo) => {
       const url = String(input);
-      if (url.includes("/article/view/764/921/pdf")) {
+      if (url.includes("/article/download/764/557/2400")) {
         return new Response(cadeskyArticle, { status: 200, headers: { "content-type": "text/plain" } });
       }
-      return new Response(`${cadeskyLanding}<a href="/article/view/764/921/pdf">PDF</a>`, { status: 200 });
+      if (url.includes("/article/view/764/557")) {
+        return new Response(cadeskyGalleyViewer, { status: 200 });
+      }
+      return new Response(`${cadeskyLanding}<a href="/article/view/764/557">Full text</a>`, { status: 200 });
     }) as typeof fetch;
     const text = await loadSourceTextForUrl("https://mjm.mcgill.ca/article/view/764", { fetchImpl });
     expect(text).toMatch(/fluoxetine/i);
     expect(text).toMatch(/autonomy/i);
     expect(isLowQualitySourceText(text!)).toBe(false);
-    void pdfBytes;
+  });
+
+  it("does not return OJS landing chrome when the PDF chain fails", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(`${cadeskyLanding}<a href="/article/view/764/557">Full text</a>`, { status: 200 }),
+    ) as typeof fetch;
+    const text = await loadSourceTextForUrl("https://mjm.mcgill.ca/article/view/764", { fetchImpl });
+    expect(text).toBeNull();
   });
 
   it("replaces bad cache entries on next load", async () => {
