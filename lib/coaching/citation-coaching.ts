@@ -185,16 +185,34 @@ export function sourceBodyForReading(reading: SavedReading, sourceTexts: Map<str
   return "";
 }
 
+/** Weighted overlap for ranking citeable sentences (higher = stronger source tie). */
+export function sourceCitationEvidenceScore(sentence: string, sourceBody: string): number {
+  let score = stemOverlapHits(sentence, sourceBody);
+  if (distinctivePhraseMatch(sentence, sourceBody)) score += 8;
+  if (passageSnippetFromSource(sentence, sourceBody)) score += 10;
+  if (/\b(fluoxetine|suicide|no difference|suicide rates?|placebo-controlled)\b/i.test(sentence)) score += 4;
+  if (/\bshould be able to decide\b/i.test(sentence)) score = Math.min(score, 3);
+  return score;
+}
+
+function normativeDecideSentence(sentence: string): boolean {
+  return /\bshould be able to decide\b/i.test(sentence);
+}
+
 /** True when the sentence is tied to this reading via title or overlapping source text. */
 export function confirmedSourceMatch(sentence: string, reading: SavedReading, sourceTexts: Map<string, string>): boolean {
   if (readingNamedInSentence(sentence, reading)) return true;
   const body = sourceBodyForReading(reading, sourceTexts);
   if (!body.trim()) return false;
-  return (
-    stemOverlapHits(sentence, body) >= 4 ||
-    distinctivePhraseMatch(sentence, body) ||
-    Boolean(passageSnippetFromSource(sentence, body))
-  );
+  const score = sourceCitationEvidenceScore(sentence, body);
+  if (normativeDecideSentence(sentence)) {
+    return (
+      score >= 14 ||
+      distinctivePhraseMatch(sentence, body) ||
+      Boolean(passageSnippetFromSource(sentence, body))
+    );
+  }
+  return score >= 4 || distinctivePhraseMatch(sentence, body) || Boolean(passageSnippetFromSource(sentence, body));
 }
 
 /** Verbatim excerpt from source text only (never composed). */

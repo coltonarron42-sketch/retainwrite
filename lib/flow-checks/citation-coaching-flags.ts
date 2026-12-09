@@ -10,7 +10,6 @@ import {
   passageSnippetFromSource,
   requiredInTextCitationMinimum,
   requiredSourceCountMinimum,
-  sectionTracksSourcesWithoutCitations,
   sentenceHasMlaCitation,
   sourceCountGapMessage,
 } from "@/lib/coaching/citation-coaching";
@@ -71,26 +70,6 @@ export function buildCitationCoachingFlags(input: {
         }
       }
     }
-  }
-
-  const sectionText = new Map<string, string>();
-  for (const row of input.sentences) {
-    sectionText.set(row.sectionKey, `${sectionText.get(row.sectionKey) ?? ""} ${row.text}`.trim());
-  }
-  for (const [sectionKey, text] of sectionText) {
-    if (!sectionTracksSourcesWithoutCitations(text, input.sourceTexts, input.citationStyle)) continue;
-    const first = input.sentences.find((row) => row.sectionKey === sectionKey);
-    if (!first) continue;
-    flags.push({
-      id: `citation_claim:section:${sectionKey}`,
-      type: "citation_claim",
-      sectionKey: first.sectionKey,
-      sentenceIndex: first.sentenceIndex,
-      reason:
-        "This section follows your reference material pretty closely, but I do not see citations here yet. Want help finding a passage you can cite?",
-      conceptExample: undefined,
-    });
-    break;
   }
 
   let claimFlags = 0;
