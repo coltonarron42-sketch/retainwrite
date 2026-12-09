@@ -43,9 +43,9 @@ describe("QA n=150 P3 polish", () => {
     expect(claims.length).toBeLessThanOrEqual(1);
   });
 
-  it("clears drafting citation nudge when a saved sentence already has a citation", () => {
+  it("clears drafting citation nudge when the next sentence starts in the draft box", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(stage).toMatch(/sentenceHasParentheticalCitation\(commitSentence\)/);
+    expect(stage).toMatch(/if \(!citationNudge \|\| !draft\.trim\(\)\) return/);
     expect(stage).toMatch(/setCitationNudge\(null\)[\s\S]*setCitationCoachTarget\(null\)/);
   });
 

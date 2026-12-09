@@ -1,7 +1,7 @@
 import "server-only";
 
 import { buildCitationCoachingFlags } from "@/lib/flow-checks/citation-coaching-flags";
-import { orderFlowFlags } from "@/lib/flow-checks/progress";
+import { dedupeFlowFlags, orderFlowFlags } from "@/lib/flow-checks/progress";
 import type { FlowAnalysis, LocatedSentence } from "@/lib/flow-checks/types";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { readingsFromRequirements } from "@/lib/server/flow-checks/run-formatting";
@@ -47,6 +47,6 @@ export async function attachCitationCoachingToAnalysis(input: {
     seenCitationFlagIds.add(flag.id);
     return true;
   });
-  const flags = orderFlowFlags([...keep, ...dedupedCitationFlags], input.sentences);
+  const flags = orderFlowFlags(dedupeFlowFlags([...keep, ...dedupedCitationFlags], input.sentences), input.sentences);
   return { ...input.analysis, flags };
 }

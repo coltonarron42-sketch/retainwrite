@@ -61,6 +61,32 @@ describe("reading title sync from intake source checks", () => {
     expect(merged[check.cacheTitle]).toBeUndefined();
   });
 
+  it("replaces the reading title key with upload text over a prior abstract", () => {
+    const title = "The Ethical Use of Placebo Controls in Clinical Research";
+    const upload: IntakeSourceCheckResult = {
+      entry: {
+        url,
+        status: "readable_full",
+        via: "upload",
+        charCount: 120,
+        cacheTitle: "Ethical Use of Placebo Controls",
+        checkedAt: new Date().toISOString(),
+      },
+      needsPdf: false,
+      text: "Student-uploaded PDF body for this source only.",
+    };
+    const merged = mergeSourceTextCacheWithResults(
+      { [title]: "Long abstract text ".repeat(120) },
+      [upload],
+      { v: 1, byUrl: { [url]: upload.entry } },
+      null,
+      [{ title, url, origin: "manual" }],
+    );
+    expect(merged[sourceTextStorageKeyForUrl(url)]).toMatch(/Student-uploaded PDF/);
+    expect(merged[title]).toMatch(/Student-uploaded PDF/);
+    expect(merged[title]?.length).toBeLessThan(200);
+  });
+
   it("stores short student uploads under the source URL key", () => {
     const upload: IntakeSourceCheckResult = {
       entry: {
@@ -82,7 +108,7 @@ describe("reading title sync from intake source checks", () => {
     );
     const key = sourceTextStorageKeyForUrl(url);
     expect(merged[key]?.length).toBeGreaterThan(10);
-    expect(merged["Wrong guessed title"]).toBeUndefined();
+    expect(merged["Wrong guessed title"]).toMatch(/Short uploaded extract/);
     expect(merged["Are Placebo-Controlled Studies Ethical"]).toBe("long cadesky text");
   });
 });

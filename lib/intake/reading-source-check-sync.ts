@@ -118,11 +118,29 @@ function shouldPersistSourceTextBody(result: IntakeSourceCheckResult): boolean {
   return result.entry.via === "upload";
 }
 
+function titleKeysForIntakeUrl(
+  readings: ProvidedReading[] | undefined,
+  url: string,
+  entry: IntakeSourceCheckEntry,
+): string[] {
+  const keys = new Set<string>();
+  const norm = normalizeIntakeSourceUrl(url);
+  if (entry.cacheTitle?.trim()) keys.add(entry.cacheTitle.replace(/\s+/g, " ").trim());
+  for (const row of readings ?? []) {
+    const rowUrl = publicUrl(row);
+    if (!rowUrl || normalizeIntakeSourceUrl(rowUrl) !== norm) continue;
+    const title = row.title?.replace(/\s+/g, " ").trim();
+    if (title) keys.add(title);
+  }
+  return [...keys].filter((key) => !isRejectedIntakeSourceLabel(key));
+}
+
 export function mergeSourceTextCacheWithResults(
   prior: SourceTextCache | null,
   results: IntakeSourceCheckResult[],
   checkCache: IntakeSourceCheckCache,
   priorCheckCache?: IntakeSourceCheckCache | null,
+  readings?: ProvidedReading[],
 ): SourceTextCache {
   const next: SourceTextCache = {};
   for (const [key, body] of Object.entries(prior ?? {})) {
@@ -137,8 +155,14 @@ export function mergeSourceTextCacheWithResults(
     for (const key of Object.keys(next)) {
       if (isStaleSourceTextKeyForUrl(key, entry)) delete next[key];
     }
+    const body = result.text!.replace(/\s+/g, " ").trim().slice(0, 120_000);
     const storageKey = sourceTextStorageKeyForUrl(url);
-    next[storageKey] = result.text!.replace(/\s+/g, " ").trim().slice(0, 120_000);
+    next[storageKey] = body;
+    if (result.entry.via === "upload") {
+      for (const titleKey of titleKeysForIntakeUrl(readings, url, entry)) {
+        next[titleKey] = body;
+      }
+    }
   }
   return next;
 }

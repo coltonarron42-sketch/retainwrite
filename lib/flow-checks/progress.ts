@@ -19,6 +19,33 @@ export function parseFlowProgress(raw: string | null | undefined): FlowChecksPro
   }
 }
 
+/** One flag per kind+sentence (or kind+section for section citation_claim). */
+export function dedupeFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
+  const sentenceText = new Map(
+    sentences.map((row) => [
+      `${row.sectionKey}:${row.sentenceIndex}`,
+      row.text.replace(/\s+/g, " ").trim().toLowerCase(),
+    ]),
+  );
+  const seen = new Set<string>();
+  const out: FlowFlag[] = [];
+  for (const flag of flags) {
+    let key: string;
+    if (flag.id.startsWith("citation_claim:section:")) {
+      key = `${flag.type}:section:${flag.sectionKey}`;
+    } else if (flag.type === "citation_claim" || flag.type === "citation_count") {
+      const text = sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ?? flag.reason.slice(0, 120).toLowerCase();
+      key = `${flag.type}:sentence:${flag.sectionKey}:${text}`;
+    } else {
+      key = `${flag.type}:${flag.sectionKey}:${flag.sentenceIndex}`;
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(flag);
+  }
+  return out;
+}
+
 export function orderFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
   const rank = new Map<string, number>();
   for (const row of sentences) {
