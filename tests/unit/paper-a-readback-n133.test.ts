@@ -39,6 +39,7 @@ describe("QA n=133 paper A strong-answer readings", () => {
     expect(text).not.toMatch(/McGill Journal|Saturday Night|Applied Psychophysiology/i);
     expect(text).toMatch(/placebo-controlled studies ethical in psychiatric research \(Cadesky, 2001\)/i);
     expect(text).toMatch(/References page/);
+    expect(text).not.toMatch(/References page and a References page/);
     expect(text).not.toMatch(/title page with the paper number/i);
     expect(text).toMatch(/graded so that any deviation from the required formatting costs/i);
     expect(text).toMatch(/APA 6th format/);
@@ -81,6 +82,7 @@ describe("QA n=133 paper B regression", () => {
     const text = readBackParas(req, { plain, sheetText: paperBSheet, seed: "ba555906" }).join(" ");
     expect(text).toMatch(/Dr\. Martin Luther King's protests/);
     expect(text).toMatch(/Works Cited page/);
+    expect(text).not.toMatch(/Works Cited page and a Works Cited page/);
     expect(text).toMatch(/A strong answer needs Letter from Birmingham Jail and Civil Disobedience/i);
     expect(text).not.toMatch(/research the background/i);
     expect(summaryCardFacts(req, paperBSheet).title).toBe("The Protest Movement");

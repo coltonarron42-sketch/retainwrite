@@ -9,6 +9,7 @@ import {
   courseFromSheet,
   lengthFromAssignmentSheet,
   readingApaLinesFromSheet,
+  requiredSourcesFromSheet,
 } from "@/lib/stage1/sheet-facts";
 import { gradedSentence } from "@/lib/stage1/readback-tidy";
 import { oneQuipParas } from "@/lib/coach/quips";
@@ -318,6 +319,23 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
+/** Case-insensitive dedupe for format leftovers ("a References page" vs "References page"). */
+export function formatNeedKey(phrase: string): string {
+  return phrase.replace(/\s+/g, " ").trim().toLowerCase().replace(/^(?:a|an|the)\s+/, "");
+}
+
+export function dedupeFormatNeeds(items: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = formatNeedKey(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 function listSentence(prefix: string, items: string[]): string {
   const body = joinList(items.map((s) => s.replace(/\s+/g, " ").trim().replace(/[.;]+$/, "")).filter(Boolean));
   if (!body) return "";
@@ -362,6 +380,24 @@ export function trustedView(req: AssignmentRequirements, sheetText = ""): { view
         if (fromSheet) {
           view.length = {
             value: fromSheet,
+            source: "extracted",
+            confirmed: Boolean(field.confirmed),
+            confidence: 0.85,
+          };
+          continue;
+        }
+      }
+      if (key === "requiredSources" && sheetText) {
+        const fromSheet = requiredSourcesFromSheet(sheetText);
+        const prior = (field.value ?? {}) as { countMin?: number; types?: string; notes?: string; scholarlyRequired?: boolean };
+        if (fromSheet) {
+          view.requiredSources = {
+            value: {
+              countMin: fromSheet.countMin,
+              types: prior.types ?? "",
+              notes: prior.notes ?? "",
+              scholarlyRequired: prior.scholarlyRequired ?? false,
+            },
             source: "extracted",
             confirmed: Boolean(field.confirmed),
             confidence: 0.85,
@@ -483,7 +519,7 @@ export function pauPauSummaryBubbles(full: AssignmentRequirements, opts: Summary
 
   let first = opener;
   let close: string;
-  if (skipped) {
+  if (skipped && opts.pendingAsk) {
     if (first === lead) first = "Okay, I read through it.";
     close = "I couldn't make out every detail on the sheet, so I'll check a couple of things with you.";
   } else {
@@ -515,6 +551,10 @@ export function syncAskLength(ask: string, req: AssignmentRequirements): string 
   let out = ask;
   if (pages) {
     out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?-page\b/gi, `${pages}-page`);
+    out = out.replace(
+      /\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?\s+pages?\s+(paper|essay|report|research paper|assignment)\b/gi,
+      `${pages}-page $1`,
+    );
     out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?\s+pages?\b/gi, `${pages} pages`);
   } else if (words) {
     out = out.replace(/\b\d[\d,]*(?:\s*[-–]\s*\d[\d,]*)?-word\b/gi, `${words}-word`);
@@ -527,11 +567,14 @@ export function readBackParas(
   full: AssignmentRequirements,
   opts: { pendingAsk?: PauPauAsk | null; seed?: string | number; plain?: ReadbackPlain | null; sheetText?: string; reconfirm?: boolean } = {},
 ): string[] {
+  const pendingAsk =
+    opts.pendingAsk !== undefined ? opts.pendingAsk : pauPauNextAsk(full, new Set(), opts.sheetText ?? "");
+  const resolved = { ...opts, pendingAsk };
   const works = namedWorksFrom(full, opts.sheetText ?? "").filter((w) => !isReadbackRequirementLine(w.replace(/\s+/g, " ").trim()));
-  const raw = readBackParasRaw(full, opts);
+  const raw = readBackParasRaw(full, resolved);
   // Colton 1:54 R2: the material is asked for by name, right away.
-  const paras = opts.pendingAsk === "sources" && works.length ? raw.map((x) => x.replace(PAU_PAU_ASK_TEXT.sources, sourcesAskText(works))) : raw;
-  if (opts.pendingAsk === "sources" && works.length) return paras;
+  const paras = pendingAsk === "sources" && works.length ? raw.map((x) => x.replace(PAU_PAU_ASK_TEXT.sources, sourcesAskText(works))) : raw;
+  if (pendingAsk === "sources" && works.length) return paras;
   // QA 6:03 AM: the read-back lists every required reading or handout.
   const line = readingsLine(works, paras.join(" "));
   if (!line) return paras;
@@ -566,11 +609,10 @@ function readBackParasRaw(
     const sectionsLine = listedAsSections
       ? listSentence("The paper's sections are ", sectionTitles)
       : `The paper's sections are ${NOT_STATED.charAt(0).toLowerCase() + NOT_STATED.slice(1)}.`;
-    const saidFormat = leftover.join(" ").toLowerCase();
-    const formatLeftover = [
+    const formatLeftover = dedupeFormatNeeds([
       ...leftover.filter((item) => !isLengthOrCitationFact(item)),
-      ...citationPagesFromSheet(opts.sheetText ?? "").filter((p) => !saidFormat.includes(p.replace(/^(?:a|an)\s+/, ""))),
-    ];
+      ...citationPagesFromSheet(opts.sheetText ?? ""),
+    ]);
     const sources = sourcesPhrase(view);
     const sourcesLine = sources ? `It calls for ${sources}.` : "";
     const strong = readbackStrongReadings(view, p.mustInclude, sectionTitles, opts.sheetText ?? "").filter((item) => {

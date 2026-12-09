@@ -28,6 +28,28 @@ export function courseFromSheet(stored: string | null | undefined, sheetText: st
   return null;
 }
 
+const COUNT_WORD: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+};
+
+/** Minimum source count when the sheet says e.g. "At least two sources". */
+export function requiredSourcesFromSheet(sheetText: string): { countMin: number } | null {
+  const m = sheetText.match(/\bat least\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+sources?\b/i);
+  if (!m) return null;
+  const n = COUNT_WORD[m[1]!.toLowerCase()] ?? Number(m[1]);
+  if (!n || n < 1) return null;
+  return { countMin: n };
+}
+
 /** Page or word length stated on the sheet (e.g. "Page length: 4-6 pages"). */
 export function lengthFromAssignmentSheet(sheetText: string): LengthValue | null {
   const t = sheetText.replace(/\r\n/g, "\n");

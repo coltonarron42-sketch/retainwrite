@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyRequirements, type AssignmentRequirements } from "@/lib/assignment/schema";
 import type { ReadbackPlain } from "@/lib/stage1/paper-context";
-import { pauPauNextAsk, readBackParas } from "@/lib/stage1/pau-pau";
+import { dedupeFormatNeeds, pauPauNextAsk, readBackParas, syncAskLength } from "@/lib/stage1/pau-pau";
 import { courseFromSheet, lengthFromAssignmentSheet } from "@/lib/stage1/sheet-facts";
 import { summaryCardFacts } from "@/lib/stage1/summary-card";
 
@@ -27,6 +27,8 @@ describe("QA n=134 sheet recovery", () => {
   it("A strong-answer list has four title-first readings with author/year from sheet", () => {
     const req = load("tests/fixtures/qa-n134/paper-a-requirements.json");
     const text = readBackParas(req, { plain: plain("tests/fixtures/qa-n134/paper-a-readback-plain.json"), sheetText: aSheet, seed: "n134a" }).join(" ");
+    expect(text).toMatch(/You'll also need a References page\./);
+    expect(text).not.toMatch(/References page and a References page/);
     expect(text).toContain("(University of Toronto Scarborough)");
     expect(text).toMatch(/placebo-controlled studies ethical in psychiatric research \(Cadesky, 2001\)/i);
     expect(text).toMatch(/Cruel and unusual treatment \(Elliott & Weijer, 1995\)/);
@@ -48,6 +50,9 @@ describe("QA n=134 sheet recovery", () => {
     expect(text).not.toMatch(/Readings to cover:.*paraphrase/i);
     expect(text).not.toMatch(/\?\./);
     expect(text).toMatch(/You ready to get rolling/);
+    expect(text).toMatch(/It calls for at least two sources/);
+    expect(text).not.toMatch(/couldn't make out every detail/);
+    expect(text).not.toMatch(/\d[–-]\d+\s+pages\s+paper/i);
     expect(summaryCardFacts(req, cSheet).sections.length).toBe(3);
     expect(summaryCardFacts(req, cSheet).title).toBe("Abraham Lincoln's Gettysburg Address (1863)");
   });
@@ -58,6 +63,29 @@ describe("QA n=134 sheet recovery", () => {
     expect(paras[0]).toMatch(/English 103: Composition and Critical Thinking/);
     expect(paras[0]).not.toMatch(/A paper in MLA 9 format\./);
     expect(paras[0]).toMatch(/4.?6.page.*MLA 9/i);
+    expect(paras[1]).toMatch(/4.?6.page paper/i);
+    expect(paras[1]).not.toMatch(/pages paper/i);
+  });
+
+  it("dedupes format needs and recovers sources when stored confidence is low", () => {
+    expect(dedupeFormatNeeds(["a References page", "a References page"])).toEqual(["a References page"]);
+    const req = load("tests/fixtures/qa-n134/paper-c-requirements.json");
+    req.length = { value: { pagesMin: 4, pagesMax: 6, raw: "4-6 pages" }, source: "extracted", confirmed: false, confidence: 0.5 };
+    req.requiredSources = {
+      value: { countMin: 2, types: "", notes: "", scholarlyRequired: false },
+      source: "extracted",
+      confirmed: false,
+      confidence: 0.4,
+    };
+    const ask = syncAskLength(
+      "You need to research the Gettysburg Address and write a 4-6 page paper that describes the situation.",
+      req,
+    );
+    expect(ask).toMatch(/4.?6.page paper/i);
+    expect(ask).not.toMatch(/pages paper/i);
+    const tail = readBackParas(req, { plain: plain("tests/fixtures/qa-n134/paper-c-readback-plain.json"), sheetText: cSheet, seed: "08c54889" }).at(-1)!;
+    expect(tail).toMatch(/You ready to get rolling/);
+    expect(tail).not.toMatch(/couldn't make out/);
   });
 });
 
