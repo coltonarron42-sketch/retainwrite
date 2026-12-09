@@ -2,6 +2,7 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   applyReadingsToSections,
+  bibliographyLine,
   buildFlowFormattingResult,
   inTextCitation,
 } from "@/lib/flow-checks/formatting";
@@ -142,6 +143,80 @@ describe("QA paper C MLA citations", () => {
       readings: paperCReadings,
     });
     expect((result.paper.referenceLines ?? []).length).toBeGreaterThan(0);
+  });
+});
+
+describe("citation regressions (PR review)", () => {
+  it("does not carry citations onto student voice (A conclusion, B intro/body/conclusion, C intro)", () => {
+    const apa = applyReadingsToSections({
+      sections: [{ key: "conclusion", title: "Conclusion", status: "confirmed" }],
+      drafts: {
+        conclusion:
+          "Placebo trials in depression can be fair when people are informed and kept safe (La Vaque & Rossiter, 2001). Researchers just need to match the study design to the situation.",
+      },
+      readings: paperAReadings,
+      citationStyle: "APA 7",
+    });
+    expect(apa.drafts.conclusion).not.toMatch(/Researchers just need.*\(La Vaque/i);
+
+    const mlaSections = [
+      {
+        key: "intro",
+        text: "Henry David Thoreau and Martin Luther King Jr. both wrote about when a person should refuse to follow the law.",
+      },
+      {
+        key: "body1",
+        text: "Honestly, I think protest is most powerful when ordinary people feel like they can join in.",
+      },
+      {
+        key: "conclusion",
+        text: "Thoreau and King both believed that conscience should come before obedience.",
+      },
+    ];
+    for (const row of mlaSections) {
+      const { drafts } = applyReadingsToSections({
+        sections: [{ key: row.key, title: row.key, status: "confirmed" }],
+        drafts: { [row.key]: row.text },
+        readings: paperBReadings,
+        citationStyle: "MLA 9",
+      });
+      expect(drafts[row.key]).not.toMatch(/\(Thoreau\)|\(King\)/);
+    }
+
+    const cIntro = applyReadingsToSections({
+      sections: [{ key: "intro", title: "Intro", status: "confirmed" }],
+      drafts: {
+        intro:
+          "The Gettysburg Address is one of the most famous speeches in American history. It was short, but it explained what the Civil War was really about.",
+      },
+      readings: paperCReadings,
+      citationStyle: "MLA 9",
+    });
+    expect(cIntro.drafts.intro).not.toMatch(/\(Lincoln\)/);
+  });
+
+  it("picks exhibition over Lincoln; cites the speech; MLA Works Cited avoids doubled periods", () => {
+    const body =
+      'The speech says the brave soldiers had already made the field holy with their courage. The Library of Congress exhibition "Gettysburg Address: Online Exhibition" says Lincoln spoke at the dedication of the cemetery.';
+    const locBody =
+      "Edward Everett spoke for two hours on the platform before Abraham Lincoln delivered the Gettysburg Address.";
+    const { drafts } = applyReadingsToSections({
+      sections: [{ key: "body1", title: "Body", status: "confirmed" }],
+      drafts: { body1: body },
+      readings: paperCReadings,
+      citationStyle: "MLA 9",
+      sourceTexts: new Map([
+        [paperCReadings[1]!.title, locBody],
+        [paperCReadings[0]!.title, "Four score and seven years ago brave soldiers consecrated the field."],
+      ]),
+    });
+    expect(drafts.body1).toMatch(/\(Lincoln\)/);
+    expect(drafts.body1).toMatch(/Gettysburg Address: Online Exhibition/);
+    expect(drafts.body1).not.toMatch(/exhibition says Lincoln spoke[^\n]*\(Lincoln\)/);
+
+    const mla = bibliographyLine(paperBReadings[1]!, "MLA 9", { forExport: true });
+    expect(mla.line).toMatch(/King, Martin Luther, Jr\./);
+    expect(mla.line).not.toMatch(/Jr\.\./);
   });
 });
 

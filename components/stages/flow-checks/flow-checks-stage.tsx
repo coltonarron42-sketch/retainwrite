@@ -60,6 +60,9 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
+  const [readingEdits, setReadingEdits] = useState<Record<string, { author: string; year: string }>>({});
+  const [uncertainPicks, setUncertainPicks] = useState<Record<string, string>>({});
+  const [reapplying, setReapplying] = useState(false);
 
   useEffect(() => {
     void fetch(`/api/papers/${paperId}/coaching-examples`)
@@ -97,6 +100,43 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
 
   function coachingCopyBlocked(text: string): boolean {
     return textMatchesCoachingExample(text, coachingBlocklist);
+  }
+
+  async function reapplyFormatting() {
+    const fmt = session?.formatting;
+    if (!fmt) return;
+    setReapplying(true);
+    setError(null);
+    try {
+      const readingDetails = fmt.missingDetails
+        .map((title) => ({
+          title,
+          author: readingEdits[title]?.author?.trim() || undefined,
+          year: readingEdits[title]?.year?.trim() || undefined,
+        }))
+        .filter((row) => row.author || row.year);
+      const uncertainPicksList = (fmt.uncertainCitations ?? [])
+        .map((row) => {
+          const key = `${row.sectionKey}:${row.sentenceIndex}`;
+          const readingTitle = uncertainPicks[key]?.trim();
+          if (!readingTitle) return null;
+          return { sectionKey: row.sectionKey, sentenceIndex: row.sentenceIndex, readingTitle };
+        })
+        .filter((row): row is NonNullable<typeof row> => Boolean(row));
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/formatting`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ readingDetails, uncertainPicks: uncertainPicksList }),
+      });
+      const data = (await res.json()) as SessionView & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Couldn't re-apply formatting.");
+        return;
+      }
+      setSession(data);
+    } finally {
+      setReapplying(false);
+    }
   }
 
   async function advance(action: "fix" | "skip" | "formatting_confirm") {
@@ -180,35 +220,85 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             </ul>
           </FlowPanel>
         ) : null}
-        {fmt?.missingDetails.length ? (
-          <FlowPanel title="Readings that still need citation details">
-            <ul className="list-disc pl-5 text-sm text-ds-muted">
-              {fmt.missingDetails.map((title) => (
-                <li key={title}>{title}</li>
-              ))}
+        {fmt?.uncertainCitations?.length ? (
+          <FlowPanel title="Sentences that may still need a citation">
+            <ul className="space-y-3 text-sm text-ds-muted">
+              {fmt.uncertainCitations.map((row) => {
+                const key = `${row.sectionKey}:${row.sentenceIndex}`;
+                return (
+                  <li key={key}>
+                    <p>
+                      {row.reason} &ldquo;{row.sentence.slice(0, 120)}&rdquo;
+                    </p>
+                    <label className="mt-1 block text-ds-ink">
+                      Source for this sentence
+                      <select
+                        className="mt-1 w-full rounded border border-ds-border bg-ds-surface px-2 py-1 text-sm"
+                        value={uncertainPicks[key] ?? ""}
+                        onChange={(e) => setUncertainPicks((prev) => ({ ...prev, [key]: e.target.value }))}
+                      >
+                        <option value="">Choose…</option>
+                        {(fmt.readingTitles ?? []).map((title) => (
+                          <option key={title} value={title}>
+                            {title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           </FlowPanel>
         ) : null}
-        {fmt?.uncertainCitations?.length ? (
-          <FlowPanel title="Sentences that may still need a citation">
-            <ul className="list-disc pl-5 text-sm text-ds-muted">
-              {fmt.uncertainCitations.map((row) => (
-                <li key={`${row.sectionKey}-${row.sentenceIndex}`}>
-                  {row.reason} &ldquo;{row.sentence.slice(0, 120)}&rdquo;
+        {fmt?.missingDetails.length ? (
+          <FlowPanel title="Add missing source details">
+            <ul className="space-y-3 text-sm">
+              {fmt.missingDetails.map((title) => (
+                <li key={title} className="rounded border border-ds-border p-3">
+                  <p className="font-medium text-ds-ink">{title}</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <label className="text-ds-muted">
+                      Author
+                      <input
+                        className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                        value={readingEdits[title]?.author ?? ""}
+                        onChange={(e) =>
+                          setReadingEdits((prev) => ({
+                            ...prev,
+                            [title]: { author: e.target.value, year: prev[title]?.year ?? "" },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="text-ds-muted">
+                      Year
+                      <input
+                        className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                        value={readingEdits[title]?.year ?? ""}
+                        onChange={(e) =>
+                          setReadingEdits((prev) => ({
+                            ...prev,
+                            [title]: { author: prev[title]?.author ?? "", year: e.target.value },
+                          }))
+                        }
+                      />
+                    </label>
+                  </div>
                 </li>
               ))}
             </ul>
           </FlowPanel>
         ) : null}
-        {fmt?.bibliography.length ? (
-          <div className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-sm" data-flow-bibliography>
-            <p className="font-medium text-ds-ink">Bibliography entries from your saved readings</p>
-            <ul className="mt-2 space-y-2 text-ds-muted">
-              {fmt.bibliography.map((row) => (
-                <li key={row.readingTitle}>{row.line}</li>
-              ))}
-            </ul>
-          </div>
+        {fmt?.missingDetails.length || fmt?.uncertainCitations?.length ? (
+          <Button
+            type="button"
+            data-flow-formatting-reapply
+            disabled={reapplying}
+            onClick={() => void reapplyFormatting()}
+          >
+            {reapplying ? "Re-applying…" : "Re-apply formatting"}
+          </Button>
         ) : null}
         <div className="flex flex-wrap gap-3">
           {session.exportDocxHref ? (

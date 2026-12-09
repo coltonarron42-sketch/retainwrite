@@ -78,3 +78,24 @@ export function mlaAuthorLabel(author: string): string {
   }
   return lastNameToken(author);
 }
+
+/** MLA Works Cited author line: inverted name, single period after Jr. */
+export function apaReferenceLead(author: string): string {
+  if (/\s+and\s+|\s+&\s+/i.test(author)) return apaAuthorLabel(author);
+  const parts = author.replace(/\s+Jr\.?$/i, "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return author;
+  const last = lastNameToken(author);
+  const first = parts[0]!.replace(/\./g, "");
+  return `${last}, ${first[0]?.toUpperCase() ?? ""}.`;
+}
+
+export function mlaWorksCitedAuthor(author: string): string {
+  const hasJr = /\s+Jr\.?$/i.test(author);
+  const core = author.replace(/\s+Jr\.?$/i, "").trim();
+  const parts = core.split(/\s+/).filter(Boolean);
+  if (!parts.length) return author.replace(/\.\./g, ".");
+  const last = parts[parts.length - 1]!;
+  const first = parts.slice(0, -1).join(" ");
+  const inverted = first ? `${last}, ${first}` : last;
+  return hasJr ? `${inverted}, Jr.` : inverted;
+}

@@ -16,13 +16,17 @@ export function flowProgressFromSaves(saves: { field_key: string; draft_text: st
 }
 
 /** Rebuild formatted prose and bibliography from current drafts and saved readings. */
-export function citationAuditCorpusForGrade(input: {
+export async function citationAuditCorpusForGrade(input: {
   portal: Portal;
   studentName: string | null;
+  saves?: { field_key: string; draft_text: string | null }[];
 }) {
-  const formatted = buildFormattingForPortal(input.portal, input.studentName);
+  const { formatting } = await buildFormattingForPortal(input.portal, input.studentName, {
+    saves: input.saves,
+    paperId: input.portal.paper.id,
+  });
   const readings = readingsFromRequirements(input.portal.requirements);
-  const { bodyTexts } = bodySectionsFromStudentPaper(formatted.paper.sections);
-  const bibliography = enrichBibliographyForAudit(formatted.bibliography, readings);
+  const { bodyTexts } = bodySectionsFromStudentPaper(formatting.paper.sections);
+  const bibliography = enrichBibliographyForAudit(formatting.bibliography, readings);
   return { bodyTexts, bibliography };
 }

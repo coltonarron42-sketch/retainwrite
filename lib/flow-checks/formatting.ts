@@ -2,7 +2,9 @@
 
 import { inTextCitationForReading, planCitationsForSection } from "@/lib/flow-checks/citation-claims";
 import {
+  apaReferenceLead,
   authorSortKey,
+  mlaWorksCitedAuthor,
   normalizeSavedReading,
   readingAuthorYear,
 } from "@/lib/flow-checks/reading-details";
@@ -127,16 +129,20 @@ export function bibliographyLine(
   const placeholder = opts?.forExport ? "" : needsDetails ? " (add author and publication details)" : "";
   const author = meta?.author ?? null;
   if (style.includes("MLA")) {
+    const quoted = `"${title.replace(/[?.]+$/g, "")}."`;
     let line = "";
-    if (author && year) line = `${author}. "${title.replace(/[?.]+$/g, "")}." ${year}.`;
-    else if (author) line = `${author}. "${title.replace(/[?.]+$/g, "")}."`;
-    else if (year) line = `"${title.replace(/[?.]+$/g, "")}." ${year}.`;
+    if (author && year) line = `${mlaWorksCitedAuthor(author)}. ${quoted} ${year}.`;
+    else if (author) line = `${mlaWorksCitedAuthor(author)}. ${quoted}`;
+    else if (year) line = `${quoted} ${year}.`;
     else line = `${title.replace(/\?+$/g, "")}.`;
     if (url) line = `${line} ${url}`.trim();
+    line = line.replace(/\.\./g, ".");
     return { readingTitle: title, line: `${line}${placeholder}`.trim(), needsDetails };
   }
   let line = "";
-  if (author && year) line = `${author}. (${year}). ${title.replace(/[?.]+$/g, "")}.`;
+  if (author && year) {
+    line = `${apaReferenceLead(author)} (${year}). ${title.replace(/[?.]+$/g, "")}.`;
+  }
   else if (author) line = `${author}. ${title.replace(/[?.]+$/g, "")}.`;
   else if (year) line = `${title.replace(/[?.]+$/g, "")}. (${year}).`;
   else line = `${title.replace(/\?+$/g, "")}.`;
@@ -158,11 +164,15 @@ function insertCitationBeforeTerminalPunctuation(sentence: string, citation: str
   return `${body} ${citation}${punct}`;
 }
 
+export type CitationOverride = { sectionKey: string; sentenceIndex: number; readingTitle: string };
+
 export function applyReadingsToSections(input: {
   sections: { key: string; title: string; ideas?: string[] | null; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
   readings: SavedReading[];
   citationStyle: string | null;
+  sourceTexts?: Map<string, string>;
+  citationOverrides?: CitationOverride[];
 }): {
   drafts: Record<string, string>;
   inserted: FlowFormattingResult["insertedCitations"];
@@ -187,7 +197,25 @@ export function applyReadingsToSections(input: {
       sentences,
       readings: normalized,
       citationStyle: input.citationStyle,
+      sourceTexts: input.sourceTexts,
     });
+    const overrides = (input.citationOverrides ?? []).filter((row) => row.sectionKey === section.key);
+    for (const override of overrides) {
+      const reading = normalized.find((r) => r.title === override.readingTitle);
+      const cite = reading ? inTextCitationForReading(reading, input.citationStyle) : null;
+      if (!reading || !cite) continue;
+      const idx = plan.plans.findIndex((p) => p.sentenceIndex === override.sentenceIndex);
+      const row = {
+        readingTitle: reading.title,
+        sectionKey: section.key,
+        sentenceIndex: override.sentenceIndex,
+        citation: cite,
+      };
+      if (idx >= 0) plan.plans[idx] = row;
+      else plan.plans.push(row);
+      plan.uncertain = plan.uncertain.filter((u) => u.sentenceIndex !== override.sentenceIndex);
+      plan.citedTitles.add(reading.title);
+    }
     uncertain.push(...plan.uncertain);
     plan.citedTitles.forEach((title) => citedTitles.add(title));
     const next = sentences.map((sentence, sentenceIndex) => {
@@ -216,15 +244,32 @@ export function buildFlowFormattingResult(input: {
   sections: { key: string; title: string; ideas?: string[] | null; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
   readings: SavedReading[];
+  sourceTexts?: Map<string, string>;
+  citationOverrides?: CitationOverride[];
+  readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
 }): FlowFormattingResult {
-  const readings = input.readings
+  let readings = input.readings
     .map((r) => normalizeSavedReading(r))
     .filter((r) => r.title?.trim());
+  for (const patch of input.readingDetailPatches ?? []) {
+    const key = patch.title.replace(/\s+/g, " ").trim().toLowerCase();
+    readings = readings.map((r) => {
+      if (r.title.replace(/\s+/g, " ").trim().toLowerCase() !== key) return r;
+      return normalizeSavedReading({
+        ...r,
+        author: patch.author ?? r.author,
+        year: patch.year ?? r.year,
+        url: patch.url ?? r.url,
+      });
+    });
+  }
   const cited = applyReadingsToSections({
     sections: input.sections,
     drafts: input.drafts,
     readings,
     citationStyle: input.citationStyle ?? null,
+    sourceTexts: input.sourceTexts,
+    citationOverrides: input.citationOverrides,
   });
   const citedReadings = readings.filter((r) => cited.citedTitles.has(r.title));
   const sorted = [...citedReadings].sort((a, b) => authorSortKey(a).localeCompare(authorSortKey(b)));
@@ -236,8 +281,10 @@ export function buildFlowFormattingResult(input: {
   for (const reading of readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
     if (!readingAuthorYear(reading)) missingDetails.add(title);
-    const entry = bibliography.find((row) => row.readingTitle === title);
-    if (entry?.needsDetails) missingDetails.add(title);
+    if (cited.citedTitles.has(title)) {
+      const entry = bibliography.find((row) => row.readingTitle === title);
+      if (entry?.needsDetails) missingDetails.add(title);
+    }
   }
   const sectionHashes = sectionTextHashes(input.sections, input.drafts);
   const style = (input.citationStyle ?? "").toUpperCase();
