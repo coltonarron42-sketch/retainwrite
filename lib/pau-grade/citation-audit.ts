@@ -271,10 +271,9 @@ export function runCitationAudit(input: {
   const matchedBib = new Set<string>();
 
   for (const cite of inText) {
-    if (!citationOrphanDecidable(cite, bibliography)) continue;
     const hit = bibliography.find((bib) => inTextMatchesBibliography(cite, bib));
     if (hit) matchedBib.add(hit.readingTitle);
-    else orphanedInText.push(cite.display);
+    else if (citationOrphanDecidable(cite, bibliography)) orphanedInText.push(cite.display);
   }
 
   const uncitedBibliography = bibliography

@@ -194,4 +194,18 @@ describe("Pau grade citation audit", () => {
     const cites = extractInTextCitations(body);
     expect(cites).toHaveLength(0);
   });
+
+  it("records Goleman match for uncited even when a title-only reading makes the cite not decidable as orphan", () => {
+    const bibliography = bibliographyFromReadings([
+      { title: "What Makes a Leader? by Daniel Goleman", notes: "2013" },
+      { title: "Servant Leadership and Community Engagement", notes: "" },
+    ]);
+    const audit = runCitationAudit({
+      bodyTexts: ["Empathy matters (Goleman, 2013) for change."],
+      bibliography,
+    });
+    expect(audit.orphanedInText).toHaveLength(0);
+    expect(audit.uncitedBibliography).not.toContain("What Makes a Leader? by Daniel Goleman");
+    expect(audit.cannotCheckBibliography).toContain("Servant Leadership and Community Engagement");
+  });
 });
