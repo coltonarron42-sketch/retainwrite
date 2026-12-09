@@ -41,6 +41,12 @@ export async function attachCitationCoachingToAnalysis(input: {
     assignmentText,
   });
   const keep = input.analysis.flags.filter((f) => f.type !== "citation_count" && f.type !== "citation_claim");
-  const flags = orderFlowFlags([...keep, ...citationFlags], input.sentences);
+  const seenCitationFlagIds = new Set<string>();
+  const dedupedCitationFlags = citationFlags.filter((flag) => {
+    if (seenCitationFlagIds.has(flag.id)) return false;
+    seenCitationFlagIds.add(flag.id);
+    return true;
+  });
+  const flags = orderFlowFlags([...keep, ...dedupedCitationFlags], input.sentences);
   return { ...input.analysis, flags };
 }

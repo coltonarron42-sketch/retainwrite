@@ -48,7 +48,10 @@ import {
   rulesClassify,
 } from "@/lib/stage1/confirm-reply";
 import { messageHasSourceCue, readingsFromSourcesMessage, readingsMentionedInStudentText } from "@/lib/stage1/source-capture";
-import { applySourceCheckTitlesToReadings } from "@/lib/intake/reading-source-check-sync";
+import {
+  applySourceCheckTitlesToReadings,
+  pickStrongerIntakeSourceCheckEntry,
+} from "@/lib/intake/reading-source-check-sync";
 import { titleFromGenericSourceUpload } from "@/lib/stage1/generic-source-upload-title";
 import { normalizeIntakeSourceUrl } from "@/lib/intake/source-text-storage";
 import { mergeProvidedReadings } from "@/lib/stage1/reading-merge";
@@ -166,8 +169,11 @@ export function PauPauConfirm({
   function mergeIntakeSourceChecks(entries: IntakeSourceCheckEntry[]) {
     if (!entries.length) return;
     setIntakeSourceChecks((prev) => {
-      const byUrl = new Map(prev.map((row) => [row.url, row]));
-      for (const row of entries) byUrl.set(row.url, row);
+      const byUrl = new Map(prev.map((row) => [normalizeIntakeSourceUrl(row.url), row]));
+      for (const row of entries) {
+        const url = normalizeIntakeSourceUrl(row.url);
+        byUrl.set(url, pickStrongerIntakeSourceCheckEntry(byUrl.get(url), { ...row, url }));
+      }
       return [...byUrl.values()];
     });
   }
@@ -180,10 +186,7 @@ export function PauPauConfirm({
     })
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null)) as { checks?: IntakeSourceCheckEntry[] } | null;
-    if (data && Array.isArray(data.checks)) {
-      const byUrl = new Map(data.checks.map((entry) => [normalizeIntakeSourceUrl(entry.url), entry]));
-      setIntakeSourceChecks([...byUrl.values()]);
-    }
+    if (data && Array.isArray(data.checks)) mergeIntakeSourceChecks(data.checks);
   }
 
   useEffect(() => {
@@ -678,7 +681,8 @@ export function PauPauConfirm({
       push({ role: "pau", paras: ["Please pick a PDF for that source link."] });
       return;
     }
-    const priorStatus = intakeSourceChecks.find((row) => row.url === linkUrl)?.status;
+    const normalizedUrl = normalizeIntakeSourceUrl(linkUrl);
+    const priorStatus = intakeSourceChecks.find((row) => normalizeIntakeSourceUrl(row.url) === normalizedUrl)?.status;
     setBusy(true);
     try {
       const pdfBase64 = await fileBase64(file);
@@ -687,7 +691,7 @@ export function PauPauConfirm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "upload_pdf",
-          url: linkUrl,
+          url: normalizedUrl,
           pdfBase64,
         }),
       });
@@ -704,7 +708,7 @@ export function PauPauConfirm({
         push({ role: "pau", paras: [msg] });
         return;
       }
-      if (sc?.check) mergeIntakeSourceChecks([sc.check]);
+      if (sc?.check) mergeIntakeSourceChecks([{ ...sc.check, url: normalizeIntakeSourceUrl(sc.check.url) }]);
       await refetchIntakeSourceChecks();
       const flipped = sc?.check?.status === "readable_full" && priorStatus !== "readable_full";
       if (!sc?.check || sc.check.status !== "readable_full") {

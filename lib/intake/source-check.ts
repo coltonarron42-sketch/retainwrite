@@ -167,8 +167,8 @@ export async function runIntakeSourceCheckForUrl(
     logIntakeSourceCheck(status, via, url);
     return {
       entry: entryWithTitle({ url, status, via, charCount: body.length, checkedAt }, cacheTitle),
-      text: status === "readable_full" ? body : null,
-      needsPdf: false,
+      text: body,
+      needsPdf: status !== "readable_full",
     };
   }
 

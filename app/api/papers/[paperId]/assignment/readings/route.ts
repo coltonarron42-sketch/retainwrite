@@ -12,6 +12,8 @@ import {
   applySourceCheckTitlesToReadings,
   entriesFromResults,
   intakeSourceChecksByUrl,
+  mergeIntakeSourceCheckByUrl,
+  shouldSkipIntakeSourceRecheck,
 } from "@/lib/intake/reading-source-check-sync";
 import { loadIntakeSourcePersistState, persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
 import { dedupeProvidedReadings } from "@/lib/stage1/reading-merge";
@@ -165,14 +167,13 @@ export async function POST(request: Request, ctx: Ctx) {
     })
     .filter((row): row is { url: string } => Boolean(row));
   const priorChecks = await loadIntakeSourcePersistState(who.supabase, paperId, who.userId);
+  const priorByUrl = intakeSourceChecksByUrl(priorChecks.checks);
+  const urlRowsToRecheck = urlRows.filter((row) => !shouldSkipIntakeSourceRecheck(priorByUrl[normalizeIntakeSourceUrl(row.url)]));
   let sourceChecks: Awaited<ReturnType<typeof runIntakeSourceChecksInParallel>> = [];
-  if (urlRows.length) {
-    sourceChecks = await runIntakeSourceChecksInParallel(urlRows);
+  if (urlRowsToRecheck.length) {
+    sourceChecks = await runIntakeSourceChecksInParallel(urlRowsToRecheck);
   }
-  const checksByUrl = {
-    ...intakeSourceChecksByUrl(priorChecks.checks),
-    ...entriesFromResults(sourceChecks),
-  };
+  const checksByUrl = mergeIntakeSourceCheckByUrl(priorByUrl, entriesFromResults(sourceChecks));
   const readingsToSave = dedupeProvidedReadings(
     applySourceCheckTitlesToReadings(body.readings, checksByUrl),
   );

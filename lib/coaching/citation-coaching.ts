@@ -240,7 +240,7 @@ export function coachDisplayTitleForReading(reading: SavedReading): string {
   return reading.title
     .replace(/\s+by\s+.+$/i, "")
     .trim()
-    .replace(/[.?!:;,…]+\s*$/g, "")
+    .replace(/[.:,;…]+\s*$/g, "")
     .trim();
 }
 
