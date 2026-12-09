@@ -101,6 +101,36 @@ describe("QA n=149 attribution with La Vaque upload vs Cadesky abstract", () => 
     expect(coach as string).not.toMatch(/Helsinki|La Vaque/i);
   });
 
+  it("attributes a sleep sentence to the source that mentions sleep, not a unrelated source", () => {
+    const sleepReading = {
+      title: "Sleep Facilitates Vocabulary Learning in Adults",
+      author: "A. M. Walker",
+      year: "2017",
+    };
+    const diningReading = {
+      title: "Campus Dining Satisfaction Survey",
+      author: "J. Kim",
+      year: "2020",
+    };
+    const sleepSentence =
+      "Students who slept eight hours recalled more vocabulary words than those who stayed awake all night.";
+    const sourceTexts = sourceTextMap({
+      [sleepReading.title]:
+        "Sleep after learning strengthens memory consolidation. Participants who slept eight hours showed better vocabulary recall than peers who remained awake overnight.",
+      [diningReading.title]:
+        "The campus dining hall survey measured meal satisfaction, line speed, and vegetarian menu options across three semesters.",
+    });
+    const coach = draftCitationCoachMessage({
+      sentence: sleepSentence,
+      readings: [sleepReading, diningReading],
+      sourceTexts,
+      citationStyle: "APA 7",
+    });
+    expect(typeof coach).toBe("string");
+    expect(coach as string).toMatch(/Sleep Facilitates Vocabulary|Walker/i);
+    expect(coach as string).not.toMatch(/Dining Satisfaction|Kim/i);
+  });
+
   it("does not credit an unrelated cafeteria sentence", () => {
     expect(
       draftCitationCoachMessage({

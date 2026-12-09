@@ -18,6 +18,7 @@ import {
   paraphraseIdeaOverlap,
   matchTokens,
   stemOverlapHits,
+  wordStem,
 } from "@/lib/flow-checks/paraphrase-overlap";
 import { isReadableFullSourceText } from "@/lib/intake/source-check-classify";
 import { sourceTextBodyForReading } from "@/lib/intake/source-text-storage";
@@ -273,6 +274,120 @@ const GENERIC_RESEARCH_WORDS = new Set([
   "treatments",
 ]);
 
+/** Tokens dropped when deriving distinctive sentence stems for attribution. */
+const ATTRIBUTION_SKIP_WORDS = new Set([
+  ...GENERIC_RESEARCH_WORDS,
+  "about",
+  "after",
+  "again",
+  "against",
+  "among",
+  "because",
+  "being",
+  "between",
+  "could",
+  "difference",
+  "differences",
+  "during",
+  "every",
+  "first",
+  "found",
+  "from",
+  "given",
+  "group",
+  "groups",
+  "have",
+  "into",
+  "large",
+  "more",
+  "night",
+  "other",
+  "people",
+  "rate",
+  "rates",
+  "result",
+  "results",
+  "should",
+  "than",
+  "their",
+  "there",
+  "these",
+  "those",
+  "through",
+  "when",
+  "which",
+  "while",
+  "with",
+  "would",
+]);
+
+function sentenceWordsForAttribution(sentence: string): string[] {
+  return sentence
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !ATTRIBUTION_SKIP_WORDS.has(w));
+}
+
+/** Content stems in the sentence that are not generic research/stop vocabulary. */
+export function distinctiveSentenceStems(sentence: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const w of sentenceWordsForAttribution(sentence)) {
+    const stem = wordStem(w);
+    if (stem.length < 4 || seen.has(stem)) continue;
+    seen.add(stem);
+    out.push(stem);
+  }
+  return out;
+}
+
+function bodyContainsStem(body: string, stem: string): boolean {
+  const tokens = matchTokens(body);
+  if (tokens.has(stem)) return true;
+  for (const t of tokens) {
+    if (t.length >= 4 && stem.length >= 4 && (t.startsWith(stem) || stem.startsWith(t))) return true;
+  }
+  return false;
+}
+
+/** How many distinctive sentence stems appear in the source body. */
+export function distinctiveStemHitCount(sentence: string, body: string): number {
+  const stems = distinctiveSentenceStems(sentence);
+  if (!stems.length) return 0;
+  let hits = 0;
+  for (const stem of stems) {
+    if (bodyContainsStem(body, stem)) hits += 1;
+  }
+  return hits;
+}
+
+function bestReadingByDistinctiveStems(input: {
+  sentence: string;
+  readings: SavedReading[];
+  sourceTexts: Map<string, string>;
+}): SavedReading | null {
+  const stems = distinctiveSentenceStems(input.sentence);
+  if (!stems.length) return null;
+  let pick: SavedReading | null = null;
+  let top = 0;
+  let runner = 0;
+  for (const reading of input.readings) {
+    const body = sourceTextBodyForReading(reading, input.sourceTexts);
+    if (!body.trim()) continue;
+    const hits = distinctiveStemHitCount(input.sentence, body);
+    if (hits > top) {
+      runner = top;
+      top = hits;
+      pick = reading;
+    } else if (hits > runner) {
+      runner = hits;
+    }
+  }
+  if (!pick || top < 1 || top <= runner) return null;
+  return pick;
+}
+
 function sourceBodySupportsSentence(sentence: string, body: string, allBodies: string[] = [body]): boolean {
   if (!body.trim()) return false;
   if (distinctivePhraseMatch(sentence, body)) return true;
@@ -348,23 +463,23 @@ function historicalReportReading(input: {
   return pick;
 }
 
-/** When the sentence names a concrete finding, the source body must mention it too (stem match). */
+/** Source qualifies when every distinctive sentence stem is absent, or at least one appears in the body. */
 export function sourceBodyMatchesSentenceAnchors(sentence: string, body: string): boolean {
-  const bl = body.toLowerCase();
-  const sl = sentence.toLowerCase();
-  if (/\bsuicid/i.test(sl) && !/suicid/.test(bl)) return false;
-  if (/\bfluoxetine\b/i.test(sl) && !/fluoxet/.test(bl)) return false;
-  return true;
+  const stems = distinctiveSentenceStems(sentence);
+  if (!stems.length) return true;
+  return distinctiveStemHitCount(sentence, body) >= 1;
 }
 
 /** Source-level ranking: full-text bonus only when there is real overlap with the sentence. */
 export function sourceRankingOverlapScore(sentence: string, body: string): number {
-  if (!sourceBodyMatchesSentenceAnchors(sentence, body)) return 0;
+  const distStems = distinctiveSentenceStems(sentence);
+  const distHits = distStems.length ? distinctiveStemHitCount(sentence, body) : 0;
+  if (distStems.length && distHits === 0) return 0;
   const rawStem = stemOverlapHits(sentence, body);
   const distinctive = distinctivePhraseMatch(sentence, body);
   const paraphrase = paraphraseIdeaOverlap(sentence, body);
-  if (rawStem === 0 && !distinctive && !paraphrase) return 0;
-  let score = rawStem;
+  if (rawStem === 0 && !distinctive && !paraphrase && distHits === 0) return 0;
+  let score = rawStem + distHits * 4;
   if (distinctive) score += 8;
   if (paraphrase) score += 4;
   const trimmed = body.replace(/\s+/g, " ").trim();
@@ -416,6 +531,24 @@ export function bestReadingBySourceOverlap(input: {
   }
   if (phraseWinner) {
     return { reading: phraseWinner, ambiguous: false, phrase: true };
+  }
+  if (bodies.length > 1) {
+    const stems = distinctiveSentenceStems(input.sentence);
+    if (stems.length) {
+      const byDist = bestReadingByDistinctiveStems({
+        sentence: input.sentence,
+        readings: input.readings,
+        sourceTexts: input.sourceTexts,
+      });
+      if (byDist) return { reading: byDist, ambiguous: false, phrase: false };
+      let maxDistHits = 0;
+      for (const reading of input.readings) {
+        const body = sourceTextBodyForReading(reading, input.sourceTexts);
+        if (!body.trim()) continue;
+        maxDistHits = Math.max(maxDistHits, distinctiveStemHitCount(input.sentence, body));
+      }
+      if (maxDistHits === 0) return { reading: null, ambiguous: false, phrase: false };
+    }
   }
   if (!best || bestScore < 5) return { reading: null, ambiguous: false, phrase: false };
   if (input.requireDistinctive) return { reading: null, ambiguous: true, phrase: false };
