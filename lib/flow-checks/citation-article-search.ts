@@ -8,8 +8,12 @@ import {
 } from "@/lib/ai/grok-research";
 import { isDiscoveryHost, passes, sourcePlace, sourcePlaceRank } from "@/lib/coach/source-quality";
 import { inTextCitationForReading } from "@/lib/flow-checks/citation-claims";
-import { fetchCitationPageMeta, type CitationPageMeta } from "@/lib/flow-checks/citation-page-meta";
-import { apaAuthorLabel, mlaAuthorLabel, normalizeSavedReading } from "@/lib/flow-checks/reading-details";
+import {
+  fetchCitationPageMeta,
+  surnameFromCitationAuthor,
+  type CitationPageMeta,
+} from "@/lib/flow-checks/citation-page-meta";
+import { normalizeSavedReading } from "@/lib/flow-checks/reading-details";
 
 export type CitationArticlePick = {
   title: string;
@@ -66,12 +70,18 @@ export function filterScholarlySources(sources: ResearchSource[]): ResearchSourc
 }
 
 export function citeHintFromPageMeta(meta: CitationPageMeta, citationStyle: string | null): string {
+  const surnames = meta.authors.map(surnameFromCitationAuthor).filter(Boolean);
+  if (!surnames.length) return "Add the author and publication year from the article when you cite it.";
   const style = (citationStyle ?? "APA").toUpperCase();
-  const author = meta.authors[0]?.trim();
-  if (!author) return "Add the author and publication year from the article when you cite it.";
-  if (style.includes("MLA")) return `(${mlaAuthorLabel(author)})`;
-  if (meta.year) return `(${apaAuthorLabel(author)}, ${meta.year})`;
-  return "Add the author and publication year from the article when you cite it.";
+  if (style.includes("MLA")) {
+    if (surnames.length === 1) return `(${surnames[0]})`;
+    if (surnames.length === 2) return `(${surnames[0]} and ${surnames[1]})`;
+    return `(${surnames[0]} et al.)`;
+  }
+  if (!meta.year) return "Add the author and publication year from the article when you cite it.";
+  if (surnames.length === 1) return `(${surnames[0]}, ${meta.year})`;
+  if (surnames.length === 2) return `(${surnames[0]} & ${surnames[1]}, ${meta.year})`;
+  return `(${surnames[0]} et al., ${meta.year})`;
 }
 
 export function citeHintForArticleTitle(title: string, citationStyle: string | null, meta?: CitationPageMeta | null): string {

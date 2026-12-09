@@ -1,5 +1,7 @@
 // SOP: coaching only, never generate submission text
 
+import { lastNameToken } from "@/lib/flow-checks/reading-details";
+
 const META_TIMEOUT_MS = 5_000;
 const MAX_HTML_BYTES = 180_000;
 
@@ -10,12 +12,23 @@ export type CitationPageMeta = {
 };
 
 function metaContent(html: string, name: string): string | null {
-  const re = new RegExp(
-    `<meta[^>]+(?:name|property)=["']${name}["'][^>]+content=["']([^"']+)["']`,
-    "i",
-  );
-  const m = html.match(re);
-  return m?.[1]?.replace(/\s+/g, " ").trim() ?? null;
+  const all = allMetaContents(html, name);
+  return all[0] ?? null;
+}
+
+function allMetaContents(html: string, name: string): string[] {
+  const out: string[] = [];
+  const patterns = [
+    new RegExp(`<meta[^>]+(?:name|property)=["']${name}["'][^>]+content=["']([^"']+)["']`, "gi"),
+    new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["']${name}["']`, "gi"),
+  ];
+  for (const re of patterns) {
+    for (const m of html.matchAll(re)) {
+      const v = m[1]?.replace(/\s+/g, " ").trim();
+      if (v) out.push(v);
+    }
+  }
+  return out;
 }
 
 function titleTag(html: string): string | null {
@@ -23,11 +36,17 @@ function titleTag(html: string): string | null {
   return m?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 }
 
-function cleanTitle(raw: string | null): string | null {
+/** Site name stripping for `<title>` / `og:title` only (spaced separators). */
+function cleanBrowsingTitle(raw: string | null): string | null {
   if (!raw?.trim()) return null;
   const t = raw.replace(/\s+/g, " ").trim();
-  const cut = t.split(/\s*[|\-–—]\s*/)[0]?.trim();
-  return (cut || t).slice(0, 240);
+  const parts = t.split(/\s+\|\s+|\s+-\s+|\s+–\s+|\s+—\s+/);
+  return (parts[0]?.trim() || t).slice(0, 240);
+}
+
+function cleanCitationTitle(raw: string | null): string | null {
+  if (!raw?.trim()) return null;
+  return raw.replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
 function yearFromMeta(date: string | null): string | null {
@@ -36,22 +55,31 @@ function yearFromMeta(date: string | null): string | null {
   return m?.[0] ?? null;
 }
 
+/** Surname for cite hints; citation_author is often "Last, First" — do not split on commas. */
+export function surnameFromCitationAuthor(raw: string): string {
+  const t = raw.replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  if (t.includes(",")) {
+    return t
+      .split(",")[0]!
+      .replace(/[^A-Za-z'-]/g, "")
+      .trim();
+  }
+  return lastNameToken(t);
+}
+
 /** Parse scholarly head tags only — never invent fields. */
 export function parseCitationPageMetaFromHtml(html: string): CitationPageMeta {
-  const citationTitle = cleanTitle(metaContent(html, "citation_title"));
-  const ogTitle = cleanTitle(metaContent(html, "og:title"));
-  const title = citationTitle ?? ogTitle ?? cleanTitle(titleTag(html));
-  const authorRaw =
-    metaContent(html, "citation_author") ??
-    metaContent(html, "author") ??
-    metaContent(html, "article:author");
-  const authors = authorRaw
-    ? authorRaw
-        .split(/[;,]|(?:\s+and\s+)/i)
-        .map((part) => part.replace(/\s+/g, " ").trim())
-        .filter((part) => part.length > 1)
-        .slice(0, 4)
-    : [];
+  const citationTitle = cleanCitationTitle(metaContent(html, "citation_title"));
+  const ogTitle = cleanBrowsingTitle(metaContent(html, "og:title"));
+  const title = citationTitle ?? ogTitle ?? cleanBrowsingTitle(titleTag(html));
+  const authors = [
+    ...allMetaContents(html, "citation_author"),
+    ...(allMetaContents(html, "citation_author").length ? [] : allMetaContents(html, "author")),
+    ...(allMetaContents(html, "citation_author").length || allMetaContents(html, "author").length
+      ? []
+      : allMetaContents(html, "article:author")),
+  ].filter((value, index, list) => list.indexOf(value) === index);
   const year =
     yearFromMeta(metaContent(html, "citation_publication_date")) ??
     yearFromMeta(metaContent(html, "citation_date")) ??
