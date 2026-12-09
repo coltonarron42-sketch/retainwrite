@@ -57,6 +57,14 @@ export function normalizeFlowFlag(
     const reason = flag.reason.toLowerCase();
     if (/before|after|appears/.test(reason) && /\bexample\b/i.test(sentence.text)) return null;
   }
+  if (flag.type === "citation_count" || flag.type === "citation_claim") {
+    return {
+      ...flag,
+      structureNote: flag.structureNote?.trim() || coachingStructureNote(flag.type),
+      reason: flag.reason?.trim() || reasonForFlagType(flag.type),
+      conceptExample: flag.conceptExample?.trim() || undefined,
+    };
+  }
   const raw = flag.type === "transition" ? flag.transitionHint : flag.conceptExample;
   const example = sanitizeCoachingExample(flag.type, raw);
   return {

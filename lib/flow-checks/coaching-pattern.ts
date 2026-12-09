@@ -14,6 +14,8 @@ export const COACHING_STRUCTURE_NOTES: Record<FlowFlagType, string> = {
   choppy_order: "Lead with what came before in the subject; use the next phrase to connect this line forward.",
   logic_fit: "State the setup in the subject; let the turn word carry the contrast in the support.",
   intro_conclusion: "Match what the intro promises with what the conclusion delivers.",
+  citation_count: "The count is about the whole draft; each new citation supports a specific claim in a sentence.",
+  citation_claim: "Your claim stays in your words; the citation shows which source backs it.",
 };
 
 /** Complete coaching sentences on a neutral topic (not the student's paper). */
@@ -28,6 +30,8 @@ export const OFF_TOPIC_COACHING_EXAMPLES: Record<FlowFlagType, string> = {
   logic_fit: "First the choir held the low note, however the soprano lifted the phrase at the chorus.",
   intro_conclusion:
     "The intro promised tighter campus hours, and the conclusion shows how those hours helped students finish projects.",
+  citation_count: "The assignment asks for five sources, and three in-text citations are on the page so far.",
+  citation_claim: "A detail about the river level belongs in your sentence, and the park report would carry the citation.",
 };
 
 export function hintHasBlankPlaceholder(text: string): boolean {
@@ -100,6 +104,9 @@ export const CURATED_OFF_TOPIC_COACHING_POOL = Object.values(OFF_TOPIC_COACHING_
 
 export function sanitizeCoachingExample(type: FlowFlagType, raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? "";
+  if (type === "citation_count" || type === "citation_claim") {
+    return trimmed;
+  }
   if (!hintSentenceInvalid(trimmed)) return trimmed;
   return OFF_TOPIC_COACHING_EXAMPLES[type];
 }

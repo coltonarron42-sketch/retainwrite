@@ -13,6 +13,7 @@ import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
+import { attachCitationCoachingToAnalysis } from "@/lib/server/flow-checks/attach-citation-coaching";
 import { runFlowAnalysis, runFlowAnalysisForSections } from "@/lib/server/flow-checks/run-analysis";
 import { createClient } from "@/lib/supabase/server";
 
@@ -117,6 +118,16 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!analysis) {
     return NextResponse.json({ error: "Flow analysis unavailable." }, { status: 500 });
   }
+
+  analysis = await attachCitationCoachingToAnalysis({
+    analysis,
+    sentences,
+    drafts,
+    paperId,
+    userId: user.id,
+    saves: saves ?? [],
+  });
+  await writeFlowAnalysis(paperId, user.id, analysis);
 
   const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
   return NextResponse.json(

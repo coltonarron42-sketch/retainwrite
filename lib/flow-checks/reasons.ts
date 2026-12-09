@@ -10,6 +10,8 @@ const BASE: Record<FlowFlagType, string> = {
   choppy_order: "These sentences may feel out of order.",
   logic_fit: "This line may not follow smoothly from the one before it.",
   intro_conclusion: "Your conclusion may not match what the intro promised.",
+  citation_count: "Your draft may be short on in-text citations for what the assignment asks.",
+  citation_claim: "This sentence may need a citation from your sources.",
 };
 
 export function reasonForFlagType(type: FlowFlagType): string {
@@ -37,6 +39,18 @@ function structureNoteForFlag(flag: FlowFlag): string | null {
 
 export function clientCoachingView(flag: FlowFlag): ClientCoachingView {
   const structureNote = structureNoteForFlag(flag);
+  if (flag.type === "citation_count" || flag.type === "citation_claim") {
+    const extra = flag.conceptExample?.trim() || null;
+    const reason = flag.reason?.trim() || reasonForFlagType(flag.type);
+    const full = extra && !reason.includes(extra) ? `${reason} ${extra}` : reason;
+    return {
+      structureNote,
+      leadIn: null,
+      exampleSentence: extra,
+      protectExample: Boolean(extra?.startsWith('"') && extra.length > 20),
+      fullText: full,
+    };
+  }
   if (flag.type === "transition") {
     const exampleSentence = flag.transitionHint?.replace(/\s+/g, " ").trim() || null;
     return {
