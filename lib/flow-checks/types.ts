@@ -11,7 +11,9 @@ export type FlowFlagType =
   | "repeated_idea"
   | "choppy_order"
   | "logic_fit"
-  | "intro_conclusion";
+  | "intro_conclusion"
+  | "citation_count"
+  | "citation_claim";
 
 export const FLOW_CHECKS_FORMATTING_KEY = "server:flow_checks_formatting";
 

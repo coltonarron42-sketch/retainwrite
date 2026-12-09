@@ -229,6 +229,7 @@ export function DraftingStage({
   const [example, setExample] = useState<LabeledExample | null>(null);
   const [ideaCursor, setIdeaCursor] = useState(0);
   const [lightNote, setLightNote] = useState<string | null>(null);
+  const [citationNudge, setCitationNudge] = useState<string | null>(null);
   const [logicTier, setLogicTier] = useState<"pass" | "moderate" | "strong" | null>(null);
   const [logicContinued, setLogicContinued] = useState(false);
   const [serverFlags, setServerFlags] = useState<ReadbackFlag[]>([]);
@@ -699,6 +700,20 @@ export function DraftingStage({
     }
     setError(null);
     setDecline(false);
+    setCitationNudge(null);
+    if (persist) {
+      void fetch(`/api/papers/${paperId}/draft/citation-coach`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sectionKey: current.key, sentence }),
+      })
+        .then(async (coachRes) => {
+          if (!coachRes.ok) return;
+          const data = (await coachRes.json()) as { message?: string | null };
+          if (data.message?.trim()) setCitationNudge(data.message.trim());
+        })
+        .catch(() => undefined);
+    }
   }
 
   async function finishParagraph() {
@@ -1084,6 +1099,11 @@ export function DraftingStage({
                 </aside>
               ) : null}
               {lightNote ? <p className="text-sm text-rw-ink/70" data-draft-light>{lightNote}</p> : null}
+              {citationNudge ? (
+                <p className="text-sm text-rw-ink/80" data-draft-citation-coach>
+                  {citationNudge}
+                </p>
+              ) : null}
               {logicTier && logicTier !== "pass" && !logicContinued ? (
                 <div data-draft-logic>
                   <p className="text-sm font-semibold">{logicTier === "strong" ? LOGIC_STRONG_HEADLINE : LOGIC_MODERATE_TITLE}</p>

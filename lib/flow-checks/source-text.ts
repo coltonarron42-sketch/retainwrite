@@ -1,14 +1,46 @@
 // SOP: coaching only, never generate submission text
 
 import type { SavedReading } from "@/lib/flow-checks/formatting";
+import { sameWork } from "@/lib/stage1/readings";
 
 const MAX_BYTES = 120_000;
 const TIMEOUT_MS = 8_000;
+const MAX_UPLOAD_CHARS = 120_000;
 
 export type SourceTextCache = Record<string, string>;
 
 export function sourceTextCacheKey(paperId: string): string {
   return `flow_checks:source_text:${paperId}`;
+}
+
+export function readSourceTextCacheFromSaves(
+  saves: { field_key?: string | null; draft_text?: string | null }[] | null | undefined,
+  paperId: string,
+): SourceTextCache | null {
+  const key = sourceTextCacheKey(paperId);
+  const row = (saves ?? []).find((r) => r.field_key === key);
+  if (!row?.draft_text) return null;
+  try {
+    return JSON.parse(row.draft_text) as SourceTextCache;
+  } catch {
+    return null;
+  }
+}
+
+/** Merge flow-check cache with uploaded reading bodies (paper_context), keyed by saved reading title. */
+export function mergeUploadedReadingBodies(input: {
+  readings: SavedReading[];
+  cache: SourceTextCache | null | undefined;
+  uploaded: { title: string; text: string }[];
+}): SourceTextCache {
+  const merged: SourceTextCache = { ...(input.cache ?? {}) };
+  for (const reading of input.readings) {
+    const title = reading.title.replace(/\s+/g, " ").trim();
+    if (!title || merged[title]?.trim()) continue;
+    const hit = input.uploaded.find((row) => row.text.trim() && sameWork(row.title, title));
+    if (hit) merged[title] = hit.text.replace(/\s+/g, " ").trim().slice(0, MAX_UPLOAD_CHARS);
+  }
+  return merged;
 }
 
 function publicUrl(reading: SavedReading): string | null {
