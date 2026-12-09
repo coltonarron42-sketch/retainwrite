@@ -4,13 +4,29 @@ import { checkLink } from "@/lib/assignment/link-check";
 import { providedReadingSchema } from "@/lib/assignment/schema";
 import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
+import { extractPdfTextServer } from "@/lib/papers/pdf-extract-server";
+import { intakeSourceCheckParas } from "@/lib/intake/source-check-copy";
+import { runIntakeSourceCheckForUrl, runIntakeSourceChecksInParallel } from "@/lib/intake/source-check";
+import { persistIntakeSourceCheckResults } from "@/lib/server/intake/persist-source-check";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 15;
+export const maxDuration = 60;
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check"), url: z.string().max(2000) }),
+  z.object({
+    action: z.literal("source_check"),
+    url: z.string().max(2000),
+    title: z.string().max(240).optional(),
+  }),
+  z.object({
+    action: z.literal("upload_pdf"),
+    url: z.string().max(2000),
+    title: z.string().max(240).optional(),
+    /** Base64 PDF bytes from the client upload control. */
+    pdfBase64: z.string().min(40).max(12_000_000),
+  }),
   z.object({ action: z.literal("save"), readings: z.array(providedReadingSchema).max(30) }),
 ]);
 
@@ -27,6 +43,11 @@ async function owner(paperId: string) {
   const { data: paper } = await supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle();
   if (!paper) return null;
   return { kind: "user" as const, supabase, userId };
+}
+
+function publicUrlFromReading(row: { url?: string | null }): string | null {
+  const u = (row.url ?? "").trim();
+  return u && /^https?:\/\//i.test(u) ? u : null;
 }
 
 /**
@@ -53,7 +74,65 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json(result);
   }
 
-  if (who.kind === "demo") return NextResponse.json({ ok: true, saved: false });
+  if (body.action === "source_check") {
+    const link = await checkLink(body.url);
+    if (!link.ok) {
+      const result = await runIntakeSourceCheckForUrl(body.url, { title: body.title });
+      if (who.kind === "user") {
+        await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: [result] });
+      }
+      const paras = intakeSourceCheckParas([result.entry]);
+      return NextResponse.json({
+        ok: false,
+        linkReason: link.reason,
+        check: result.entry,
+        needsPdf: true,
+        paras,
+      });
+    }
+    const result = await runIntakeSourceCheckForUrl(link.finalUrl, { title: body.title });
+    if (who.kind === "user") {
+      await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: [result] });
+    }
+    return NextResponse.json({
+      ok: true,
+      check: result.entry,
+      needsPdf: result.needsPdf,
+      paras: intakeSourceCheckParas([result.entry]),
+    });
+  }
+
+  if (body.action === "upload_pdf") {
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(Buffer.from(body.pdfBase64, "base64"));
+    } catch {
+      return NextResponse.json({ error: "Invalid PDF data" }, { status: 400 });
+    }
+    const extracted = await extractPdfTextServer(bytes);
+    if (!extracted?.trim()) {
+      return NextResponse.json({ error: "Couldn't read text from that PDF." }, { status: 422 });
+    }
+    const result = await runIntakeSourceCheckForUrl(body.url, {
+      title: body.title,
+      uploadedText: extracted,
+      uploadedVia: "upload",
+    });
+    if (who.kind === "user") {
+      await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: [result] });
+    }
+    return NextResponse.json({
+      ok: true,
+      check: result.entry,
+      needsPdf: result.needsPdf,
+      paras: intakeSourceCheckParas([result.entry]),
+    });
+  }
+
+  if (who.kind === "demo") {
+    if (body.action === "save") return NextResponse.json({ ok: true, saved: false });
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   const { data: row, error: readError } = await who.supabase
     .from("assignments")
     .select("requirements")
@@ -80,5 +159,22 @@ export async function POST(request: Request, ctx: Ctx) {
     console.error("[readings] save failed", { code: error.code });
     return NextResponse.json({ error: "Couldn't save that source." }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, saved: true });
+
+  const urlRows = body.readings
+    .map((r) => {
+      const url = publicUrlFromReading(r);
+      return url ? { url, title: r.title ?? null } : null;
+    })
+    .filter((row): row is { url: string; title: string | null } => Boolean(row));
+  let sourceChecks: Awaited<ReturnType<typeof runIntakeSourceChecksInParallel>> = [];
+  if (urlRows.length) {
+    sourceChecks = await runIntakeSourceChecksInParallel(urlRows);
+    await persistIntakeSourceCheckResults(who.supabase, { paperId, userId: who.userId, results: sourceChecks });
+  }
+  return NextResponse.json({
+    ok: true,
+    saved: true,
+    sourceChecks: sourceChecks.map((r) => r.entry),
+    paras: intakeSourceCheckParas(sourceChecks.map((r) => r.entry)),
+  });
 }
