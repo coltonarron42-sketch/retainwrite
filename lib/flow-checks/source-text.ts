@@ -1,6 +1,8 @@
 // SOP: coaching only, never generate submission text
 
 import type { SavedReading } from "@/lib/flow-checks/formatting";
+import { isLowQualitySourceText } from "@/lib/flow-checks/source-text-quality";
+import { loadSourceTextForUrl } from "@/lib/flow-checks/source-text-loader";
 import { sameWork } from "@/lib/stage1/readings";
 
 const MAX_BYTES = 120_000;
@@ -50,22 +52,7 @@ function publicUrl(reading: SavedReading): string | null {
 }
 
 export async function fetchSourceText(url: string, timeoutMs = TIMEOUT_MS): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { "User-Agent": "RetainWrite/1.0 (flow-checks source match)" },
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    const slice = buf.byteLength > MAX_BYTES ? buf.slice(0, MAX_BYTES) : buf;
-    const text = new TextDecoder("utf-8", { fatal: false }).decode(slice);
-    return text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_BYTES) || null;
-  } catch {
-    return null;
-  }
+  return loadSourceTextForUrl(url, { timeoutMs });
 }
 
 export async function loadSourceTextsForReadings(input: {
@@ -78,11 +65,13 @@ export async function loadSourceTextsForReadings(input: {
   await Promise.all(
     input.readings.map(async (reading) => {
       const title = reading.title.replace(/\s+/g, " ").trim();
-      if (merged[title]) return;
+      const cached = merged[title]?.trim();
       const url = publicUrl(reading);
       if (!url) return;
+      if (cached && !isLowQualitySourceText(cached)) return;
       const body = await fetchSourceText(url, timeoutMs);
       if (body) merged[title] = body;
+      else if (cached && isLowQualitySourceText(cached)) delete merged[title];
     }),
   );
   return merged;
@@ -92,7 +81,14 @@ export function sourceTextCacheGrew(before: SourceTextCache | null | undefined, 
   const prior = before ?? {};
   for (const [key, body] of Object.entries(after)) {
     if (!body.trim()) continue;
-    if ((prior[key] ?? "").trim().length < body.trim().length) return true;
+    const was = (prior[key] ?? "").trim();
+    const now = body.trim();
+    if (was.length < now.length) return true;
+    if (was && isLowQualitySourceText(was) && !isLowQualitySourceText(now)) return true;
+  }
+  for (const [key, body] of Object.entries(prior)) {
+    if (!body.trim()) continue;
+    if (isLowQualitySourceText(body) && !(after[key] ?? "").trim()) return true;
   }
   return false;
 }
