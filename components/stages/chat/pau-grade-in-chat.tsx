@@ -32,7 +32,7 @@ type GradeResponse = {
   outOfDate?: boolean;
   unchanged?: boolean;
   unchangedMessage?: string;
-  deliverable?: { status: "ready" | "failed"; ink?: "red" | "blue" | null; error?: string | null };
+  deliverable?: { status: "pending" | "ready" | "failed"; ink?: "red" | "blue" | null; error?: string | null };
 };
 
 export type PauGradeImproveBridge = {
@@ -66,7 +66,7 @@ export function PauGradeInChat({
   const [walkStops, setWalkStops] = useState<PauGradeImproveStop[]>([]);
   const [walkProgress, setWalkProgress] = useState<PauGradeImproveWalkProgress | null>(null);
   const [showExportOffer, setShowExportOffer] = useState(false);
-  const [pdfStatus, setPdfStatus] = useState<"ready" | "failed" | null>(null);
+  const [pdfStatus, setPdfStatus] = useState<"pending" | "ready" | "failed" | null>(null);
   const [retryingPdf, setRetryingPdf] = useState(false);
   const storedCardRef = useRef<HTMLDivElement>(null);
   const unchangedOfferRef = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export function PauGradeInChat({
       if (data.ok && data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
-        setPdfStatus(data.deliverable?.status ?? null);
+        setPdfStatus(data.deliverable?.status ?? "pending");
         return;
       }
       if (data.phase === "empty" || data.ok === false) {
@@ -205,6 +205,7 @@ export function PauGradeInChat({
         if (data.snapshot) {
           setSnapshot(data.snapshot);
           setOutOfDate(Boolean(data.outOfDate));
+          setPdfStatus(data.deliverable?.status ?? "pending");
         }
         setUnchangedOffer(true);
         return;
@@ -212,7 +213,7 @@ export function PauGradeInChat({
       if (data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
-        setPdfStatus(data.deliverable?.status ?? null);
+        setPdfStatus(data.deliverable?.status ?? "pending");
       }
     } finally {
       setGrading(false);
@@ -227,7 +228,7 @@ export function PauGradeInChat({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ retry: true }),
       });
-      const data = (await res.json()) as { status?: "ready" | "failed" };
+      const data = (await res.json()) as { status?: "pending" | "ready" | "failed" };
       if (data.status) setPdfStatus(data.status);
     } finally {
       setRetryingPdf(false);
@@ -298,11 +299,9 @@ export function PauGradeInChat({
             onContinueAnyway={() => void runGrade(true)}
             onDismissUnchanged={() => setUnchangedOffer(false)}
           />
-          {pdfStatus === "ready" ? (
-            <div className="mt-3" data-pau-grade-hand-export style={composerDockClearanceStyle()}>
-              <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
-            </div>
-          ) : null}
+          <div className="mt-3" data-pau-grade-hand-export style={composerDockClearanceStyle()}>
+            <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
+          </div>
           {!walking && !endPrompt && !showExportOffer && improveBridge && walkStops.length ? (
             <div ref={improveOfferRef} style={composerDockClearanceStyle()}>
               <PauGradeImproveOffer
@@ -316,11 +315,9 @@ export function PauGradeInChat({
           {showExportOffer && !walking && !endPrompt ? (
             <div className="mt-3" data-pau-grade-export-only style={composerDockClearanceStyle()}>
               <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
-              {pdfStatus === "ready" ? (
-                <div className="mt-3" data-pau-grade-hand-export>
-                  <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
-                </div>
-              ) : null}
+              <div className="mt-3" data-pau-grade-hand-export>
+                <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
+              </div>
             </div>
           ) : null}
           {walking && currentStop && walkProgress ? (

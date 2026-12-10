@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
 import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
+import { deliverableMatchesSnapshot } from "@/lib/pau-grade/deliverable-types";
 import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
 import { pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
 import { hasSupabaseConfig } from "@/lib/env";
@@ -32,6 +33,8 @@ import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+/** Grade plus the hand-graded PDF must finish in this invocation, not after the response is cut off. */
+export const maxDuration = 120;
 
 type Ctx = { params: Promise<{ paperId: string }> };
 
@@ -255,8 +258,30 @@ export async function POST(request: Request, ctx: Ctx) {
     drafts,
   });
 
+  const portal = await loadPaperPortal(user.id, paperId);
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("display_name")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
+
+  const renderDeliverable = (snap: PauGradeSnapshot) => {
+    if (!portal) return Promise.resolve(null);
+    return generatePauGradeDeliverable({
+      paperId,
+      userId: user.id,
+      snapshot: snap,
+      portal,
+      studentName,
+    });
+  };
+
   if (!appendSnapshot) {
-    const priorDeliverable = await readPauGradeDeliverable(paperId, user.id);
+    let priorDeliverable = await readPauGradeDeliverable(paperId, user.id);
+    if (!deliverableMatchesSnapshot(priorDeliverable, snapshot.at)) {
+      priorDeliverable = await renderDeliverable(snapshot);
+    }
     const apiPayload = buildPauGradeApiPayload({
       snapshot,
       historyCount: priorHistory.snapshots.length,
@@ -272,29 +297,13 @@ export async function POST(request: Request, ctx: Ctx) {
     );
   }
 
-  const portal = await loadPaperPortal(user.id, paperId);
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const studentName = typeof profile?.display_name === "string" ? profile.display_name : null;
   if (portal) {
     const corpus = await citationAuditCorpusForGrade({ portal, studentName });
     snapshot = { ...snapshot, citationAudit: runCitationAudit(corpus) };
   }
 
   const history = await appendPauGradeSnapshot(paperId, user.id, snapshot);
-  let deliverable = null;
-  if (portal) {
-    deliverable = await generatePauGradeDeliverable({
-      paperId,
-      userId: user.id,
-      snapshot,
-      portal,
-      studentName,
-    });
-  }
+  const deliverable = await renderDeliverable(snapshot);
   const stage = (paperRow?.current_stage as number | null) ?? 5;
   await supabase
     .from("papers")

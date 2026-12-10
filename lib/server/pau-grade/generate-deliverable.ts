@@ -8,10 +8,13 @@ import {
   buildHandGradedModel,
   handGradedStudentPaper,
 } from "@/lib/pau-grade/hand-graded-model";
-import type { PauGradeDeliverableRecord } from "@/lib/pau-grade/deliverable-types";
+import {
+  deliverableMatchesSnapshot,
+  type PauGradeDeliverableRecord,
+} from "@/lib/pau-grade/deliverable-types";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import type { PaperPortal } from "@/lib/papers/load";
-import { writePauGradeDeliverable } from "@/lib/server/pau-grade/deliverable-store";
+import { readPauGradeDeliverable, writePauGradeDeliverable } from "@/lib/server/pau-grade/deliverable-store";
 
 function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
@@ -50,31 +53,54 @@ export async function generatePauGradeDeliverable(input: {
     paper: studentPaper,
     letterScale,
   });
+  const existing = await readPauGradeDeliverable(input.paperId, input.userId);
+  if (
+    existing &&
+    deliverableMatchesSnapshot(existing, input.snapshot.at) &&
+    existing.docxBase64
+  ) {
+    return existing;
+  }
+
   const generatedAt = Date.now();
+  const base = {
+    v: 1 as const,
+    snapshotAt: input.snapshot.at,
+    ink: ink.ink,
+    generatedAt,
+  };
+
+  const persist = async (record: PauGradeDeliverableRecord): Promise<PauGradeDeliverableRecord> => {
+    const written = await writePauGradeDeliverable(input.paperId, input.userId, record);
+    if (written.ok) return record;
+    if (record.status === "failed") {
+      return { ...record, error: written.error };
+    }
+    const failed: PauGradeDeliverableRecord = {
+      ...base,
+      status: "failed",
+      error: written.error,
+    };
+    await writePauGradeDeliverable(input.paperId, input.userId, failed);
+    return failed;
+  };
+
+  await persist({ ...base, status: "pending" });
+
   try {
     const pdf = await buildHandGradedPdf(model);
     const docx = buildHandGradedDocx(studentPaper, model);
-    const record: PauGradeDeliverableRecord = {
-      v: 1,
-      snapshotAt: input.snapshot.at,
-      ink: ink.ink,
+    return await persist({
+      ...base,
       status: "ready",
-      generatedAt,
       pdfBase64: bytesToBase64(pdf),
       docxBase64: bytesToBase64(docx),
-    };
-    await writePauGradeDeliverable(input.paperId, input.userId, record);
-    return record;
+    });
   } catch (error) {
-    const record: PauGradeDeliverableRecord = {
-      v: 1,
-      snapshotAt: input.snapshot.at,
-      ink: ink.ink,
+    return persist({
+      ...base,
       status: "failed",
-      generatedAt,
       error: error instanceof Error ? error.message : "PDF generation failed",
-    };
-    await writePauGradeDeliverable(input.paperId, input.userId, record);
-    return record;
+    });
   }
 }
