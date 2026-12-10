@@ -98,7 +98,7 @@ describe("status and title page", () => {
       drafts: { a: "My sentence." },
     });
     expect(mla.titlePage).toBe(false);
-    expect(mla.sections).toEqual([{ title: "A", text: "My sentence." }]);
+    expect(mla.sections).toEqual([{ key: "a", title: "A", text: "My sentence." }]);
   });
 });
 

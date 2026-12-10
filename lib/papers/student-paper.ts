@@ -7,7 +7,7 @@ import { lastNameToken } from "@/lib/flow-checks/reading-details";
 import { pdfCenteredWrapLines, pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
-export type StudentSection = { title: string; text: string };
+export type StudentSection = { title: string; text: string; key?: string };
 
 export type StudentPaper = {
   title: string;
@@ -184,7 +184,7 @@ export function studentPaperFromSaved(input: {
     const confirmed = section.status === "confirmed";
     if (!text && !confirmed) continue;
     const title = section.title.replace(/\s+/g, " ").trim() || section.key;
-    sections.push({ title, text });
+    sections.push({ title, text, key: section.key });
   }
   const title = (input.title ?? "").replace(/\s+/g, " ").trim() || "Untitled paper";
   const studentName = (input.studentName ?? "").replace(/\s+/g, " ").trim();

@@ -3,6 +3,8 @@ import {
   authErrorMessage,
   getAuthSiteUrl,
   getEmailConfirmRedirectTo,
+  isSafeInternalPath,
+  safeFormNext,
   safeInternalPath,
 } from "@/lib/auth/site-url";
 
@@ -11,6 +13,9 @@ describe("auth site url helpers", () => {
     expect(safeInternalPath("/app")).toBe("/app");
     expect(safeInternalPath("//evil.com")).toBe("/app");
     expect(safeInternalPath("https://evil.com")).toBe("/app");
+    expect(safeInternalPath("/\\evil")).toBe("/app");
+    expect(isSafeInternalPath("/app/checkout")).toBe(true);
+    expect(safeFormNext("/\\evil")).toBe("/app");
   });
 
   it("builds confirm redirect on retainwrite.com", () => {

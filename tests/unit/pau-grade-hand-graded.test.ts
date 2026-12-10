@@ -262,12 +262,13 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(xml).not.toContain("Estimated score: 0%");
   });
 
-  it("keeps multi-row rubric points aligned with the weighted total", () => {
+  it("keeps export total on snapshot.percent even when rounded rows sum differently", () => {
     const model = modelForOpen([]);
     expect(exportRubricUsesHundredPointScale(model.rubricRows)).toBe(false);
     const totals = rubricTotalsFromRows(model.rubricRows);
-    expect(model.rubricPointTotal).toEqual({ earned: totals.earned, max: totals.max });
-    expect(model.totalPercent).toBe(totals.percent);
+    expect(totals.earned).not.toBe(model.rubricPointTotal.earned);
+    expect(model.rubricPointTotal).toEqual({ earned: 82, max: totals.max });
+    expect(model.totalPercent).toBe(82);
     expect(rubricRowPoints(80, 30, false)).toEqual({ earned: 24, max: 30 });
     expect(rubricRowPoints(1, 30, false)).toEqual({ earned: 1, max: 30 });
   });
@@ -330,12 +331,12 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(repeatedMatches.length).toBeLessThanOrEqual(1);
   });
 
-  it("derives the circled percent from the summed rubric points", () => {
+  it("derives the circled percent from snapshot.totalPercent", () => {
     const model = modelForOpen([]);
     const totals = rubricTotalsFromRows(model.rubricRows);
-    expect(model.rubricPointTotal).toEqual({ earned: totals.earned, max: totals.max });
-    expect(model.totalPercent).toBe(totals.percent);
-    expect(model.totalPercent).toBe(Math.round((totals.earned / totals.max) * 100));
+    expect(model.rubricPointTotal).toEqual({ earned: 82, max: totals.max });
+    expect(model.totalPercent).toBe(82);
+    expect(model.totalPercent).toBe(Math.round((model.rubricPointTotal.earned / model.rubricPointTotal.max) * 100));
     expect(model.letterGrade).toBe("B+");
     expect(model.rubricRows.reduce((sum, row) => sum + row.pointsEarned, 0)).toBe(totals.earned);
   });
@@ -355,7 +356,7 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(model.letterGrade).toBeNull();
     const text = await pdfText(await buildHandGradedPdf(model));
     expect(text).not.toMatch(/B\+/);
-    expect(text).toMatch(/83\/100/);
+    expect(text).toMatch(/82\/100/);
     expect(text).toMatch(/estimated grade, not official/i);
   });
 

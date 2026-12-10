@@ -27,7 +27,7 @@ describe("an edit is the section", () => {
       sections,
       drafts,
     });
-    expect(paper.sections).toEqual([{ title: "Introduction", text: edited }]);
+    expect(paper.sections).toEqual([{ key: "intro", title: "Introduction", text: edited }]);
     const xml = new TextDecoder().decode(unzipSync(studentDocx(paper))["word/document.xml"]!);
     const pdf = new TextDecoder().decode(studentPdf(paper));
     expect(xml).toContain(edited);
@@ -48,7 +48,7 @@ describe("an edit is the section", () => {
     const drafts = paperDraftsFromRows([{ field_key: sectionContentKey("intro"), draft_text: "" }]);
     expect(sectionDisplayText(drafts, "intro", [locked])).toBe("");
     const paper = studentPaperFromSaved({ title: "Later start", sections, drafts });
-    expect(paper.sections).toEqual([{ title: "Introduction", text: "" }]);
+    expect(paper.sections).toEqual([{ key: "intro", title: "Introduction", text: "" }]);
     expect(paper.sections[0]?.text).not.toBe(locked);
     expect(
       draftFlushNeeded(

@@ -97,7 +97,11 @@ describe("student export", () => {
   it("uses saved sentences only, keeps casing, and adds an APA title page", () => {
     expect(paper.titlePage).toBe(true);
     expect(paper.sections).toEqual([
-      { title: "introduction with thesis", text: "Schools should start later because students are tired." },
+      {
+        key: "intro",
+        title: "introduction with thesis",
+        text: "Schools should start later because students are tired.",
+      },
     ]);
     expect(JSON.stringify(paper)).not.toContain("not locked");
     expect(exportFilename(paper.title, "pdf")).toBe("later-start.pdf");
@@ -119,8 +123,8 @@ describe("student export", () => {
     expect(locked.titlePage).toBe(false);
     expect(locked.studentName).toBeNull();
     expect(locked.sections).toEqual([
-      { title: "Introduction", text: "Schools should start later." },
-      { title: "Body", text: "Tired students learn less in the first hour." },
+      { key: "intro", title: "Introduction", text: "Schools should start later." },
+      { key: "body", title: "Body", text: "Tired students learn less in the first hour." },
     ]);
     const xml = new TextDecoder().decode(unzipSync(studentDocx(locked))["word/document.xml"]!);
     expect(xml).toContain("Introduction");

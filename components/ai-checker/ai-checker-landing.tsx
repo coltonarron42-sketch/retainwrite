@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { AI_CHECKER_RUBRIC_EMPTY_WARNING } from "@/lib/ai-checker/copy";
 import { AI_CHECKER_FAQ } from "@/lib/ai-checker/faq";
 import { extractDraftFile, extractRubricFile } from "@/lib/ai-checker/draft-extract";
@@ -13,6 +13,12 @@ import {
   validateAiCheckerDraft,
 } from "@/lib/ai-checker/limits";
 import { AiCheckerGradeResult } from "@/components/ai-checker/ai-checker-grade-result";
+import { AiCheckerHeaderNav } from "@/components/ai-checker/ai-checker-header-nav";
+import {
+  clearAiCheckerLastResult,
+  readAiCheckerLastResult,
+  writeAiCheckerLastResult,
+} from "@/lib/ai-checker/last-result-session";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { wordCount } from "@/lib/utils";
 
@@ -58,7 +64,22 @@ export function AiCheckerLanding() {
   const [rubricError, setRubricError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [gradeResult, setGradeResult] = useState<AiCheckerGradePayload | null>(null);
+  const [restoredFromSession, setRestoredFromSession] = useState(false);
   const [busy, setBusy] = useState<"file" | "google" | "submit" | null>(null);
+
+  useEffect(() => {
+    const saved = readAiCheckerLastResult();
+    if (!saved) return;
+    setDraft(saved.draftText);
+    setRubric(saved.rubricText);
+    setGradeResult({
+      snapshot: saved.snapshot,
+      rubricGradeNotice: saved.rubricGradeNotice,
+      pdfBase64: saved.pdfBase64,
+      docxBase64: saved.docxBase64,
+    });
+    setRestoredFromSession(true);
+  }, []);
 
   const words = useMemo(() => wordCount(draft), [draft]);
   const chars = draft.length;
@@ -140,6 +161,15 @@ export function AiCheckerLanding() {
       }
       if (data.snapshot && data.pdfBase64 && data.docxBase64) {
         setGradeResult(data);
+        setRestoredFromSession(false);
+        writeAiCheckerLastResult({
+          draftText: draft,
+          rubricText: rubric,
+          snapshot: data.snapshot,
+          rubricGradeNotice: data.rubricGradeNotice,
+          pdfBase64: data.pdfBase64,
+          docxBase64: data.docxBase64,
+        });
       }
     } catch {
       setSubmitError("We couldn't reach the server. Try again.");
@@ -153,21 +183,7 @@ export function AiCheckerLanding() {
 
   return (
     <div className="min-h-screen bg-[#0c1018] font-ds-sans text-[#e9e4da]" data-ai-checker-landing>
-      <header className="border-b border-[#2a3140] px-5 py-4 md:px-10">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <Link href="/" className="ds-focus rounded-lg text-sm font-semibold tracking-wide text-[#c9b896]">
-            Retain and Write
-          </Link>
-          <nav className="flex items-center gap-4 text-sm text-[#a8b0c0]">
-            <Link href="/pricing" className="ds-focus rounded-lg hover:text-[#e9e4da]">
-              Pricing
-            </Link>
-            <Link href="/login" className="ds-focus rounded-lg hover:text-[#e9e4da]">
-              Sign in
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <AiCheckerHeaderNav />
 
       <main className="mx-auto max-w-3xl px-5 pb-20 pt-10 md:px-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8b9ab5]">Night Library</p>
@@ -324,6 +340,27 @@ export function AiCheckerLanding() {
               <p className="mt-3 text-sm text-[#b8e6c8]" role="status">
                 {submitError}
               </p>
+            ) : null}
+
+            {restoredFromSession && gradeResult?.snapshot ? (
+              <div
+                className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3d465c] bg-[#101828] px-4 py-3 text-sm text-[#c5cdd9]"
+                data-ai-checker-restored-result
+              >
+                <span>We restored your last check from this tab.</span>
+                <button
+                  type="button"
+                  className="rounded-lg border border-[#5a6478] px-3 py-1.5 text-xs font-semibold text-[#e9e4da] hover:bg-[#1a2234]"
+                  data-ai-checker-clear-restored
+                  onClick={() => {
+                    clearAiCheckerLastResult();
+                    setGradeResult(null);
+                    setRestoredFromSession(false);
+                  }}
+                >
+                  Clear saved result
+                </button>
+              </div>
             ) : null}
 
             {gradeResult?.snapshot && gradeResult.pdfBase64 && gradeResult.docxBase64 ? (

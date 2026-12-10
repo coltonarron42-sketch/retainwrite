@@ -10,6 +10,7 @@ import {
   AI_CHECKER_CLAIM_402_RETRY_MS,
   delay,
 } from "@/lib/ai-checker/claim-retry";
+import { clearAiCheckerLastResult } from "@/lib/ai-checker/last-result-session";
 import { clearAiCheckerPendingClaim, readAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
 
 type Phase = "loading" | "paywall" | "error" | "redirecting";
@@ -62,6 +63,7 @@ export function AiCheckerClaimClient({
           return;
         }
         clearAiCheckerPendingClaim();
+        clearAiCheckerLastResult();
         setPhase("redirecting");
         router.replace(data.redirectUrl);
         return;

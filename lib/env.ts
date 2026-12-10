@@ -12,6 +12,7 @@ const serverSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional().or(z.literal("")),
   STRIPE_PUBLISHABLE_KEY: z.string().optional().or(z.literal("")),
   STRIPE_WEBHOOK_SECRET: z.string().optional().or(z.literal("")),
+  STRIPE_PRODUCT_TAX_CODE: z.string().optional().or(z.literal("")),
   GROK_API_KEY: z.string().optional().or(z.literal("")),
   GOOGLE_CLOUD_TTS_API_KEY: z.string().optional().or(z.literal("")),
   GOOGLE_CLOUD_TTS_VOICE_ID: z.string().optional().or(z.literal("")),
@@ -39,6 +40,7 @@ function readServer(): ServerEnv {
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY ?? "",
     STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "",
+    STRIPE_PRODUCT_TAX_CODE: process.env.STRIPE_PRODUCT_TAX_CODE ?? "",
     GROK_API_KEY: process.env.GROK_API_KEY ?? "",
     GOOGLE_CLOUD_TTS_API_KEY: process.env.GOOGLE_CLOUD_TTS_API_KEY ?? "",
     GOOGLE_CLOUD_TTS_VOICE_ID: process.env.GOOGLE_CLOUD_TTS_VOICE_ID ?? "",
@@ -102,4 +104,9 @@ export function assertServerEnv() {
 
 export function getStripePublishableKey() {
   return readServer().STRIPE_PUBLISHABLE_KEY;
+}
+
+export function getStripeProductTaxCode(): string | null {
+  const code = readServer().STRIPE_PRODUCT_TAX_CODE?.trim();
+  return code || null;
 }

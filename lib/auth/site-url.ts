@@ -24,10 +24,20 @@ export function getEmailConfirmRedirectTo(nextPath = "/app"): string {
   return `${getAuthSiteUrl()}/auth/confirm?next=${encodeURIComponent(next)}`;
 }
 
+export function isSafeInternalPath(path: string): boolean {
+  const trimmed = path.trim();
+  return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\");
+}
+
 export function safeInternalPath(raw: string | null | undefined, fallback = "/app"): string {
   if (!raw) return fallback;
-  if (!raw.startsWith("/") || raw.startsWith("//")) return fallback;
-  return raw;
+  const trimmed = raw.trim();
+  if (!isSafeInternalPath(trimmed)) return fallback;
+  return trimmed;
+}
+
+export function safeFormNext(raw: FormDataEntryValue | null): string {
+  return safeInternalPath(typeof raw === "string" ? raw : null, "/app");
 }
 
 export function authErrorMessage(code: string | null | undefined): string {

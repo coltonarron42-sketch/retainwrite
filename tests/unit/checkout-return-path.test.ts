@@ -24,7 +24,7 @@ describe("checkout return path", () => {
   it("threads successReturnPath through live checkout and success UI", () => {
     const checkout = readFileSync("app/api/checkout/route.ts", "utf8");
     expect(checkout).toContain("successReturnPath");
-    expect(checkout).toContain('successQuery.set("return", successReturn)');
+    expect(checkout).toContain("stripeCheckoutSuccessQuery");
     expect(readFileSync("components/billing/checkout-options.tsx", "utf8")).toContain("successReturnPath: afterCheckoutPath");
     expect(readFileSync("components/billing/billing-success-continue.tsx", "utf8")).not.toContain(
       "AI_CHECKER_PENDING_CLAIM_STORAGE_KEY",

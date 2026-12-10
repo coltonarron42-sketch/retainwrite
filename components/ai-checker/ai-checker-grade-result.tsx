@@ -66,6 +66,7 @@ export function AiCheckerGradeResult({
         theme="nightLibrary"
         readOnly
         criteriaExpandedByDefault
+        showAssignmentRubricDisclaimer={Boolean(rubricText.trim())}
       />
 
       {snapshot.reasoning ? (

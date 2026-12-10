@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { PauGradeCriterionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
+import { dedupeCriteriaByNameForDisplay } from "@/lib/pau-grade/dedupe-rubric-criteria";
 import {
   PAU_GRADE_ESTIMATED_DISCLAIMER,
   PAU_GRADE_UNCHANGED_MESSAGE,
@@ -20,6 +21,7 @@ export function PauGradeReportCard({
   theme = "light",
   readOnly = false,
   criteriaExpandedByDefault = false,
+  showAssignmentRubricDisclaimer = true,
 }: {
   snapshot: PauGradeSnapshot;
   outOfDate?: boolean;
@@ -33,8 +35,10 @@ export function PauGradeReportCard({
   readOnly?: boolean;
   /** When true, criterion rows start open (checker result view). */
   criteriaExpandedByDefault?: boolean;
+  /** When false, hide the assignment-sheet rubric disclaimer (checker without a rubric). */
+  showAssignmentRubricDisclaimer?: boolean;
 }) {
-  const criteria = snapshot.criteria ?? [];
+  const criteria = dedupeCriteriaByNameForDisplay(snapshot.criteria ?? []);
   const letter = snapshot.letterGrade;
   const night = theme === "nightLibrary";
 
@@ -79,12 +83,14 @@ export function PauGradeReportCard({
           </span>
         ) : null}
       </div>
-      <p
-        className={`mt-2 text-[13px] leading-snug ${night ? "text-[#b8c4d8]" : "text-ds-muted"}`}
-        data-pau-grade-disclaimer
-      >
-        {PAU_GRADE_ESTIMATED_DISCLAIMER}
-      </p>
+      {showAssignmentRubricDisclaimer ? (
+        <p
+          className={`mt-2 text-[13px] leading-snug ${night ? "text-[#b8c4d8]" : "text-ds-muted"}`}
+          data-pau-grade-disclaimer
+        >
+          {PAU_GRADE_ESTIMATED_DISCLAIMER}
+        </p>
+      ) : null}
       {snapshot.basisScoringNote ? (
         <p className={`mt-2 text-[13px] ${night ? "text-[#b8c4d8]" : "text-ds-muted"}`} data-pau-grade-basis-note>
           {snapshot.basisScoringNote}

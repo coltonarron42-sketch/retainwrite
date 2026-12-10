@@ -237,19 +237,25 @@ export function buildHandGradedModel(input: {
   const hundredPointScale = exportRubricUsesHundredPointScale(criteria);
   const rubricRows = rubricRowsWithPoints(criteria, hundredPointScale);
   const totals = rubricTotalsFromRows(rubricRows);
+  const totalPercent = snapshot.totalPercent;
+  const letterGrade = letterGradeForPercent(totalPercent, input.letterScale);
   let earned = totals.earned;
   let max = totals.max;
-  let totalPercent = rubricRows.length ? totals.percent : snapshot.totalPercent;
-  if (hundredPointScale && criteria.length > 1) {
-    totalPercent = snapshot.totalPercent;
-    earned = Math.round(snapshot.totalPercent);
-    max = 100;
+  if (rubricRows.length) {
+    if (hundredPointScale) {
+      earned = Math.round(totalPercent);
+      max = 100;
+    } else if (max > 0) {
+      earned = Math.min(max, Math.max(0, Math.round((totalPercent / 100) * max)));
+    }
   }
-  const letterGrade = letterGradeForPercent(totalPercent, input.letterScale);
   const sections: HandGradedSectionBlock[] = [];
 
   for (const section of paper.sections) {
-    const snapSection = snapshot.sections.find((row) => row.title === section.title);
+    const snapSection =
+      (section.key != null
+        ? snapshot.sections.find((row) => row.sectionKey === section.key)
+        : null) ?? snapshot.sections.find((row) => row.title === section.title);
     const related = snapSection
       ? criteria.filter((row) => row.sectionKeys.includes(snapSection.sectionKey))
       : criteria.filter((row) => row.where.toLowerCase().includes(section.title.toLowerCase().slice(0, 6)));
