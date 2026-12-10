@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_CHECKER_MAX_CHARS } from "@/lib/ai-checker/limits";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { sanitizeAiCheckerClaimSnapshot } from "@/lib/ai-checker/sanitize-claim-snapshot";
 
@@ -20,7 +21,7 @@ export function validateAiCheckerEmailReportBody(
   const schema = z.object({
     email: z.string().trim().email("Enter a valid email address."),
     marketingTipsOptIn: z.boolean().optional(),
-    draftText: z.string().min(1),
+    draftText: z.string().min(1).max(AI_CHECKER_MAX_CHARS),
     snapshot: snapshotSchema,
     pdfBase64: z.string().min(100).max(12_000_000),
     rubricGradeNotice: z.string().max(2000).optional(),

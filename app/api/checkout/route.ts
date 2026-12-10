@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseCheckoutCancelPath, parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
+import { checkoutErrorForClient } from "@/lib/billing/checkout-client-error";
 import { stripeCheckoutSuccessQuery } from "@/lib/billing/stripe-checkout-success-url";
 import { CHECKOUT_PRODUCTS, SITE_URL } from "@/lib/config";
 import { getStripeProductTaxCode, hasStripeConfig, hasSupabaseConfig } from "@/lib/env";
 import { getStripe } from "@/lib/stripe";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import Stripe from "stripe";
-
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
@@ -107,14 +106,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ url: session.url });
   } catch (err) {
-    let message = "Checkout failed";
-    if (err instanceof Stripe.errors.StripeError) {
-      message = err.message;
-    } else if (err instanceof z.ZodError) {
-      message = err.issues[0]?.message ?? message;
-    } else if (err instanceof Error) {
-      message = err.message;
+    if (err instanceof z.ZodError) {
+      const message = err.issues[0]?.message ?? "Invalid checkout request.";
+      return NextResponse.json({ error: message }, { status: 400 });
     }
+    const message = checkoutErrorForClient(err, (detail) => {
+      console.error("[checkout] failed", detail);
+    });
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

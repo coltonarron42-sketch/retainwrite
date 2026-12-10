@@ -1,4 +1,5 @@
 import { AI_CHECKER_CLAIM_PATH } from "@/lib/ai-checker/copy";
+import { RHYTHM_CHART_X_LABEL, RHYTHM_CHART_Y_LABEL } from "@/lib/ai-checker/rhythm-chart-labels";
 import type { WritingSignalsReport } from "@/lib/ai-checker/writing-signals";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { SITE_URL } from "@/lib/config";
@@ -16,17 +17,26 @@ function chartSvg(lengths: number[], maxBars = 40): string {
   if (!slice.length) return "";
   const max = Math.max(...slice, 1);
   const w = 360;
-  const h = 72;
+  const plotH = 72;
+  const topPad = 18;
+  const bottomPad = 22;
+  const totalH = topPad + plotH + bottomPad;
   const barW = w / slice.length;
   const bars = slice
     .map((len, i) => {
-      const bh = Math.max(4, (len / max) * (h - 8));
+      const bh = Math.max(4, (len / max) * (plotH - 8));
       const x = i * barW;
-      const y = h - bh;
+      const y = topPad + plotH - bh;
       return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, barW - 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="#c9a227" rx="1"/>`;
     })
     .join("");
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sentence lengths">${bars}</svg>`;
+  const yLabel = escapeHtml(RHYTHM_CHART_Y_LABEL);
+  const xLabel = escapeHtml(RHYTHM_CHART_X_LABEL);
+  return `<svg width="${w}" height="${totalH}" viewBox="0 0 ${w} ${totalH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${yLabel} by ${xLabel}">
+    <text x="0" y="12" fill="#9aa6ba" font-size="10" font-family="system-ui,sans-serif">${yLabel}</text>
+    ${bars}
+    <text x="${(w / 2).toFixed(1)}" y="${totalH - 4}" fill="#9aa6ba" font-size="10" text-anchor="middle" font-family="system-ui,sans-serif">${xLabel}</text>
+  </svg>`;
 }
 
 export function buildAiCheckerReportEmailHtml(input: {
@@ -73,7 +83,6 @@ export function buildAiCheckerReportEmailHtml(input: {
           ${input.rubricGradeNotice ? `<p style="margin:0 0 16px;font-size:13px;color:#e8c468;">${escapeHtml(input.rubricGradeNotice)}</p>` : ""}
           ${input.snapshot.reasoning ? `<p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#c5cdd9;">${escapeHtml(input.snapshot.reasoning)}</p>` : ""}
           <h2 style="margin:24px 0 8px;font-size:17px;color:#f0ebe3;">Writing signals</h2>
-          <p style="margin:0 0 12px;font-size:13px;color:#9aa6ba;">Sentence rhythm (words per sentence, draft order):</p>
           ${chartSvg(input.signals.sentenceLengths)}
           <table width="100%" style="margin-top:16px;border-collapse:collapse;">${signalRows}</table>
           <h2 style="margin:24px 0 8px;font-size:17px;color:#f0ebe3;">Section notes</h2>

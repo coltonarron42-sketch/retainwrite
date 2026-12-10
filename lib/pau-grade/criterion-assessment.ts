@@ -55,15 +55,13 @@ export function criterionMissingAfterDedupe(
 
 function summarizeWorks(rows: PauGradeSectionResult[], keys: string[]): string {
   const keySet = new Set(keys);
-  const notes = rows
-    .filter((row) => keySet.has(row.sectionKey) && row.meetsBar)
-    .map((row) => row.note)
-    .filter(Boolean);
-  if (notes.length) return notes[0]!.replace(/\s+/g, " ").trim().slice(0, 240);
-  const any = rows.find((row) => keySet.has(row.sectionKey) && row.scorePercent >= 70);
-  return any
-    ? any.note.replace(/\s+/g, " ").trim().slice(0, 240)
-    : "You have draft material in the sections tied to this criterion.";
+  const linked = rows.filter((row) => keySet.has(row.sectionKey));
+  if (!linked.length) {
+    return "You have draft material in the sections tied to this criterion.";
+  }
+  const strongest = [...linked].sort((a, b) => b.scorePercent - a.scorePercent)[0]!;
+  const note = strongest.note.replace(/\s+/g, " ").trim();
+  return `${strongest.title} (${strongest.scorePercent}%): ${note}`.slice(0, 240);
 }
 
 function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTitles: string[]): string {

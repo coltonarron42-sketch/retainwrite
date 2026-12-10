@@ -1,3 +1,7 @@
+import {
+  describeSentenceLengthVariation,
+  sentenceLengthCoefficientOfVariation,
+} from "@/lib/ai-checker/sentence-length-cv";
 import { splitSentences, tokenizeWords } from "@/lib/style/metrics";
 import { wordCount } from "@/lib/utils";
 
@@ -58,14 +62,6 @@ function bandFromScore(score: number): { band: WritingSignalBand; bandLabel: str
   return { band: "keep", bandLabel: "Keep" };
 }
 
-function coefficientOfVariation(values: number[]): number {
-  if (!values.length) return 0;
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  if (mean <= 0) return 0;
-  const variance = values.reduce((sum, n) => sum + (n - mean) ** 2, 0) / values.length;
-  return Math.sqrt(variance) / mean;
-}
-
 function maxFlatRun(lengths: number[], tolerance = 3): number {
   let best = 1;
   let run = 1;
@@ -84,7 +80,7 @@ function maxFlatRun(lengths: number[], tolerance = 3): number {
 
 function scoreSentenceLengthVariance(lengths: number[]): { score: number; detail: string } {
   if (lengths.length < 8) return { score: 0, detail: "Not enough sentences to score this signal." };
-  const cv = coefficientOfVariation(lengths);
+  const cv = sentenceLengthCoefficientOfVariation(lengths);
   const flat = maxFlatRun(lengths);
   let score = 15;
   if (cv < 0.28 || flat >= 8) score = 82;
@@ -93,8 +89,8 @@ function scoreSentenceLengthVariance(lengths: number[]): { score: number; detail
   else score = Math.round(40 + (0.4 - Math.min(cv, 0.4)) * 80);
   const detail =
     flat >= 5
-      ? `${flat} sentences in a row stay within about ${3} words of each other.`
-      : `Sentence length variation (CV ${cv.toFixed(2)}).`;
+      ? `${flat} sentences in a row stay within about ${3} words of each other — ${describeSentenceLengthVariation(cv)}.`
+      : `How much your sentence lengths vary: ${describeSentenceLengthVariation(cv)}.`;
   return { score: Math.min(100, Math.max(0, score)), detail };
 }
 
@@ -105,15 +101,21 @@ function scoreBurstiness(lengths: number[]): { score: number; detail: string } {
     const slice = lengths.slice(i, i + 4);
     windowMeans.push(slice.reduce((a, b) => a + b, 0) / slice.length);
   }
-  const windowCv = coefficientOfVariation(windowMeans);
+  const windowCv = sentenceLengthCoefficientOfVariation(windowMeans);
   let score = 20;
   if (windowCv < 0.14) score = 78;
   else if (windowCv < 0.22) score = 52;
   else if (windowCv >= 0.3) score = 25;
   else score = 42;
+  const rhythm =
+    windowCv < 0.18
+      ? "short and long stretches repeat in a steady pattern"
+      : windowCv >= 0.28
+        ? "sentence groups alternate more naturally"
+        : "some back-and-forth between shorter and longer stretches";
   return {
     score: Math.min(100, Math.max(0, score)),
-    detail: `Rhythm across the draft (window CV ${windowCv.toFixed(2)}). Higher strength means length patterns repeat evenly.`,
+    detail: `Rhythm across the draft: ${rhythm}. Higher strength means patterns look more even machine-like.`,
   };
 }
 
@@ -140,7 +142,15 @@ function scoreToneConsistency(text: string): { score: number; detail: string } {
   let score = 24;
   if (sd >= 0.28 || gap >= 0.45) score = 76;
   else if (sd >= 0.18 || gap >= 0.3) score = 52;
-  return { score, detail: `Tone shifts between paragraphs (spread ${gap.toFixed(2)}).` };
+  let detail: string;
+  if (score >= 70) {
+    detail = "Tone shifts noticeably between paragraphs — voice does not stay on one level.";
+  } else if (score >= 40) {
+    detail = "Some movement in tone between paragraphs, with a mix of formal and casual spots.";
+  } else {
+    detail = "Tone stays fairly steady from paragraph to paragraph.";
+  }
+  return { score, detail };
 }
 
 function scoreTopicSentences(text: string): { score: number; detail: string } {

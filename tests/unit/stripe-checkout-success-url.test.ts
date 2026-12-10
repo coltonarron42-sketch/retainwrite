@@ -25,6 +25,6 @@ describe("stripe checkout success_url query", () => {
     expect(src).not.toMatch(/URLSearchParams\(\{[^}]*CHECKOUT_SESSION_ID/);
     expect(src).toContain("getStripeProductTaxCode");
     expect(src).toContain("tax_code");
-    expect(src).toContain("Stripe.errors.StripeError");
+    expect(src).toContain("checkoutErrorForClient");
   });
 });

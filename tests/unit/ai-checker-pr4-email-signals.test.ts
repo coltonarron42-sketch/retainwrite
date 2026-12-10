@@ -70,6 +70,8 @@ describe("AI checker PR4 email + signals", () => {
     const signals = computeWritingSignals(`${"word ".repeat(130)}. ${"alpha ".repeat(20)}.`);
     const html = buildAiCheckerReportEmailHtml({ snapshot, signals });
     expect(html).toContain("Writing signals");
+    expect(html).toContain("Words per sentence");
+    expect(html).toContain("Sentence order");
     expect(html).toContain("Want help making it better?");
     expect(html).toContain("/signup?next=%2Fai-checker%2Fclaim");
     expect(html).not.toMatch(/detect(?:ing)?\s+ai/i);
