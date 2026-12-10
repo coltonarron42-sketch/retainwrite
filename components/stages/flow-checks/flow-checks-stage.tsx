@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import {
   FLOW_CLEAN_DECLARATION,
@@ -12,6 +11,7 @@ import {
 } from "@/lib/flow-checks/progress";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
+import { FlowCheckFlagPanel } from "@/components/stages/flow-checks/flow-check-flag-panel";
 
 type FlagView = {
   id: string;
@@ -552,98 +552,19 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   }
 
   return (
-    <section className="space-y-4" data-flow-flag>
-      <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
-      <p className="text-ds-ink">{flag.reason}</p>
-      {flag.structureNote ? (
-        <p className="text-sm text-ds-muted" data-flow-structure>
-          {flag.structureNote}
-        </p>
-      ) : null}
-      {flag.leadIn ? <p className="text-sm text-ds-muted">{flag.leadIn}</p> : null}
-      {flag.exampleSentence ? (
-        <p
-          className={`text-sm text-ds-muted ${flag.exampleProtected ? "select-none" : ""}`}
-          data-flow-example
-          data-flow-example-protected={flag.exampleProtected ? "true" : undefined}
-          onCopy={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
-          onCut={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
-          onContextMenu={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
-        >
-          {flag.exampleSentence}
-        </p>
-      ) : null}
-      <div className="space-y-2 rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-[15px] leading-[1.6]" data-flow-context>
-        {flag.context.prev ? <p className="text-ds-muted">{flag.context.prev}</p> : null}
-        <p className="font-medium text-ds-ink" data-flow-flagged-sentence>
-          {flag.context.current}
-        </p>
-        {flag.context.next ? <p className="text-ds-muted">{flag.context.next}</p> : null}
-      </div>
-      <label className="block text-sm font-medium text-ds-ink">
-        Your revision
-        <Textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          className="mt-2"
-          rows={3}
-          data-flow-edit
-        />
-      </label>
-      {shouldRenderCitationArticleSearchPanel(flag) ? (
-        <FlowPanel title="Find a scholarly article">
-          <p className="text-sm text-ds-muted">
-            {flag.type === "citation_count"
-              ? "I can search for real articles related to your paper topic. You still choose what to cite and write every sentence."
-              : "I can search for real articles related to your sentence. You still write the citation and the wording."}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              data-flow-citation-search
-              disabled={articleLoading}
-              onClick={() => void findCitationArticles()}
-            >
-              {articleLoading ? "Searching…" : "Yes — find articles"}
-            </Button>
-          </div>
-          {articleMessage ? <p className="mt-3 text-sm text-ds-ink">{articleMessage}</p> : null}
-          {articleResults.length ? (
-            <ul className="mt-3 space-y-3 text-sm" data-flow-citation-articles>
-              {articleResults.map((row) => (
-                <li key={row.url} className="rounded-md border border-ds-border px-3 py-2">
-                  <a href={row.url} target="_blank" rel="noreferrer" className="font-medium text-ds-ink underline">
-                    {row.title}
-                  </a>
-                  {row.why.trim() ? <p className="mt-1 text-ds-muted">{row.why}</p> : null}
-                  <p className="mt-1 text-ds-muted">
-                    Cite hint: <span className="text-ds-ink">{row.citeHint}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {articleMessage && !articleResults.length && !articleLoading ? (
-            <p className="mt-2 text-sm text-ds-muted" data-flow-citation-empty>
-              No linked articles passed the source check.
-            </p>
-          ) : null}
-          {articleResults.length ? (
-            <p className="mt-3 text-sm text-ds-muted">Which one might support your sentence, if any?</p>
-          ) : null}
-        </FlowPanel>
-      ) : null}
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      <div className="flex flex-wrap gap-3">
-        <Button type="button" data-flow-fix onClick={() => void advance("fix")}>
-          Fix
-        </Button>
-        <Button type="button" variant="outline" data-flow-skip onClick={() => void advance("skip")}>
-          Skip / Continue anyway
-        </Button>
-      </div>
-    </section>
+    <FlowCheckFlagPanel
+      paperId={paperId}
+      flag={flag}
+      draft={draft}
+      onDraftChange={setDraft}
+      error={error}
+      onFix={() => void advance("fix")}
+      onSkip={() => void advance("skip")}
+      onFindArticles={() => void findCitationArticles()}
+      articleLoading={articleLoading}
+      articleMessage={articleMessage}
+      articleResults={articleResults}
+    />
   );
 }
 

@@ -75,7 +75,10 @@ describe("A3 no auto-replace path and reason per type", () => {
     expect(reasonForFlagType("choppy_order")).toMatch(/out of order/i);
     expect(reasonForFlagType("logic_fit")).toMatch(/follow/i);
     expect(reasonForFlagType("intro_conclusion")).toMatch(/intro/i);
-    const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
+    const ui = [
+      readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8"),
+      readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8"),
+    ].join("\n");
     expect(ui).not.toMatch(/auto-replace|apply suggestion/i);
     expect(ui).toContain("data-flow-fix");
     expect(ui).not.toContain("setDraft(flag.suggestion");
