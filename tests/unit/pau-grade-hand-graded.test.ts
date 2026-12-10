@@ -4,7 +4,8 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildHandGradedDocx } from "@/lib/pau-grade/hand-graded-docx";
 import { buildHandGradedPdf } from "@/lib/pau-grade/hand-graded-pdf";
-import { buildHandGradedModel } from "@/lib/pau-grade/hand-graded-model";
+import { buildHandGradedModel, rubricTotalsFromRows } from "@/lib/pau-grade/hand-graded-model";
+import { parseLetterGradeScale } from "@/lib/pau-grade/letter-scale";
 import {
   blueInkIncompleteNote,
   PAU_GRADE_INK_BLUE,
@@ -94,9 +95,12 @@ const baseSnapshot = (): PauGradeSnapshot => ({
   },
 });
 
-function modelForOpen(open: string[]) {
+const SAMPLE_SCALE = parseLetterGradeScale([
+  "Grading scale: A: 90-100, B+: 80-89, B: 70-79, C: 60-69, F: 0-59",
+]);
+
+function modelForOpen(open: string[], letterScale: ReturnType<typeof parseLetterGradeScale> = SAMPLE_SCALE) {
   const snapshot = { ...baseSnapshot(), openSectionTitles: open };
-  if (open.length) delete snapshot.letterGrade;
   const sections = [
     { key: "intro", title: "Introduction", ideas: [], status: "confirmed" as const },
     { key: "body1", title: "Body", ideas: [], status: "confirmed" as const },
@@ -118,7 +122,7 @@ function modelForOpen(open: string[]) {
     drafts: snapshot.sectionTexts ?? {},
     studentSavedOnly: true,
   });
-  return buildHandGradedModel({ snapshot, paper });
+  return buildHandGradedModel({ snapshot, paper, letterScale });
 }
 
 async function pdfText(bytes: Uint8Array): Promise<string> {
@@ -201,6 +205,45 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(exportRoute).not.toContain("hand-export");
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("HandGradedExportActions");
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).not.toMatch(/ExportActions[\s\S]*withGrade/);
+  });
+
+  it("derives the circled percent from the summed rubric points", () => {
+    const model = modelForOpen([]);
+    const totals = rubricTotalsFromRows(model.rubricRows);
+    expect(model.rubricPointTotal).toEqual({ earned: totals.earned, max: totals.max });
+    expect(model.totalPercent).toBe(totals.percent);
+    expect(model.totalPercent).toBe(Math.round((totals.earned / totals.max) * 100));
+    expect(model.letterGrade).toBe("B+");
+    expect(model.rubricRows.reduce((sum, row) => sum + row.pointsEarned, 0)).toBe(totals.earned);
+  });
+
+  it("shows the letter for blue ink when the assignment has a scale", async () => {
+    const model = modelForOpen(["Conclusion"]);
+    expect(model.ink.ink).toBe("blue");
+    expect(model.letterGrade).toBe("B+");
+    const text = await pdfText(await buildHandGradedPdf(model));
+    expect(text).toMatch(/B\+/);
+    expect(text).toMatch(/Blue ink: this draft isn't complete yet/i);
+  });
+
+  it("omits the letter for red ink when the assignment has no scale", async () => {
+    const model = modelForOpen([], null);
+    expect(model.ink.ink).toBe("red");
+    expect(model.letterGrade).toBeNull();
+    const text = await pdfText(await buildHandGradedPdf(model));
+    expect(text).not.toMatch(/B\+/);
+    expect(text).toMatch(/83\/100/);
+    expect(text).toMatch(/estimated grade, not official/i);
+  });
+
+  it("draws stars and smileys as vectors, not missing Nanum glyphs", () => {
+    const source = readFileSync("lib/pau-grade/hand-graded-pdf.ts", "utf8");
+    expect(source).toContain("drawStarMark");
+    expect(source).toContain("drawSmileyMark");
+    expect(source).toContain("drawWobblyEllipse");
+    expect(source).toContain("drawCurvedArrow");
+    expect(source).not.toContain("★");
+    expect(source).not.toContain("☺");
   });
 
   it("writes sample PDFs and extracts readable text with pdfjs (no system pdftotext)", async () => {

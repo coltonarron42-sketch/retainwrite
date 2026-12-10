@@ -3,6 +3,7 @@ import "server-only";
 import { buildHandGradedDocx } from "@/lib/pau-grade/hand-graded-docx";
 import { buildHandGradedPdf } from "@/lib/pau-grade/hand-graded-pdf";
 import { pauGradeInkChoice } from "@/lib/pau-grade/hand-graded-ink";
+import { letterScaleSourceTexts, parseLetterGradeScale } from "@/lib/pau-grade/letter-scale";
 import {
   buildHandGradedModel,
   handGradedStudentPaper,
@@ -43,7 +44,12 @@ export async function generatePauGradeDeliverable(input: {
     })),
     sectionTexts,
   });
-  const model = buildHandGradedModel({ snapshot: input.snapshot, paper: studentPaper });
+  const letterScale = parseLetterGradeScale(letterScaleSourceTexts(input.portal.requirements));
+  const model = buildHandGradedModel({
+    snapshot: input.snapshot,
+    paper: studentPaper,
+    letterScale,
+  });
   const generatedAt = Date.now();
   try {
     const pdf = await buildHandGradedPdf(model);

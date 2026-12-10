@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFPage, type PDFFont } from "pdf-lib";
+import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFPage, type PDFFont, type RGB } from "pdf-lib";
 import { HAND_GRADED_FEEDBACK_SUMMARY_TITLE, HAND_GRADED_RUBRIC_SUMMARY_TITLE } from "@/lib/pau-grade/hand-graded-copy";
 import type { HandGradedLineAnnotation, HandGradedModel } from "@/lib/pau-grade/hand-graded-model";
 import { pdfInkRgb, type PauGradeInkChoice } from "@/lib/pau-grade/hand-graded-ink";
@@ -19,9 +19,130 @@ const BODY_MAX_W = GUTTER_X - MARGIN_LEFT - 14;
 const LINE_GAP = 15;
 const PARA_GAP = 10;
 
-function inkColor(choice: PauGradeInkChoice) {
+function inkColor(choice: PauGradeInkChoice): RGB {
   const [r, g, b] = pdfInkRgb(choice.color);
   return rgb(r, g, b);
+}
+
+type Pt = { x: number; y: number };
+
+function drawPolyline(page: PDFPage, points: Pt[], color: RGB, thickness = 1.15) {
+  for (let i = 1; i < points.length; i += 1) {
+    page.drawLine({
+      start: points[i - 1]!,
+      end: points[i]!,
+      thickness,
+      color,
+    });
+  }
+}
+
+function drawStarMark(page: PDFPage, cx: number, cy: number, outer: number, color: RGB) {
+  const inner = outer * 0.42;
+  const pts: Pt[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    const radius = i % 2 === 0 ? outer : inner;
+    pts.push({ x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius });
+  }
+  pts.push(pts[0]!);
+  drawPolyline(page, pts, color, 1.2);
+}
+
+function drawSmileyMark(page: PDFPage, cx: number, cy: number, radius: number, color: RGB) {
+  page.drawEllipse({
+    x: cx,
+    y: cy,
+    xScale: radius,
+    yScale: radius,
+    borderColor: color,
+    borderWidth: 1.15,
+  });
+  for (const side of [-1, 1]) {
+    page.drawEllipse({
+      x: cx + side * radius * 0.34,
+      y: cy + radius * 0.22,
+      xScale: 0.85,
+      yScale: 0.85,
+      color,
+    });
+  }
+  const smile: Pt[] = [];
+  const smileR = radius * 0.48;
+  for (let i = 0; i <= 8; i += 1) {
+    const angle = Math.PI * 0.15 + (Math.PI * 0.7 * i) / 8;
+    smile.push({
+      x: cx + Math.cos(angle) * smileR,
+      y: cy - radius * 0.08 - Math.sin(angle) * smileR,
+    });
+  }
+  drawPolyline(page, smile, color, 1.1);
+}
+
+function drawCheckMark(page: PDFPage, x: number, y: number, color: RGB) {
+  page.drawLine({
+    start: { x, y: y + 2 },
+    end: { x: x + 5, y: y - 4 },
+    thickness: 1.5,
+    color,
+  });
+  page.drawLine({
+    start: { x: x + 5, y: y - 4 },
+    end: { x: x + 12, y: y + 7 },
+    thickness: 1.5,
+    color,
+  });
+}
+
+function drawArrowHead(page: PDFPage, tip: Pt, toward: Pt, color: RGB) {
+  const angle = Math.atan2(tip.y - toward.y, tip.x - toward.x);
+  const length = 7;
+  const spread = 0.48;
+  for (const side of [-spread, spread]) {
+    page.drawLine({
+      start: tip,
+      end: {
+        x: tip.x - length * Math.cos(angle + side),
+        y: tip.y - length * Math.sin(angle + side),
+      },
+      thickness: 1.25,
+      color,
+    });
+  }
+}
+
+function drawCurvedArrow(page: PDFPage, from: Pt, to: Pt, color: RGB) {
+  const control = {
+    x: from.x + (to.x - from.x) * 0.35,
+    y: Math.max(from.y, to.y) + 36,
+  };
+  const steps = 14;
+  const pts: Pt[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const u = 1 - t;
+    pts.push({
+      x: u * u * from.x + 2 * u * t * control.x + t * t * to.x,
+      y: u * u * from.y + 2 * u * t * control.y + t * t * to.y,
+    });
+  }
+  drawPolyline(page, pts, color, 1.2);
+  const prev = pts[pts.length - 2] ?? from;
+  drawArrowHead(page, to, prev, color);
+}
+
+function drawWobblyEllipse(page: PDFPage, cx: number, cy: number, rx: number, ry: number, color: RGB, phase: number) {
+  const steps = 26;
+  const pts: Pt[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = (i / steps) * Math.PI * 2;
+    const wobble = 1 + 0.07 * Math.sin(3 * t + phase) + 0.04 * Math.cos(5 * t + phase);
+    pts.push({
+      x: cx + Math.cos(t) * rx * wobble,
+      y: cy + Math.sin(t) * ry * wobble,
+    });
+  }
+  drawPolyline(page, pts, color, 1.15);
 }
 
 function nanumFontBytes(): Uint8Array {
@@ -45,49 +166,50 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
   return lines.length ? lines : [""];
 }
 
-function drawCircleText(
+function drawCircledLabel(
   page: PDFPage,
   cx: number,
   cy: number,
   label: string,
   font: PDFFont,
   size: number,
-  radius: number,
-  color: ReturnType<typeof rgb>,
+  color: RGB,
+  opts?: { rx?: number; ry?: number },
 ) {
+  const w = font.widthOfTextAtSize(label, size);
+  const rx = opts?.rx ?? Math.max(16, w / 2 + 8);
+  const ry = opts?.ry ?? Math.max(12, size * 0.85);
   page.drawEllipse({
     x: cx,
     y: cy,
-    xScale: radius,
-    yScale: radius,
+    xScale: rx,
+    yScale: ry,
     borderColor: color,
-    borderWidth: 2,
+    borderWidth: 1.6,
   });
-  const w = font.widthOfTextAtSize(label, size);
   page.drawText(label, { x: cx - w / 2, y: cy - size / 3, size, font, color });
 }
 
-function drawGradeStamp(page: PDFPage, model: HandGradedModel, nanum: PDFFont, times: PDFFont, color: ReturnType<typeof rgb>) {
+function drawGradeStamp(page: PDFPage, model: HandGradedModel, nanum: PDFFont, color: RGB) {
   const { earned, max } = model.rubricPointTotal;
   const scoreLabel = `${earned}/${max}`;
-  let stampX = PAGE_W - MARGIN_RIGHT - 28;
-  const stampY = PAGE_H - MARGIN_TOP - 18;
-  drawCircleText(page, stampX, stampY, scoreLabel, nanum, 11, 22, color);
+  let stampX = PAGE_W - MARGIN_RIGHT - 36;
+  const stampY = PAGE_H - MARGIN_TOP - 8;
+  drawCircledLabel(page, stampX, stampY, scoreLabel, nanum, 11, color, { rx: 24, ry: 16 });
   if (model.letterGrade) {
-    stampX -= 56;
-    drawCircleText(page, stampX, stampY, model.letterGrade, nanum, 13, 20, color);
+    stampX -= 58;
+    drawCircledLabel(page, stampX, stampY, model.letterGrade, nanum, 14, color, { rx: 18, ry: 16 });
   }
   const disclaimer = "estimated grade, not official";
   const dSize = 9;
   const dW = nanum.widthOfTextAtSize(disclaimer, dSize);
   page.drawText(disclaimer, {
     x: PAGE_W - MARGIN_RIGHT - dW,
-    y: stampY - 34,
+    y: stampY - 28,
     size: dSize,
     font: nanum,
     color,
   });
-  void times;
 }
 
 function drawInkWrapped(
@@ -97,7 +219,7 @@ function drawInkWrapped(
   y: number,
   font: PDFFont,
   size: number,
-  color: ReturnType<typeof rgb>,
+  color: RGB,
   maxWidth: number,
 ): number {
   let cursorY = y;
@@ -114,7 +236,7 @@ function drawAnnotatedLine(
   y: number,
   times: PDFFont,
   nanum: PDFFont,
-  color: ReturnType<typeof rgb>,
+  color: RGB,
 ): number {
   const bodySize = 12;
   const textW = times.widthOfTextAtSize(line.text, bodySize);
@@ -147,56 +269,40 @@ function drawAnnotatedLine(
     });
   }
 
-  if (line.showCheck) {
-    page.drawLine({
-      start: { x: MARGIN_LEFT - 14, y: y + 2 },
-      end: { x: MARGIN_LEFT - 9, y: y - 4 },
-      thickness: 1.5,
-      color,
-    });
-    page.drawLine({
-      start: { x: MARGIN_LEFT - 9, y: y - 4 },
-      end: { x: MARGIN_LEFT - 2, y: y + 6 },
-      thickness: 1.5,
-      color,
-    });
-  }
-  if (line.showStar) {
-    page.drawText("★", { x: MARGIN_LEFT - 28, y: y - 1, size: 12, font: nanum, color });
-  }
-  if (line.showSmiley) {
-    page.drawText("☺", { x: MARGIN_LEFT - 42, y: y - 1, size: 12, font: nanum, color });
+  if (line.showCheck) drawCheckMark(page, MARGIN_LEFT - 16, y, color);
+  if (line.showStar) drawStarMark(page, MARGIN_LEFT - 32, y + 4, 6.5, color);
+  if (line.showSmiley) drawSmileyMark(page, MARGIN_LEFT - 48, y + 4, 6.5, color);
+
+  let arrowFrom: Pt = {
+    x: MARGIN_LEFT + Math.min(textW, BODY_MAX_W - 8),
+    y: y + 4,
+  };
+  if (line.circleText) {
+    const at = line.text.indexOf(line.circleText);
+    if (at >= 0) {
+      const before = line.text.slice(0, at);
+      const x0 = MARGIN_LEFT + times.widthOfTextAtSize(before, bodySize);
+      const spanW = times.widthOfTextAtSize(line.circleText, bodySize);
+      const cx = x0 + spanW / 2;
+      const cy = y + 4;
+      const rx = spanW / 2 + 5;
+      drawWobblyEllipse(page, cx, cy, rx, 9, color, cx);
+      arrowFrom = { x: Math.min(cx + rx + 2, GUTTER_X - 24), y: cy };
+    }
   }
 
   if (line.gutterNote) {
-    const noteTop = y + 2;
+    const noteTop = y + 4;
     drawInkWrapped(page, line.gutterNote, GUTTER_X, noteTop, nanum, 10, color, PAGE_W - GUTTER_X - MARGIN_RIGHT);
-    const midBody = MARGIN_LEFT + Math.min(textW, BODY_MAX_W) / 2;
-    page.drawLine({
-      start: { x: GUTTER_X - 8, y: noteTop - 2 },
-      end: { x: midBody + 40, y },
-      thickness: 1.2,
-      color,
-    });
-    page.drawLine({
-      start: { x: midBody + 40, y },
-      end: { x: midBody + 34, y: y + 3 },
-      thickness: 1.2,
-      color,
-    });
-    page.drawLine({
-      start: { x: midBody + 40, y },
-      end: { x: midBody + 34, y: y - 3 },
-      thickness: 1.2,
-      color,
-    });
+    drawCurvedArrow(page, arrowFrom, { x: GUTTER_X - 3, y: noteTop }, color);
   }
 
   return y - LINE_GAP - (line.paragraphGapAfter ? PARA_GAP : 0);
 }
 
-function drawRubricPage(page: PDFPage, model: HandGradedModel, times: PDFFont, timesBold: PDFFont, nanum: PDFFont, color: ReturnType<typeof rgb>) {
-  let y = PAGE_H - MARGIN_TOP;
+function drawRubricPage(page: PDFPage, model: HandGradedModel, nanum: PDFFont, color: RGB) {
+  drawGradeStamp(page, model, nanum, color);
+  let y = PAGE_H - MARGIN_TOP - 4;
   page.drawText("Professor Pau's Grade", {
     x: MARGIN_LEFT,
     y,
@@ -204,7 +310,7 @@ function drawRubricPage(page: PDFPage, model: HandGradedModel, times: PDFFont, t
     font: nanum,
     color,
   });
-  y -= 26;
+  y -= 20;
   page.drawText(HAND_GRADED_RUBRIC_SUMMARY_TITLE, {
     x: MARGIN_LEFT,
     y,
@@ -212,46 +318,96 @@ function drawRubricPage(page: PDFPage, model: HandGradedModel, times: PDFFont, t
     font: nanum,
     color,
   });
-  y -= 28;
+  y = PAGE_H - MARGIN_TOP - 58;
+  if (model.overallComment) {
+    y = drawInkWrapped(page, model.overallComment, MARGIN_LEFT, y, nanum, 12, color, PAGE_W - MARGIN_LEFT - MARGIN_RIGHT) - 8;
+  }
 
+  const noteWidth = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT - 70;
   for (const row of model.rubricRows) {
-    const label = row.name;
     const points = `${row.pointsEarned}/${row.pointsMax}`;
-    page.drawText(label, { x: MARGIN_LEFT, y, size: 12, font: timesBold, color: rgb(0.1, 0.1, 0.1) });
-    const px = PAGE_W - MARGIN_RIGHT - 24;
-    drawCircleText(page, px, y + 4, points, nanum, 11, 18, color);
-    y -= 22;
-    y = drawInkWrapped(page, `Works: ${row.works}`, MARGIN_LEFT + 8, y, nanum, 10, color, PAGE_W - MARGIN_LEFT - MARGIN_RIGHT - 8) - 4;
+    page.drawText(row.name, { x: MARGIN_LEFT, y, size: 14, font: nanum, color });
+    drawCircledLabel(page, PAGE_W - MARGIN_RIGHT - 28, y + 4, points, nanum, 11, color, { rx: 20, ry: 13 });
+    y -= 18;
+    if (row.works.trim()) {
+      y = drawInkWrapped(page, row.works, MARGIN_LEFT + 14, y, nanum, 11, color, noteWidth) - 2;
+    }
     if (row.missing.trim()) {
-      y = drawInkWrapped(page, `Missing: ${row.missing}`, MARGIN_LEFT + 8, y, nanum, 10, color, PAGE_W - MARGIN_LEFT - MARGIN_RIGHT - 8) - 8;
+      y = drawInkWrapped(page, row.missing, MARGIN_LEFT + 14, y, nanum, 11, color, noteWidth) - 10;
     }
   }
 
   const { earned, max } = model.rubricPointTotal;
   const totalLine = model.letterGrade
-    ? `${earned}/${max} = ${model.totalPercent}% = ${model.letterGrade}`
-    : `${earned}/${max} = ${model.totalPercent}%`;
-  drawCircleText(page, PAGE_W / 2, MARGIN_BOTTOM + 36, totalLine, nanum, 12, 48, color);
+    ? `Total ${earned}/${max} = ${model.totalPercent}% = ${model.letterGrade}`
+    : `Total ${earned}/${max} = ${model.totalPercent}%`;
+  const totalSize = 12;
+  const totalW = nanum.widthOfTextAtSize(totalLine, totalSize);
+  const rx = totalW / 2 + 14;
+  const ry = 16;
+  const cx = MARGIN_LEFT + 8 + rx;
+  const cy = y - ry - 6;
+  drawCircledLabel(page, cx, cy, totalLine, nanum, totalSize, color, { rx, ry });
 }
 
-function drawFeedbackPage(page: PDFPage, model: HandGradedModel, times: PDFFont, nanum: PDFFont, color: ReturnType<typeof rgb>) {
+function drawFeedbackPage(page: PDFPage, model: HandGradedModel, times: PDFFont, nanum: PDFFont, color: RGB) {
   let y = PAGE_H - MARGIN_TOP;
   page.drawText(HAND_GRADED_FEEDBACK_SUMMARY_TITLE, {
     x: MARGIN_LEFT,
     y,
-    size: 18,
+    size: 20,
     font: nanum,
     color,
   });
-  y -= 28;
-  for (const para of model.feedbackParagraphs) {
-  for (const line of wrapText(para, times, 12, PAGE_W - MARGIN_LEFT - MARGIN_RIGHT)) {
-      if (y < MARGIN_BOTTOM + 20) break;
-      page.drawText(line, { x: MARGIN_LEFT, y, size: 12, font: times, color: rgb(0.1, 0.1, 0.1) });
-      y -= LINE_GAP;
-    }
-    y -= PARA_GAP;
+  y -= 22;
+  page.drawText("Every score and note below is from this grade.", {
+    x: MARGIN_LEFT,
+    y,
+    size: 12,
+    font: nanum,
+    color,
+  });
+  y -= 22;
+  if (model.overallComment) {
+    y = drawInkWrapped(page, model.overallComment, MARGIN_LEFT, y, nanum, 12, color, PAGE_W - MARGIN_LEFT - MARGIN_RIGHT) - 8;
   }
+
+  const noteWidth = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT - 16;
+  for (const item of model.feedbackItems) {
+    if (y < MARGIN_BOTTOM + 70) break;
+    if (item.mark === "check") drawCheckMark(page, MARGIN_LEFT, y, color);
+    else {
+      const tip = { x: MARGIN_LEFT + 14, y: y + 3 };
+      page.drawLine({ start: { x: MARGIN_LEFT, y: y + 3 }, end: tip, thickness: 1.3, color });
+      drawArrowHead(page, tip, { x: MARGIN_LEFT, y: y + 3 }, color);
+    }
+    page.drawText(item.heading, { x: MARGIN_LEFT + 20, y, size: 15, font: nanum, color });
+    drawCircledLabel(
+      page,
+      PAGE_W - MARGIN_RIGHT - 28,
+      y + 4,
+      `${item.pointsEarned}/${item.pointsMax}`,
+      nanum,
+      11,
+      color,
+      { rx: 20, ry: 13 },
+    );
+    y -= 18;
+    if (item.works) {
+      drawCheckMark(page, MARGIN_LEFT + 8, y, color);
+      y = drawInkWrapped(page, item.works, MARGIN_LEFT + 26, y, nanum, 12, color, noteWidth) - 2;
+    }
+    if (item.missing) {
+      const tip = { x: MARGIN_LEFT + 22, y: y + 3 };
+      page.drawLine({ start: { x: MARGIN_LEFT + 8, y: y + 3 }, end: tip, thickness: 1.2, color });
+      drawArrowHead(page, tip, { x: MARGIN_LEFT + 8, y: y + 3 }, color);
+      y = drawInkWrapped(page, item.missing, MARGIN_LEFT + 26, y, nanum, 12, color, noteWidth) - 2;
+    }
+    if (item.why) {
+      y = drawInkWrapped(page, item.why, MARGIN_LEFT + 26, y, nanum, 12, color, noteWidth) - 12;
+    }
+  }
+
   page.drawText("Nanum Pen Script © NAVER · SIL Open Font License 1.1", {
     x: MARGIN_LEFT,
     y: MARGIN_BOTTOM - 6,
@@ -276,7 +432,7 @@ export async function buildHandGradedPdf(model: HandGradedModel): Promise<Uint8A
   let firstPaperPage = true;
 
   if (firstPaperPage) {
-    drawGradeStamp(page, model, nanum, times, color);
+    drawGradeStamp(page, model, nanum, color);
     for (const row of model.headingBlock) {
       page.drawText(row, { x: MARGIN_LEFT, y, size: 12, font: times, color: rgb(0.1, 0.1, 0.1) });
       y -= LINE_GAP;
@@ -316,7 +472,7 @@ export async function buildHandGradedPdf(model: HandGradedModel): Promise<Uint8A
   }
 
   const rubricPage = pdfDoc.addPage(PageSizes.Letter);
-  drawRubricPage(rubricPage, model, times, timesBold, nanum, color);
+  drawRubricPage(rubricPage, model, nanum, color);
 
   const feedbackPage = pdfDoc.addPage(PageSizes.Letter);
   drawFeedbackPage(feedbackPage, model, times, nanum, color);
