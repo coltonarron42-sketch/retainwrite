@@ -251,3 +251,7 @@ Last updated: 2026-11-29
 ## Future: Pau Bot (do not start until Stage 3 is solid and coaching rules are locked)
 
 Build a standalone Pau Grok Bot that delivers the same RetainWrite coaching workflow in conversational form for people already using Grok. It will be sold, advertised and backlinked from retainwrite.com. Same core rules as the open chat: assignment, roadmap, one section at a time, then a draft from locked ideas. Added Nov 21, 2026 per Colton. The older line that stages gate progress is superseded (t297u, t299u).
+
+## Before real customers pay: Stripe tax code (added Dec 10, 2026 per Colton)
+
+Checkout currently uses Stripe tax code txcd_10105001 (AI as a Service, cloud based, personal use), set through the Vercel env var STRIPE_PRODUCT_TAX_CODE as a placeholder so checkout doesn't fail. When real customers start paying, change it to the correct code for RetainWrite. Colton should talk with a tax professional to choose it. Note: Stripe advises against the generic General - Electronically Supplied Services code (txcd_10000000) for US sales.
