@@ -814,8 +814,16 @@ export function CoachingLoop({
     pastedShare: totals.pastedShare,
     hasBaseline: totals.hasBaseline,
   });
+  const pauHandoff = useSkeletonPauHandoff(paperId);
 
   if (!session) {
+    if (pauHandoff) {
+      return (
+        <div className="mx-auto max-w-3xl pb-24">
+          <SkeletonPauHandoffChat paperId={paperId} stage={stage} handoff={pauHandoff} />
+        </div>
+      );
+    }
     if (!sessionLoaded) {
       return (
         <p className="text-sm text-rw-ink/70" role="status">
@@ -2128,7 +2136,6 @@ export function CoachingLoop({
   }).length;
   const namesAreSaved = session.sections.length > 0 && Boolean(session.roadmapConfirmed);
   const stanceReady = sheetNamedCount > 0 || namesAreSaved;
-  const pauHandoff = useSkeletonPauHandoff(paperId);
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
