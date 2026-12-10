@@ -100,6 +100,8 @@ export function useRealtimeCall(opts: {
   welcome: () => { welcome: boolean; index: number; text?: string | null };
   /** 1 on Stage 1 (Intake); Stage 2 otherwise. */
   stage?: 1 | 2 | 3;
+  /** Flow-check: boot the relay with flag context before Pau's first line. */
+  flowCheckBoot?: () => { screen: string; spoken?: string } | null;
 }) {
   const [phase, setPhase] = useState<RtPhase>("off");
   const [muted, setMuted] = useState(false);
@@ -149,6 +151,7 @@ export function useRealtimeCall(opts: {
     // A fresh call starts a fresh live transcript (the chat history keeps what was saved).
     liveRef.current = [];
     setLive([]);
+    const boot = optsRef.current.flowCheckBoot?.() ?? null;
     const voice = new RealtimeVoice(
       optsRef.current.paperId,
       {
@@ -209,7 +212,18 @@ export function useRealtimeCall(opts: {
           if (m.bargeMs !== undefined) w2.__rwRt.barge.push(m.bargeMs);
         },
       },
-      { welcome: w.welcome && !welcomed.current, welcomeIndex: w.index, welcomeText: w.text ?? null, effort, vad, tuning, stage: optsRef.current.stage },
+      {
+        welcome: w.welcome && !welcomed.current,
+        welcomeIndex: w.index,
+        welcomeText: w.text ?? null,
+        effort,
+        vad,
+        tuning,
+        stage: boot ? undefined : optsRef.current.stage,
+        flowCheck: Boolean(boot),
+        bootScreen: boot?.screen,
+        bootSpoken: boot?.spoken,
+      },
     );
     rt.current = voice;
     // The welcome-back line is said once per visit, never again on a restart.

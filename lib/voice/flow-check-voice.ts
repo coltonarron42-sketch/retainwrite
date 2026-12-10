@@ -21,6 +21,14 @@ export function flowCheckRecommendationText(flag: FlowCheckFlagVoiceContext): st
 }
 
 /** Relay `setScreen` copy: flow-check context; coaching only. */
+/** First spoken turn after connect: must name the flag tip, not drafting/conclusion chat. */
+export const FLOW_CHECK_FIRST_TURN_HINT =
+  "The student opened voice on this flow-check flag. In one or two short sentences, name the recommendation (the tip) in your own words and invite them to talk it through. Do not open with conclusion, drafting, or section-transition small talk. Never write their revised sentence for them.";
+
+export function flowCheckVoiceBoot(flag: FlowCheckFlagVoiceContext): { screen: string; spoken: string } {
+  return { screen: flowCheckVoiceScreenText(flag), spoken: flowCheckRecommendationText(flag) };
+}
+
 export function flowCheckVoiceScreenText(flag: FlowCheckFlagVoiceContext): string {
   const reco = flowCheckRecommendationText(flag);
   return [

@@ -44,3 +44,16 @@ export function buildInstructions(stateBlock: string, _alreadyAsked: string[] = 
 export function buildStage3Instructions(stateBlock: string, _alreadyAsked: string[] = [], _recent: string[] = []): string {
   return brief(3, stateBlock);
 }
+
+/** Flow-check voice: one flag, coaching only — no Stage 2 roadmap or drafting boot. */
+export function buildFlowCheckInstructions(stateBlock: string): string {
+  return `${pauCore()}
+Right now: Flow check on one flagged sentence. Coaching only — talk through the recommendation. The student types their fix and taps Fix. Never write or save their sentence for them.
+
+${PAU_PERSONALITY}
+One quip at most, never the cartoon joke.
+
+# Current state
+${stateBlock}
+`;
+}
