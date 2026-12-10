@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
-import { CheckerTool } from "@/components/checker/checker-tool";
-import { SiteHeader } from "@/components/marketing/site-header";
+import { AiCheckerLanding } from "@/components/ai-checker/ai-checker-landing";
+
+const TITLE = "AI Detector for Student Papers: Does It Sound Like You?";
+const DESCRIPTION =
+  "Paste your draft and get a 0–100 signal-strength score on seven writing signals, with quoted lines and coaching questions. Free to check, no account.";
 
 export const metadata: Metadata = {
-  title: "AI Detector for Student Papers: Does It Sound Like You?",
-  description:
-    "A signal-strength check for student drafts. It compares patterns in your writing. It does not decide who wrote the paper.",
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: {
+    canonical: "https://www.retainwrite.com/ai-checker",
+  },
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    url: "https://www.retainwrite.com/ai-checker",
+  },
 };
 
 export default function AiCheckerPage() {
-  return (
-    <main>
-      <SiteHeader />
-      <CheckerTool />
-    </main>
-  );
+  return <AiCheckerLanding />;
 }
