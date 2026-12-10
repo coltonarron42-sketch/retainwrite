@@ -14,6 +14,9 @@ export function PauGradeReportCard({
   grading,
   unchangedOffer,
   unchangedOfferRef,
+  pdfStatus,
+  onRetryPdf,
+  retryingPdf,
   onRegrade,
   onContinueAnyway,
   onDismissUnchanged,
@@ -23,6 +26,9 @@ export function PauGradeReportCard({
   grading?: boolean;
   unchangedOffer?: boolean;
   unchangedOfferRef?: RefObject<HTMLDivElement | null>;
+  pdfStatus?: "ready" | "failed" | null;
+  onRetryPdf?: () => void;
+  retryingPdf?: boolean;
   onRegrade: () => void;
   onContinueAnyway?: () => void;
   onDismissUnchanged?: () => void;
@@ -67,6 +73,27 @@ export function PauGradeReportCard({
         <p className="mt-2 text-[13px] text-[#1F4FA3]" data-pau-grade-open-sections>
           Still open: {snapshot.openSectionTitles.join(", ")}.
         </p>
+      ) : null}
+      {pdfStatus === "ready" ? (
+        <p className="mt-3 text-[13px] font-semibold text-[#2d5a3d]" data-pau-grade-pdf-ready>
+          PDF ready
+        </p>
+      ) : null}
+      {pdfStatus === "failed" ? (
+        <div className="mt-3 text-[13px] text-ds-ink" data-pau-grade-pdf-failed>
+          <p className="font-semibold">PDF failed</p>
+          {onRetryPdf ? (
+            <button
+              type="button"
+              className="mt-1 font-semibold text-ds-accent underline"
+              data-pau-grade-pdf-retry
+              disabled={retryingPdf}
+              onClick={onRetryPdf}
+            >
+              Retry PDF
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {criteria.length ? (
         <ul className="mt-4 space-y-2" data-pau-grade-criteria>

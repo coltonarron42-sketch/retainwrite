@@ -25,6 +25,8 @@ import { changedSectionKeys, sectionTextHashes } from "@/lib/papers/section-text
 import { runCitationAudit } from "@/lib/pau-grade/citation-audit";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { citationAuditCorpusForGrade } from "@/lib/server/pau-grade/citation-audit-source";
+import { generatePauGradeDeliverable } from "@/lib/server/pau-grade/generate-deliverable";
+import { readPauGradeDeliverable } from "@/lib/server/pau-grade/deliverable-store";
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
 import { createClient } from "@/lib/supabase/server";
@@ -48,13 +50,14 @@ export async function GET(_request: Request, ctx: Ctx) {
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
 
-  const [{ data: saves }, history] = await Promise.all([
+  const [{ data: saves }, history, deliverable] = await Promise.all([
     supabase
       .from("paper_autosaves")
       .select("field_key, draft_text")
       .eq("paper_id", paperId)
       .eq("user_id", user.id),
     readPauGradeHistory(paperId, user.id),
+    readPauGradeDeliverable(paperId, user.id),
   ]);
   const view = clientPauGradeView(history);
   if (!view.ok) return NextResponse.json({ ok: false, phase: "empty" });
@@ -63,6 +66,7 @@ export async function GET(_request: Request, ctx: Ctx) {
     snapshot: view.snapshot,
     historyCount: view.historyCount,
     currentHashes,
+    deliverable,
   });
   return NextResponse.json(clientSafePauGradePayload(payload));
 }
@@ -252,10 +256,12 @@ export async function POST(request: Request, ctx: Ctx) {
   });
 
   if (!appendSnapshot) {
+    const priorDeliverable = await readPauGradeDeliverable(paperId, user.id);
     const apiPayload = buildPauGradeApiPayload({
       snapshot,
       historyCount: priorHistory.snapshots.length,
       currentHashes,
+      deliverable: priorDeliverable,
     });
     return NextResponse.json(
       clientSafePauGradePayload({
@@ -279,6 +285,16 @@ export async function POST(request: Request, ctx: Ctx) {
   }
 
   const history = await appendPauGradeSnapshot(paperId, user.id, snapshot);
+  let deliverable = null;
+  if (portal) {
+    deliverable = await generatePauGradeDeliverable({
+      paperId,
+      userId: user.id,
+      snapshot,
+      portal,
+      studentName,
+    });
+  }
   const stage = (paperRow?.current_stage as number | null) ?? 5;
   await supabase
     .from("papers")
@@ -295,6 +311,7 @@ export async function POST(request: Request, ctx: Ctx) {
     snapshot: snap,
     historyCount: history.snapshots.length,
     currentHashes,
+    deliverable,
   });
   return NextResponse.json(clientSafePauGradePayload(apiPayload));
 }

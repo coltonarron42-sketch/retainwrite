@@ -150,13 +150,16 @@ describe("QA production fixes #261 #265 #266 #267", () => {
     expect(reasoning).not.toMatch(/lacks a clear hook/i);
   });
 
-  it("#267 dashboard always shows exports; grade export includes grade block", () => {
+  it("#267 dashboard shows clean export and separate hand-graded downloads when graded", () => {
     const dash = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(dash).toContain("data-paper-export");
-    expect(dash).toMatch(/ExportActions[\s\S]*withGrade=\{paper\.latest_grade_percent/);
+    expect(dash).toContain("HandGradedExportActions");
+    expect(dash).not.toMatch(/ExportActions[\s\S]*withGrade=\{paper\.latest_grade_percent/);
     const exportRoute = readFileSync("app/api/papers/[paperId]/export/route.ts", "utf8");
-    expect(exportRoute).toContain("withGrade");
-    expect(exportRoute).toContain("studentPaperWithPauGrade");
+    expect(exportRoute).not.toContain("readPauGradeDeliverable");
+    expect(readFileSync("app/api/papers/[paperId]/pau-grade/hand-export/route.ts", "utf8")).toContain(
+      "readPauGradeDeliverable",
+    );
     const student = studentPaperFromSaved({
       title: "T",
       sections: [{ key: "intro", title: "Intro", status: "confirmed", ideas: ["Locked idea only."] }],

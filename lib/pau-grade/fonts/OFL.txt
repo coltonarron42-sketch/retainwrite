@@ -1,0 +1,5 @@
+Nanum Pen Script is licensed under the SIL Open Font License, Version 1.1.
+Copyright (c) 2010 NAVER Corporation (https://github.com/googlefonts/nanumpenscript).
+
+Hand-graded PDFs in RetainWrite embed Nanum Pen Script for Pau's grading markup only.
+Student draft body text uses Times Roman and is not replaced by this font.

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { PauGradeReportCard } from "@/components/stages/chat/pau-grade-report-card";
 import { ExportActions } from "@/components/papers/export-actions";
+import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import {
   PauGradeImproveEndPrompt,
   PauGradeImproveOffer,
@@ -31,6 +32,7 @@ type GradeResponse = {
   outOfDate?: boolean;
   unchanged?: boolean;
   unchangedMessage?: string;
+  deliverable?: { status: "ready" | "failed"; ink?: "red" | "blue" | null; error?: string | null };
 };
 
 export type PauGradeImproveBridge = {
@@ -64,8 +66,11 @@ export function PauGradeInChat({
   const [walkStops, setWalkStops] = useState<PauGradeImproveStop[]>([]);
   const [walkProgress, setWalkProgress] = useState<PauGradeImproveWalkProgress | null>(null);
   const [showExportOffer, setShowExportOffer] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<"ready" | "failed" | null>(null);
+  const [retryingPdf, setRetryingPdf] = useState(false);
   const storedCardRef = useRef<HTMLDivElement>(null);
   const unchangedOfferRef = useRef<HTMLDivElement>(null);
+  const improveOfferRef = useRef<HTMLDivElement>(null);
 
   const loadLatest = useCallback(async () => {
     if (!enabled) return;
@@ -75,6 +80,7 @@ export function PauGradeInChat({
       if (data.ok && data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
+        setPdfStatus(data.deliverable?.status ?? null);
         return;
       }
       if (data.phase === "empty" || data.ok === false) {
@@ -206,9 +212,25 @@ export function PauGradeInChat({
       if (data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
+        setPdfStatus(data.deliverable?.status ?? null);
       }
     } finally {
       setGrading(false);
+    }
+  }
+
+  async function retryPdf() {
+    setRetryingPdf(true);
+    try {
+      const res = await fetch(`/api/papers/${paperId}/pau-grade/deliverable`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retry: true }),
+      });
+      const data = (await res.json()) as { status?: "ready" | "failed" };
+      if (data.status) setPdfStatus(data.status);
+    } finally {
+      setRetryingPdf(false);
     }
   }
 
@@ -223,6 +245,13 @@ export function PauGradeInChat({
     improveBridge?.onWalkExamples([]);
     void loadLatest();
   }
+
+  useEffect(() => {
+    if (!snapshot || !improveBridge || !walkStops.length) return;
+    if (walkProgress?.phase === "walking" || walkProgress?.phase === "complete_prompt" || showExportOffer) return;
+    const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(improveOfferRef.current));
+    return () => window.cancelAnimationFrame(id);
+  }, [snapshot, improveBridge, walkStops.length, walkProgress?.phase, showExportOffer]);
 
   if (!enabled) return null;
 
@@ -262,21 +291,36 @@ export function PauGradeInChat({
             grading={grading}
             unchangedOffer={unchangedOffer}
             unchangedOfferRef={unchangedOfferRef}
+            pdfStatus={pdfStatus}
+            retryingPdf={retryingPdf}
+            onRetryPdf={() => void retryPdf()}
             onRegrade={() => void runGrade()}
             onContinueAnyway={() => void runGrade(true)}
             onDismissUnchanged={() => setUnchangedOffer(false)}
           />
+          {pdfStatus === "ready" ? (
+            <div className="mt-3" data-pau-grade-hand-export style={composerDockClearanceStyle()}>
+              <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
+            </div>
+          ) : null}
           {!walking && !endPrompt && !showExportOffer && improveBridge && walkStops.length ? (
-            <PauGradeImproveOffer
-              paperId={paperId}
-              emptyTitles={emptyTitles}
-              onYes={startImproveWalk}
-              onExport={() => setShowExportOffer(true)}
-            />
+            <div ref={improveOfferRef} style={composerDockClearanceStyle()}>
+              <PauGradeImproveOffer
+                paperId={paperId}
+                emptyTitles={emptyTitles}
+                onYes={startImproveWalk}
+                onExport={() => setShowExportOffer(true)}
+              />
+            </div>
           ) : null}
           {showExportOffer && !walking && !endPrompt ? (
             <div className="mt-3" data-pau-grade-export-only style={composerDockClearanceStyle()}>
-              <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} withGrade />
+              <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
+              {pdfStatus === "ready" ? (
+                <div className="mt-3" data-pau-grade-hand-export>
+                  <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
+                </div>
+              ) : null}
             </div>
           ) : null}
           {walking && currentStop && walkProgress ? (

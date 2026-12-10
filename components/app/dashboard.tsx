@@ -9,6 +9,7 @@ import {
   type DemoProfile,
 } from "@/lib/demo/store";
 import { ExportActions } from "@/components/papers/export-actions";
+import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
 import { continueDraftingHref, continueDraftingLabel, showContinueDrafting } from "@/lib/drafting/continue-draft";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
@@ -149,9 +150,11 @@ export function Dashboard({
                       paperId={paper.id}
                       emptyTitles={paper.empty_titles ?? []}
                       labels={{ docx: "Word", pdf: "PDF" }}
-                      withGrade={paper.latest_grade_percent != null}
                     />
                   </div>
+                  {paper.latest_grade_percent != null ? (
+                    <HandGradedExportActions paperId={paper.id} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
+                  ) : null}
                 </div>
               ) : null}
             </li>
