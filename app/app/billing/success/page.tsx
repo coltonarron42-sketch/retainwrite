@@ -1,14 +1,15 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { BillingSuccessContinue } from "@/components/billing/billing-success-continue";
+import { parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
 
 export const metadata = { title: "Payment success" };
 
 type Props = {
-  searchParams: Promise<{ session_id?: string }>;
+  searchParams: Promise<{ session_id?: string; return?: string }>;
 };
 
 export default async function BillingSuccessPage({ searchParams }: Props) {
-  const { session_id } = await searchParams;
+  const { session_id, return: returnParam } = await searchParams;
+  const returnPath = parseCheckoutReturnPath(returnParam ?? null);
 
   return (
     <div className="mx-auto max-w-lg px-5 py-16 md:px-8">
@@ -21,14 +22,7 @@ export default async function BillingSuccessPage({ searchParams }: Props) {
           ? "Stripe confirmed your payment. Credits or your new paper will appear once the webhook finishes."
           : "Payment recorded. Head to your dashboard to start writing."}
       </p>
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Button asChild variant="secondary">
-          <Link href="/app">Go to dashboard</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link href="/app/papers/new">Start a paper</Link>
-        </Button>
-      </div>
+      <BillingSuccessContinue returnPath={returnPath ?? returnParam ?? null} />
     </div>
   );
 }

@@ -17,12 +17,15 @@ type Props = {
   demoMode?: boolean;
   stripeConfigured?: boolean;
   cancelPath?: string;
+  /** After demo checkout, go here instead of creating a new demo paper. */
+  afterCheckoutPath?: string;
 };
 
 export function CheckoutOptions({
   demoMode = true,
   stripeConfigured = false,
   cancelPath = "/app/papers/new",
+  afterCheckoutPath,
 }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loadingKind, setLoadingKind] = useState<Kind | null>(null);
@@ -49,8 +52,14 @@ export function CheckoutOptions({
             status: "paid",
             created_at: new Date().toISOString(),
           });
-          profile.paper_credits -= 1;
+          if (!afterCheckoutPath) {
+            profile.paper_credits -= 1;
+          }
           saveDemoProfile(profile);
+          if (afterCheckoutPath) {
+            window.location.assign(afterCheckoutPath);
+            return;
+          }
           const paper = createDemoPaper({
             funded_by: "pack3",
             audio_unlocked: true,
@@ -66,7 +75,14 @@ export function CheckoutOptions({
           status: "paid",
           created_at: new Date().toISOString(),
         });
+        if (afterCheckoutPath) {
+          profile.paper_credits += 1;
+        }
         saveDemoProfile(profile);
+        if (afterCheckoutPath) {
+          window.location.assign(afterCheckoutPath);
+          return;
+        }
         const paper = createDemoPaper({
           funded_by: "single",
           audio_unlocked: false,
@@ -83,7 +99,11 @@ export function CheckoutOptions({
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, cancelPath }),
+        body: JSON.stringify({
+          kind,
+          cancelPath,
+          successReturnPath: afterCheckoutPath,
+        }),
       });
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) {

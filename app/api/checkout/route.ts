@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { parseCheckoutCancelPath, parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
 import { CHECKOUT_PRODUCTS, SITE_URL } from "@/lib/config";
 import { hasStripeConfig, hasSupabaseConfig } from "@/lib/env";
 import { getStripe } from "@/lib/stripe";
@@ -11,6 +12,7 @@ const bodySchema = z.object({
   kind: z.enum(["single", "pack3", "audio"]),
   paperId: z.string().uuid().optional(),
   cancelPath: z.string().optional(),
+  successReturnPath: z.string().optional(),
 });
 
 export async function POST(request: Request) {
@@ -65,12 +67,15 @@ export async function POST(request: Request) {
     }
 
     const origin = request.headers.get("origin") || SITE_URL;
-    const cancelPath = body.cancelPath || "/pricing";
+    const cancelPath = parseCheckoutCancelPath(body.cancelPath);
+    const successReturn = parseCheckoutReturnPath(body.successReturnPath);
+    const successQuery = new URLSearchParams({ session_id: "{CHECKOUT_SESSION_ID}" });
+    if (successReturn) successQuery.set("return", successReturn);
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       client_reference_id: purchase.id,
-      success_url: `${origin}/app/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${origin}/app/billing/success?${successQuery.toString()}`,
       cancel_url: `${origin}${cancelPath}`,
       line_items: [
         {
