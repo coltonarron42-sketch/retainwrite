@@ -110,6 +110,37 @@ function ensureWorksDistinct(
   return "You already have draft material that supports this criterion.".slice(0, 240);
 }
 
+export function isMechanicsCriterionName(name: string): boolean {
+  return /\b(mechanics|grammar|conventions|spelling|punctuation)\b/i.test(name);
+}
+
+export function isOrganizationCriterionName(name: string): boolean {
+  return /\b(organization|structure|flow)\b/i.test(name);
+}
+
+function buildWorksAndMissing(input: {
+  criterionName: string;
+  sectionResults: PauGradeSectionResult[];
+  keys: string[];
+  openSectionTitles: string[];
+  drafts?: Record<string, string | null | undefined>;
+  scorePercent: number;
+}): { works: string; missing: string; missingRaw: string } {
+  let missingRaw = summarizeMissing(input.sectionResults, input.keys, input.openSectionTitles);
+  if (isMechanicsCriterionName(input.criterionName) && input.drafts) {
+    missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
+  }
+  let works =
+    isMechanicsCriterionName(input.criterionName) && input.drafts
+      ? mechanicsWorksFromDraftTexts(input.drafts, missingRaw)
+      : isOrganizationCriterionName(input.criterionName)
+        ? organizationWorksLine(input.sectionResults, input.keys, missingRaw)
+        : summarizeWorks(input.sectionResults, input.keys);
+  const missing = criterionMissingAfterDedupe(works, missingRaw, input.scorePercent);
+  works = ensureWorksDistinct(works, missing || missingRaw, summarizeWorks(input.sectionResults, input.keys));
+  return { works, missing, missingRaw };
+}
+
 function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTitles: string[]): string {
   const keySet = new Set(keys);
   const thin = rows.filter((row) => keySet.has(row.sectionKey) && !row.meetsBar);
@@ -205,9 +236,14 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
       }
       const keys = sectionKeysForCriterion(index, rubricRows.length, confirmedKeys);
       const scorePercent = averageScore(input.sectionResults, keys);
-      const works = summarizeWorks(input.sectionResults, keys);
-      const missingRaw = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
-      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
+      const { works, missing, missingRaw } = buildWorksAndMissing({
+        criterionName: row.name,
+        sectionResults: input.sectionResults,
+        keys,
+        openSectionTitles: input.openSectionTitles,
+        drafts: input.drafts,
+        scorePercent,
+      });
       return {
         name: row.name,
         weight: weights[index] ?? 1,
@@ -228,18 +264,14 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
       }
       const keys = sectionKeysForCriterion(index, defs.length, confirmedKeys);
       const scorePercent = averageScore(input.sectionResults, keys);
-      let missingRaw = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
-      if (def.name === "Mechanics" && input.drafts) {
-        missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
-      }
-      let works =
-        def.name === "Mechanics" && input.drafts
-          ? mechanicsWorksFromDraftTexts(input.drafts, missingRaw)
-          : def.name === "Organization"
-            ? organizationWorksLine(input.sectionResults, keys, missingRaw)
-            : summarizeWorks(input.sectionResults, keys);
-      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
-      works = ensureWorksDistinct(works, missing || missingRaw, summarizeWorks(input.sectionResults, keys));
+      const { works, missing, missingRaw } = buildWorksAndMissing({
+        criterionName: def.name,
+        sectionResults: input.sectionResults,
+        keys,
+        openSectionTitles: input.openSectionTitles,
+        drafts: input.drafts,
+        scorePercent,
+      });
       return {
         name: def.name,
         weight: def.weight,
@@ -255,9 +287,14 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
     const goalName = "Assignment fit";
     if (!namesToRescore || namesToRescore.has(goalName) || !priorByName.has(goalName)) {
       const scorePercent = averageScore(input.sectionResults, confirmedKeys);
-      const works = summarizeWorks(input.sectionResults, confirmedKeys);
-      const missingRaw = summarizeMissing(input.sectionResults, confirmedKeys, input.openSectionTitles);
-      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
+      const { works, missing, missingRaw } = buildWorksAndMissing({
+        criterionName: goalName,
+        sectionResults: input.sectionResults,
+        keys: confirmedKeys,
+        openSectionTitles: input.openSectionTitles,
+        drafts: input.drafts,
+        scorePercent,
+      });
       built = [
         {
           name: goalName,

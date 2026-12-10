@@ -13,6 +13,36 @@ function generalGoalsRequirements() {
   return requirements;
 }
 
+function fourRowWritingRubricRequirements() {
+  const requirements = emptyRequirements();
+  requirements.rubricCriteria = extractedField(
+    [
+      { name: "Thesis", weight: 25, notes: "Clear claim" },
+      { name: "Evidence", weight: 25, notes: "Supports claim" },
+      { name: "Organization", weight: 25, notes: "Flow" },
+      { name: "Mechanics", weight: 25, notes: "Conventions" },
+    ],
+    0.9,
+  );
+  return requirements;
+}
+
+const QA_RUBRIC_ORG_GAP = "Some evidence, but transitions and depth are weaker.";
+const QA_RUBRIC_CONCLUSION_NOTE = "Restates thesis.";
+
+function signalStringsFromReport(report: ReturnType<typeof computeWritingSignals>): string[] {
+  return [
+    report.disclaimer,
+    ...report.signals.flatMap((row) => [
+      row.name,
+      row.description,
+      row.bandLabel,
+      row.coachingQuestion,
+      row.detail,
+    ]),
+  ];
+}
+
 describe("AI checker QA #373 + P3s", () => {
   it("Organization What works is distinct from What's missing", () => {
     const sharedNote = "Transitions between paragraphs are thin and hard to follow.";
@@ -82,6 +112,87 @@ describe("AI checker QA #373 + P3s", () => {
     expect(worksOverlapsMissing(mechanics!.works, mechanics!.missing)).toBe(false);
   });
 
+  it("4-row rubric through enrichPauGradeSnapshot keeps works distinct from missing (#373 repro)", () => {
+    const drafts = {
+      intro: "Later school start times would help teenagers get enough sleep.",
+      body1: "Research links sleep loss to weaker morning focus in class.",
+      body2: "Pilot districts reported better attendance after shifting bells.",
+      conclusion: "In summary  schools should adopt later starts for students.",
+    };
+    const snapshot: PauGradeSnapshot = {
+      v: 1,
+      at: 1,
+      totalPercent: 68,
+      reasoning: "qa373",
+      basis: "rubric",
+      sections: [
+        {
+          sectionKey: "intro",
+          title: "Introduction",
+          scorePercent: 82,
+          note: "Clear thesis with a specific claim.",
+          meetsBar: true,
+        },
+        {
+          sectionKey: "body1",
+          title: "Body 1",
+          scorePercent: 74,
+          note: "Uses a research-based example.",
+          meetsBar: true,
+        },
+        {
+          sectionKey: "body2",
+          title: "Body 2",
+          scorePercent: 70,
+          note: QA_RUBRIC_ORG_GAP,
+          meetsBar: false,
+        },
+        {
+          sectionKey: "conclusion",
+          title: "Conclusion",
+          scorePercent: 60,
+          note: QA_RUBRIC_CONCLUSION_NOTE,
+          meetsBar: false,
+        },
+      ],
+    };
+    const enriched = enrichPauGradeSnapshot({
+      snapshot,
+      requirements: fourRowWritingRubricRequirements(),
+      sections: [
+        { key: "intro", title: "Introduction", status: "confirmed" },
+        { key: "body1", title: "Body 1", status: "confirmed" },
+        { key: "body2", title: "Body 2", status: "confirmed" },
+        { key: "conclusion", title: "Conclusion", status: "confirmed" },
+      ],
+      drafts,
+    });
+    expect(enriched.criteria?.map((row) => row.name)).toEqual([
+      "Thesis",
+      "Evidence",
+      "Organization",
+      "Mechanics",
+    ]);
+
+    for (const row of enriched.criteria ?? []) {
+      if (!row.missing.trim()) continue;
+      expect(normalize(row.works)).not.toBe(normalize(row.missing));
+      expect(worksOverlapsMissing(row.works, row.missing)).toBe(false);
+    }
+
+    const organization = enriched.criteria?.find((row) => row.name === "Organization");
+    expect(organization?.works).not.toContain(QA_RUBRIC_ORG_GAP);
+
+    const mechanics = enriched.criteria?.find((row) => row.name === "Mechanics");
+    expect(mechanics?.missing).toMatch(/Mechanics:|read clean/i);
+    expect(mechanics?.missing).not.toContain(QA_RUBRIC_CONCLUSION_NOTE);
+    expect(mechanics?.works).not.toContain(QA_RUBRIC_CONCLUSION_NOTE);
+    const missingQuote = mechanics?.missing.match(/"([^"]+)"/)?.[1];
+    if (missingQuote) {
+      expect(Object.values(drafts).join(" ")).toContain(missingQuote.trim());
+    }
+  });
+
   it("mechanics-draft-note is wired through enrichPauGradeSnapshot on the grade path", () => {
     const gradeDraft = readFileSync("lib/server/ai-checker/grade-draft.ts", "utf8");
     expect(gradeDraft).toContain("enrichPauGradeSnapshot");
@@ -116,19 +227,34 @@ describe("AI checker QA #373 + P3s", () => {
     expect(mechanics?.missing).not.toContain("Old section note");
   });
 
-  it("Burstiness detail avoids machine-like wording", () => {
-    const sentence = `${"word ".repeat(11).trim()} here.`;
-    const evenly = Array.from({ length: 12 }, () => sentence).join(" ");
-    const report = computeWritingSignals(evenly);
-    const burst = report.signals.find((row) => row.name === "Burstiness");
-    expect(burst?.detail).not.toMatch(/machine-like/i);
-    expect(burst?.detail).toMatch(/very even/i);
+  it("writing signal strings and email HTML avoid machine-like wording", () => {
+    const samples = [
+      Array.from({ length: 12 }, () => `${"word ".repeat(11).trim()} here.`).join(" "),
+      "In today's fast-paced world schools must navigate the complexities of teen sleep. ".repeat(6),
+    ];
+    for (const draft of samples) {
+      const strings = signalStringsFromReport(computeWritingSignals(draft));
+      for (const text of strings) {
+        expect(text).not.toMatch(/machine-like/i);
+      }
+    }
+    const signalSource = readFileSync("lib/ai-checker/writing-signals.ts", "utf8");
+    expect(signalSource).not.toMatch(/machine-like/i);
+    const emailHtml = readFileSync("lib/ai-checker/report-email-html.ts", "utf8");
+    expect(emailHtml).not.toMatch(/machine-like/i);
   });
 
   it("email send button shows a hint when email is invalid", () => {
     const ui = readFileSync("components/ai-checker/ai-checker-email-report.tsx", "utf8");
     expect(ui).toContain("data-ai-checker-email-send-hint");
     expect(ui).toContain("Enter a valid email to send");
+  });
+
+  it("#370 locks resend after success and echoes the recipient address", () => {
+    const ui = readFileSync("components/ai-checker/ai-checker-email-report.tsx", "utf8");
+    expect(ui).toContain("setSentTo");
+    expect(ui).toContain("Sent to ${emailTrimmed}");
+    expect(ui).toContain("sendLocked");
   });
 });
 

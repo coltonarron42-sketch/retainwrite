@@ -23,9 +23,11 @@ export function AiCheckerEmailReport({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   const emailTrimmed = email.trim();
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed);
+  const sendLocked = sentTo !== null;
 
   const onSend = useCallback(async () => {
     setMessage(null);
@@ -36,7 +38,7 @@ export function AiCheckerEmailReport({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          email,
+          email: emailTrimmed,
           marketingTipsOptIn: tipsOptIn,
           draftText,
           snapshot,
@@ -49,13 +51,14 @@ export function AiCheckerEmailReport({
         setError(data.error ?? "We couldn't send that email. Try again.");
         return;
       }
-      setMessage("Report sent. Check your inbox for the PDF.");
+      setSentTo(emailTrimmed);
+      setMessage(`Sent to ${emailTrimmed}`);
     } catch {
       setError("We couldn't reach the server. Try again.");
     } finally {
       setBusy(false);
     }
-  }, [draftText, email, pdfBase64, rubricGradeNotice, snapshot, tipsOptIn]);
+  }, [draftText, emailTrimmed, pdfBase64, rubricGradeNotice, snapshot, tipsOptIn]);
 
   if (!emailReportEnabled) return null;
 
@@ -76,7 +79,7 @@ export function AiCheckerEmailReport({
           placeholder="you@school.edu"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          disabled={busy}
+          disabled={busy || sendLocked}
         />
         <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-[#b8c4d8]">
           <input
@@ -84,7 +87,7 @@ export function AiCheckerEmailReport({
             className="mt-0.5"
             checked={tipsOptIn}
             onChange={(event) => setTipsOptIn(event.target.checked)}
-            disabled={busy}
+            disabled={busy || sendLocked}
             data-ai-checker-tips-opt-in
           />
           <span>
@@ -95,13 +98,13 @@ export function AiCheckerEmailReport({
         <button
           type="button"
           className="mt-4 rounded-lg bg-[#2a3448] px-4 py-2 text-sm font-semibold text-[#e9e4da] hover:bg-[#364258] disabled:opacity-50"
-          disabled={busy || !emailValid}
+          disabled={busy || !emailValid || sendLocked}
           onClick={() => void onSend()}
           data-ai-checker-email-send
         >
-          {busy ? "Sending…" : "Send report"}
+          {busy ? "Sending…" : sendLocked ? "Report sent" : "Send report"}
         </button>
-        {!busy && !emailValid ? (
+        {!busy && !emailValid && !sendLocked ? (
           <p className="mt-2 text-xs text-[#8f9aad]" data-ai-checker-email-send-hint>
             Enter a valid email to send.
           </p>
