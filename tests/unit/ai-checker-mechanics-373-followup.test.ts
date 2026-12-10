@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractedField, emptyRequirements } from "@/lib/assignment/schema";
-import { summarizeWhy } from "@/lib/pau-grade/criterion-assessment";
+import { BIGGEST_OPPORTUNITY_WHY, summarizeWhy } from "@/lib/pau-grade/criterion-assessment";
 import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import {
@@ -111,9 +111,7 @@ describe("QA #373 Mechanics follow-up (issue comment)", () => {
     expect(mechanics?.scorePercent).toBe(55);
     expect(mechanics?.missing).not.toMatch(/read clean/i);
     expect(mechanics?.missing).toMatch(/proofread|Mechanics:/i);
-    expect(mechanics?.why).toMatch(/versus what is still missing/);
-    expect(quoteBalance(mechanics!.why)).toBeGreaterThan(0);
-    expect(quoteBalance(mechanics!.why) % 2).toBe(0);
+    expect(mechanics?.why).toBe(BIGGEST_OPPORTUNITY_WHY);
   });
 
   it("55% Mechanics via enrich (no rubric) never says read clean", () => {
@@ -183,9 +181,14 @@ describe("QA #373 Mechanics follow-up (issue comment)", () => {
       "Teens need sleep, they cannot focus in the morning.",
       "The city built lanes, drivers complain about the parking.",
       "Students were tired, they left class early.",
+      "I went to the store, I bought some milk.",
+      "She loves pizza, he prefers pasta.",
+      "The rain stopped, the sun came out.",
+      "My phone died, I had to walk home.",
     ];
     for (const sentence of splices) {
-      expect(detectMechanicsIssue(sentence), sentence).toMatch(/comma splice/i);
+      const issue = detectMechanicsIssue(sentence);
+      expect(issue, sentence).toMatch(/comma splice/i);
     }
 
     const runOn =
@@ -252,7 +255,37 @@ describe("QA #373 Mechanics follow-up (issue comment)", () => {
     const lowest = at87.criteria?.find((row) => row.name === "Mechanics");
     expect(lowest?.scorePercent).toBe(87);
     expect(lowest?.highlight).toBe("biggest_opportunity");
+    expect(lowest?.why).toBe(BIGGEST_OPPORTUNITY_WHY);
+    expect(lowest?.why).not.toMatch(/meets the bar/i);
     expect(lowest?.missing).not.toMatch(/read clean/i);
     expect(lowest?.missing).toBe(MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE);
+    expect(lowest?.works).not.toMatch(/read clean|meets the bar|punctuated consistently/i);
+  });
+
+  it("87% biggest-opportunity row has no bar or read-clean wording on why, works, or missing", () => {
+    const cleanDraft = {
+      intro: "Schools should start later because teenagers need more sleep.",
+      body1: "Research shows sleep loss hurts morning focus.",
+      body2: "Delayed bells improved attendance in pilot districts.",
+      conclusion: "In conclusion, bike lanes make streets safer for everyone who uses them.",
+    };
+    const enriched = enrichPauGradeSnapshot({
+      snapshot: {
+        ...mechanicsAt55Snapshot(),
+        sections: mechanicsAt55Snapshot().sections.map((row) =>
+          row.sectionKey === "conclusion" ? { ...row, scorePercent: 87 } : { ...row, scorePercent: 95 },
+        ),
+      },
+      requirements: fourRowWritingRubricRequirements(),
+      sections: SECTION_KEYS,
+      drafts: cleanDraft,
+    });
+  const row = enriched.criteria?.find((r) => r.highlight === "biggest_opportunity");
+    expect(row).toBeDefined();
+    for (const line of [row!.why, row!.works, row!.missing]) {
+      expect(line).not.toMatch(/meets the bar/i);
+      expect(line).not.toMatch(/read clean/i);
+    }
+    expect(row!.why).toBe(BIGGEST_OPPORTUNITY_WHY);
   });
 });

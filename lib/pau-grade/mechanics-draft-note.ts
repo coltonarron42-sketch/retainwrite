@@ -77,7 +77,7 @@ const PRONOUNS = new Set([
 
 const DETERMINERS = new Set(["the", "a", "an", "my", "our", "their", "his", "her", "its", "your"]);
 
-const FINITE_VERBS = new Set([
+const AUXILIARIES = new Set([
   "is",
   "are",
   "was",
@@ -85,6 +85,7 @@ const FINITE_VERBS = new Set([
   "am",
   "be",
   "been",
+  "being",
   "has",
   "have",
   "had",
@@ -102,6 +103,7 @@ const FINITE_VERBS = new Set([
   "must",
   "cannot",
   "can't",
+  "won't",
   "don't",
   "doesn't",
   "didn't",
@@ -109,134 +111,213 @@ const FINITE_VERBS = new Set([
   "aren't",
   "wasn't",
   "weren't",
-  "make",
-  "makes",
-  "made",
-  "need",
-  "needs",
-  "needed",
-  "want",
-  "wants",
-  "show",
-  "shows",
-  "showed",
-  "help",
-  "helps",
-  "helped",
-  "think",
-  "thinks",
-  "seem",
-  "seems",
-  "get",
-  "gets",
-  "got",
-  "go",
-  "goes",
+]);
+
+const IRREGULAR_FINITE = new Set([
   "went",
-  "say",
-  "says",
+  "came",
+  "had",
+  "was",
+  "were",
+  "did",
+  "made",
+  "took",
+  "got",
   "said",
-  "know",
-  "knows",
-  "find",
-  "finds",
-  "found",
-  "use",
-  "uses",
-  "used",
-  "include",
-  "includes",
-  "cause",
-  "causes",
-  "remain",
-  "remains",
-  "become",
-  "becomes",
-  "feel",
-  "feels",
-  "work",
-  "works",
-  "start",
-  "starts",
-  "keep",
-  "keeps",
-  "allow",
-  "allows",
-  "require",
-  "requires",
-  "support",
-  "supports",
-  "reduce",
-  "reduces",
-  "increase",
-  "increases",
-  "improve",
-  "improves",
-  "hurt",
-  "hurts",
-  "link",
-  "links",
-  "take",
-  "takes",
-  "give",
-  "gives",
-  "see",
-  "sees",
+  "bought",
+  "stopped",
+  "died",
+  "ran",
   "saw",
-  "report",
-  "reports",
-  "complain",
-  "complains",
-  "complained",
-  "learn",
-  "learns",
-  "walk",
-  "walks",
-  "ring",
-  "rings",
-  "focus",
-  "focuses",
-  "build",
-  "builds",
-  "built",
-  "stay",
-  "stays",
-  "stayed",
-  "leave",
-  "leaves",
+  "gave",
+  "found",
   "left",
-  "refuse",
-  "refuses",
-  "change",
-  "changes",
-  "repeat",
-  "repeats",
-  "struggle",
-  "struggles",
-  "finish",
-  "finishes",
-  "finished",
-  "support",
-  "supports",
-  "measured",
-  "measure",
-  "measures",
-  "protect",
-  "protects",
-  "have",
+  "felt",
+  "knew",
+  "told",
+  "met",
+  "sat",
+  "sent",
+  "built",
+  "kept",
+  "lost",
+  "paid",
+  "read",
+  "heard",
+  "held",
+  "stood",
+  "wrote",
+  "brought",
+  "began",
+  "drank",
+  "drove",
+  "fell",
+  "flew",
+  "grew",
+  "led",
+  "lay",
+  "rode",
+  "rose",
+  "sang",
+  "spoke",
+  "swam",
+  "taught",
+  "thought",
+  "threw",
+  "woke",
+  "won",
 ]);
 
 function wordToken(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z']/g, "");
 }
 
-function isFiniteVerb(raw: string): boolean {
-  return FINITE_VERBS.has(wordToken(raw));
+/** Pattern-based finite verb guess (precision-first). */
+export function looksLikeFiniteVerb(raw: string): boolean {
+  const w = wordToken(raw);
+  if (!w || w.length < 2) return false;
+  if (AUXILIARIES.has(w)) return true;
+  if (IRREGULAR_FINITE.has(w)) return true;
+  if (w.length >= 4 && /ed$/.test(w) && !/eed$/.test(w)) return true;
+  if (
+    w.length >= 4 &&
+    /(loves|prefers|makes|takes|comes|goes|does|says|gets|runs|stops|starts|seems|needs|wants|helps|shows|knows|thinks|feels|keeps|asks|works|looks|sounds|becomes|appears|allows|includes|remains|reports|requires|expects|provides|happens|offers|creates|reads|learns|builds|plays|pays|follows|decides|supports|suggests|complains|focuses|tries|carries|varies|dies|lies)$/i.test(
+      w,
+    )
+  ) {
+    return true;
+  }
+  if (w.length >= 3 && /[^s]s$/.test(w) && !w.endsWith("ss") && !["as", "is", "us", "this", "his", "was", "has"].includes(w)) {
+    return /[bcdfghjklmnpqrtvwxyz]s$/i.test(w);
+  }
+  if (
+    [
+      "need",
+      "want",
+      "know",
+      "think",
+      "see",
+      "make",
+      "get",
+      "say",
+      "go",
+      "work",
+      "help",
+      "use",
+      "find",
+      "give",
+      "tell",
+      "feel",
+      "leave",
+      "keep",
+      "let",
+      "put",
+      "mean",
+      "seem",
+      "look",
+      "sleep",
+      "stay",
+      "run",
+      "move",
+      "live",
+      "believe",
+      "include",
+      "continue",
+      "set",
+      "learn",
+      "change",
+      "lead",
+      "watch",
+      "follow",
+      "stop",
+      "create",
+      "speak",
+      "read",
+      "spend",
+      "grow",
+      "open",
+      "walk",
+      "win",
+      "offer",
+      "remember",
+      "consider",
+      "appear",
+      "buy",
+      "wait",
+      "serve",
+      "build",
+      "fall",
+      "cut",
+      "reach",
+      "remain",
+      "suggest",
+      "raise",
+      "pass",
+      "sell",
+      "require",
+      "report",
+      "decide",
+      "pull",
+      "complain",
+      "focus",
+      "start",
+      "turn",
+      "try",
+      "ask",
+      "call",
+      "show",
+      "play",
+      "pay",
+      "meet",
+      "add",
+      "sit",
+      "stand",
+      "lose",
+      "add",
+      "hear",
+      "plan",
+      "hold",
+      "carry",
+      "bring",
+      "happen",
+      "provide",
+      "allow",
+      "cover",
+      "expect",
+      "involve",
+      "succeed",
+      "accept",
+      "manage",
+      "enter",
+      "raise",
+      "save",
+      "hit",
+      "lie",
+      "beat",
+      "wear",
+      "seek",
+      "eat",
+    ].includes(w)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function clauseHasFiniteVerbNearStart(words: string[], verbStart: number): boolean {
+  for (let i = verbStart; i < Math.min(words.length, verbStart + 4); i++) {
+    if (looksLikeFiniteVerb(words[i] ?? "")) return true;
+    const token = wordToken(words[i] ?? "");
+    if (AUXILIARIES.has(token) && words[i + 1]) return true;
+  }
+  return false;
 }
 
 function startsWithIntro(text: string): boolean {
   const lower = text.toLowerCase().trim();
-  return INTRO_PHRASES.some((phrase) => lower === phrase || lower.startsWith(`${phrase} `) || lower.startsWith(`${phrase},`));
+  return INTRO_PHRASES.some(
+    (phrase) => lower === phrase || lower.startsWith(`${phrase} `) || lower.startsWith(`${phrase},`),
+  );
 }
 
 function startsWithSubordinate(text: string): boolean {
@@ -246,40 +327,26 @@ function startsWithSubordinate(text: string): boolean {
   return SUBORDINATE.has(first);
 }
 
-function hasFiniteVerb(text: string): boolean {
-  return text.split(/\s+/).some((word) => isFiniteVerb(word));
-}
-
-function leftIsIndependentClause(left: string): boolean {
-  const trimmed = left.trim();
+function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
+  const trimmed = text.trim().replace(/[.!?]+$/, "");
   if (!trimmed || startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
-  if (!hasFiniteVerb(trimmed)) return false;
-  const hasSubject =
-    /\b(i|you|he|she|it|we|they|there|this|that|these|those)\b/i.test(trimmed) ||
-    /\b(the|a|an|my|our|their|his|her|its|your)\s+[a-z]/i.test(trimmed) ||
-    /^[A-Z][a-z]+/.test(trimmed);
-  return hasSubject;
-}
-
-function rightIsIndependentClause(right: string): boolean {
-  const trimmed = right.trim().replace(/[.!?]+$/, "");
-  if (!trimmed || startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
-  const words = trimmed.split(/\s+/);
-  if (words.length < 2) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 18) return false;
   const first = wordToken(words[0] ?? "");
-  if (!first || COORDINATING.has(first) || SUBORDINATE.has(first) || DETERMINERS.has(first) && words.length < 3) {
-    if (COORDINATING.has(first) || SUBORDINATE.has(first)) return false;
+  if (COORDINATING.has(first)) return false;
+  if (PRONOUNS.has(first)) {
+    return clauseHasFiniteVerbNearStart(words, 1);
   }
-  let verbStart = 1;
-  if (DETERMINERS.has(first)) {
-    verbStart = 2;
-  } else if (!PRONOUNS.has(first) && !/^[a-z]+$/.test(first)) {
-    return false;
-  } else if (!PRONOUNS.has(first) && !/^[a-z]{3,}$/.test(first)) {
-    return false;
+  if (DETERMINERS.has(first) && words.length >= 3) {
+    return clauseHasFiniteVerbNearStart(words, 2);
   }
-  const window = words.slice(verbStart, verbStart + 3);
-  return window.some((word) => isFiniteVerb(word));
+  if (/^[A-Z][a-zA-Z]+$/.test(words[0] ?? "")) {
+    return clauseHasFiniteVerbNearStart(words, 1);
+  }
+  if (/^[a-z]{3,}$/.test(first) && !COORDINATING.has(first) && !SUBORDINATE.has(first)) {
+    return clauseHasFiniteVerbNearStart(words, 1);
+  }
+  return false;
 }
 
 function commaSplice(sentence: string): boolean {
@@ -288,23 +355,27 @@ function commaSplice(sentence: string): boolean {
   const parts = trimmed.split(",");
   if (parts.length < 2) return false;
   for (let i = 0; i < parts.length - 1; i++) {
-    const left = parts.slice(0, i + 1).join(",");
-    const right = parts.slice(i + 1).join(",");
-    if (leftIsIndependentClause(left) && rightIsIndependentClause(right)) return true;
+    const left = parts.slice(0, i + 1).join(",").trim();
+    const right = parts.slice(i + 1).join(",").trim();
+    if (startsWithIntro(left) || startsWithSubordinate(left)) continue;
+    if (shortClauseHasSubjectAndFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
   }
   return false;
+}
+
+function hasFiniteVerb(text: string): boolean {
+  const words = text.split(/\s+/);
+  return words.some((word) => looksLikeFiniteVerb(word));
 }
 
 function independentClauseCount(words: string[]): number {
   let count = 0;
   for (let i = 0; i < words.length - 1; i++) {
     const token = wordToken(words[i] ?? "");
-    if (!token || COORDINATING.has(token) || SUBORDINATE.has(token) || DETERMINERS.has(token)) continue;
+    if (!token || COORDINATING.has(token) || SUBORDINATE.has(token)) continue;
     if (!PRONOUNS.has(token) && !/^[a-z]{3,}$/.test(token)) continue;
-    const previous = wordToken(words[i - 1] ?? "");
-    if (previous && (SUBORDINATE.has(previous) || DETERMINERS.has(previous) || previous === "even")) continue;
     const window = words.slice(i + 1, i + 4);
-    if (!window.some((word) => isFiniteVerb(word))) continue;
+    if (!window.some((word) => looksLikeFiniteVerb(word))) continue;
     count += 1;
     i += 1;
   }

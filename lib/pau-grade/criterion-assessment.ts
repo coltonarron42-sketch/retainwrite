@@ -13,6 +13,9 @@ import {
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
 import { MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE } from "@/lib/pau-grade/mechanics-draft-note";
+
+export const BIGGEST_OPPORTUNITY_WHY =
+  "You are closest to the bar on this criterion, but this is where the most points are still on the table.";
 import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
 
@@ -171,11 +174,28 @@ export function summarizeWhy(score: number, works: string, missing: string): str
   return `The score fits what works (${worksSnippet}) versus what is still missing.`;
 }
 
-function forbidReadCleanOnBiggestOpportunity(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
+function lineHasBarOrCleanWording(text: string): boolean {
+  return (
+    /meets the bar/i.test(text) ||
+    /read clean/i.test(text) ||
+    /punctuated consistently/i.test(text)
+  );
+}
+
+function sanitizeBiggestOpportunityCopy(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
   return criteria.map((row) => {
-    if (row.highlight !== "biggest_opportunity" || !isMechanicsCriterionName(row.name)) return row;
-    if (!/read clean/i.test(row.missing)) return row;
-    return { ...row, missing: MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE };
+    if (row.highlight !== "biggest_opportunity") return row;
+    let { works, missing, why } = row;
+    why = BIGGEST_OPPORTUNITY_WHY;
+    if (lineHasBarOrCleanWording(missing)) {
+      missing = isMechanicsCriterionName(row.name)
+        ? MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE
+        : "Focus here first — this is where you can pick up the most points on what you wrote.";
+    }
+    if (lineHasBarOrCleanWording(works)) {
+      works = "You have usable draft material here; polishing this spot would move the score the most.";
+    }
+    return { ...row, works, missing, why };
   });
 }
 
@@ -323,7 +343,7 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
     }
   }
 
-  const criteria = forbidReadCleanOnBiggestOpportunity(assignHighlights(built));
+  const criteria = sanitizeBiggestOpportunityCopy(assignHighlights(built));
   const totalPercent = weightedTotalPercent(
     criteria.map((row) => ({ scorePercent: row.scorePercent, weight: row.weight })),
   );
