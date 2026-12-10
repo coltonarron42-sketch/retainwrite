@@ -59,9 +59,41 @@ export function authorSortKey(reading: SavedReading): string {
 
 const SURNAME_PARTICLES = new Set(["la", "de", "van", "von", "der", "le", "du", "del"]);
 
-export function lastNameToken(author: string): string {
-  const cleaned = author.replace(/\s+Jr\.?$/i, "").trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
+function tokenLooksLikeInitial(token: string): boolean {
+  const bare = token.replace(/\./g, "").trim();
+  return bare.length > 0 && bare.length <= 2 && /^[A-Za-z]+$/.test(bare);
+}
+
+/** Family name vs given names for APA/MLA export (handles "Cadesky, E." and "Cadesky E." captures). */
+export function parseAuthorNameParts(author: string): { family: string; given: string } {
+  const core = author.replace(/\s+Jr\.?$/i, "").trim();
+  if (!core) return { family: "", given: "" };
+  const commaIdx = core.indexOf(",");
+  if (commaIdx > 0) {
+    const family = core.slice(0, commaIdx).trim();
+    const given = core.slice(commaIdx + 1).trim();
+    if (family && !tokenLooksLikeInitial(family)) {
+      return { family: family.replace(/[^A-Za-z'\s-]/g, "").trim(), given };
+    }
+  }
+  const parts = core.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2 && tokenLooksLikeInitial(parts[parts.length - 1]!)) {
+    return {
+      family: parts
+        .slice(0, -1)
+        .join(" ")
+        .replace(/[^A-Za-z'\s-]/g, "")
+        .trim(),
+      given: parts[parts.length - 1]!,
+    };
+  }
+  const family = lastNameTokenFromWords(parts, core);
+  const idx = family ? core.lastIndexOf(family) : -1;
+  const given = idx > 0 ? core.slice(0, idx).trim().replace(/[,\s]+$/, "") : "";
+  return { family, given };
+}
+
+function lastNameTokenFromWords(parts: string[], cleaned: string): string {
   if (parts.length >= 2) {
     const last = parts[parts.length - 1]!;
     const prev = parts[parts.length - 2]!.toLowerCase().replace(/\./g, "");
@@ -70,6 +102,14 @@ export function lastNameToken(author: string): string {
     }
   }
   return (parts[parts.length - 1] ?? cleaned).replace(/[^A-Za-z'-]/g, "");
+}
+
+export function lastNameToken(author: string): string {
+  const { family } = parseAuthorNameParts(author);
+  if (family) return family;
+  const cleaned = author.replace(/\s+Jr\.?$/i, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  return lastNameTokenFromWords(parts, cleaned);
 }
 
 export function apaAuthorLabel(author: string): string {
@@ -99,13 +139,11 @@ function givenNamesToInitials(given: string): string {
 }
 
 function apaSingleReferenceLead(author: string): string {
-  const cleaned = author.replace(/\s+Jr\.?$/i, "").trim();
-  const last = lastNameToken(author);
-  const idx = cleaned.lastIndexOf(last);
-  const given = idx > 0 ? cleaned.slice(0, idx).trim().replace(/[,\s]+$/, "") : "";
-  if (!given) return last || cleaned;
+  const { family, given } = parseAuthorNameParts(author);
+  if (!family) return author.trim();
+  if (!given) return family;
   const initials = givenNamesToInitials(given);
-  return initials ? `${last}, ${initials}` : `${last}, ${given}`;
+  return initials ? `${family}, ${initials}` : `${family}, ${given}`;
 }
 
 export function apaReferenceLead(author: string): string {
