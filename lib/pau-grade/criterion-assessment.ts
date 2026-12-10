@@ -1,0 +1,191 @@
+import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
+import { normalizeRubricWeights, weightedTotalPercent } from "@/lib/pau-grade/weighted-total";
+import type {
+  PauGradeCriterionHighlight,
+  PauGradeCriterionResult,
+  PauGradeSectionResult,
+} from "@/lib/pau-grade/types";
+import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
+
+export function sectionKeysForCriterion(
+  criterionIndex: number,
+  criterionCount: number,
+  sectionKeys: string[],
+): string[] {
+  if (!sectionKeys.length) return [];
+  if (criterionCount <= 1) return [...sectionKeys];
+  return sectionKeys.filter((_, index) => index % criterionCount === criterionIndex);
+}
+
+function averageScore(rows: PauGradeSectionResult[], keys: string[]): number {
+  const keySet = new Set(keys);
+  const scores = rows.filter((row) => keySet.has(row.sectionKey)).map((row) => row.scorePercent);
+  if (!scores.length) {
+    return rows.length ? Math.round(rows.reduce((sum, row) => sum + row.scorePercent, 0) / rows.length) : 0;
+  }
+  return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+}
+
+function summarizeWorks(rows: PauGradeSectionResult[], keys: string[]): string {
+  const keySet = new Set(keys);
+  const notes = rows
+    .filter((row) => keySet.has(row.sectionKey) && row.meetsBar)
+    .map((row) => row.note)
+    .filter(Boolean);
+  if (notes.length) return notes[0]!.replace(/\s+/g, " ").trim().slice(0, 240);
+  const any = rows.find((row) => keySet.has(row.sectionKey) && row.scorePercent >= 70);
+  return any
+    ? any.note.replace(/\s+/g, " ").trim().slice(0, 240)
+    : "You have draft material in the sections tied to this criterion.";
+}
+
+function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTitles: string[]): string {
+  const keySet = new Set(keys);
+  const thin = rows.filter((row) => keySet.has(row.sectionKey) && !row.meetsBar);
+  if (thin.length) {
+    const help = thin.find((row) => row.helpOnly)?.helpOnly;
+    if (help) return help.slice(0, 240);
+    return thin[0]!.note.replace(/\s+/g, " ").trim().slice(0, 240);
+  }
+  if (openTitles.length) return `Still open: ${openTitles.join(", ")}.`.slice(0, 240);
+  return "Tighten how this part supports the assignment in your own words.";
+}
+
+function summarizeWhere(sectionTitles: { key: string; title: string }[], keys: string[]): string {
+  const keySet = new Set(keys);
+  const titles = sectionTitles.filter((row) => keySet.has(row.key)).map((row) => row.title);
+  return titles.length ? titles.join(", ") : "Across your draft sections";
+}
+
+function summarizeWhy(score: number, works: string, missing: string): string {
+  if (score >= 85) return "The draft meets the bar for this criterion on what you wrote.";
+  if (score >= 70) return "You are close; the gap is mostly about depth and clarity, not missing requirements.";
+  if (missing.toLowerCase().includes("empty") || missing.toLowerCase().includes("open")) {
+    return "The score reflects missing or thin text, not an invented rubric requirement.";
+  }
+  return `The score fits what works (${works.slice(0, 80)}…) versus what is still missing.`;
+}
+
+function assignHighlights(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
+  if (!criteria.length) return criteria;
+  let strengthIdx = 0;
+  let opportunityIdx = 0;
+  let bestScore = -1;
+  let worstGap = -1;
+  criteria.forEach((row, index) => {
+    if (row.scorePercent > bestScore) {
+      bestScore = row.scorePercent;
+      strengthIdx = index;
+    }
+    const gap = 100 - row.scorePercent;
+    if (gap > worstGap) {
+      worstGap = gap;
+      opportunityIdx = index;
+    }
+  });
+  return criteria.map((row, index) => ({
+    ...row,
+    highlight:
+      index === strengthIdx && row.scorePercent >= 70
+        ? ("strength" as PauGradeCriterionHighlight)
+        : index === opportunityIdx && row.scorePercent < 90
+          ? ("biggest_opportunity" as PauGradeCriterionHighlight)
+          : undefined,
+  }));
+}
+
+export type BuildCriterionInput = {
+  requirements: AssignmentRequirements | null;
+  sections: { key: string; title: string; status?: string | null }[];
+  sectionResults: PauGradeSectionResult[];
+  openSectionTitles: string[];
+  /** When set, only rebuild these criterion names (incremental regrade). */
+  criterionNamesToRescore?: string[];
+  priorCriteria?: PauGradeCriterionResult[];
+};
+
+export type CriterionBuildResult = {
+  criteria: PauGradeCriterionResult[];
+  totalPercent: number;
+  basisScoringNote: string | null;
+};
+
+export function buildCriterionAssessment(input: BuildCriterionInput): CriterionBuildResult {
+  const { basis, rubricLines } = gradingBasisFromRequirements(input.requirements);
+  const confirmedKeys = input.sections
+    .filter((s) => (s.status ?? "confirmed") === "confirmed")
+    .map((s) => s.key);
+  const sectionMeta = input.sections.map((s) => ({ key: s.key, title: s.title }));
+
+  const rubricRows = input.requirements?.rubricCriteria?.value ?? [];
+  const useRubricCriteria = basis === "rubric" && rubricRows.length >= 2;
+  const namesToRescore = input.criterionNamesToRescore ? new Set(input.criterionNamesToRescore) : null;
+  const priorByName = new Map((input.priorCriteria ?? []).map((row) => [row.name, row]));
+
+  let built: PauGradeCriterionResult[] = [];
+
+  if (useRubricCriteria) {
+    const weights = normalizeRubricWeights(rubricRows.map((row) => row.weight));
+    built = rubricRows.map((row, index) => {
+      if (namesToRescore && !namesToRescore.has(row.name)) {
+        const prior = priorByName.get(row.name);
+        if (prior) return prior;
+      }
+      const keys = sectionKeysForCriterion(index, rubricRows.length, confirmedKeys);
+      const scorePercent = averageScore(input.sectionResults, keys);
+      const works = summarizeWorks(input.sectionResults, keys);
+      const missing = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
+      return {
+        name: row.name,
+        weight: weights[index] ?? 1,
+        scorePercent,
+        works,
+        missing,
+        where: summarizeWhere(sectionMeta, keys),
+        why: summarizeWhy(scorePercent, works, missing),
+        sectionKeys: keys,
+      };
+    });
+  } else {
+    const goalName = "Assignment fit";
+    if (!namesToRescore || namesToRescore.has(goalName) || !priorByName.has(goalName)) {
+      const scorePercent = averageScore(input.sectionResults, confirmedKeys);
+      const works = summarizeWorks(input.sectionResults, confirmedKeys);
+      const missing = summarizeMissing(input.sectionResults, confirmedKeys, input.openSectionTitles);
+      built = [
+        {
+          name: goalName,
+          weight: 1,
+          scorePercent,
+          works,
+          missing,
+          where: summarizeWhere(sectionMeta, confirmedKeys),
+          why: summarizeWhy(scorePercent, works, missing),
+          sectionKeys: [...confirmedKeys],
+        },
+      ];
+    } else {
+      built = [priorByName.get(goalName)!];
+    }
+  }
+
+  const criteria = assignHighlights(built);
+  const totalPercent = weightedTotalPercent(
+    criteria.map((row) => ({ scorePercent: row.scorePercent, weight: row.weight })),
+  );
+  const basisScoringNote = useRubricCriteria ? null : PAU_GRADE_UNDETAILED_RUBRIC_NOTE;
+  return { criteria, totalPercent, basisScoringNote };
+}
+
+/** Criterion names that touch any of the changed section keys. */
+export function criterionNamesAffectedBySections(
+  criteria: PauGradeCriterionResult[] | undefined,
+  changedSectionKeys: string[],
+): string[] {
+  if (!criteria?.length || !changedSectionKeys.length) return [];
+  const changed = new Set(changedSectionKeys);
+  return criteria
+    .filter((row) => row.sectionKeys.some((key) => changed.has(key)))
+    .map((row) => row.name);
+}

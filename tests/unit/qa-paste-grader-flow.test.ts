@@ -139,8 +139,8 @@ describe("QA paste guard, grader incremental, flow open", () => {
       changedSectionKeys: ["body1"],
       currentHashes: { intro: "empty", body1: "new" },
       sectionMeta: [
-        { key: "body1", status: "confirmed" },
-        { key: "intro", status: "confirmed" },
+        { key: "body1", title: "Body", status: "confirmed" },
+        { key: "intro", title: "Introduction", status: "confirmed" },
       ],
       drafts,
       modelReasoning: "The body paragraph shows more specific evidence.",
@@ -209,8 +209,8 @@ describe("QA paste guard, grader incremental, flow open", () => {
       changedSectionKeys: ["body1"],
       currentHashes: { body1: "a2", intro: "b" },
       sectionMeta: [
-        { key: "body1", status: "confirmed" },
-        { key: "intro", status: "confirmed" },
+        { key: "body1", title: "B1", status: "confirmed" },
+        { key: "intro", title: "I", status: "confirmed" },
       ],
       drafts: { body1: "Some student words here for scoring.", intro: "Intro draft text." },
       modelReasoning: prior.reasoning,

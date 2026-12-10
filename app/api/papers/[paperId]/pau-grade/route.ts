@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
+import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
 import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
+import { pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
 import { hasSupabaseConfig } from "@/lib/env";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -10,8 +12,10 @@ import { portalSections } from "@/lib/papers/load";
 import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
+import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
 import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
+import { PAU_GRADE_UNCHANGED_MESSAGE } from "@/lib/pau-grade/regrade-messages";
 import {
   backfillSnapshotSectionTexts,
   snapshotWithSectionFingerprints,
@@ -44,14 +48,42 @@ export async function GET(_request: Request, ctx: Ctx) {
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
 
-  const history = await readPauGradeHistory(paperId, user.id);
+  const [{ data: saves }, history] = await Promise.all([
+    supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", user.id),
+    readPauGradeHistory(paperId, user.id),
+  ]);
   const view = clientPauGradeView(history);
   if (!view.ok) return NextResponse.json({ ok: false, phase: "empty" });
-  return NextResponse.json(clientSafePauGradePayload(view));
+  const { currentHashes } = pauGradeContextFromAutosaves(saves ?? []);
+  const payload = buildPauGradeApiPayload({
+    snapshot: view.snapshot,
+    historyCount: view.historyCount,
+    currentHashes,
+  });
+  return NextResponse.json(clientSafePauGradePayload(payload));
 }
 
-export async function POST(_request: Request, ctx: Ctx) {
+const postBodySchema = z.object({
+  force: z.boolean().optional(),
+});
+
+export async function POST(request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
+  let force = false;
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      const raw = await request.json();
+      const parsedBody = postBodySchema.safeParse(raw);
+      if (parsedBody.success) force = parsedBody.data.force === true;
+    } catch {
+      force = false;
+    }
+  }
   if (!z.string().uuid().safeParse(paperId).success) {
     return NextResponse.json({ error: "Invalid paper id" }, { status: 400 });
   }
@@ -144,6 +176,7 @@ export async function POST(_request: Request, ctx: Ctx) {
   };
 
   let snapshot: PauGradeSnapshot;
+  let appendSnapshot = true;
 
   if (!latestSnapshot?.sectionHashes) {
     try {
@@ -169,6 +202,7 @@ export async function POST(_request: Request, ctx: Ctx) {
             sectionMeta: sections,
             drafts,
             modelReasoning: partial.reasoning,
+            requirements,
           }),
           changed,
         );
@@ -184,6 +218,7 @@ export async function POST(_request: Request, ctx: Ctx) {
               sectionMeta: sections,
               drafts,
               modelReasoning: partial.reasoning,
+              requirements,
             }),
             changed,
           );
@@ -191,9 +226,44 @@ export async function POST(_request: Request, ctx: Ctx) {
           return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
         }
       }
+    } else if (!force) {
+      appendSnapshot = false;
+      snapshot = enrichPauGradeSnapshot({
+        snapshot: backfillSnapshotSectionTexts(latestSnapshot, sections, drafts),
+        requirements,
+        sections,
+        drafts,
+      });
     } else {
-      snapshot = backfillSnapshotSectionTexts({ ...latestSnapshot, at: Date.now() }, sections, drafts);
+      try {
+        const keys = sections.map((s) => s.key);
+        snapshot = dedupe(await scoreFull(), keys);
+      } catch {
+        return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+      }
     }
+  }
+
+  snapshot = enrichPauGradeSnapshot({
+    snapshot,
+    requirements,
+    sections,
+    drafts,
+  });
+
+  if (!appendSnapshot) {
+    const apiPayload = buildPauGradeApiPayload({
+      snapshot,
+      historyCount: priorHistory.snapshots.length,
+      currentHashes,
+    });
+    return NextResponse.json(
+      clientSafePauGradePayload({
+        ...apiPayload,
+        unchanged: true,
+        unchangedMessage: PAU_GRADE_UNCHANGED_MESSAGE,
+      }),
+    );
   }
 
   const portal = await loadPaperPortal(user.id, paperId);
@@ -219,6 +289,12 @@ export async function POST(_request: Request, ctx: Ctx) {
     .eq("id", paperId)
     .eq("user_id", user.id);
 
-  const view = clientPauGradeView(history);
-  return NextResponse.json(clientSafePauGradePayload(view.ok ? view : { ok: true, snapshot, historyCount: history.snapshots.length }));
+  const latest = clientPauGradeView(history);
+  const snap = latest.ok ? latest.snapshot : snapshot;
+  const apiPayload = buildPauGradeApiPayload({
+    snapshot: snap,
+    historyCount: history.snapshots.length,
+    currentHashes,
+  });
+  return NextResponse.json(clientSafePauGradePayload(apiPayload));
 }

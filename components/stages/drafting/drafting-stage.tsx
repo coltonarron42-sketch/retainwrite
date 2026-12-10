@@ -67,6 +67,7 @@ import {
   type VoiceThreadLine,
 } from "@/lib/voice/drafting-voice-transcript";
 import { showSectionFlowCheckButton } from "@/lib/drafting/section-flow-check";
+import { paperHasSavedStudentSentence } from "@/lib/pau-grade/grade-eligibility";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
@@ -232,6 +233,7 @@ export function DraftingStage({
   const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
   const [closingOffer, setClosingOffer] = useState(false);
   const [suppressPrompts, setSuppressPrompts] = useState(false);
+  const [draftRevision, setDraftRevision] = useState(0);
   const [pasteBlocklist, setPasteBlocklist] = useState(blockedCoachingExamples);
   useEffect(() => {
     setPasteBlocklist(blockedCoachingExamples);
@@ -956,6 +958,7 @@ export function DraftingStage({
     if (!result.ok) return;
     if (!result.skipped) {
       boxTouched.current = true;
+      setDraftRevision((revision) => revision + 1);
       setCitationNudge(null);
       setCitationArticleResults([]);
       setCitationArticleMessage(null);
@@ -1061,6 +1064,19 @@ export function DraftingStage({
       (row) =>
         row.kind === "intro" && !sectionTabAllowed(row.key, row.kind),
     );
+  const pauGradeEligible = useMemo(() => {
+    const mergedDrafts: Record<string, string | null | undefined> = { ...savedDrafts, ...localSectionDrafts };
+    if (focusSection) {
+      const live = committedSectionText.trim() ? committedSectionText : mergedDrafts[focusSection];
+      if (typeof live === "string" && live.trim()) mergedDrafts[focusSection] = live;
+    }
+    const rows =
+      sectionFacts.length > 0
+        ? sectionFacts.map((row) => ({ key: row.key, status: row.status }))
+        : sections.map((row) => ({ key: row.key, status: "confirmed" as const }));
+    return paperHasSavedStudentSentence(rows, mergedDrafts);
+  }, [savedDrafts, localSectionDrafts, focusSection, committedSectionText, sectionFacts, sections]);
+
   const mainChatV3 =
     Boolean(focusSection) &&
     !closingOffer &&
@@ -1271,6 +1287,8 @@ export function DraftingStage({
               showFlowCheck={showSectionFlowCheckButton(savedSectionSentences.length)}
               onShowExample={() => setExample(labeledExample(current.kind))}
               onFlowCheck={() => void goToFlowChecks(focusSection!)}
+              showPauGrade={pauGradeEligible}
+              draftRevision={draftRevision}
               composerBelow={
                 <>
                   {coachingPasteError ? (
