@@ -4,6 +4,7 @@ import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COACH_NAME } from "@/lib/stage1/pau-pau";
 import { friendlyStatus, isAssignmentRead } from "@/lib/stage1/reading-status";
+import { composerDockHeightCSSValue, COMPOSER_DOCK_HEIGHT_VAR } from "@/lib/chat/composer-dock-metrics";
 import { cn } from "@/lib/utils";
 import { tidyPunct } from "@/lib/copy/tidy";
 import { parseSourcesLine } from "@/lib/coach/sources-line";
@@ -365,17 +366,22 @@ export function ComposerDock({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = dockRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setDockH(Math.ceil(el.getBoundingClientRect().height)));
+    const measure = () => setDockH(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const ro = new ResizeObserver(() => measure());
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   // The newest-turn anchor keeps clear of the fixed phone dock (restore and
-  // replies land above the composer, never under it).
+  // replies land above the composer, never under it). Chips + composer live
+  // inside data-composer-dock; never publish 0px (collapses thread padding).
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--rw-dock-h", `${dockH}px`);
+    const value = composerDockHeightCSSValue(dockH);
+    if (value) root.style.setProperty(COMPOSER_DOCK_HEIGHT_VAR, value);
+    else root.style.removeProperty(COMPOSER_DOCK_HEIGHT_VAR);
     return () => {
-      root.style.removeProperty("--rw-dock-h");
+      root.style.removeProperty(COMPOSER_DOCK_HEIGHT_VAR);
     };
   }, [dockH]);
   useEffect(() => {

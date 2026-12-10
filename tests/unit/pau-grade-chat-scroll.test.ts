@@ -5,6 +5,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MAIN_CHAT_THREAD_COMPOSER_PAD } from "@/components/stages/chat/main-chat-chrome";
 import { PauGradeInChat, scrollPauGradeBlockIntoView } from "@/components/stages/chat/pau-grade-in-chat";
+import {
+  composerDockClearanceStyle,
+  composerDockHeightCSSValue,
+  COMPOSER_DOCK_HEIGHT_VAR,
+} from "@/lib/chat/composer-dock-metrics";
 import { criterionMissingAfterDedupe } from "@/lib/pau-grade/criterion-assessment";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
@@ -55,11 +60,28 @@ afterEach(() => {
 });
 
 describe("Pau grade thread vs composer (#339)", () => {
-  it("applies composer-height padding on the main chat thread", () => {
+  it("measures the full fixed dock (chips + composer) and skips 0px CSS var", () => {
+    const drafting = readFileSync("components/stages/chat/drafting-main-chat.tsx", "utf8");
+    const dock = readFileSync("components/stages/stage1/chat-bubbles.tsx", "utf8");
+    expect(drafting).toMatch(/<ComposerDock>[\s\S]*CoachingComposerChips/);
+    expect(dock).toContain("data-composer-dock");
+    expect(dock).toContain("ResizeObserver");
+    expect(dock).toContain("composerDockHeightCSSValue");
+    expect(composerDockHeightCSSValue(0)).toBeNull();
+    expect(composerDockHeightCSSValue(142)).toBe("142px");
+    expect(composerDockHeightCSSValue(0)).not.toBe("0px");
+  });
+
+  it("applies composer-height padding and scroll-margin from the dock variable", () => {
     const chrome = readFileSync("components/stages/chat/main-chat-chrome.tsx", "utf8");
     expect(chrome).toContain("data-main-chat-composer-pad");
     expect(chrome).toContain("MAIN_CHAT_THREAD_COMPOSER_PAD");
-    expect(MAIN_CHAT_THREAD_COMPOSER_PAD).toContain("--rw-dock-h");
+    expect(MAIN_CHAT_THREAD_COMPOSER_PAD).toContain(COMPOSER_DOCK_HEIGHT_VAR);
+    const report = readFileSync("components/stages/chat/pau-grade-report-card.tsx", "utf8");
+    const inchat = readFileSync("components/stages/chat/pau-grade-in-chat.tsx", "utf8");
+    expect(report).toContain("composerDockClearanceStyle");
+    expect(inchat).toContain("composerDockClearanceStyle");
+    expect(composerDockClearanceStyle().scrollMarginBottom).toContain(COMPOSER_DOCK_HEIGHT_VAR);
   });
 
   it("scrolls the stored card into view when a grade loads", async () => {
@@ -132,7 +154,7 @@ describe("Pau grade thread vs composer (#339)", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);
     scrollPauGradeBlockIntoView(el);
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "end", behavior: "smooth" });
   });
 });
 
