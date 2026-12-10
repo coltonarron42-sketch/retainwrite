@@ -9,6 +9,7 @@ import type {
 import {
   isAiCheckerGeneralGoalsRequirements,
   mechanicsNoteFromDraftTexts,
+  mechanicsWorksFromDraftTexts,
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
@@ -62,6 +63,51 @@ function summarizeWorks(rows: PauGradeSectionResult[], keys: string[]): string {
   const strongest = [...linked].sort((a, b) => b.scorePercent - a.scorePercent)[0]!;
   const note = strongest.note.replace(/\s+/g, " ").trim();
   return `${strongest.title} (${strongest.scorePercent}%): ${note}`.slice(0, 240);
+}
+
+/** True when works would echo the gap line or the same quoted sentence. */
+export function worksOverlapsMissing(works: string, missing: string): boolean {
+  if (!missing.trim()) return false;
+  if (normalizeCriterionLine(works) === normalizeCriterionLine(missing)) return true;
+  const missingQuote = missing.match(/"([^"]+)"/)?.[1]?.trim();
+  const worksQuote = works.match(/"([^"]+)"/)?.[1]?.trim();
+  if (missingQuote && worksQuote && missingQuote === worksQuote) return true;
+  if (missingQuote && works.includes(missingQuote)) return true;
+  const noteFromWorks = works.replace(/^[^:()]+(\(\d+%\))?:\s*/, "").trim();
+  if (noteFromWorks.length >= 12 && normalizeCriterionLine(missing).includes(normalizeCriterionLine(noteFromWorks))) {
+    return true;
+  }
+  return false;
+}
+
+function organizationWorksLine(
+  rows: PauGradeSectionResult[],
+  keys: string[],
+  missing: string,
+): string {
+  const keySet = new Set(keys);
+  const linked = rows.filter((row) => keySet.has(row.sectionKey));
+  const meeting = [...linked].filter((row) => row.meetsBar).sort((a, b) => b.scorePercent - a.scorePercent);
+  for (const row of meeting) {
+    const line = `${row.title} (${row.scorePercent}%): ${row.note.replace(/\s+/g, " ").trim()}`;
+    if (!worksOverlapsMissing(line, missing)) return line.slice(0, 240);
+  }
+  const titles = linked.map((row) => row.title).filter(Boolean);
+  const structural = titles.length
+    ? `Your draft separates ideas across ${titles.join(", ")}, which gives readers landmarks.`
+    : "Your draft uses separate sections so ideas are not piled into one block.";
+  if (!worksOverlapsMissing(structural, missing)) return structural.slice(0, 240);
+  return "Some paragraphs hold a clear main idea readers can follow.".slice(0, 240);
+}
+
+function ensureWorksDistinct(
+  works: string,
+  missing: string,
+  fallback: string,
+): string {
+  if (!worksOverlapsMissing(works, missing)) return works;
+  if (!worksOverlapsMissing(fallback, missing)) return fallback.slice(0, 240);
+  return "You already have draft material that supports this criterion.".slice(0, 240);
 }
 
 function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTitles: string[]): string {
@@ -182,12 +228,18 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
       }
       const keys = sectionKeysForCriterion(index, defs.length, confirmedKeys);
       const scorePercent = averageScore(input.sectionResults, keys);
-      const works = summarizeWorks(input.sectionResults, keys);
       let missingRaw = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
       if (def.name === "Mechanics" && input.drafts) {
         missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
       }
+      let works =
+        def.name === "Mechanics" && input.drafts
+          ? mechanicsWorksFromDraftTexts(input.drafts, missingRaw)
+          : def.name === "Organization"
+            ? organizationWorksLine(input.sectionResults, keys, missingRaw)
+            : summarizeWorks(input.sectionResults, keys);
       const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
+      works = ensureWorksDistinct(works, missing || missingRaw, summarizeWorks(input.sectionResults, keys));
       return {
         name: def.name,
         weight: def.weight,

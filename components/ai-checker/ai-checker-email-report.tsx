@@ -24,6 +24,9 @@ export function AiCheckerEmailReport({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const emailTrimmed = email.trim();
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed);
+
   const onSend = useCallback(async () => {
     setMessage(null);
     setError(null);
@@ -92,12 +95,17 @@ export function AiCheckerEmailReport({
         <button
           type="button"
           className="mt-4 rounded-lg bg-[#2a3448] px-4 py-2 text-sm font-semibold text-[#e9e4da] hover:bg-[#364258] disabled:opacity-50"
-          disabled={busy || !email.trim()}
+          disabled={busy || !emailValid}
           onClick={() => void onSend()}
           data-ai-checker-email-send
         >
           {busy ? "Sending…" : "Send report"}
         </button>
+        {!busy && !emailValid ? (
+          <p className="mt-2 text-xs text-[#8f9aad]" data-ai-checker-email-send-hint>
+            Enter a valid email to send.
+          </p>
+        ) : null}
         {error ? (
           <p className="mt-2 text-sm text-[#f0a89a]" role="alert">
             {error}
