@@ -1,6 +1,6 @@
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignupForm } from "@/components/auth/signup-form";
-import { authErrorMessage, safeInternalPath } from "@/lib/auth/site-url";
+import { authErrorMessage, safeAuthNextFromQuery, safeInternalPath } from "@/lib/auth/site-url";
 import { dsError } from "@/lib/ds/classes";
 
 export const metadata = { title: "Sign up" };
@@ -12,10 +12,12 @@ type Props = {
 export default async function SignupPage({ searchParams }: Props) {
   const params = searchParams ? await searchParams : {};
   const nextPath = safeInternalPath(params.next);
+  const authNext = safeAuthNextFromQuery(params.next);
   const errorMessage = params.error ? authErrorMessage(params.error) : null;
 
   return (
     <AuthShell
+      authNext={authNext}
       title="Start free"
       subtitle="First paper free. No card at signup. Must be 13+."
       notices={

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   authErrorMessage,
   authPathWithNext,
+  headerAuthHref,
+  safeAuthNextFromQuery,
   getAuthSiteUrl,
   getEmailConfirmRedirectTo,
   isSafeInternalPath,
@@ -23,8 +25,18 @@ describe("auth site url helpers", () => {
     expect(safeInternalPath("//evil.com")).toBe("/app");
     expect(safeInternalPath("https://evil.com")).toBe("/app");
     expect(safeInternalPath("/\\evil")).toBe("/app");
+    expect(safeInternalPath("/\t/evil.com")).toBe("/app");
     expect(isSafeInternalPath("/app/checkout")).toBe(true);
+    expect(isSafeInternalPath("/\t/evil.com")).toBe(false);
+    expect(isSafeInternalPath("/ai-checker/claim\n")).toBe(false);
     expect(safeFormNext("/\\evil")).toBe("/app");
+    expect(safeAuthNextFromQuery("/\t/evil.com")).toBeUndefined();
+  });
+
+  it("header auth links keep a safe next from the current page only", () => {
+    expect(headerAuthHref("/signup", "/ai-checker/claim")).toBe("/signup?next=%2Fai-checker%2Fclaim");
+    expect(headerAuthHref("/login", undefined)).toBe("/login");
+    expect(headerAuthHref("/signup", "//evil.com")).toBe("/signup");
   });
 
   it("builds confirm redirect on retainwrite.com", () => {

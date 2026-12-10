@@ -7,6 +7,8 @@ type Props = {
   notices?: React.ReactNode;
   /** Logo-only header (password reset). */
   minimal?: boolean;
+  /** Validated internal `next` from the page query for header auth links. */
+  authNext?: string;
   children: React.ReactNode;
 };
 
@@ -16,11 +18,12 @@ export function AuthShell({
   subtitle,
   notices,
   minimal = false,
+  authNext,
   children,
 }: Props) {
   return (
     <div className="min-h-screen bg-ds-page font-ds-sans text-ds-ink">
-      <SiteHeader tone="editorial" minimal={minimal} />
+      <SiteHeader tone="editorial" minimal={minimal} authNext={authNext} />
       <main className="px-6 py-8 md:px-16 md:py-12">
         <div className="mx-auto max-w-[480px]">
           {title ? (
