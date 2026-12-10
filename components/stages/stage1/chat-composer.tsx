@@ -166,7 +166,9 @@ export function ChatComposer({
     if (typeof document !== "undefined" && document.activeElement === taRef.current) typingArbiter.focus(value.trim().length > 0);
   }, [value]);
   useEffect(() => () => typingArbiter.blur(), []);
-  const [canDictate, setCanDictate] = useState(false);
+  const [speechRec, setSpeechRec] = useState(false);
+  const legacyCanDictate = legacyVoiceOn() && speechRec;
+  const dictationMic = speechRec && (legacyVoiceOn() || dictationWithRealtime);
   // Mic permission denied (QA 8:45 PM #5): one message, the mic-blocked one,
   // never "No voice replies in this browser" beside the talk controls.
   const [micBlocked, setMicBlocked] = useState(false);
@@ -211,7 +213,7 @@ export function ChatComposer({
   const queued = Boolean(queuedText);
   const fireQueued = useRef<string | null>(null);
 
-  useEffect(() => setCanDictate(legacyVoiceOn() && Boolean(speechRecognition())), []);
+  useEffect(() => setSpeechRec(Boolean(speechRecognition())), []);
   useEffect(() => () => recRef.current?.abort(), []);
 
   // Grow with the text, up to about eight lines (fixed on phones).
@@ -398,16 +400,16 @@ export function ChatComposer({
     if (micMuted) setMicNote(null);
   }, [micMuted]);
 
-  const callOn = voice && canDictate && !realtimeSlot;
+  const callOn = voice && legacyCanDictate && !realtimeSlot;
   const wantListen =
     callOn && !micMuted && !speaking && !sending && !listening && owner === callId && callId !== 0 && !callTrouble;
   const callStatus: CallStatus = !voice
     ? "off"
     : micBlocked
-      ? micMuted && canDictate
+      ? micMuted && legacyCanDictate
         ? "muted"
         : "blocked"
-      : !canDictate
+      : !legacyCanDictate
       ? speechSupported()
         ? "unsupported"
         : "off"
@@ -735,7 +737,7 @@ export function ChatComposer({
               </button>
             ) : null}
             {realtimeSlot ?? null}
-            {canDictate && !callOn && (!realtimeSlot || dictationWithRealtime) ? (
+            {dictationMic && !callOn && (!realtimeSlot || dictationWithRealtime) ? (
               <button
                 type="button"
                 aria-label={listening ? "Stop voice typing" : "Voice typing: speak and it types into the box"}

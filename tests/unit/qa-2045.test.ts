@@ -87,7 +87,7 @@ describe("#3/#4 demo banner and files note", () => {
 describe("#5 mic blocked: one message", () => {
   const c = read("components/stages/stage1/chat-composer.tsx");
   it("blocked wins over 'unsupported' and voice typing uses the same text", () => {
-    expect(c).toMatch(/: micBlocked\s*\? micMuted && canDictate\s*\? "muted"\s*: "blocked"\s*: !canDictate/);
+    expect(c).toMatch(/: micBlocked\s*\? micMuted && legacyCanDictate\s*\? "muted"\s*: "blocked"\s*: !legacyCanDictate/);
     expect(c).toMatch(/denied\s*\? callStatusText\("blocked"\)/);
     expect(c).not.toContain("The microphone is blocked. Allow it in your browser settings");
     expect(c).toContain('query({ name: "microphone" as PermissionName })');

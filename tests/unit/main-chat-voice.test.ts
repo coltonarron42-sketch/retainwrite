@@ -22,6 +22,23 @@ describe("main chat voice (decisions 18–19)", () => {
     expect(mic).not.toMatch(/\bsend\(\)/);
   });
 
+  it("shows the dictation mic when dictationWithRealtime is on even if legacy voice is off", () => {
+    expect(composer).toContain("const dictationMic = speechRec && (legacyVoiceOn() || dictationWithRealtime)");
+    expect(composer).toContain("dictationMic && !callOn");
+  });
+
+  it("keeps dictation off when legacy voice is off and dictationWithRealtime is false (default)", () => {
+    expect(composer).toContain("dictationWithRealtime = false");
+    expect(composer).toMatch(/dictationMic = speechRec && \(legacyVoiceOn\(\) \|\| dictationWithRealtime\)/);
+    expect(draftingStage).not.toContain("dictationWithRealtime");
+    expect(draftingMainChat).toContain("dictationWithRealtime={Boolean(rtMode)}");
+  });
+
+  it("does not enable the legacy voice-call composer path from dictationWithRealtime alone", () => {
+    expect(composer).toContain("const callOn = voice && legacyCanDictate && !realtimeSlot");
+    expect(composer).toContain("const legacyCanDictate = legacyVoiceOn() && speechRec");
+  });
+
   it("archives the realtime transcript when the call ends", () => {
     expect(draftingStage).toContain("voiceThreadAfterCall");
     expect(draftingStage).toContain("archiveVoiceCall");
