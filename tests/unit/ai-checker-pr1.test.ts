@@ -1,0 +1,159 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { findAiCheckerBannedPhrase } from "@/lib/ai-checker/banned-phrases";
+import { extractDocxText, extractPdfTextClient } from "@/lib/ai-checker/draft-extract";
+import { AI_CHECKER_FAQ } from "@/lib/ai-checker/faq";
+import { googleDocTextExportUrl, parseGoogleDocId } from "@/lib/ai-checker/google-docs";
+import {
+  AI_CHECKER_MAX_CHARS,
+  AI_CHECKER_MIN_WORDS,
+  validateAiCheckerDraft,
+  validateAiCheckerRubric,
+} from "@/lib/ai-checker/limits";
+import { validateAiCheckerSubmitBody } from "@/lib/ai-checker/submit-schema";
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = join(dir, entry);
+    return statSync(full).isDirectory() ? walk(full) : /\.(tsx?|md)$/.test(entry) ? [full] : [];
+  });
+}
+
+const sampleDraft = `${"word ".repeat(120)}`.trim();
+
+beforeAll(async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
+    path.join(process.cwd(), "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"),
+  ).href;
+});
+
+describe("AI checker PR1 limits", () => {
+  it("accepts drafts within word and character bounds", () => {
+    expect(validateAiCheckerDraft(sampleDraft).ok).toBe(true);
+    expect(validateAiCheckerRubric("Grade on thesis and evidence.").ok).toBe(true);
+  });
+
+  it("rejects drafts that are too short, too long, or over the character cap", () => {
+    expect(validateAiCheckerDraft("too short").ok).toBe(false);
+    expect(validateAiCheckerDraft("w ".repeat(AI_CHECKER_MIN_WORDS - 1)).ok).toBe(false);
+    expect(validateAiCheckerDraft("word ".repeat(4_001)).ok).toBe(false);
+    expect(validateAiCheckerDraft("x".repeat(AI_CHECKER_MAX_CHARS + 1)).ok).toBe(false);
+    expect(validateAiCheckerRubric("   ").ok).toBe(false);
+  });
+
+  it("validates submit bodies the same way on the server", () => {
+    const ok = validateAiCheckerSubmitBody({ draftText: sampleDraft, rubricText: "Rubric body" });
+    expect(ok.ok).toBe(true);
+    const short = validateAiCheckerSubmitBody({ draftText: "hi", rubricText: "Rubric" });
+    expect(short.ok).toBe(false);
+  });
+});
+
+describe("AI checker PR1 extraction", () => {
+  it("keeps paragraph breaks in docx text", async () => {
+    const { strToU8, zipSync } = await import("fflate");
+    const xml =
+      '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      "<w:body><w:p><w:r><w:t>First paragraph.</w:t></w:r></w:p>" +
+      "<w:p><w:r><w:t>Second paragraph.</w:t></w:r></w:p></w:body></w:document>";
+    const bytes = zipSync({ "word/document.xml": strToU8(xml) });
+    const text = await extractDocxText(bytes);
+    expect(text).toContain("First paragraph.");
+    expect(text).toContain("Second paragraph.");
+    expect(text).toMatch(/First paragraph\.\n+Second paragraph\./);
+  });
+
+  it("keeps line-oriented pdf text from the browser extractor", async () => {
+    const fixture = readFileSync("tests/fixtures/pau-grade-hand-graded/sample-red-ink.pdf");
+    const text = await extractPdfTextClient(new Uint8Array(fixture));
+    expect(text.length).toBeGreaterThan(40);
+    expect(text).toMatch(/\n/);
+  });
+});
+
+describe("AI checker Google Docs URL rules", () => {
+  it("accepts docs.google.com document links only", () => {
+    const id = "abc123XYZ";
+    expect(parseGoogleDocId(`https://docs.google.com/document/d/${id}/edit?usp=sharing`)).toBe(id);
+    expect(parseGoogleDocId(`https://drive.google.com/file/d/${id}/view`)).toBeNull();
+    expect(googleDocTextExportUrl(id)).toBe(`https://docs.google.com/document/d/${id}/export?format=txt`);
+  });
+
+  it("fetch route returns clear errors for bad hosts and sharing", async () => {
+    const { POST } = await import("@/app/api/ai-checker/fetch-google-doc/route");
+    const bad = await POST(
+      new Request("http://localhost/api/ai-checker/fetch-google-doc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: "https://example.com/doc" }),
+      }),
+    );
+    expect(bad.status).toBe(400);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 403 })),
+    );
+    const blocked = await POST(
+      new Request("http://localhost/api/ai-checker/fetch-google-doc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: "https://docs.google.com/document/d/abc123/edit",
+        }),
+      }),
+    );
+    expect(blocked.status).toBe(400);
+    const body = (await blocked.json()) as { error?: string };
+    expect(body.error).toMatch(/link can view/i);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("AI checker submit stub", () => {
+  it("returns 501 after validation without touching papers", async () => {
+    const { POST } = await import("@/app/api/ai-checker/submit/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ draftText: sampleDraft, rubricText: "Thesis, evidence, mechanics." }),
+      }),
+    );
+    expect(res.status).toBe(501);
+    const routeSource = readFileSync("app/api/ai-checker/submit/route.ts", "utf8");
+    expect(routeSource).not.toContain("pau-grade");
+    expect(routeSource).not.toContain("ensureUserPaper");
+  });
+});
+
+describe("AI checker marketing guardrails", () => {
+  it("ships FAQ 7 with the 30-day private link answer", () => {
+    const q7 = AI_CHECKER_FAQ[6];
+    expect(q7.question).toMatch(/draft I paste/i);
+    expect(q7.answer).toMatch(/30 days/);
+    expect(q7.answer).not.toMatch(/PENDING/i);
+  });
+
+  it("avoids banned detector-evasion phrases in checker sources", () => {
+    const roots = ["components/ai-checker", "lib/ai-checker", "app/(marketing)/ai-checker", "app/api/ai-checker"];
+    const hits: string[] = [];
+    for (const root of roots) {
+      for (const file of walk(root)) {
+        const text = readFileSync(file, "utf8");
+        const phrase = findAiCheckerBannedPhrase(text);
+        if (phrase) hits.push(`${file}: ${phrase}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("uses the discard-file helper copy verbatim", () => {
+    const landing = readFileSync("components/ai-checker/ai-checker-landing.tsx", "utf8");
+    expect(landing).toContain("We read the text, then discard the file.");
+  });
+});
