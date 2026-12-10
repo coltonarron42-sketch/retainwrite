@@ -37,9 +37,12 @@ describe("AI checker checkout error copy + P3s (#365, #363)", () => {
   });
 
   it("Mechanics cites only whole sentences with a real issue", () => {
-    const clean = mechanicsNoteFromDraftTexts({
-      intro: "Schools should start later because teens need more sleep every night.",
-    });
+    const clean = mechanicsNoteFromDraftTexts(
+      {
+        intro: "Schools should start later because teens need more sleep every night.",
+      },
+      { scorePercent: 90 },
+    );
     expect(clean).toBe("Mechanics read clean on what you wrote.");
     expect(clean).not.toContain('"');
     const flagged = mechanicsNoteFromDraftTexts({

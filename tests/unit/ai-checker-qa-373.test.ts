@@ -189,7 +189,10 @@ describe("AI checker QA #373 + P3s", () => {
     expect(mechanics?.works).not.toContain(QA_RUBRIC_CONCLUSION_NOTE);
     const missingQuote = mechanics?.missing.match(/"([^"]+)"/)?.[1];
     if (missingQuote) {
-      expect(Object.values(drafts).join(" ")).toContain(missingQuote.trim());
+      const draftCorpus = Object.values(drafts).join("\n");
+      expect(draftCorpus.includes(missingQuote) || draftCorpus.replace(/\s+/g, " ").includes(missingQuote)).toBe(
+        true,
+      );
     }
   });
 

@@ -1,32 +1,443 @@
 import { splitSentences } from "@/lib/style/metrics";
 
-function mechanicsIssueInSentence(sentence: string): string | null {
+export const MECHANICS_READ_CLEAN_MESSAGE = "Mechanics read clean on what you wrote.";
+export const MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE =
+  "Pau scored mechanics lower; proofread sentence by sentence for punctuation and run-ons.";
+
+const COMMON_MISSPELLINGS =
+  /\b(recieve|occured|definately|seperate|goverment|accomodate|neccessary|beleive|wierd)\b/i;
+
+const INTRO_PHRASES = [
+  "in conclusion",
+  "in summary",
+  "in fact",
+  "in addition",
+  "for example",
+  "for instance",
+  "on the other hand",
+  "as a result",
+  "of course",
+  "after all",
+  "to begin",
+  "however",
+  "therefore",
+  "moreover",
+  "furthermore",
+  "additionally",
+  "also",
+  "first",
+  "second",
+  "third",
+  "next",
+  "finally",
+  "meanwhile",
+  "similarly",
+  "likewise",
+  "consequently",
+  "thus",
+  "hence",
+  "overall",
+  "still",
+];
+
+const SUBORDINATE = new Set([
+  "because",
+  "when",
+  "if",
+  "although",
+  "though",
+  "while",
+  "since",
+  "unless",
+  "until",
+  "after",
+  "before",
+  "whereas",
+  "once",
+  "whenever",
+  "wherever",
+]);
+
+const COORDINATING = new Set(["and", "but", "or", "so", "yet", "nor", "for"]);
+
+const PRONOUNS = new Set([
+  "i",
+  "you",
+  "he",
+  "she",
+  "it",
+  "we",
+  "they",
+  "there",
+  "this",
+  "that",
+  "these",
+  "those",
+]);
+
+const DETERMINERS = new Set(["the", "a", "an", "my", "our", "their", "his", "her", "its", "your"]);
+
+const AUXILIARIES = new Set([
+  "is",
+  "are",
+  "was",
+  "were",
+  "am",
+  "be",
+  "been",
+  "being",
+  "has",
+  "have",
+  "had",
+  "do",
+  "does",
+  "did",
+  "can",
+  "could",
+  "will",
+  "would",
+  "shall",
+  "should",
+  "may",
+  "might",
+  "must",
+  "cannot",
+  "can't",
+  "won't",
+  "don't",
+  "doesn't",
+  "didn't",
+  "isn't",
+  "aren't",
+  "wasn't",
+  "weren't",
+]);
+
+const IRREGULAR_FINITE = new Set([
+  "went",
+  "came",
+  "had",
+  "was",
+  "were",
+  "did",
+  "made",
+  "took",
+  "got",
+  "said",
+  "bought",
+  "stopped",
+  "died",
+  "ran",
+  "saw",
+  "gave",
+  "found",
+  "left",
+  "felt",
+  "knew",
+  "told",
+  "met",
+  "sat",
+  "sent",
+  "built",
+  "kept",
+  "lost",
+  "paid",
+  "read",
+  "heard",
+  "held",
+  "stood",
+  "wrote",
+  "brought",
+  "began",
+  "drank",
+  "drove",
+  "fell",
+  "flew",
+  "grew",
+  "led",
+  "lay",
+  "rode",
+  "rose",
+  "sang",
+  "spoke",
+  "swam",
+  "taught",
+  "thought",
+  "threw",
+  "woke",
+  "won",
+]);
+
+function wordToken(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z']/g, "");
+}
+
+/** Pattern-based finite verb guess (precision-first). */
+export function looksLikeFiniteVerb(raw: string): boolean {
+  const w = wordToken(raw);
+  if (!w || w.length < 2) return false;
+  if (AUXILIARIES.has(w)) return true;
+  if (IRREGULAR_FINITE.has(w)) return true;
+  if (w.length >= 4 && /ed$/.test(w) && !/eed$/.test(w)) return true;
+  if (
+    w.length >= 4 &&
+    /(loves|prefers|makes|takes|comes|goes|does|says|gets|runs|stops|starts|seems|needs|wants|helps|shows|knows|thinks|feels|keeps|asks|works|looks|sounds|becomes|appears|allows|includes|remains|reports|requires|expects|provides|happens|offers|creates|reads|learns|builds|plays|pays|follows|decides|supports|suggests|complains|focuses|tries|carries|varies|dies|lies)$/i.test(
+      w,
+    )
+  ) {
+    return true;
+  }
+  if (w.length >= 3 && /[^s]s$/.test(w) && !w.endsWith("ss") && !["as", "is", "us", "this", "his", "was", "has"].includes(w)) {
+    return /[bcdfghjklmnpqrtvwxyz]s$/i.test(w);
+  }
+  if (
+    [
+      "need",
+      "want",
+      "know",
+      "think",
+      "see",
+      "make",
+      "get",
+      "say",
+      "go",
+      "work",
+      "help",
+      "use",
+      "find",
+      "give",
+      "tell",
+      "feel",
+      "leave",
+      "keep",
+      "let",
+      "put",
+      "mean",
+      "seem",
+      "look",
+      "sleep",
+      "stay",
+      "run",
+      "move",
+      "live",
+      "believe",
+      "include",
+      "continue",
+      "set",
+      "learn",
+      "change",
+      "lead",
+      "watch",
+      "follow",
+      "stop",
+      "create",
+      "speak",
+      "read",
+      "spend",
+      "grow",
+      "open",
+      "walk",
+      "win",
+      "offer",
+      "remember",
+      "consider",
+      "appear",
+      "buy",
+      "wait",
+      "serve",
+      "build",
+      "fall",
+      "cut",
+      "reach",
+      "remain",
+      "suggest",
+      "raise",
+      "pass",
+      "sell",
+      "require",
+      "report",
+      "decide",
+      "pull",
+      "complain",
+      "focus",
+      "start",
+      "turn",
+      "try",
+      "ask",
+      "call",
+      "show",
+      "play",
+      "pay",
+      "meet",
+      "add",
+      "sit",
+      "stand",
+      "lose",
+      "add",
+      "hear",
+      "plan",
+      "hold",
+      "carry",
+      "bring",
+      "happen",
+      "provide",
+      "allow",
+      "cover",
+      "expect",
+      "involve",
+      "succeed",
+      "accept",
+      "manage",
+      "enter",
+      "raise",
+      "save",
+      "hit",
+      "lie",
+      "beat",
+      "wear",
+      "seek",
+      "eat",
+    ].includes(w)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function clauseHasFiniteVerbNearStart(words: string[], verbStart: number): boolean {
+  for (let i = verbStart; i < Math.min(words.length, verbStart + 4); i++) {
+    if (looksLikeFiniteVerb(words[i] ?? "")) return true;
+    const token = wordToken(words[i] ?? "");
+    if (AUXILIARIES.has(token) && words[i + 1]) return true;
+  }
+  return false;
+}
+
+function startsWithIntro(text: string): boolean {
+  const lower = text.toLowerCase().trim();
+  return INTRO_PHRASES.some(
+    (phrase) => lower === phrase || lower.startsWith(`${phrase} `) || lower.startsWith(`${phrase},`),
+  );
+}
+
+function startsWithSubordinate(text: string): boolean {
+  const trimmed = text.trim();
+  if (/^(even though|even if)\b/i.test(trimmed)) return true;
+  const first = wordToken(trimmed.split(/\s+/)[0] ?? "");
+  return SUBORDINATE.has(first);
+}
+
+function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
+  const trimmed = text.trim().replace(/[.!?]+$/, "");
+  if (!trimmed || startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 18) return false;
+  const first = wordToken(words[0] ?? "");
+  if (COORDINATING.has(first)) return false;
+  if (PRONOUNS.has(first)) {
+    return clauseHasFiniteVerbNearStart(words, 1);
+  }
+  if (DETERMINERS.has(first) && words.length >= 3) {
+    return clauseHasFiniteVerbNearStart(words, 2);
+  }
+  if (/^[A-Z][a-zA-Z]+$/.test(words[0] ?? "")) {
+    return clauseHasFiniteVerbNearStart(words, 1);
+  }
+  if (/^[a-z]{3,}$/.test(first) && !COORDINATING.has(first) && !SUBORDINATE.has(first)) {
+    return clauseHasFiniteVerbNearStart(words, 1);
+  }
+  return false;
+}
+
+function commaSplice(sentence: string): boolean {
+  const trimmed = sentence.replace(/\s+/g, " ").trim();
+  if (startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
+  const parts = trimmed.split(",");
+  if (parts.length < 2) return false;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const left = parts.slice(0, i + 1).join(",").trim();
+    const right = parts.slice(i + 1).join(",").trim();
+    if (startsWithIntro(left) || startsWithSubordinate(left)) continue;
+    if (shortClauseHasSubjectAndFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
+  }
+  return false;
+}
+
+function hasFiniteVerb(text: string): boolean {
+  const words = text.split(/\s+/);
+  return words.some((word) => looksLikeFiniteVerb(word));
+}
+
+function independentClauseCount(words: string[]): number {
+  let count = 0;
+  for (let i = 0; i < words.length - 1; i++) {
+    const token = wordToken(words[i] ?? "");
+    if (!token || COORDINATING.has(token) || SUBORDINATE.has(token)) continue;
+    if (!PRONOUNS.has(token) && !/^[a-z]{3,}$/.test(token)) continue;
+    const window = words.slice(i + 1, i + 4);
+    if (!window.some((word) => looksLikeFiniteVerb(word))) continue;
+    count += 1;
+    i += 1;
+  }
+  return count;
+}
+
+function isRunOn(sentence: string): boolean {
+  const body = sentence.replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.length < 40) return false;
+  if (/[;:]/.test(body)) return false;
+  if (/\b(and|but|or|so|yet|nor)\b/i.test(body)) return false;
+  return independentClauseCount(words) >= 2;
+}
+
+/** Precise mechanics issue, or null when unsure. */
+export function detectMechanicsIssue(sentence: string): string | null {
   const trimmed = sentence.replace(/\s+/g, " ").trim();
   if (trimmed.length < 10) return null;
   if (/\s{2,}/.test(sentence)) return "extra spacing";
-  if (/(^|\s)i(\s|'|\.\s|,)/.test(trimmed)) return "lowercase i where I may be needed";
-  if (/[a-z][.!?]\s+[a-z]/.test(trimmed)) return "a sentence may need capitalization after end punctuation";
-  if (/[^.!?"')\]]$/.test(trimmed) && trimmed.split(/\s+/).length >= 8) {
-    return "a long sentence may be missing end punctuation";
+  if (COMMON_MISSPELLINGS.test(trimmed)) return "possible spelling mistake";
+  if (/\b(\w+)\s+\1\b/i.test(trimmed) && !/\b(had|that)\s+\1\b/i.test(trimmed)) {
+    return "a word appears twice in a row";
   }
-  if (/;;|,,|\.\.(?!\.)|--{2,}/.test(trimmed)) return "repeated punctuation";
-  if (/\s+[,.;]/.test(trimmed) || /[,.;]{2,}/.test(trimmed)) return "punctuation spacing";
+  if (/^[a-z]/.test(trimmed) && hasFiniteVerb(trimmed) && !/^i['\s]/i.test(trimmed)) {
+    return "sentence may need a capital letter at the start";
+  }
+  if (/(^|\s)i(\s|'|,)/.test(trimmed)) return "lowercase i where I may be needed";
+  if (commaSplice(trimmed)) return "a comma may be joining two sentences (comma splice)";
+  if (isRunOn(sentence)) return "this long sentence may be a run-on — try splitting it";
+  const wordCount = trimmed.split(/\s+/).length;
+  if (wordCount >= 20 && /[^.!?"')\]]$/.test(trimmed) && hasFiniteVerb(trimmed)) {
+    return "sentence may be missing end punctuation";
+  }
+  if (/;;|,,|\.\.(?!\.)/.test(trimmed)) return "repeated punctuation";
+  if (/\s+[,.;]/.test(trimmed)) return "punctuation spacing";
   return null;
 }
 
-/** Whole-sentence quote only when a concrete mechanics issue exists. */
-export function mechanicsNoteFromDraftTexts(drafts: Record<string, string | null | undefined>): string {
+function formatMechanicsQuote(issue: string, sentence: string): string {
+  return `Mechanics: ${issue} in "${sentence.trim()}"`;
+}
+
+/** Whole-sentence quote when a concrete mechanics issue exists; clean copy only at high scores. */
+export function mechanicsNoteFromDraftTexts(
+  drafts: Record<string, string | null | undefined>,
+  options?: { scorePercent?: number; allowReadClean?: boolean },
+): string {
+  const scorePercent = options?.scorePercent ?? 100;
+  const allowReadClean = options?.allowReadClean ?? scorePercent >= 85;
   for (const text of Object.values(drafts)) {
     if (!text?.trim()) continue;
     for (const sentence of splitSentences(text)) {
-      const issue = mechanicsIssueInSentence(sentence);
+      const issue = detectMechanicsIssue(sentence);
       if (!issue) continue;
       const quoted = sentence.trim();
       if (quoted.length < 10) continue;
-      return `Mechanics: ${issue} in "${quoted}"`;
+      return formatMechanicsQuote(issue, quoted);
     }
   }
-  return "Mechanics read clean on what you wrote.";
+  if (allowReadClean && scorePercent >= 85) return MECHANICS_READ_CLEAN_MESSAGE;
+  return MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE;
 }
 
 /** Strength line for Mechanics — never repeats the quoted gap sentence. */
@@ -38,8 +449,8 @@ export function mechanicsWorksFromDraftTexts(
   for (const text of Object.values(drafts)) {
     if (!text?.trim()) continue;
     for (const sentence of splitSentences(text)) {
-      if (mechanicsIssueInSentence(sentence)) continue;
-      const quoted = sentence.trim();
+      if (detectMechanicsIssue(sentence)) continue;
+      const quoted = sentence.replace(/\s+/g, " ").trim();
       if (quoted.length < 15) continue;
       if (missingQuote && quoted === missingQuote) continue;
       return `A readable sentence: "${quoted}"`.slice(0, 240);

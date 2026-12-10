@@ -12,6 +12,11 @@ import {
   mechanicsWorksFromDraftTexts,
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
+import { MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE } from "@/lib/pau-grade/mechanics-draft-note";
+
+export const BIGGEST_OPPORTUNITY_WHY =
+  "You are closest to the bar on this criterion, but this is where the most points are still on the table.";
+import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
 
 export function sectionKeysForCriterion(
@@ -128,7 +133,7 @@ function buildWorksAndMissing(input: {
 }): { works: string; missing: string; missingRaw: string } {
   let missingRaw = summarizeMissing(input.sectionResults, input.keys, input.openSectionTitles);
   if (isMechanicsCriterionName(input.criterionName) && input.drafts) {
-    missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
+    missingRaw = mechanicsNoteFromDraftTexts(input.drafts, { scorePercent: input.scorePercent });
   }
   let works =
     isMechanicsCriterionName(input.criterionName) && input.drafts
@@ -159,13 +164,39 @@ function summarizeWhere(sectionTitles: { key: string; title: string }[], keys: s
   return titles.length ? titles.join(", ") : "Across your draft sections";
 }
 
-function summarizeWhy(score: number, works: string, missing: string): string {
+export function summarizeWhy(score: number, works: string, missing: string): string {
   if (score >= 85) return "The draft meets the bar for this criterion on what you wrote.";
   if (score >= 70) return "You are close; the gap is mostly about depth and clarity, not missing requirements.";
   if (missing.toLowerCase().includes("empty") || missing.toLowerCase().includes("open")) {
     return "The score reflects missing or thin text, not an invented rubric requirement.";
   }
-  return `The score fits what works (${works.slice(0, 80)}…) versus what is still missing.`;
+  const worksSnippet = truncateCriterionSnippet(works, 80);
+  return `The score fits what works (${worksSnippet}) versus what is still missing.`;
+}
+
+function lineHasBarOrCleanWording(text: string): boolean {
+  return (
+    /meets the bar/i.test(text) ||
+    /read clean/i.test(text) ||
+    /punctuated consistently/i.test(text)
+  );
+}
+
+function sanitizeBiggestOpportunityCopy(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
+  return criteria.map((row) => {
+    if (row.highlight !== "biggest_opportunity") return row;
+    let { works, missing, why } = row;
+    why = BIGGEST_OPPORTUNITY_WHY;
+    if (lineHasBarOrCleanWording(missing)) {
+      missing = isMechanicsCriterionName(row.name)
+        ? MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE
+        : "Focus here first — this is where you can pick up the most points on what you wrote.";
+    }
+    if (lineHasBarOrCleanWording(works)) {
+      works = "You have usable draft material here; polishing this spot would move the score the most.";
+    }
+    return { ...row, works, missing, why };
+  });
 }
 
 function assignHighlights(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
@@ -312,7 +343,7 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
     }
   }
 
-  const criteria = assignHighlights(built);
+  const criteria = sanitizeBiggestOpportunityCopy(assignHighlights(built));
   const totalPercent = weightedTotalPercent(
     criteria.map((row) => ({ scorePercent: row.scorePercent, weight: row.weight })),
   );
