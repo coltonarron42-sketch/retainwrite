@@ -270,6 +270,25 @@ describe("AI checker PR3 claim", () => {
     expect(gradeRoute).not.toContain("ensureUserPaper");
   });
 
+  it("returns 409 when an owned paper exists without a checker claim marker", async () => {
+    state.current.tables.papers.push({ id: CLAIM_TOKEN, user_id: state.current.userId });
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: CLAIM_TOKEN,
+          draftText: minimalDraft,
+          rubricText: "Rubric",
+          snapshot: snapshotFixture,
+        }),
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(state.current.paperInserts).toHaveLength(0);
+  });
+
   it("returns 409 when an existing in-app paper would be overwritten", async () => {
     state.current.tables.papers.push({ id: CLAIM_TOKEN, user_id: state.current.userId });
     state.current.tables.paper_autosaves.push({
@@ -293,6 +312,31 @@ describe("AI checker PR3 claim", () => {
     );
     expect(res.status).toBe(409);
     expect(state.current.paperInserts).toHaveLength(0);
+  });
+
+  it("resumes a same-token checker claim when the marker is already stored", async () => {
+    const { encodeAiCheckerClaimMarker, AI_CHECKER_CLAIM_MARKER_KEY } = await import("@/lib/ai-checker/claim-markers");
+    state.current.tables.papers.push({ id: CLAIM_TOKEN, user_id: state.current.userId });
+    state.current.tables.paper_autosaves.push({
+      paper_id: CLAIM_TOKEN,
+      user_id: state.current.userId,
+      field_key: AI_CHECKER_CLAIM_MARKER_KEY,
+      draft_text: encodeAiCheckerClaimMarker(CLAIM_TOKEN),
+    });
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: CLAIM_TOKEN,
+          draftText: minimalDraft,
+          rubricText: "Rubric",
+          snapshot: snapshotFixture,
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
   });
 
   it("treats duplicate paper insert as resume after a double tap", async () => {

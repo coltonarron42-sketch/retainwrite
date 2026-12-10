@@ -126,4 +126,11 @@ describe("AI checker forged grade hardening", () => {
     expect(loopSessionMarksAiCheckerClaim(JSON.stringify({ aiCheckerClaim: true, sections: [] }))).toBe(true);
     expect(loopSessionMarksAiCheckerClaim(JSON.stringify({ sections: [] }))).toBe(false);
   });
+
+  it("(3) first in-app Pau grade after ai_checker claim uses full scoring when nothing changed", () => {
+    const route = readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8");
+    expect(route).toMatch(
+      /else if \(!force && pauGradeShouldFullRegradeAfterAiCheckerClaim\(latestSnapshot\)\) \{[\s\S]*scoreFull\(\)/,
+    );
+  });
 });

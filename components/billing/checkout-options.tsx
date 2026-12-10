@@ -99,7 +99,11 @@ export function CheckoutOptions({
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, cancelPath }),
+        body: JSON.stringify({
+          kind,
+          cancelPath,
+          successReturnPath: afterCheckoutPath,
+        }),
       });
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) {

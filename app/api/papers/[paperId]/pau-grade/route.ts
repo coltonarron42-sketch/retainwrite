@@ -241,6 +241,13 @@ export async function POST(request: Request, ctx: Ctx) {
           return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
         }
       }
+    } else if (!force && pauGradeShouldFullRegradeAfterAiCheckerClaim(latestSnapshot)) {
+      try {
+        const keys = sections.map((s) => s.key);
+        snapshot = dedupe(await scoreFull(), keys);
+      } catch {
+        return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+      }
     } else if (!force) {
       appendSnapshot = false;
       snapshot = enrichPauGradeSnapshot({

@@ -9,6 +9,7 @@ import {
   draftRedirectForClaim,
   paperTitleForClaim,
 } from "@/lib/server/ai-checker/bootstrap-claim";
+import { AI_CHECKER_CLAIM_MARKER_KEY, encodeAiCheckerClaimMarker } from "@/lib/ai-checker/claim-markers";
 import { AI_CHECKER_CLAIM_STAGE_FLAG, paperEligibleForAiCheckerClaim } from "@/lib/server/ai-checker/claim-paper-guard";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -78,6 +79,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: ensured.error }, { status: ensured.status });
   }
 
+  const now = new Date().toISOString();
+  const { error: markerError } = await supabase.from("paper_autosaves").upsert(
+    {
+      paper_id: ensured.id,
+      user_id: user.id,
+      field_key: AI_CHECKER_CLAIM_MARKER_KEY,
+      draft_text: encodeAiCheckerClaimMarker(paperId),
+      submitted: true,
+      updated_at: now,
+    },
+    { onConflict: "paper_id,field_key" },
+  );
+  if (markerError) {
+    return NextResponse.json({ error: "Could not reserve this checker claim." }, { status: 500 });
+  }
+
   const { data: existingSession } = await supabase
     .from("paper_autosaves")
     .select("paper_id")
@@ -103,7 +120,6 @@ export async function POST(request: Request) {
     snapshot,
   });
 
-  const now = new Date().toISOString();
   const title = paperTitleForClaim(requirements, body.rubricText, body.draftText);
   const redirectTemplate = draftRedirectForClaim(sections, drafts);
   const redirectUrl = redirectTemplate.replace("{paperId}", ensured.id);
