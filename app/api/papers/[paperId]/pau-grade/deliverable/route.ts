@@ -41,7 +41,10 @@ export async function GET(_request: Request, ctx: Ctx) {
   if (!snapshot) return NextResponse.json({ ok: false, phase: "empty" });
   const matched = deliverable && deliverable.snapshotAt === snapshot.at ? deliverable : null;
   const ready = deliverableMatchesSnapshot(matched, snapshot.at);
-  const status = !matched ? "pending" : matched.status === "ready" && !ready ? "failed" : matched.status;
+  let status: "pending" | "ready" | "failed" = "pending";
+  if (matched?.status === "failed") status = "failed";
+  else if (matched?.status === "ready" && ready) status = "ready";
+  else if (matched?.status === "pending" || (matched && !ready)) status = "pending";
   return NextResponse.json({
     ok: true,
     snapshotAt: snapshot.at,

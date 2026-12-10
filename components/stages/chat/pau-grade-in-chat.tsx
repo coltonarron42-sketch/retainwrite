@@ -66,8 +66,6 @@ export function PauGradeInChat({
   const [walkStops, setWalkStops] = useState<PauGradeImproveStop[]>([]);
   const [walkProgress, setWalkProgress] = useState<PauGradeImproveWalkProgress | null>(null);
   const [showExportOffer, setShowExportOffer] = useState(false);
-  const [pdfStatus, setPdfStatus] = useState<"pending" | "ready" | "failed" | null>(null);
-  const [retryingPdf, setRetryingPdf] = useState(false);
   const storedCardRef = useRef<HTMLDivElement>(null);
   const unchangedOfferRef = useRef<HTMLDivElement>(null);
   const improveOfferRef = useRef<HTMLDivElement>(null);
@@ -80,7 +78,6 @@ export function PauGradeInChat({
       if (data.ok && data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
-        setPdfStatus(data.deliverable?.status ?? "pending");
         return;
       }
       if (data.phase === "empty" || data.ok === false) {
@@ -205,7 +202,6 @@ export function PauGradeInChat({
         if (data.snapshot) {
           setSnapshot(data.snapshot);
           setOutOfDate(Boolean(data.outOfDate));
-          setPdfStatus(data.deliverable?.status ?? "pending");
         }
         setUnchangedOffer(true);
         return;
@@ -213,25 +209,9 @@ export function PauGradeInChat({
       if (data.snapshot) {
         setSnapshot(data.snapshot);
         setOutOfDate(Boolean(data.outOfDate));
-        setPdfStatus(data.deliverable?.status ?? "pending");
       }
     } finally {
       setGrading(false);
-    }
-  }
-
-  async function retryPdf() {
-    setRetryingPdf(true);
-    try {
-      const res = await fetch(`/api/papers/${paperId}/pau-grade/deliverable`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ retry: true }),
-      });
-      const data = (await res.json()) as { status?: "pending" | "ready" | "failed" };
-      if (data.status) setPdfStatus(data.status);
-    } finally {
-      setRetryingPdf(false);
     }
   }
 
@@ -292,9 +272,6 @@ export function PauGradeInChat({
             grading={grading}
             unchangedOffer={unchangedOffer}
             unchangedOfferRef={unchangedOfferRef}
-            pdfStatus={pdfStatus}
-            retryingPdf={retryingPdf}
-            onRetryPdf={() => void retryPdf()}
             onRegrade={() => void runGrade()}
             onContinueAnyway={() => void runGrade(true)}
             onDismissUnchanged={() => setUnchangedOffer(false)}

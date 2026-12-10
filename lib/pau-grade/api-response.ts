@@ -25,12 +25,13 @@ export function pauGradeDeliverableView(
   if (deliverable.status === "pending") {
     return { status: "pending", ink: deliverable.ink, error: null };
   }
-  const ready = deliverable.status === "ready" && deliverableMatchesSnapshot(deliverable, snapshotAt);
-  return {
-    status: ready ? "ready" : "failed",
-    ink: deliverable.ink,
-    error: deliverable.error ?? null,
-  };
+  if (deliverable.status === "failed") {
+    return { status: "failed", ink: deliverable.ink, error: deliverable.error ?? null };
+  }
+  if (deliverableMatchesSnapshot(deliverable, snapshotAt)) {
+    return { status: "ready", ink: deliverable.ink, error: null };
+  }
+  return { status: "pending", ink: deliverable.ink, error: null };
 }
 
 export function buildPauGradeApiPayload(input: {
