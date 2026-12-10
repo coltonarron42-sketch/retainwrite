@@ -13,11 +13,11 @@ import {
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
 import { MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE } from "@/lib/pau-grade/mechanics-draft-note";
-
-export const BIGGEST_OPPORTUNITY_WHY =
-  "You are closest to the bar on this criterion, but this is where the most points are still on the table.";
 import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
+
+export const BIGGEST_OPPORTUNITY_WHY =
+  "This is your lowest row, so it's where the most points are still on the table.";
 
 export function sectionKeysForCriterion(
   criterionIndex: number,

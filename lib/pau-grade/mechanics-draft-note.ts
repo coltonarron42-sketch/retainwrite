@@ -58,6 +58,38 @@ const SUBORDINATE = new Set([
   "wherever",
 ]);
 
+/** After a comma: relative pronoun, subordinator, or participle phrase — not a splice. */
+const RELATIVE_AFTER_COMMA = new Set([
+  "which",
+  "who",
+  "whom",
+  "whose",
+  "that",
+  "where",
+  "when",
+  "while",
+  "because",
+  "although",
+  "since",
+  "if",
+  "unless",
+]);
+
+const PARTICIPLE_ING_BLOCKLIST = new Set([
+  "thing",
+  "during",
+  "nothing",
+  "something",
+  "everything",
+  "anything",
+  "bring",
+  "ring",
+  "sing",
+  "swing",
+  "string",
+  "spring",
+]);
+
 const COORDINATING = new Set(["and", "but", "or", "so", "yet", "nor", "for"]);
 
 const PRONOUNS = new Set([
@@ -173,21 +205,29 @@ function wordToken(raw: string): string {
 }
 
 /** Pattern-based finite verb guess (precision-first). */
-export function looksLikeFiniteVerb(raw: string): boolean {
+export function looksLikeFiniteVerb(raw: string, subjectHint?: string): boolean {
   const w = wordToken(raw);
+  const subject = subjectHint ? wordToken(subjectHint) : "";
   if (!w || w.length < 2) return false;
   if (AUXILIARIES.has(w)) return true;
   if (IRREGULAR_FINITE.has(w)) return true;
   if (w.length >= 4 && /ed$/.test(w) && !/eed$/.test(w)) return true;
   if (
     w.length >= 4 &&
-    /(loves|prefers|makes|takes|comes|goes|does|says|gets|runs|stops|starts|seems|needs|wants|helps|shows|knows|thinks|feels|keeps|asks|works|looks|sounds|becomes|appears|allows|includes|remains|reports|requires|expects|provides|happens|offers|creates|reads|learns|builds|plays|pays|follows|decides|supports|suggests|complains|focuses|tries|carries|varies|dies|lies)$/i.test(
+    /(loves|prefers|makes|takes|comes|goes|does|says|gets|runs|stops|starts|seems|needs|wants|helps|shows|knows|thinks|feels|keeps|asks|works|looks|sounds|becomes|appears|allows|includes|remains|reports|requires|expects|provides|happens|offers|creates|reads|learns|builds|plays|pays|follows|decides|supports|support|suggests|complains|focuses|tries|carries|varies|dies|lies|means|matters|improves|costs|delays)$/i.test(
       w,
     )
   ) {
     return true;
   }
-  if (w.length >= 3 && /[^s]s$/.test(w) && !w.endsWith("ss") && !["as", "is", "us", "this", "his", "was", "has"].includes(w)) {
+  if (
+    subject &&
+    (PRONOUNS.has(subject) || DETERMINERS.has(subject)) &&
+    w.length >= 3 &&
+    /[^s]s$/.test(w) &&
+    !w.endsWith("ss") &&
+    !["as", "is", "us", "this", "his", "was", "has", "bus", "plus"].includes(w)
+  ) {
     return /[bcdfghjklmnpqrtvwxyz]s$/i.test(w);
   }
   if (
@@ -305,8 +345,9 @@ export function looksLikeFiniteVerb(raw: string): boolean {
 }
 
 function clauseHasFiniteVerbNearStart(words: string[], verbStart: number): boolean {
+  const subject = wordToken(words[verbStart - 1] ?? words[0] ?? "");
   for (let i = verbStart; i < Math.min(words.length, verbStart + 4); i++) {
-    if (looksLikeFiniteVerb(words[i] ?? "")) return true;
+    if (looksLikeFiniteVerb(words[i] ?? "", subject)) return true;
     const token = wordToken(words[i] ?? "");
     if (AUXILIARIES.has(token) && words[i + 1]) return true;
   }
@@ -325,6 +366,52 @@ function startsWithSubordinate(text: string): boolean {
   if (/^(even though|even if)\b/i.test(trimmed)) return true;
   const first = wordToken(trimmed.split(/\s+/)[0] ?? "");
   return SUBORDINATE.has(first);
+}
+
+function startsWithRelativeSubordinateOrParticiple(text: string): boolean {
+  const trimmed = text.trim().replace(/[.!?]+$/, "");
+  if (!trimmed) return false;
+  if (/^(even though|even if)\b/i.test(trimmed)) return true;
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  const first = wordToken(words[0] ?? "");
+  if (RELATIVE_AFTER_COMMA.has(first)) return true;
+  if (SUBORDINATE.has(first)) return true;
+  if (first.length >= 4 && /ing$/i.test(first) && !PARTICIPLE_ING_BLOCKLIST.has(first)) {
+    return true;
+  }
+  return false;
+}
+
+function isStandaloneSubordinateOrRelativeClause(sentence: string): boolean {
+  const trimmed = sentence.replace(/\s+/g, " ").trim();
+  if (/^[,;]/.test(trimmed)) return false;
+  const body = trimmed.replace(/[.!?]+$/, "");
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.length < 3 || words.length > 22) return false;
+  const first = wordToken(words[0] ?? "");
+  if (first === "that" && /^that\s+(is|was|are|were)\b/i.test(body)) return false;
+  if (body.includes(",")) {
+    const afterComma = body.slice(body.indexOf(",") + 1).trim();
+    if (afterComma && shortClauseHasSubjectAndFiniteVerb(afterComma)) return false;
+  }
+  if (first === "which" || first === "who" || first === "whom" || first === "whose") {
+    return true;
+  }
+  if (SUBORDINATE.has(first) || first === "if" || first === "unless") {
+    return true;
+  }
+  return false;
+}
+
+function isSentenceWithoutFiniteVerb(sentence: string): boolean {
+  const trimmed = sentence.replace(/\s+/g, " ").trim();
+  const body = trimmed.replace(/[.!?]+$/, "");
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.length < 3 || words.length > 18) return false;
+  if (!/^[A-Z]/.test(trimmed)) return false;
+  if (hasFiniteVerb(body)) return false;
+  const hasParticipleOrNominal = words.some((word) => /^[a-z]+(ing|ed)$/i.test(wordToken(word)));
+  return hasParticipleOrNominal || words.length >= 4;
 }
 
 function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
@@ -358,14 +445,20 @@ function commaSplice(sentence: string): boolean {
     const left = parts.slice(0, i + 1).join(",").trim();
     const right = parts.slice(i + 1).join(",").trim();
     if (startsWithIntro(left) || startsWithSubordinate(left)) continue;
+    if (startsWithRelativeSubordinateOrParticiple(right)) continue;
     if (shortClauseHasSubjectAndFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
   }
   return false;
 }
 
 function hasFiniteVerb(text: string): boolean {
-  const words = text.split(/\s+/);
-  return words.some((word) => looksLikeFiniteVerb(word));
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const subject = wordToken(words[i - 1] ?? "");
+    if (looksLikeFiniteVerb(words[i] ?? "", subject)) return true;
+    if (AUXILIARIES.has(wordToken(words[i] ?? "")) && words[i + 1]) return true;
+  }
+  return false;
 }
 
 function independentClauseCount(words: string[]): number {
@@ -400,10 +493,19 @@ export function detectMechanicsIssue(sentence: string): string | null {
   if (/\b(\w+)\s+\1\b/i.test(trimmed) && !/\b(had|that)\s+\1\b/i.test(trimmed)) {
     return "a word appears twice in a row";
   }
+  if (/^just do it[.!?]?$/i.test(trimmed)) {
+    return "this phrase may be too informal for academic writing";
+  }
   if (/^[a-z]/.test(trimmed) && hasFiniteVerb(trimmed) && !/^i['\s]/i.test(trimmed)) {
     return "sentence may need a capital letter at the start";
   }
   if (/(^|\s)i(\s|'|,)/.test(trimmed)) return "lowercase i where I may be needed";
+  if (isStandaloneSubordinateOrRelativeClause(trimmed)) {
+    return "this looks like a dependent clause standing alone without a full sentence";
+  }
+  if (isSentenceWithoutFiniteVerb(sentence)) {
+    return "this sentence may be a fragment with no finite verb";
+  }
   if (commaSplice(trimmed)) return "a comma may be joining two sentences (comma splice)";
   if (isRunOn(sentence)) return "this long sentence may be a run-on — try splitting it";
   const wordCount = trimmed.split(/\s+/).length;
