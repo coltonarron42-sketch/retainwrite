@@ -1,0 +1,299 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { insertSectionSentence, replaceSectionSentence, sectionSentenceList } from "@/lib/flow-checks/fix";
+import { sectionContentKey } from "@/lib/papers/draft-box";
+import { persistField } from "@/lib/papers/persist";
+import { savedSectionText } from "@/lib/papers/student-paper";
+
+/** Chunk 2+; hidden for hand-edit chunk 1. */
+const SHOW_EDIT_WITH_PAU = false;
+
+export type SkeletonHandMode =
+  | { kind: "edit"; sentenceIndex: number }
+  | { kind: "add"; insertAt: number };
+
+export type SkeletonUndoSnapshot = {
+  sectionKey: string;
+  sectionTitle: string;
+  priorProse: string;
+};
+
+export function SkeletonSectionRead({
+  sectionTitle,
+  sectionKey,
+  prose,
+  onBack,
+  onEditSentence,
+  onAddAt,
+}: {
+  sectionTitle: string;
+  sectionKey: string;
+  prose: string;
+  onBack: () => void;
+  onEditSentence: (sentenceIndex: number) => void;
+  onAddAt: (insertAt: number) => void;
+}) {
+  const sentences = sectionSentenceList(prose);
+  return (
+    <div data-skeleton-section-read data-skeleton-section-key={sectionKey} className="text-left">
+      <button type="button" className="skel-hand-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-2 text-[15px] font-semibold text-ds-ink" data-skeleton-read-back onClick={onBack}>
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Skeleton
+      </button>
+      <div className="mt-4 rounded-[12px] border border-ds-border bg-white px-4 py-4 shadow-ds-card md:px-5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ds-muted">{sectionTitle}</p>
+        </div>
+        <div className="mt-3 space-y-2 font-display text-[17px] leading-[1.65] text-ds-ink">
+          <AddSentenceChip label="Add" onClick={() => onAddAt(0)} dataInsertAt={0} />
+          {sentences.map((sentence, index) => (
+            <div key={`${index}-${sentence.slice(0, 24)}`} className="space-y-2">
+              <button
+                type="button"
+                className="skel-hand-focus block w-full rounded-[8px] px-1 py-1 text-left hover:bg-ds-sage-wash/40"
+                data-skeleton-sentence={index}
+                onClick={() => onEditSentence(index)}
+              >
+                {sentence}
+              </button>
+              <AddSentenceChip label="Add" onClick={() => onAddAt(index + 1)} dataInsertAt={index + 1} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AddSentenceChip({
+  label,
+  onClick,
+  dataInsertAt,
+}: {
+  label: string;
+  onClick: () => void;
+  dataInsertAt: number;
+}) {
+  return (
+    <button
+      type="button"
+      className="skel-hand-focus inline-flex items-center gap-1 rounded-full border border-ds-sage px-2 py-0.5 text-[13px] font-medium text-ds-sage-ink"
+      data-skeleton-add-sentence={dataInsertAt}
+      onClick={onClick}
+    >
+      + {label}
+    </button>
+  );
+}
+
+export function SkeletonHandEditPane({
+  paperId,
+  sectionTitle,
+  sectionKey,
+  prose,
+  mode,
+  onSaved,
+  onBack,
+}: {
+  paperId: string;
+  sectionTitle: string;
+  sectionKey: string;
+  prose: string;
+  mode: SkeletonHandMode;
+  onSaved: (snapshot: SkeletonUndoSnapshot, nextProse: string) => void;
+  onBack: () => void;
+}) {
+  const sentences = sectionSentenceList(prose);
+  const inputId = useId();
+  const [draft, setDraft] = useState(() => (mode.kind === "edit" ? (sentences[mode.sentenceIndex] ?? "") : ""));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    dirtyRef.current = draft.trim().length > 0 && (mode.kind === "add" || draft.trim() !== (sentences[mode.sentenceIndex] ?? "").trim());
+  }, [draft, mode, sentences]);
+
+  const corner = mode.kind === "add" ? "Add" : "Edit";
+  const placeholder = mode.kind === "add" ? "Add sentence" : "Revise sentence";
+
+  const before =
+    mode.kind === "add"
+      ? mode.insertAt <= 0
+        ? null
+        : sentences[mode.insertAt - 1] ?? null
+      : mode.sentenceIndex > 0
+        ? sentences[mode.sentenceIndex - 1] ?? null
+        : null;
+  const after =
+    mode.kind === "add"
+      ? sentences[mode.insertAt] ?? null
+      : sentences[mode.sentenceIndex + 1] ?? null;
+
+  function requestBack() {
+    if (dirtyRef.current && draft.trim()) {
+      const discard = window.confirm("Discard unsaved changes?");
+      if (discard) onBack();
+      return;
+    }
+    onBack();
+  }
+
+  async function save() {
+    const text = draft.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    setSaving(true);
+    setError(null);
+    const prior = savedSectionText(prose);
+    let next = prior;
+    if (mode.kind === "edit") {
+      next = replaceSectionSentence(prior, mode.sentenceIndex, text);
+    } else {
+      next = insertSectionSentence(prior, mode.insertAt, text);
+    }
+    const ok = await persistField(paperId, {
+      fieldKey: sectionContentKey(sectionKey),
+      text: next,
+      submitted: true,
+    });
+    setSaving(false);
+    if (!ok) {
+      setError("Couldn't save. Your words are still in the box.");
+      return;
+    }
+    onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
+  }
+
+  return (
+    <div data-skeleton-hand-edit data-skeleton-hand-mode={mode.kind} className="text-left">
+      <button type="button" className="skel-hand-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-2 text-[15px] font-semibold text-ds-ink" data-skeleton-edit-back onClick={requestBack}>
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {sectionTitle}
+      </button>
+      <div className="mt-4 rounded-[12px] border border-ds-sage/50 bg-white px-4 py-4 shadow-ds-card md:px-5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ds-muted">{sectionTitle}</p>
+          <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ds-sage-ink" data-skeleton-corner-label>
+            {corner}
+          </span>
+        </div>
+        {SHOW_EDIT_WITH_PAU ? (
+          <button type="button" className="mt-3 hidden w-full rounded-full border border-ds-sage px-3 py-2 text-sm font-semibold text-ds-sage-ink" data-edit-with-pau>
+            Edit with Pau
+          </button>
+        ) : null}
+        <HandEditContext
+          mode={mode}
+          sentences={sentences}
+          before={before}
+          after={after}
+          current={mode.kind === "edit" ? sentences[mode.sentenceIndex] ?? "" : ""}
+        />
+        <label className="mt-4 block" htmlFor={inputId}>
+          <span className="sr-only">{placeholder}</span>
+          <textarea
+            id={inputId}
+            rows={4}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={placeholder}
+            className="w-full resize-y rounded-[10px] border border-ds-border bg-ds-page px-3 py-3 text-[16px] leading-[1.6] text-ds-ink"
+            data-skeleton-hand-input
+          />
+        </label>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <span className="text-[13px] text-ds-muted">+ {placeholder}</span>
+          <button
+            type="button"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-semibold disabled:cursor-not-allowed disabled:bg-ds-border disabled:text-ds-muted enabled:bg-ds-sage enabled:text-white"
+            data-skeleton-hand-save
+            disabled={!draft.trim() || saving}
+            onClick={() => void save()}
+          >
+            Save
+          </button>
+        </div>
+        {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function HandEditContext({
+  mode,
+  sentences,
+  before,
+  after,
+  current,
+}: {
+  mode: SkeletonHandMode;
+  sentences: string[];
+  before: string | null;
+  after: string | null;
+  current: string;
+}) {
+  if (mode.kind === "edit" && current) {
+    return (
+      <div className="mt-3 space-y-2 text-[15px] leading-[1.6]">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ds-sage-ink">
+          Sentence {mode.sentenceIndex + 1} of {sentences.length} · Current text
+        </p>
+        <p className="rounded-[8px] border-l-4 border-ds-sage bg-ds-sage-wash/50 px-3 py-2 text-ds-ink" data-skeleton-current-sentence>
+          {current}
+        </p>
+        {after ? <p className="text-ds-muted opacity-70">{mode.sentenceIndex + 2} {after}</p> : null}
+      </div>
+    );
+  }
+  if (mode.kind === "add") {
+    const between =
+      mode.insertAt <= 0
+        ? "Goes before 1"
+        : mode.insertAt >= sentences.length
+          ? `Goes after ${sentences.length}`
+          : `Goes between ${mode.insertAt} and ${mode.insertAt + 1}`;
+    return (
+      <div className="mt-3 space-y-2 text-[15px] leading-[1.6]">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ds-sage-ink" data-skeleton-add-between>
+          + New sentence · {between}
+        </p>
+        {before ? <p className="text-ds-muted opacity-70">{before}</p> : null}
+        {after ? <p className="text-ds-muted opacity-70">{after}</p> : null}
+      </div>
+    );
+  }
+  return null;
+}
+
+export function SkeletonUndoToast({
+  snapshot,
+  onUndo,
+  onDismiss,
+}: {
+  snapshot: SkeletonUndoSnapshot;
+  onUndo: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ds-border bg-white px-4 py-3 text-sm text-ds-ink shadow-ds-card"
+      data-skeleton-undo-toast
+    >
+      <span>Saved in {snapshot.sectionTitle}.</span>
+      <span className="flex gap-2">
+        <button type="button" className="skel-hand-focus font-semibold text-ds-sage-ink underline" data-skeleton-undo onClick={onUndo}>
+          Undo
+        </button>
+        <button type="button" className="skel-hand-focus text-ds-muted" onClick={onDismiss}>
+          Dismiss
+        </button>
+      </span>
+    </div>
+  );
+}

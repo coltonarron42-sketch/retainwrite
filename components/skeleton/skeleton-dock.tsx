@@ -11,7 +11,15 @@ import { HOLD_MS, IDLE, pressReduce, type PressEvent, type PressState } from "@/
 import { OPEN_EVENT, useLiveSkeleton } from "@/lib/skeleton/live";
 import { paperSections, paperSectionsFromLoop, previewText, resolveSkeletonRows, skeletonWordsFromSession, type PaperSection, type SessionSectionLike, type SkeletonWords } from "@/lib/skeleton/sections";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
-import { editSectionHref, SectionRead } from "@/components/papers/section-read";
+import {
+  SkeletonHandEditPane,
+  SkeletonSectionRead,
+  SkeletonUndoToast,
+  type SkeletonHandMode,
+  type SkeletonUndoSnapshot,
+} from "@/components/skeleton/skeleton-hand-edit";
+import { sectionContentKey } from "@/lib/papers/draft-box";
+import { persistField } from "@/lib/papers/persist";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
 
@@ -36,6 +44,8 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   const [open, setOpen] = useState(false);
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [reading, setReading] = useState<PaperSection | null>(null);
+  const [handMode, setHandMode] = useState<SkeletonHandMode | null>(null);
+  const [undo, setUndo] = useState<SkeletonUndoSnapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const tabRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -45,11 +55,13 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   const show = useCallback(() => {
     opening.current = false;
     setReading(null);
+    setHandMode(null);
     returnFocus.current = (document.activeElement as HTMLElement | null) ?? null;
     setOpen(true);
   }, []);
   const close = useCallback(() => {
     setReading(null);
+    setHandMode(null);
     setOpen(false);
   }, []);
 
@@ -121,8 +133,52 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
 
   const openSection = (s: PaperSection) => {
     if (!s.completed || !s.sectionKey || paperStage < 2) return;
+    setHandMode(null);
     setReading(s);
   };
+
+  const readingProse = reading?.sectionKey
+    ? sectionDisplayText(drafts, reading.sectionKey, reading.notes ?? [])
+    : "";
+
+  async function undoLastHandSave() {
+    if (!undo) return;
+    const ok = await persistField(paperId, {
+      fieldKey: sectionContentKey(undo.sectionKey),
+      text: undo.priorProse,
+      submitted: true,
+    });
+    if (!ok) return;
+    setDrafts((prev) => ({ ...prev, [undo.sectionKey]: undo.priorProse }));
+    setUndo(null);
+  }
+
+  const detail =
+    reading && reading.sectionKey && handMode ? (
+      <SkeletonHandEditPane
+        paperId={paperId}
+        sectionTitle={reading.title}
+        sectionKey={reading.sectionKey}
+        prose={readingProse}
+        mode={handMode}
+        onBack={() => setHandMode(null)}
+        onSaved={(snapshot, nextProse) => {
+          setDrafts((prev) => ({ ...prev, [snapshot.sectionKey]: nextProse }));
+          setUndo(snapshot);
+          setHandMode(null);
+          setReading(null);
+        }}
+      />
+    ) : reading && reading.sectionKey ? (
+      <SkeletonSectionRead
+        sectionTitle={reading.title}
+        sectionKey={reading.sectionKey}
+        prose={readingProse}
+        onBack={() => setReading(null)}
+        onEditSentence={(sentenceIndex) => setHandMode({ kind: "edit", sentenceIndex })}
+        onAddAt={(insertAt) => setHandMode({ kind: "add", insertAt })}
+      />
+    ) : null;
 
   return (
     <>
@@ -148,17 +204,13 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
           waiting={waiting}
           direction={view?.summary ?? null}
           interactive={(s) => Boolean(s.completed && s.sectionKey && paperStage >= 2)}
-          detail={
-            reading?.sectionKey ? (
-              <SectionRead
-                tone="ink"
-                title={reading.title}
-                text={sectionDisplayText(drafts, reading.sectionKey, reading.notes ?? [])}
-                editHref={editSectionHref(paperId, reading.sectionKey)}
-                onBack={() => setReading(null)}
-              />
-            ) : null
+          detail={detail}
+          undoToast={
+            undo ? <SkeletonUndoToast snapshot={undo} onUndo={() => void undoLastHandSave()} onDismiss={() => setUndo(null)} /> : null
           }
+          handSkin
+          backLabel={reading ? (handMode ? reading.title : "Skeleton") : paperStage >= 2 ? "Back to chat" : "Back"}
+          onOverviewBack={reading ? () => (handMode ? setHandMode(null) : setReading(null)) : undefined}
           onOpen={openSection}
           onClose={close}
           returnFocus={() => (opening.current ? null : returnFocus.current && document.contains(returnFocus.current) ? returnFocus.current : tabRef.current)}
@@ -211,6 +263,10 @@ export function SkeletonOverlay({
   onClose,
   returnFocus,
   detail = null,
+  undoToast = null,
+  handSkin = false,
+  backLabel,
+  onOverviewBack,
 }: {
   sections: PaperSection[];
   drafts?: Record<string, string>;
@@ -221,9 +277,19 @@ export function SkeletonOverlay({
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
   detail?: ReactNode;
+  undoToast?: ReactNode;
+  handSkin?: boolean;
+  backLabel?: string;
+  onOverviewBack?: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  const onOverviewBackRef = useRef(onOverviewBack);
+  const detailActiveRef = useRef(Boolean(detail));
+  onCloseRef.current = onClose;
+  onOverviewBackRef.current = onOverviewBack;
+  detailActiveRef.current = Boolean(detail);
   const [shown, setShown] = useState(false);
   useScrollLock();
 
@@ -238,7 +304,8 @@ export function SkeletonOverlay({
     const onDocKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      onClose();
+      if (detailActiveRef.current && onOverviewBackRef.current) onOverviewBackRef.current();
+      else onCloseRef.current();
     };
     document.addEventListener("keydown", onDocKey, true);
     return () => {
@@ -290,31 +357,31 @@ export function SkeletonOverlay({
       data-skeleton-panel
       data-skeleton-overlay
       onKeyDown={onKeyDown}
-      className={`skel-overlay fixed inset-0 z-[70] flex flex-col bg-ds-dark text-ds-on-dark ${shown ? "skel-overlay-in" : ""}`}
+      className={`skel-overlay fixed inset-0 z-[70] flex flex-col ${handSkin ? "bg-ds-page text-ds-ink md:left-auto md:w-[min(520px,48vw)] md:border-l md:border-ds-border md:shadow-ds-card" : "bg-ds-dark text-ds-on-dark"} ${shown ? "skel-overlay-in" : ""}`}
       style={{ height: "100dvh", paddingTop: "env(safe-area-inset-top)", paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
+      data-skeleton-hand-skin={handSkin ? "" : undefined}
     >
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 md:px-8 md:py-5">
         <button
           ref={closeRef}
           type="button"
-          onClick={onClose}
-          className="skel-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-[15px] font-semibold text-ds-on-ink hover:bg-white/10"
+          onClick={() => (onOverviewBack && detail ? onOverviewBack() : onClose())}
+          className={`skel-focus skel-hand-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-[15px] font-semibold ${handSkin ? "text-ds-ink hover:bg-ds-sage-wash/50" : "text-ds-on-ink hover:bg-white/10"}`}
           data-skeleton-close
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="M12.5 4.5 7 10l5.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span className="md:hidden">Back</span>
-          <span className="hidden md:inline">Back to your work</span>
+          <span>{backLabel ?? (handSkin ? "Back to chat" : "Back")}</span>
         </button>
-        <h2 id="skeleton-title" className="whitespace-nowrap font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-on-ink-muted md:text-[15px]">
+        <h2 id="skeleton-title" className={`whitespace-nowrap font-display text-[13px] font-semibold uppercase tracking-[0.08em] md:text-[15px] ${handSkin ? "text-ds-muted" : "text-ds-on-ink-muted"}`}>
           The Skeleton
         </h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close The Skeleton"
-          className="skel-focus inline-flex h-11 w-11 items-center justify-center rounded-full text-ds-on-ink hover:bg-white/10"
+          className={`skel-focus skel-hand-focus inline-flex h-11 w-11 items-center justify-center rounded-full ${handSkin ? "text-ds-ink hover:bg-ds-sage-wash/50" : "text-ds-on-ink hover:bg-white/10"}`}
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -323,19 +390,22 @@ export function SkeletonOverlay({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: "max(40px, env(safe-area-inset-bottom))" }}>
         <div className="mx-auto w-full max-w-[600px] px-5 pb-10 pt-4 md:pt-8">
-          {direction ? (
-            <p className="mx-auto mb-10 max-w-[480px] text-center text-[14px] leading-[1.6] text-ds-on-ink-muted" data-skeleton-direction>
+          {direction && !detail ? (
+            <p className={`mx-auto mb-10 max-w-[480px] text-center text-[14px] leading-[1.6] ${handSkin ? "text-ds-muted" : "text-ds-on-ink-muted"}`} data-skeleton-direction>
               {direction}
             </p>
           ) : null}
           {detail ? (
             detail
           ) : !sections.length ? (
-            <p className="mt-[20vh] text-center text-[16px] text-ds-on-ink-muted" role="status" data-skeleton-waiting>
+            <p className={`mt-[20vh] text-center text-[16px] ${handSkin ? "text-ds-muted" : "text-ds-on-ink-muted"}`} role="status" data-skeleton-waiting>
               <span className="skel-pulse">{waiting ?? BUILDING}</span>
             </p>
           ) : (
-            <SectionList sections={sections} drafts={drafts} interactive={interactive} onOpen={onOpen} />
+            <>
+              <SectionList sections={sections} drafts={drafts} interactive={interactive} onOpen={onOpen} handSkin={handSkin} />
+              {undoToast}
+            </>
           )}
         </div>
       </div>
@@ -372,11 +442,13 @@ function SectionList({
   drafts,
   interactive,
   onOpen,
+  handSkin = false,
 }: {
   sections: PaperSection[];
   drafts: Record<string, string>;
   interactive: (s: PaperSection) => boolean;
   onOpen: (s: PaperSection) => void;
+  handSkin?: boolean;
 }) {
   const [press, setPress] = useState<PressState>(IDLE);
   const pressRef = useRef<PressState>(IDLE);
@@ -420,7 +492,7 @@ function SectionList({
                 <span className="sr-only">: </span>
               </span>
             ) : null}
-            <span className="block text-center font-display text-[15px] font-medium tracking-[0.02em] text-ds-on-ink md:text-[16px]" data-skeleton-title>
+            <span className={`block text-center font-display text-[15px] font-medium tracking-[0.02em] md:text-[16px] ${handSkin ? "text-ds-ink" : "text-ds-on-ink"}`} data-skeleton-title>
               {s.title}
               {done ? null : <span className="sr-only"> (not started yet)</span>}
             </span>
@@ -453,11 +525,7 @@ function SectionList({
                 data-locked={s.completed ? "" : undefined}
                 data-lifted={lifted ? "" : undefined}
                 className={`skel-item skel-focus block w-full cursor-pointer rounded-[6px] p-1 ${s.completed ? "skel-item-card" : "skel-item-title"}`}
-                onClick={(e) => {
-                  // Touch opens on release after a hold (below), never on a plain tap.
-                  if (Date.now() - lastTouchUp.current < 700 && e.detail !== 0) return;
-                  onOpen(s);
-                }}
+                onClick={() => onOpen(s)}
                 onPointerDown={(e) => {
                   if (!touchy(e)) return;
                   dispatch({ type: "down", id: s.id, x: e.clientX, y: e.clientY, t: performance.now() });
