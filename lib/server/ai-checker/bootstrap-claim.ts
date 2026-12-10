@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { paperTitleFromAssignmentSheet } from "@/lib/assignment/paper-title";
-import { defaultDraftSectionKey, type DraftSectionRow } from "@/lib/drafting/write-order";
+import { draftRedirectForClaim } from "@/lib/ai-checker/claim-redirect";
+import { paperTitleForClaim } from "@/lib/ai-checker/claim-paper-title";
+import type { DraftSectionRow } from "@/lib/drafting/write-order";
 import { splitAiCheckerDraft } from "@/lib/ai-checker/split-draft";
 import { PAU_GRADE_HISTORY_KEY, type PauGradeHistory, type PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { snapshotWithSectionFingerprints } from "@/lib/pau-grade/section-texts";
@@ -12,6 +12,8 @@ import {
   sentenceStoreFromLegacyPlainText,
 } from "@/lib/papers/sentence-records";
 import { sectionContentKey } from "@/lib/papers/draft-box";
+
+export { draftRedirectForClaim, paperTitleForClaim };
 
 export type AiCheckerClaimAutosaveRow = {
   field_key: string;
@@ -77,20 +79,4 @@ export function buildAiCheckerClaimAutosaves(input: {
     });
   }
   return { autosaves, sections: sectionRows, drafts };
-}
-
-export function draftRedirectForClaim(sections: DraftSectionRow[], drafts: Record<string, string>): string {
-  const key = defaultDraftSectionKey({ sections, drafts });
-  return key
-    ? `/app/papers/{paperId}/draft?section=${encodeURIComponent(key)}`
-    : `/app/papers/{paperId}/draft`;
-}
-
-export function paperTitleForClaim(requirements: AssignmentRequirements, rubricText: string, draftText: string): string | null {
-  const topic = requirements.topic.value || requirements.promptQuestion.value || "";
-  return (
-    paperTitleFromAssignmentSheet(rubricText.trim() || draftText.slice(0, 4000), topic) ||
-    topic.trim() ||
-    "Imported draft"
-  );
 }
