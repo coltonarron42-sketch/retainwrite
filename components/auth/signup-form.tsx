@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { signUpAction, type AuthActionState } from "@/app/auth/actions";
+import { authPathWithNext } from "@/lib/auth/site-url";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function SignupForm({ nextPath = "/app" }: Props) {
+  const loginHref = authPathWithNext("/login", nextPath);
   const [signUpState, signUp, signUpPending] = useActionState(
     signUpAction,
     initialState,
@@ -102,7 +104,7 @@ export function SignupForm({ nextPath = "/app" }: Props) {
             {error}{" "}
             {error.includes("already exists") ? (
               <>
-                <Link href="/login" className={dsLink}>
+                <Link href={loginHref} className={dsLink}>
                   Log in
                 </Link>{" "}
                 ·{" "}
@@ -129,7 +131,7 @@ export function SignupForm({ nextPath = "/app" }: Props) {
 
       <p className={dsBody}>
         Already have an account?{" "}
-        <Link href="/login" className={dsLink}>
+        <Link href={loginHref} className={dsLink}>
           Log in
         </Link>
       </p>

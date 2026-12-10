@@ -1,5 +1,6 @@
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { AI_CHECKER_PENDING_CLAIM_STORAGE_KEY } from "@/lib/ai-checker/copy";
+import { rememberAiCheckerLastClaimToken } from "@/lib/ai-checker/last-claim-token";
 
 export type AiCheckerPendingClaim = {
   v: 1;
@@ -47,6 +48,7 @@ export function writeAiCheckerPendingClaim(payload: Omit<AiCheckerPendingClaim, 
   };
   const store = storage();
   store?.setItem(AI_CHECKER_PENDING_CLAIM_STORAGE_KEY, JSON.stringify(record));
+  rememberAiCheckerLastClaimToken(claimToken);
   return record;
 }
 

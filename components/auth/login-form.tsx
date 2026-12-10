@@ -7,6 +7,7 @@ import {
   startDemoSessionAction,
   type AuthActionState,
 } from "@/app/auth/actions";
+import { authPathWithNext } from "@/lib/auth/site-url";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -38,6 +39,7 @@ type Props = {
 };
 
 export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
+  const signupHref = authPathWithNext("/signup", nextPath);
   const [email, setEmail] = useState(defaultEmail);
   const [passwordAttempt, setPasswordAttempt] = useState(0);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -145,7 +147,7 @@ export function LoginForm({ nextPath = "/app", defaultEmail = "" }: Props) {
 
       <p className={dsBody}>
         New here?{" "}
-        <Link href="/signup" className={dsLink}>
+        <Link href={signupHref} className={dsLink}>
           Start free
         </Link>
       </p>

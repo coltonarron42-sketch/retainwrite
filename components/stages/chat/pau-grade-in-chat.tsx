@@ -23,6 +23,10 @@ import {
   writeImproveWalkProgress,
   type PauGradeImproveWalkProgress,
 } from "@/lib/pau-grade/improve-walk-storage";
+import {
+  PAU_GRADE_CHECKER_GRADE_INTRO,
+  PAU_GRADE_ESTIMATED_DISCLAIMER_CHECKER,
+} from "@/lib/pau-grade/regrade-messages";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 type GradeResponse = {
@@ -69,6 +73,8 @@ export function PauGradeInChat({
   const storedCardRef = useRef<HTMLDivElement>(null);
   const unchangedOfferRef = useRef<HTMLDivElement>(null);
   const improveOfferRef = useRef<HTMLDivElement>(null);
+
+  const fromAiChecker = snapshot?.snapshotSource === "ai_checker";
 
   const loadLatest = useCallback(async () => {
     if (!enabled) return;
@@ -265,7 +271,13 @@ export function PauGradeInChat({
           data-pau-grade-stored-card
           style={composerDockClearanceStyle()}
         >
-          <PauPauGroup bubbles={["Here is your estimated grade from the rubric on your assignment sheet."]} />
+          <PauPauGroup
+            bubbles={[
+              fromAiChecker
+                ? PAU_GRADE_CHECKER_GRADE_INTRO
+                : "Here is your estimated grade from the rubric on your assignment sheet.",
+            ]}
+          />
           <PauGradeReportCard
             snapshot={snapshot}
             outOfDate={outOfDate}
@@ -275,6 +287,9 @@ export function PauGradeInChat({
             onRegrade={() => void runGrade()}
             onContinueAnyway={() => void runGrade(true)}
             onDismissUnchanged={() => setUnchangedOffer(false)}
+            rubricDisclaimer={
+              fromAiChecker ? PAU_GRADE_ESTIMATED_DISCLAIMER_CHECKER : undefined
+            }
           />
           <div className="mt-3" data-pau-grade-hand-export style={composerDockClearanceStyle()}>
             <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />

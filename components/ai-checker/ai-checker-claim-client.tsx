@@ -11,9 +11,17 @@ import {
   delay,
 } from "@/lib/ai-checker/claim-retry";
 import { clearAiCheckerLastResult } from "@/lib/ai-checker/last-result-session";
+import { readAiCheckerLastClaimToken } from "@/lib/ai-checker/last-claim-token";
 import { clearAiCheckerPendingClaim, readAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
 
-type Phase = "loading" | "paywall" | "error" | "redirecting";
+type Phase = "loading" | "paywall" | "error" | "redirecting" | "already_claimed";
+
+async function resumeClaimedPaper(claimToken: string): Promise<string | null> {
+  const res = await fetch(`/api/ai-checker/claim/resume?token=${encodeURIComponent(claimToken)}`);
+  if (!res.ok) return null;
+  const data = (await res.json()) as { redirectUrl?: string };
+  return typeof data.redirectUrl === "string" ? data.redirectUrl : null;
+}
 
 export function AiCheckerClaimClient({
   stripeConfigured,
@@ -24,10 +32,21 @@ export function AiCheckerClaimClient({
   const attemptRef = useRef(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [resumeHref, setResumeHref] = useState<string | null>(null);
 
   const runClaim = useCallback(async () => {
     const pending = readAiCheckerPendingClaim();
     if (!pending) {
+      const lastToken = readAiCheckerLastClaimToken();
+      if (lastToken) {
+        setPhase("loading");
+        const redirectUrl = await resumeClaimedPaper(lastToken);
+        if (redirectUrl) {
+          setResumeHref(redirectUrl);
+          setPhase("already_claimed");
+          return;
+        }
+      }
       setError("We couldn't find your checker draft. Run a new check and choose help making it better.");
       setPhase("error");
       return;
@@ -92,6 +111,27 @@ export function AiCheckerClaimClient({
           cancelPath={AI_CHECKER_CLAIM_PATH}
           afterCheckoutPath={AI_CHECKER_CLAIM_PATH}
         />
+      </div>
+    );
+  }
+
+  if (phase === "already_claimed" && resumeHref) {
+    return (
+      <div className="space-y-4" data-ai-checker-claim-resume>
+        <p className="text-[#f0ebe3]">
+          You already brought this checker draft into RetainWrite. Open your paper to keep coaching where you left off.
+        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            href={resumeHref}
+            className="rounded-2xl bg-[#c9a227] px-5 py-2.5 text-sm font-semibold text-[#1a1408]"
+          >
+            Open your paper
+          </Link>
+          <Link href="/ai-checker" className="font-semibold text-[#c9a227] underline">
+            Back to the checker
+          </Link>
+        </div>
       </div>
     );
   }

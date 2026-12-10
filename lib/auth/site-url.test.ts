@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   authErrorMessage,
+  authPathWithNext,
   getAuthSiteUrl,
   getEmailConfirmRedirectTo,
   isSafeInternalPath,
@@ -9,6 +10,14 @@ import {
 } from "@/lib/auth/site-url";
 
 describe("auth site url helpers", () => {
+  it("builds auth paths that preserve a safe next query", () => {
+    expect(authPathWithNext("/login", "/ai-checker/claim")).toBe("/login?next=%2Fai-checker%2Fclaim");
+    expect(authPathWithNext("/signup", "/ai-checker/claim")).toBe("/signup?next=%2Fai-checker%2Fclaim");
+    expect(authPathWithNext("/login", "//evil.com")).toBe("/login");
+    expect(authPathWithNext("/login", "https://evil.com")).toBe("/login");
+    expect(authPathWithNext("/login", "/app")).toBe("/login");
+  });
+
   it("keeps internal next paths safe", () => {
     expect(safeInternalPath("/app")).toBe("/app");
     expect(safeInternalPath("//evil.com")).toBe("/app");

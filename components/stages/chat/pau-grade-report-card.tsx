@@ -22,6 +22,7 @@ export function PauGradeReportCard({
   readOnly = false,
   criteriaExpandedByDefault = false,
   showAssignmentRubricDisclaimer = true,
+  rubricDisclaimer,
 }: {
   snapshot: PauGradeSnapshot;
   outOfDate?: boolean;
@@ -37,6 +38,8 @@ export function PauGradeReportCard({
   criteriaExpandedByDefault?: boolean;
   /** When false, hide the assignment-sheet rubric disclaimer (checker without a rubric). */
   showAssignmentRubricDisclaimer?: boolean;
+  /** Override disclaimer copy (e.g. checker-import papers). */
+  rubricDisclaimer?: string;
 }) {
   const criteria = dedupeCriteriaByNameForDisplay(snapshot.criteria ?? []);
   const letter = snapshot.letterGrade;
@@ -88,7 +91,7 @@ export function PauGradeReportCard({
           className={`mt-2 text-[13px] leading-snug ${night ? "text-[#b8c4d8]" : "text-ds-muted"}`}
           data-pau-grade-disclaimer
         >
-          {PAU_GRADE_ESTIMATED_DISCLAIMER}
+          {rubricDisclaimer ?? PAU_GRADE_ESTIMATED_DISCLAIMER}
         </p>
       ) : null}
       {snapshot.basisScoringNote ? (

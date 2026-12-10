@@ -40,6 +40,17 @@ export function safeFormNext(raw: FormDataEntryValue | null): string {
   return safeInternalPath(typeof raw === "string" ? raw : null, "/app");
 }
 
+/** Login, signup, and other auth screens that accept a validated internal `next` query. */
+export function authPathWithNext(
+  path: "/login" | "/signup" | "/forgot-password",
+  nextPath?: string,
+  fallback = "/app",
+): string {
+  const safe = safeInternalPath(nextPath, fallback);
+  if (safe === fallback) return path;
+  return `${path}?next=${encodeURIComponent(safe)}`;
+}
+
 export function authErrorMessage(code: string | null | undefined): string {
   switch (code) {
     case "missing_token":
