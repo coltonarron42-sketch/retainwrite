@@ -4,12 +4,17 @@ import type { PauGradeInkTone } from "@/lib/pau-grade/hand-graded-ink";
 
 export const PAU_GRADE_DELIVERABLE_KEY = "server:pau_grade_deliverable";
 
+/** Bump when hand-graded PDF/Word output changes so stored files re-render. */
+export const HAND_GRADED_RENDER_VERSION = 2;
+
 export type PauGradeDeliverableStatus = "pending" | "ready" | "failed";
 
 export type PauGradeDeliverableRecord = {
   v: 1;
   /** Links this file to PauGradeSnapshot.at from history. */
   snapshotAt: number;
+  /** Must match HAND_GRADED_RENDER_VERSION for a cached export to be used. */
+  renderVersion?: number;
   ink: PauGradeInkTone;
   status: PauGradeDeliverableStatus;
   generatedAt: number;
@@ -36,5 +41,10 @@ export function deliverableMatchesSnapshot(
   snapshotAt: number | null | undefined,
 ): boolean {
   if (!record || snapshotAt == null) return false;
-  return record.snapshotAt === snapshotAt && record.status === "ready" && Boolean(record.pdfBase64);
+  return (
+    record.snapshotAt === snapshotAt &&
+    record.status === "ready" &&
+    Boolean(record.pdfBase64) &&
+    record.renderVersion === HAND_GRADED_RENDER_VERSION
+  );
 }

@@ -10,6 +10,7 @@ import {
 } from "@/lib/pau-grade/hand-graded-model";
 import {
   deliverableMatchesSnapshot,
+  HAND_GRADED_RENDER_VERSION,
   type PauGradeDeliverableRecord,
 } from "@/lib/pau-grade/deliverable-types";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -66,6 +67,7 @@ export async function generatePauGradeDeliverable(input: {
   const base = {
     v: 1 as const,
     snapshotAt: input.snapshot.at,
+    renderVersion: HAND_GRADED_RENDER_VERSION,
     ink: ink.ink,
     generatedAt,
   };

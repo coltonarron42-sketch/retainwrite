@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PAU_GRADE_DELIVERABLE_KEY } from "@/lib/pau-grade/deliverable-types";
+import {
+  HAND_GRADED_RENDER_VERSION,
+  PAU_GRADE_DELIVERABLE_KEY,
+} from "@/lib/pau-grade/deliverable-types";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 
 const PAPER_ID = "21e8c799-380d-4d82-81e1-0f08869709e1";
@@ -180,7 +183,13 @@ describe("Pau grade hand-graded export storage", () => {
 
     const stored = deliverableRow();
     expect(stored?.field_key).toBe(PAU_GRADE_DELIVERABLE_KEY);
-    const record = JSON.parse(String(stored?.draft_text)) as { status: string; snapshotAt: number; pdfBase64?: string; docxBase64?: string };
+    const record = JSON.parse(String(stored?.draft_text)) as {
+      status: string;
+      snapshotAt: number;
+      renderVersion?: number;
+      pdfBase64?: string;
+      docxBase64?: string;
+    };
     expect(record.status).toBe("ready");
     expect(record.snapshotAt).toBe(gradeBody.snapshot?.at);
     const history = state.current.tables.paper_autosaves.find((row) => row.field_key === PAU_GRADE_HISTORY_KEY);
@@ -200,6 +209,71 @@ describe("Pau grade hand-graded export storage", () => {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     );
     expect(record.pdfBase64 && record.docxBase64).toBeTruthy();
+    expect(record.renderVersion).toBe(HAND_GRADED_RENDER_VERSION);
+  });
+
+  it("re-renders stale deliverables on retry and reuses the current version", async () => {
+    const { POST: gradePost } = await import("@/app/api/papers/[paperId]/pau-grade/route");
+    const { GET: deliverableGet, POST: deliverablePost } = await import(
+      "@/app/api/papers/[paperId]/pau-grade/deliverable/route"
+    );
+    const ctx = { params: Promise.resolve({ paperId: PAPER_ID }) };
+
+    const grade = await gradePost(new Request("http://localhost/api/papers/x/pau-grade", { method: "POST" }), ctx);
+    expect(grade.status).toBe(200);
+
+    const stored = deliverableRow();
+    const stale = JSON.parse(String(stored?.draft_text)) as {
+      status: string;
+      pdfBase64?: string;
+      generatedAt: number;
+      renderVersion?: number;
+    };
+    stale.renderVersion = 1;
+    stored!.draft_text = JSON.stringify(stale);
+
+    const statusBefore = await deliverableGet(new Request("http://localhost/deliverable"), ctx);
+    const beforeBody = (await statusBefore.json()) as { ready?: boolean; status?: string };
+    expect(beforeBody.ready).toBe(false);
+    expect(beforeBody.status).toBe("pending");
+
+    const rebuilt = await deliverablePost(
+      new Request("http://localhost/deliverable", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retry: true }),
+      }),
+      ctx,
+    );
+    expect(rebuilt.status).toBe(200);
+    const rebuiltBody = (await rebuilt.json()) as { ready?: boolean; status?: string };
+    expect(rebuiltBody.status).toBe("ready");
+    expect(rebuiltBody.ready).toBe(true);
+
+    const fresh = JSON.parse(String(deliverableRow()?.draft_text)) as {
+      renderVersion?: number;
+      pdfBase64?: string;
+      generatedAt: number;
+    };
+    expect(fresh.renderVersion).toBe(HAND_GRADED_RENDER_VERSION);
+    const firstPdf = fresh.pdfBase64;
+    const firstGeneratedAt = fresh.generatedAt;
+
+    const cached = await deliverablePost(
+      new Request("http://localhost/deliverable", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ retry: true }),
+      }),
+      ctx,
+    );
+    expect(cached.status).toBe(200);
+    const after = JSON.parse(String(deliverableRow()?.draft_text)) as {
+      pdfBase64?: string;
+      generatedAt: number;
+    };
+    expect(after.pdfBase64).toBe(firstPdf);
+    expect(after.generatedAt).toBe(firstGeneratedAt);
   });
 
   it("stores a failed state when the ready upsert errors and does not export", async () => {
