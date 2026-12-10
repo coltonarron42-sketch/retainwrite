@@ -102,10 +102,13 @@ export function splitAiCheckerDraft(draftText: string): {
     if (paragraphs.length >= 3) {
       const intro = paragraphs[0]!;
       const end = paragraphs[paragraphs.length - 1]!;
-      const body = paragraphs.slice(1, -1).join("\n\n");
+      const bodyParas = paragraphs.slice(1, -1);
       sections = [
         { title: "Introduction", text: intro },
-        { title: "Body", text: body },
+        ...bodyParas.map((text, index) => ({
+          title: bodyParas.length === 1 ? "Body" : `Body ${index + 1}`,
+          text,
+        })),
         { title: "Conclusion", text: end },
       ];
     } else if (paragraphs.length === 2) {

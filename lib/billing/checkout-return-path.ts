@@ -7,10 +7,7 @@ export const CHECKOUT_RETURN_ALLOWLIST = [
 
 export type CheckoutReturnPath = (typeof CHECKOUT_RETURN_ALLOWLIST)[number];
 
-function isSafeInternalPath(raw: string): boolean {
-  const trimmed = raw.trim();
-  return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\");
-}
+import { isSafeInternalPath } from "@/lib/auth/site-url";
 
 /** Stripe cancel_url: any same-origin path (not an open redirect). */
 export function parseCheckoutCancelPath(raw: string | undefined | null): string {

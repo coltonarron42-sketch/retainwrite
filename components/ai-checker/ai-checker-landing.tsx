@@ -13,6 +13,7 @@ import {
   validateAiCheckerDraft,
 } from "@/lib/ai-checker/limits";
 import { AiCheckerGradeResult } from "@/components/ai-checker/ai-checker-grade-result";
+import { AiCheckerHeaderNav } from "@/components/ai-checker/ai-checker-header-nav";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { wordCount } from "@/lib/utils";
 
@@ -153,21 +154,7 @@ export function AiCheckerLanding() {
 
   return (
     <div className="min-h-screen bg-[#0c1018] font-ds-sans text-[#e9e4da]" data-ai-checker-landing>
-      <header className="border-b border-[#2a3140] px-5 py-4 md:px-10">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <Link href="/" className="ds-focus rounded-lg text-sm font-semibold tracking-wide text-[#c9b896]">
-            Retain and Write
-          </Link>
-          <nav className="flex items-center gap-4 text-sm text-[#a8b0c0]">
-            <Link href="/pricing" className="ds-focus rounded-lg hover:text-[#e9e4da]">
-              Pricing
-            </Link>
-            <Link href="/login" className="ds-focus rounded-lg hover:text-[#e9e4da]">
-              Sign in
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <AiCheckerHeaderNav />
 
       <main className="mx-auto max-w-3xl px-5 pb-20 pt-10 md:px-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8b9ab5]">Night Library</p>

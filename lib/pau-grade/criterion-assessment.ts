@@ -6,6 +6,11 @@ import type {
   PauGradeCriterionResult,
   PauGradeSectionResult,
 } from "@/lib/pau-grade/types";
+import {
+  isAiCheckerGeneralGoalsRequirements,
+  mechanicsNoteFromDraftTexts,
+  PAU_GENERAL_WRITING_CRITERION_DEFS,
+} from "@/lib/pau-grade/general-writing-criteria";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
 
 export function sectionKeysForCriterion(
@@ -124,6 +129,7 @@ export type BuildCriterionInput = {
   /** When set, only rebuild these criterion names (incremental regrade). */
   criterionNamesToRescore?: string[];
   priorCriteria?: PauGradeCriterionResult[];
+  drafts?: Record<string, string | null | undefined>;
 };
 
 export type CriterionBuildResult = {
@@ -169,6 +175,32 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         sectionKeys: keys,
       };
     });
+  } else if (isAiCheckerGeneralGoalsRequirements(input.requirements)) {
+    const defs = [...PAU_GENERAL_WRITING_CRITERION_DEFS];
+    built = defs.map((def, index) => {
+      if (namesToRescore && !namesToRescore.has(def.name)) {
+        const prior = priorByName.get(def.name);
+        if (prior) return prior;
+      }
+      const keys = sectionKeysForCriterion(index, defs.length, confirmedKeys);
+      const scorePercent = averageScore(input.sectionResults, keys);
+      const works = summarizeWorks(input.sectionResults, keys);
+      let missingRaw = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
+      if (def.name === "Mechanics" && input.drafts) {
+        missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
+      }
+      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
+      return {
+        name: def.name,
+        weight: def.weight,
+        scorePercent,
+        works,
+        missing,
+        where: summarizeWhere(sectionMeta, keys),
+        why: summarizeWhy(scorePercent, works, missing || missingRaw),
+        sectionKeys: keys,
+      };
+    });
   } else {
     const goalName = "Assignment fit";
     if (!namesToRescore || namesToRescore.has(goalName) || !priorByName.has(goalName)) {
@@ -197,7 +229,10 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
   const totalPercent = weightedTotalPercent(
     criteria.map((row) => ({ scorePercent: row.scorePercent, weight: row.weight })),
   );
-  const basisScoringNote = useRubricCriteria ? null : PAU_GRADE_UNDETAILED_RUBRIC_NOTE;
+  const basisScoringNote =
+    useRubricCriteria || isAiCheckerGeneralGoalsRequirements(input.requirements)
+      ? null
+      : PAU_GRADE_UNDETAILED_RUBRIC_NOTE;
   return { criteria, totalPercent, basisScoringNote };
 }
 

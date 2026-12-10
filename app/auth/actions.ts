@@ -3,7 +3,7 @@
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { formatAuthError } from "@/lib/auth/messages";
-import { getAuthSiteUrl, getEmailConfirmRedirectTo } from "@/lib/auth/site-url";
+import { getAuthSiteUrl, getEmailConfirmRedirectTo, safeFormNext } from "@/lib/auth/site-url";
 import { clearDemoSession, setDemoSession } from "@/lib/demo/session-server";
 import { getPublicEnv, hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -12,12 +12,6 @@ export type AuthActionState = {
   error?: string;
   notice?: string;
 };
-
-function safeNext(raw: FormDataEntryValue | null): string {
-  const value = typeof raw === "string" ? raw : "/app";
-  if (!value.startsWith("/") || value.startsWith("//")) return "/app";
-  return value;
-}
 
 function readEmail(formData: FormData): string {
   return String(formData.get("email") ?? "")
@@ -35,7 +29,7 @@ export async function startDemoSessionAction(
 ): Promise<AuthActionState> {
   const email = readEmail(formData) || "demo@retainwrite.com";
   await setDemoSession({ email });
-  redirect(safeNext(formData.get("next")));
+  redirect(safeFormNext(formData.get("next")));
 }
 
 export async function signInAction(
@@ -44,7 +38,7 @@ export async function signInAction(
 ): Promise<AuthActionState> {
   const email = readEmail(formData);
   const password = readPassword(formData);
-  const next = safeNext(formData.get("next"));
+  const next = safeFormNext(formData.get("next"));
 
   if (!email || !password) {
     return { error: "Enter an email and password." };
@@ -72,7 +66,7 @@ export async function signUpAction(
 ): Promise<AuthActionState> {
   const email = readEmail(formData);
   const password = readPassword(formData);
-  const next = safeNext(formData.get("next"));
+  const next = safeFormNext(formData.get("next"));
 
   if (!email || !password) {
     return { error: "Enter an email and password." };

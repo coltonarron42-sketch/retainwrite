@@ -31,6 +31,7 @@ export function enrichPauGradeSnapshot(input: EnrichPauGradeInput): PauGradeSnap
     openSectionTitles: openTitles,
     criterionNamesToRescore,
     priorCriteria: input.snapshot.criteria,
+    drafts: input.drafts,
   };
 
   const { criteria, totalPercent, basisScoringNote } = buildCriterionAssessment(buildInput);
