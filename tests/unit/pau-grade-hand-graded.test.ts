@@ -4,7 +4,12 @@ import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildHandGradedDocx } from "@/lib/pau-grade/hand-graded-docx";
 import { buildHandGradedPdf } from "@/lib/pau-grade/hand-graded-pdf";
-import { buildHandGradedModel, rubricTotalsFromRows } from "@/lib/pau-grade/hand-graded-model";
+import {
+  buildHandGradedModel,
+  exportRubricUsesHundredPointScale,
+  rubricRowPoints,
+  rubricTotalsFromRows,
+} from "@/lib/pau-grade/hand-graded-model";
 import { parseLetterGradeScale } from "@/lib/pau-grade/letter-scale";
 import {
   blueInkIncompleteNote,
@@ -14,7 +19,7 @@ import {
 } from "@/lib/pau-grade/hand-graded-ink";
 import { PAU_GRADE_DELIVERABLE_KEY } from "@/lib/pau-grade/deliverable-types";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
-import { extractHandGradedPdfText } from "@/lib/pau-grade/hand-graded-pdf-text";
+import { extractHandGradedPdfPages, extractHandGradedPdfText } from "@/lib/pau-grade/hand-graded-pdf-text";
 import { studentPaperFromSaved } from "@/lib/papers/student-paper";
 import {
   SAMPLE_BODY,
@@ -205,6 +210,124 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(exportRoute).not.toContain("hand-export");
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("HandGradedExportActions");
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).not.toMatch(/ExportActions[\s\S]*withGrade/);
+  });
+
+  it("shows unit-weight rubrics on a 100-point scale instead of 0/1", () => {
+    expect(rubricRowPoints(47, 1, true)).toEqual({ earned: 47, max: 100 });
+    expect(rubricRowPoints(22, 1, true)).toEqual({ earned: 22, max: 100 });
+    const snapshot: PauGradeSnapshot = {
+      ...baseSnapshot(),
+      totalPercent: 47,
+      criteria: [
+        {
+          name: "Assignment fit",
+          weight: 1,
+          scorePercent: 47,
+          works: "Claim is clear.",
+          missing: "Add evidence.",
+          where: "Introduction",
+          why: "Reader sees the thesis.",
+          sectionKeys: ["intro"],
+        },
+      ],
+      sections: [
+        {
+          sectionKey: "intro",
+          title: "Introduction",
+          scorePercent: 47,
+          note: "Needs evidence.",
+          meetsBar: false,
+        },
+      ],
+    };
+    const paper = studentPaperFromSaved({
+      title: "Late starts",
+      studentName: "Sam",
+      course: "ENG",
+      due: "Dec",
+      citationStyle: "MLA",
+      formattingRules: [],
+      assignmentText: "Write.",
+      sections: [{ key: "intro", title: "Introduction", ideas: [], status: "confirmed" }],
+      drafts: { intro: SAMPLE_INTRO },
+      studentSavedOnly: true,
+    });
+    const model = buildHandGradedModel({ snapshot, paper, letterScale: null });
+    expect(exportRubricUsesHundredPointScale(snapshot.criteria!)).toBe(true);
+    expect(model.totalPercent).toBe(47);
+    expect(model.rubricPointTotal).toEqual({ earned: 47, max: 100 });
+    const docx = buildHandGradedDocx(paper, model);
+    const xml = new TextDecoder().decode(unzipSync(docx)["word/document.xml"]!);
+    expect(xml).toContain("Estimated score: 47%");
+    expect(xml).not.toContain("Estimated score: 0%");
+  });
+
+  it("keeps multi-row rubric points aligned with the weighted total", () => {
+    const model = modelForOpen([]);
+    expect(exportRubricUsesHundredPointScale(model.rubricRows)).toBe(false);
+    const totals = rubricTotalsFromRows(model.rubricRows);
+    expect(model.rubricPointTotal).toEqual({ earned: totals.earned, max: totals.max });
+    expect(model.totalPercent).toBe(totals.percent);
+    expect(rubricRowPoints(80, 30, false)).toEqual({ earned: 24, max: 30 });
+    expect(rubricRowPoints(1, 30, false)).toEqual({ earned: 1, max: 30 });
+  });
+
+  it("dedupes duplicate gutter notes per anchor on the PDF body pages", async () => {
+    const repeated = "claim is clear from the opening. Sharpen the hook sentence.";
+    const snapshot: PauGradeSnapshot = {
+      ...baseSnapshot(),
+      criteria: [
+        {
+          name: "Thesis",
+          weight: 30,
+          scorePercent: 80,
+          works: "Claim is clear from the opening.",
+          missing: "Sharpen the hook sentence.",
+          where: "Introduction",
+          why: "Reader sees the position early.",
+          highlight: "strength",
+          sectionKeys: ["intro"],
+        },
+        {
+          name: "Thesis copy",
+          weight: 20,
+          scorePercent: 80,
+          works: "Claim is clear from the opening.",
+          missing: "Sharpen the hook sentence.",
+          where: "Introduction",
+          why: "Reader sees the position early.",
+          sectionKeys: ["intro"],
+        },
+      ],
+    };
+    const paper = studentPaperFromSaved({
+      title: "Sleep and Schools",
+      studentName: "Maya Rivera",
+      instructorName: "Prof. Chen",
+      course: "ENG 101",
+      due: "December 10, 2026",
+      citationStyle: "MLA",
+      formattingRules: [],
+      assignmentText: "Write.",
+      sections: [{ key: "intro", title: "Introduction", ideas: [], status: "confirmed" }],
+      drafts: { intro: SAMPLE_INTRO },
+      studentSavedOnly: true,
+    });
+    const model = buildHandGradedModel({ snapshot, paper, letterScale: null });
+    const introNotes = model.sections
+      .find((section) => section.title === "Introduction")
+      ?.lines.map((line) => line.gutterNote)
+      .filter(Boolean);
+    expect(introNotes).toHaveLength(1);
+    expect(introNotes![0]).toContain("Claim is clear");
+
+    const pdf = await buildHandGradedPdf(model);
+    const pages = await extractHandGradedPdfPages(pdf);
+    const page1 = pages[0] ?? "";
+    const matches = page1.match(/Sharpen the hook sentence/gi) ?? [];
+    expect(matches.length).toBeLessThanOrEqual(1);
+    const repeatedMatches = page1.match(new RegExp(repeated.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")) ?? [];
+    expect(repeatedMatches.length).toBeLessThanOrEqual(1);
   });
 
   it("derives the circled percent from the summed rubric points", () => {
