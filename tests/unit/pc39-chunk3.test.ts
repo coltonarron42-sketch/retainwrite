@@ -36,6 +36,9 @@ describe("My Papers status and open target", () => {
     expect(exports).toContain("export?format=docx");
     expect(exports).toContain("export?format=pdf");
     expect(exports).toContain("Continue anyway");
+    expect(exports).toContain("export/flow-offer");
+    expect(exports).toContain("Run a flow check");
+    expect(exports).toContain("Skip and export");
     expect(dash).not.toContain("continueHref");
     expect(dash).toContain("Start a new paper");
     const page = read("app/app/papers/[paperId]/page.tsx");
