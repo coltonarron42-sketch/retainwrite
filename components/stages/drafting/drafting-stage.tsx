@@ -60,6 +60,12 @@ import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
 import { DraftingMainChat } from "@/components/stages/chat/drafting-main-chat";
+import { useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
+import {
+  appendVoiceArchive,
+  voiceThreadAfterCall,
+  type VoiceThreadLine,
+} from "@/lib/voice/drafting-voice-transcript";
 import { showSectionFlowCheckButton } from "@/lib/drafting/section-flow-check";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
@@ -125,6 +131,28 @@ function storageName(paperId: string) {
 /** Pre-scoping key, read once and moved. */
 function storageKey(paperId: string) {
   return `rw_draft_${paperId}`;
+}
+
+function voiceArchiveKey(paperId: string, sectionKey: string) {
+  return `drafting:voice:${paperId}:${sectionKey}`;
+}
+
+function readVoiceArchive(paperId: string, sectionKey: string): VoiceThreadLine[] {
+  try {
+    const raw = readScoped(voiceArchiveKey(paperId, sectionKey));
+    const parsed = JSON.parse(raw ?? "null") as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (row): row is VoiceThreadLine =>
+        Boolean(row && typeof row === "object" && (row as VoiceThreadLine).who && typeof (row as VoiceThreadLine).text === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeVoiceArchive(paperId: string, sectionKey: string, lines: VoiceThreadLine[]) {
+  writeScoped(voiceArchiveKey(paperId, sectionKey), JSON.stringify(lines));
 }
 
 export function DraftingStage({
@@ -775,6 +803,94 @@ export function DraftingStage({
     return draftingSectionAllowed({ key: sectionKey, kind }, rows, localSectionDrafts);
   }
 
+  const draftRef = useRef(draft);
+  const saveSentenceRef = useRef<() => Promise<void>>(async () => {});
+  const currentPauPromptRef = useRef("");
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const voiceSectionKey = focusSection ?? plan[index]?.key ?? "";
+  const voiceMainChatEnabled =
+    Boolean(focusSection) && !closingOffer && (step === "read" || step === "draft" || step === "tighten");
+  const rtFlag = useRealtimeFlag(paperId);
+  const rtMode = rtFlag === true && voiceMainChatEnabled;
+  const [voiceArchive, setVoiceArchive] = useState<VoiceThreadLine[]>(() =>
+    voiceSectionKey ? readVoiceArchive(paperId, voiceSectionKey) : [],
+  );
+  useEffect(() => {
+    if (!voiceSectionKey) {
+      setVoiceArchive([]);
+      return;
+    }
+    setVoiceArchive(readVoiceArchive(paperId, voiceSectionKey));
+  }, [paperId, voiceSectionKey]);
+
+  const voiceShapeLine = current
+    ? current.kind === "conclusion"
+      ? PARAGRAPH_SHAPES.conclusion.line
+      : current.kind === "intro"
+        ? SHOT_SUMMARY.intro
+        : current.kind === "counter"
+          ? PARAGRAPH_SHAPES.counter.line
+          : PARAGRAPH_SHAPES.body.line
+    : "";
+  const voicePauPrompt = (orientation.length ? orientation[orientation.length - 1] : null) ?? voiceShapeLine;
+  const progressIndexEarly =
+    focusSection != null
+      ? plan.findIndex((row) => row.key === focusSection || row.sectionKey === focusSection)
+      : index;
+  useEffect(() => {
+    currentPauPromptRef.current = voicePauPrompt;
+  }, [voicePauPrompt]);
+
+  const rt = useRealtimeCall({
+    paperId,
+    stage: 3,
+    saveNote: async (spoken, kind) => {
+      const t = spoken.trim();
+      if (kind === "submit") {
+        if (!draftRef.current.trim()) return { ok: false, result: "empty" };
+        await saveSentenceRef.current();
+        return { ok: true, result: "saved", screen: currentPauPromptRef.current };
+      }
+      if (!t) return { ok: false, result: "empty" };
+      setDraft((prev) => {
+        boxTouched.current = true;
+        const trimmed = prev.trim();
+        return trimmed ? `${trimmed} ${t}` : t;
+      });
+      return { ok: true, result: "in_box", screen: currentPauPromptRef.current };
+    },
+    welcome: () => ({
+      welcome: false,
+      index: progressIndexEarly >= 0 ? progressIndexEarly : index,
+    }),
+  });
+
+  const archiveVoiceCall = useCallback(() => {
+    const snap = [...rt.live];
+    const savedNow = sentencesFromStoredProse(committedSectionRef.current).filter((line) => line.trim().length > 0);
+    const block = voiceThreadAfterCall(snap, savedNow);
+    rt.stop();
+    if (!voiceSectionKey || !block.length) return;
+    setVoiceArchive((prev) => {
+      const next = appendVoiceArchive(prev, block);
+      writeVoiceArchive(paperId, voiceSectionKey, next);
+      return next;
+    });
+  }, [paperId, rt, voiceSectionKey]);
+
+  const voiceScreenText = [assignmentCard?.title ?? current?.title, ...orientation, voicePauPrompt]
+    .filter((line): line is string => Boolean(line && String(line).trim()))
+    .join(" ");
+  const rtScreenKey = `${voiceSectionKey}:${savedSectionSentences.length}:${voicePauPrompt}:${rt.on ? 1 : 0}`;
+  useEffect(() => {
+    if (!rt.on || !rtMode) return;
+    rt.setScreen(voiceScreenText, [], false, voicePauPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- screen sync per Pau prompt
+  }, [rtScreenKey, rtMode, voiceScreenText, voicePauPrompt]);
+
   if (!current) return null;
 
   const readyNextLabel = readyForNextSectionLabel(plan, index);
@@ -848,6 +964,9 @@ export function DraftingStage({
     }
     setError(null);
   }
+  saveSentenceRef.current = async () => {
+    await saveSentence();
+  };
 
   async function finishParagraph() {
     const text = focusSection ? draft : (saved[current.key] ?? []).join(" ");
@@ -1136,6 +1255,12 @@ export function DraftingStage({
               priorPauLines={priorPauLines}
               currentPrompt={currentPauPrompt}
               savedSentences={savedSectionSentences}
+              voiceArchive={voiceArchive}
+              rtMode={rtMode}
+              voiceCall={rt}
+              onVoiceCallEnd={archiveVoiceCall}
+              onVoiceCallType={archiveVoiceCall}
+              voiceCallSubtitle={`${current.title} · ${(progressIndex >= 0 ? progressIndex : index) + 1} of ${plan.length}`}
               draft={draft}
               onDraftChange={(value) => {
                 boxTouched.current = true;
