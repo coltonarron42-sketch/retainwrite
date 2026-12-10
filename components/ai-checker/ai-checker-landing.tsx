@@ -63,10 +63,7 @@ export function AiCheckerLanding() {
   const chars = draft.length;
 
   const draftLimit = validateAiCheckerDraft(draft.trim() ? draft : "");
-  const showDraftIssue =
-    draft.trim().length > 0 &&
-    !draftLimit.ok &&
-    (draftLimit.issue === "too_many_chars" || draftLimit.issue === "too_long_words" || words >= AI_CHECKER_MIN_WORDS - 1);
+  const showDraftLimitMessage = draft.trim().length > 0 && !draftLimit.ok;
 
   const onDraftFile = useCallback(async (file: File | null) => {
     if (!file) return;
@@ -215,8 +212,14 @@ export function AiCheckerLanding() {
               {words.toLocaleString()} words · {chars.toLocaleString()} / {AI_CHECKER_MAX_CHARS.toLocaleString()}{" "}
               characters
             </p>
-            {showDraftIssue && draftLimit.ok === false ? (
-              <p className="mt-1 text-sm text-[#f0a89a]" role="alert">
+            {showDraftLimitMessage && draftLimit.issue ? (
+              <p
+                className="mt-1 text-sm text-[#f0a89a]"
+                role="alert"
+                data-ai-checker-draft-limit={
+                  draftLimit.issue === "too_short" ? "too-short" : draftLimit.issue
+                }
+              >
                 {aiCheckerLimitMessage(draftLimit.issue)}
               </p>
             ) : null}

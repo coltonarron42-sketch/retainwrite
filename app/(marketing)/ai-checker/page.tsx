@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AiCheckerLanding } from "@/components/ai-checker/ai-checker-landing";
+import { aiCheckerFaqPageJsonLd } from "@/lib/ai-checker/faq-json-ld";
 
 const TITLE = "AI Detector for Student Papers: Does It Sound Like You?";
 const DESCRIPTION =
@@ -19,5 +20,14 @@ export const metadata: Metadata = {
 };
 
 export default function AiCheckerPage() {
-  return <AiCheckerLanding />;
+  const faqJsonLd = aiCheckerFaqPageJsonLd();
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
+      <AiCheckerLanding />
+    </>
+  );
 }

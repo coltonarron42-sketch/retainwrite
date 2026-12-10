@@ -8,7 +8,7 @@ export const AI_CHECKER_FAQ = [
   {
     question: "Is this an AI detector?",
     answer:
-      "It is a coaching tool for people searching for an AI detector for student papers. It rates writing patterns. It does not prove who wrote something, it does not give a pass or fail grade, and it does not estimate the probability that AI wrote your text.",
+      "It is a coaching tool for people searching for an AI detector for student papers. It rates writing patterns and gives an estimated Professor Pau's Grade against your rubric, or against general writing goals if you leave the rubric blank—estimated, not official. Add your rubric for a far better grade. It does not prove who wrote something, and it does not estimate the probability that AI wrote your text.",
   },
   {
     question: "What are the seven signals?",

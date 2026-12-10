@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findAiCheckerBannedPhrase } from "@/lib/ai-checker/banned-phrases";
+import { aiCheckerFaqPageJsonLd } from "@/lib/ai-checker/faq-json-ld";
 import {
   extractDocxText,
   extractPdfTextClient,
@@ -224,6 +225,35 @@ describe("AI checker marketing guardrails", () => {
   it("uses the discard-file helper copy verbatim", () => {
     const landing = readFileSync("components/ai-checker/ai-checker-landing.tsx", "utf8");
     expect(landing).toContain("We read the text, then discard the file.");
+  });
+
+  it("FAQ explains estimated Pau grade instead of no grade (#356)", () => {
+    const q2 = AI_CHECKER_FAQ[1];
+    expect(q2?.answer).toMatch(/estimated Professor Pau's Grade/i);
+    expect(q2?.answer).toMatch(/general writing goals/i);
+    expect(q2?.answer).toMatch(/estimated, not official/i);
+    expect(q2?.answer).toContain("Add your rubric for a far better grade");
+    const jsonLd = JSON.stringify(aiCheckerFaqPageJsonLd());
+    expect(jsonLd).toMatch(/estimated Professor Pau's Grade/i);
+    expect(jsonLd).not.toMatch(/does not give a pass or fail grade/i);
+    const roots = [
+      "components/ai-checker",
+      "lib/ai-checker/faq.ts",
+      "lib/ai-checker/faq-json-ld.ts",
+      "app/(marketing)/ai-checker",
+    ];
+    const banned = [/does not give a pass or fail grade/i, /\bgives no grade\b/i, /\bdoes not give a grade\b/i];
+    const hits: string[] = [];
+    for (const root of roots) {
+      const files = root.endsWith(".ts") ? [root] : walk(root);
+      for (const file of files) {
+        const text = readFileSync(file, "utf8");
+        for (const pattern of banned) {
+          if (pattern.test(text)) hits.push(`${file}: ${pattern}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
   });
 
   it("does not promote the Pau grade upsell lines reserved for PR 3", () => {
