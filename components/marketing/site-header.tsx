@@ -2,17 +2,22 @@ import Link from "next/link";
 import { LogOutButton } from "@/components/auth/log-out-button";
 import { Button } from "@/components/ui/button";
 import { isSignedIn } from "@/lib/auth/current-user";
+import { headerAuthHref } from "@/lib/auth/site-url";
 
 type Props = {
   /** Logo only, for pages the student should finish (password reset). */
   minimal?: boolean;
   /** PLAN.md 8 Editorial-Warm styling. Only the homepage uses it so far. */
   tone?: "default" | "editorial";
+  /** When set, header Log in / Sign up links keep this validated internal `next`. */
+  authNext?: string;
 };
 
-export async function SiteHeader({ minimal = false, tone = "default" }: Props = {}) {
+export async function SiteHeader({ minimal = false, tone = "default", authNext }: Props = {}) {
   const signedIn = minimal ? false : await isSignedIn();
   const editorial = tone === "editorial";
+  const loginHref = headerAuthHref("/login", authNext);
+  const signupHref = headerAuthHref("/signup", authNext);
 
   if (editorial) {
     return (
@@ -49,12 +54,12 @@ export async function SiteHeader({ minimal = false, tone = "default" }: Props = 
               ) : (
                 <>
                   <Link
-                    href="/login"
+                    href={loginHref}
                     className="ds-focus whitespace-nowrap rounded-[8px] px-2 py-2 text-[16px] font-semibold text-ds-ink transition-colors duration-150 hover:text-ds-muted"
                   >
                     Log in
                   </Link>
-                  <Link href="/signup" className="ds-btn-primary whitespace-nowrap">
+                  <Link href={signupHref} className="ds-btn-primary whitespace-nowrap">
                     Sign up
                   </Link>
                 </>
@@ -100,10 +105,10 @@ export async function SiteHeader({ minimal = false, tone = "default" }: Props = 
             ) : (
               <>
                 <Button asChild variant="ghost" size="sm">
-                  <Link href="/login">Log in</Link>
+                  <Link href={loginHref}>Log in</Link>
                 </Button>
                 <Button asChild size="sm" variant="secondary">
-                  <Link href="/signup">Sign up</Link>
+                  <Link href={signupHref}>Sign up</Link>
                 </Button>
               </>
             )}

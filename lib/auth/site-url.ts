@@ -18,15 +18,14 @@ export function getAuthSiteUrl(): string {
 }
 
 export function getEmailConfirmRedirectTo(nextPath = "/app"): string {
-  const next =
-    nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/app";
+  const next = safeInternalPath(nextPath);
   // Point confirmation emails at our domain's token-hash handler (Safari/Gmail safe).
   return `${getAuthSiteUrl()}/auth/confirm?next=${encodeURIComponent(next)}`;
 }
 
 export function isSafeInternalPath(path: string): boolean {
-  const trimmed = path.trim();
-  return trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\");
+  if (!path || /[\s\u0000-\u001F\u007F]/.test(path) || path.includes("\\")) return false;
+  return path.startsWith("/") && !path.startsWith("//");
 }
 
 export function safeInternalPath(raw: string | null | undefined, fallback = "/app"): string {
@@ -34,6 +33,13 @@ export function safeInternalPath(raw: string | null | undefined, fallback = "/ap
   const trimmed = raw.trim();
   if (!isSafeInternalPath(trimmed)) return fallback;
   return trimmed;
+}
+
+/** Safe `next` query on the current page, when present and valid (not defaulted). */
+export function safeAuthNextFromQuery(raw: string | null | undefined): string | undefined {
+  if (raw == null || raw === "") return undefined;
+  if (!isSafeInternalPath(raw)) return undefined;
+  return raw;
 }
 
 export function safeFormNext(raw: FormDataEntryValue | null): string {
@@ -48,6 +54,15 @@ export function authPathWithNext(
 ): string {
   const safe = safeInternalPath(nextPath, fallback);
   if (safe === fallback) return path;
+  return `${path}?next=${encodeURIComponent(safe)}`;
+}
+
+export function headerAuthHref(
+  path: "/login" | "/signup",
+  authNext?: string | null,
+): string {
+  const safe = authNext ? safeAuthNextFromQuery(authNext) : undefined;
+  if (!safe) return path;
   return `${path}?next=${encodeURIComponent(safe)}`;
 }
 
