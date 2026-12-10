@@ -32,10 +32,13 @@ describe("Pau grade chunk 1 — weighted totals", () => {
 
   it("builds rubric criterion rows with weighted roll-up", () => {
     const requirements = emptyRequirements();
-    requirements.rubricCriteria = extractedField([
-      { name: "Thesis", weight: 50, notes: "Clear claim" },
-      { name: "Evidence", weight: 50, notes: "Supports claim" },
-    ]);
+    requirements.rubricCriteria = extractedField(
+      [
+        { name: "Thesis", weight: 50, notes: "Clear claim" },
+        { name: "Evidence", weight: 50, notes: "Supports claim" },
+      ],
+      0.9,
+    );
     const { criteria, totalPercent } = buildCriterionAssessment({
       requirements,
       sections: [
@@ -156,10 +159,13 @@ describe("Pau grade chunk 1 — affected-only rescoring", () => {
       sectionHashes: sectionTextHashes(gradeSections, { intro: "a", body1: "b" }),
     };
     const requirements = emptyRequirements();
-    requirements.rubricCriteria = extractedField([
-      { name: "Thesis", weight: 50 },
-      { name: "Evidence", weight: 50 },
-    ]);
+    requirements.rubricCriteria = extractedField(
+      [
+        { name: "Thesis", weight: 50 },
+        { name: "Evidence", weight: 50 },
+      ],
+      0.9,
+    );
     const merged = mergeIncrementalPauGrade({
       prior,
       scoredSections: [
