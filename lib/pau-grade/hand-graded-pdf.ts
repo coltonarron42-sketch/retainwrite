@@ -212,6 +212,35 @@ function drawGradeStamp(page: PDFPage, model: HandGradedModel, nanum: PDFFont, c
   });
 }
 
+type GutterBand = { high: number; low: number };
+
+type PageGutterLayout = {
+  bands: GutterBand[];
+  notes: Set<string>;
+};
+
+function gutterNoteHeight(text: string, font: PDFFont, size: number, maxWidth: number): number {
+  const lines = wrapText(text, font, size, maxWidth);
+  return Math.max(LINE_GAP, lines.length * (LINE_GAP + 1)) + 4;
+}
+
+function allocateGutterTop(layout: PageGutterLayout, preferredTop: number, height: number): number {
+  let top = preferredTop;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const low = top - height;
+    const clashes = layout.bands.some((band) => low <= band.high && top >= band.low);
+    if (!clashes) {
+      layout.bands.push({ high: top, low });
+      return top;
+    }
+    const floor = Math.min(...layout.bands.map((band) => band.low));
+    top = floor - 8;
+  }
+  const low = top - height;
+  layout.bands.push({ high: top, low });
+  return top;
+}
+
 function drawInkWrapped(
   page: PDFPage,
   text: string,
@@ -237,6 +266,7 @@ function drawAnnotatedLine(
   times: PDFFont,
   nanum: PDFFont,
   color: RGB,
+  gutterLayout: PageGutterLayout,
 ): number {
   const bodySize = 12;
   const textW = times.widthOfTextAtSize(line.text, bodySize);
@@ -292,9 +322,15 @@ function drawAnnotatedLine(
   }
 
   if (line.gutterNote) {
-    const noteTop = y + 4;
-    drawInkWrapped(page, line.gutterNote, GUTTER_X, noteTop, nanum, 10, color, PAGE_W - GUTTER_X - MARGIN_RIGHT);
-    drawCurvedArrow(page, arrowFrom, { x: GUTTER_X - 3, y: noteTop }, color);
+    const note = line.gutterNote.trim();
+    if (note && !gutterLayout.notes.has(note)) {
+      gutterLayout.notes.add(note);
+      const noteWidth = PAGE_W - GUTTER_X - MARGIN_RIGHT;
+      const noteHeight = gutterNoteHeight(note, nanum, 10, noteWidth);
+      const noteTop = allocateGutterTop(gutterLayout, y + 4, noteHeight);
+      drawInkWrapped(page, note, GUTTER_X, noteTop, nanum, 10, color, noteWidth);
+      drawCurvedArrow(page, arrowFrom, { x: GUTTER_X - 3, y: noteTop }, color);
+    }
   }
 
   return y - LINE_GAP - (line.paragraphGapAfter ? PARA_GAP : 0);
@@ -428,6 +464,7 @@ export async function buildHandGradedPdf(model: HandGradedModel): Promise<Uint8A
   const color = inkColor(model.ink);
 
   let page = pdfDoc.addPage(PageSizes.Letter);
+  let gutterLayout: PageGutterLayout = { bands: [], notes: new Set() };
   let y = PAGE_H - MARGIN_TOP;
   let firstPaperPage = true;
 
@@ -456,6 +493,7 @@ export async function buildHandGradedPdf(model: HandGradedModel): Promise<Uint8A
   for (const section of model.sections) {
     if (y < MARGIN_BOTTOM + 80) {
       page = pdfDoc.addPage(PageSizes.Letter);
+      gutterLayout = { bands: [], notes: new Set() };
       y = PAGE_H - MARGIN_TOP;
     }
     page.drawText(section.title, { x: MARGIN_LEFT, y, size: 12, font: timesBold, color: rgb(0.1, 0.1, 0.1) });
@@ -464,9 +502,10 @@ export async function buildHandGradedPdf(model: HandGradedModel): Promise<Uint8A
     for (const line of section.lines) {
       if (y < MARGIN_BOTTOM + 40) {
         page = pdfDoc.addPage(PageSizes.Letter);
+        gutterLayout = { bands: [], notes: new Set() };
         y = PAGE_H - MARGIN_TOP;
       }
-      y = drawAnnotatedLine(page, line, y, times, nanum, color);
+      y = drawAnnotatedLine(page, line, y, times, nanum, color, gutterLayout);
     }
     y -= PARA_GAP;
   }

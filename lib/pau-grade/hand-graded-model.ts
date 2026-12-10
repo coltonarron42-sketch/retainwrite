@@ -63,10 +63,26 @@ export type HandGradedModel = {
   feedbackParagraphs: string[];
 };
 
+/** Unit-weight rubrics (e.g. a single "Assignment fit" row) display as percent out of 100, not 0/1. */
+export function exportRubricUsesHundredPointScale(criteria: PauGradeCriterionResult[]): boolean {
+  if (!criteria.length) return true;
+  if (criteria.length === 1) return true;
+  return criteria.every((row) => Math.round(row.weight) === 1);
+}
+
 /** Points on one rubric row. Earned is the rounded share of that row's max. */
-export function rubricRowPoints(scorePercent: number, weight: number): { earned: number; max: number } {
+export function rubricRowPoints(
+  scorePercent: number,
+  weight: number,
+  hundredPointScale = false,
+): { earned: number; max: number } {
+  if (hundredPointScale) {
+    const earned = Math.max(0, Math.min(100, Math.round(scorePercent)));
+    return { earned, max: 100 };
+  }
   const max = Math.max(0, Math.round(weight));
-  const earned = Math.max(0, Math.min(max, Math.round((scorePercent / 100) * max)));
+  let earned = Math.max(0, Math.min(max, Math.round((scorePercent / 100) * max)));
+  if (scorePercent > 0 && earned === 0 && max > 0) earned = 1;
   return { earned, max };
 }
 
@@ -104,9 +120,12 @@ function gutterFromCriterion(row: PauGradeCriterionResult): string {
   return parts.join(" ");
 }
 
-function rubricRowsWithPoints(criteria: PauGradeCriterionResult[]): HandGradedRubricRow[] {
+function rubricRowsWithPoints(
+  criteria: PauGradeCriterionResult[],
+  hundredPointScale: boolean,
+): HandGradedRubricRow[] {
   return criteria.map((row) => {
-    const points = rubricRowPoints(row.scorePercent, row.weight);
+    const points = rubricRowPoints(row.scorePercent, row.weight, hundredPointScale);
     return { ...row, pointsMax: points.max, pointsEarned: points.earned };
   });
 }
@@ -145,16 +164,33 @@ function sectionLinesWithAnnotations(
     lines.push({ text: "(No saved text in this section at grade time.)" });
   }
 
-  related.slice(0, 2).forEach((row, noteIndex) => {
-    const targetIdx = Math.min(noteIndex * 2, lines.length - 1);
+  const seenCriteria = new Set<string>();
+  const usedNotes = new Set<string>();
+  const usedAnchors = new Set<number>();
+  const uniqueRelated = related.filter((row) => {
+    if (seenCriteria.has(row.name)) return false;
+    seenCriteria.add(row.name);
+    return true;
+  });
+
+  let noteIndex = 0;
+  for (const row of uniqueRelated.slice(0, 2)) {
+    const note = gutterFromCriterion(row);
+    if (!note || usedNotes.has(note)) continue;
+    let targetIdx = Math.min(noteIndex * 2, lines.length - 1);
+    while (usedAnchors.has(targetIdx) && targetIdx < lines.length - 1) targetIdx += 1;
+    if (usedAnchors.has(targetIdx)) continue;
     const target = lines[targetIdx]!;
-    target.gutterNote = gutterFromCriterion(row);
+    usedAnchors.add(targetIdx);
+    usedNotes.add(note);
+    noteIndex += 1;
+    target.gutterNote = note;
     target.circleText = circleSpan(target.text);
     if (row.highlight === "biggest_opportunity") {
       target.highlight = true;
       target.underline = true;
     }
-  });
+  }
 
   return lines;
 }
@@ -198,11 +234,17 @@ export function buildHandGradedModel(input: {
   const { snapshot, paper } = input;
   const ink = pauGradeInkChoice(snapshot.openSectionTitles);
   const criteria = snapshot.criteria ?? [];
-  const rubricRows = rubricRowsWithPoints(criteria);
+  const hundredPointScale = exportRubricUsesHundredPointScale(criteria);
+  const rubricRows = rubricRowsWithPoints(criteria, hundredPointScale);
   const totals = rubricTotalsFromRows(rubricRows);
-  const earned = totals.earned;
-  const max = totals.max;
-  const totalPercent = rubricRows.length ? totals.percent : snapshot.totalPercent;
+  let earned = totals.earned;
+  let max = totals.max;
+  let totalPercent = rubricRows.length ? totals.percent : snapshot.totalPercent;
+  if (hundredPointScale && criteria.length > 1) {
+    totalPercent = snapshot.totalPercent;
+    earned = Math.round(snapshot.totalPercent);
+    max = 100;
+  }
   const letterGrade = letterGradeForPercent(totalPercent, input.letterScale);
   const sections: HandGradedSectionBlock[] = [];
 
