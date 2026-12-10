@@ -899,6 +899,70 @@ export function DraftingStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- screen sync per Pau prompt
   }, [rtScreenKey, rtMode, voiceScreenText, voicePauPrompt]);
 
+  const improveEmptyTitles = useMemo(
+    () =>
+      emptyConfirmedTitles(
+        sectionFacts.length
+          ? sectionFacts.map((row) => ({
+              key: row.key,
+              status: row.status ?? "confirmed",
+            }))
+          : sections.map((row) => ({ key: row.key, status: "confirmed" as const })),
+        { ...savedDrafts, ...localSectionDrafts },
+      ),
+    [sectionFacts, sections, savedDrafts, localSectionDrafts],
+  );
+
+  const pauGradeImproveBridge = useMemo((): PauGradeImproveBridge | null => {
+    if (!focusSection) return null;
+    const sectionRows = sectionFacts.length
+      ? sectionFacts.map((row) => ({
+          key: row.key,
+          title: sections.find((s) => s.key === row.key)?.title ?? row.key,
+          kind: sections.find((s) => s.key === row.key)?.kind ?? "body",
+        }))
+      : sections.map((row) => ({ key: row.key, title: row.title, kind: row.kind }));
+    const sentences = flattenPaperSentences({
+      sections: sectionRows.map((row) => ({ ...row, ideas: [], status: "confirmed" })),
+      drafts: { ...savedDrafts, ...localSectionDrafts, [focusSection]: committedSectionText },
+    });
+    return {
+      sections: sectionRows,
+      thesis,
+      sentences,
+      emptySectionTitles: improveEmptyTitles,
+      onFocusSection: (sectionKey: string) => {
+        if (sectionKey === focusSection) return;
+        router.push(`/app/papers/${paperId}/draft?section=${encodeURIComponent(sectionKey)}`);
+      },
+      onWalkExamples: (examples: string[]) => setWalkPasteExamples(examples),
+    };
+  }, [
+    focusSection,
+    sectionFacts,
+    sections,
+    savedDrafts,
+    localSectionDrafts,
+    committedSectionText,
+    thesis,
+    improveEmptyTitles,
+    paperId,
+    router,
+  ]);
+
+  const pauGradeEligible = useMemo(() => {
+    const mergedDrafts: Record<string, string | null | undefined> = { ...savedDrafts, ...localSectionDrafts };
+    if (focusSection) {
+      const live = committedSectionText.trim() ? committedSectionText : mergedDrafts[focusSection];
+      if (typeof live === "string" && live.trim()) mergedDrafts[focusSection] = live;
+    }
+    const rows =
+      sectionFacts.length > 0
+        ? sectionFacts.map((row) => ({ key: row.key, status: row.status }))
+        : sections.map((row) => ({ key: row.key, status: "confirmed" as const }));
+    return paperHasSavedStudentSentence(rows, mergedDrafts);
+  }, [savedDrafts, localSectionDrafts, focusSection, committedSectionText, sectionFacts, sections]);
+
   if (!current) return null;
 
   const readyNextLabel = readyForNextSectionLabel(plan, index);
@@ -1072,70 +1136,6 @@ export function DraftingStage({
       (row) =>
         row.kind === "intro" && !sectionTabAllowed(row.key, row.kind),
     );
-  const improveEmptyTitles = useMemo(
-    () =>
-      emptyConfirmedTitles(
-        sectionFacts.length
-          ? sectionFacts.map((row) => ({
-              key: row.key,
-              status: row.status ?? "confirmed",
-            }))
-          : sections.map((row) => ({ key: row.key, status: "confirmed" as const })),
-        { ...savedDrafts, ...localSectionDrafts },
-      ),
-    [sectionFacts, sections, savedDrafts, localSectionDrafts],
-  );
-
-  const pauGradeImproveBridge = useMemo((): PauGradeImproveBridge | null => {
-    if (!focusSection) return null;
-    const sectionRows = sectionFacts.length
-      ? sectionFacts.map((row) => ({
-          key: row.key,
-          title: sections.find((s) => s.key === row.key)?.title ?? row.key,
-          kind: sections.find((s) => s.key === row.key)?.kind ?? "body",
-        }))
-      : sections.map((row) => ({ key: row.key, title: row.title, kind: row.kind }));
-    const sentences = flattenPaperSentences({
-      sections: sectionRows.map((row) => ({ ...row, ideas: [], status: "confirmed" })),
-      drafts: { ...savedDrafts, ...localSectionDrafts, [focusSection]: committedSectionText },
-    });
-    return {
-      sections: sectionRows,
-      thesis,
-      sentences,
-      emptySectionTitles: improveEmptyTitles,
-      onFocusSection: (sectionKey: string) => {
-        if (sectionKey === focusSection) return;
-        router.push(`/app/papers/${paperId}/draft?section=${encodeURIComponent(sectionKey)}`);
-      },
-      onWalkExamples: (examples: string[]) => setWalkPasteExamples(examples),
-    };
-  }, [
-    focusSection,
-    sectionFacts,
-    sections,
-    savedDrafts,
-    localSectionDrafts,
-    committedSectionText,
-    thesis,
-    improveEmptyTitles,
-    paperId,
-    router,
-  ]);
-
-  const pauGradeEligible = useMemo(() => {
-    const mergedDrafts: Record<string, string | null | undefined> = { ...savedDrafts, ...localSectionDrafts };
-    if (focusSection) {
-      const live = committedSectionText.trim() ? committedSectionText : mergedDrafts[focusSection];
-      if (typeof live === "string" && live.trim()) mergedDrafts[focusSection] = live;
-    }
-    const rows =
-      sectionFacts.length > 0
-        ? sectionFacts.map((row) => ({ key: row.key, status: row.status }))
-        : sections.map((row) => ({ key: row.key, status: "confirmed" as const }));
-    return paperHasSavedStudentSentence(rows, mergedDrafts);
-  }, [savedDrafts, localSectionDrafts, focusSection, committedSectionText, sectionFacts, sections]);
-
   const mainChatV3 =
     Boolean(focusSection) &&
     !closingOffer &&
