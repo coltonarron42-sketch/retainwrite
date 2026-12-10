@@ -9,6 +9,7 @@ const publicSchema = z.object({
 const serverSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().or(z.literal("")),
   RESEND_API_KEY: z.string().optional().or(z.literal("")),
+  RESEND_FROM: z.string().optional().or(z.literal("")),
   STRIPE_SECRET_KEY: z.string().optional().or(z.literal("")),
   STRIPE_PUBLISHABLE_KEY: z.string().optional().or(z.literal("")),
   STRIPE_WEBHOOK_SECRET: z.string().optional().or(z.literal("")),
@@ -37,6 +38,7 @@ function readServer(): ServerEnv {
   return serverSchema.parse({
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
     RESEND_API_KEY: process.env.RESEND_API_KEY ?? "",
+    RESEND_FROM: process.env.RESEND_FROM ?? "",
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY ?? "",
     STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "",
@@ -109,4 +111,18 @@ export function getStripePublishableKey() {
 export function getStripeProductTaxCode(): string | null {
   const code = readServer().STRIPE_PRODUCT_TAX_CODE?.trim();
   return code || null;
+}
+
+export function getResendApiKey(): string | null {
+  const key = readServer().RESEND_API_KEY?.trim();
+  return key || null;
+}
+
+export function getResendFrom(): string | null {
+  const from = readServer().RESEND_FROM?.trim();
+  return from || null;
+}
+
+export function hasResendConfig(): boolean {
+  return Boolean(getResendApiKey() && getResendFrom());
 }

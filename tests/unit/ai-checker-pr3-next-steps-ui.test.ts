@@ -49,6 +49,7 @@ describe("AI checker next three steps UI (#361)", () => {
           snapshot,
           pdfBase64: "",
           docxBase64: "",
+          emailReportEnabled: false,
           onDownloadPdf: () => {},
           onDownloadDocx: () => {},
         }),

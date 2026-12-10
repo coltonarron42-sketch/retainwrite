@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AiCheckerLanding } from "@/components/ai-checker/ai-checker-landing";
 import { aiCheckerFaqPageJsonLd } from "@/lib/ai-checker/faq-json-ld";
+import { hasResendConfig } from "@/lib/env";
 
 const TITLE = "AI Detector for Student Papers: Does It Sound Like You?";
 const DESCRIPTION =
@@ -27,7 +28,7 @@ export default function AiCheckerPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <AiCheckerLanding />
+      <AiCheckerLanding emailReportEnabled={hasResendConfig()} />
     </>
   );
 }

@@ -40,3 +40,11 @@ export function recordAiCheckerGradeAttempt(ipHash: string, now = Date.now()): v
 export function resetAiCheckerGradeRateLimitsForTests(): void {
   buckets.clear();
 }
+
+export function aiCheckerEmailRateLimited(ipHash: string, now = Date.now()): boolean {
+  return aiCheckerGradeRateLimited(`email:${ipHash}`, now);
+}
+
+export function recordAiCheckerEmailAttempt(ipHash: string, now = Date.now()): void {
+  recordAiCheckerGradeAttempt(`email:${ipHash}`, now);
+}
