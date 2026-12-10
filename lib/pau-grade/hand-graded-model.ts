@@ -9,51 +9,44 @@ import { type PauGradeInkChoice, pauGradeInkChoice } from "@/lib/pau-grade/hand-
 import type { PauGradeCriterionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { studentPaperFromSaved, type StudentPaper } from "@/lib/papers/student-paper";
 
-export type HandGradedGutterNote = {
+export type HandGradedLineAnnotation = {
   text: string;
+  gutterNote?: string;
+  highlight?: boolean;
+  underline?: boolean;
+  showStar?: boolean;
+  showSmiley?: boolean;
+  showCheck?: boolean;
+  paragraphGapAfter?: boolean;
 };
 
-export type HandGradedMark =
-  | { kind: "circle"; cx: number; cy: number; r: number }
-  | { kind: "underline"; x: number; y: number; width: number }
-  | { kind: "arrow"; x1: number; y1: number; x2: number; y2: number }
-  | { kind: "check"; x: number; y: number }
-  | { kind: "star"; x: number; y: number }
-  | { kind: "smiley"; x: number; y: number };
+export type HandGradedSectionBlock = {
+  title: string;
+  lines: HandGradedLineAnnotation[];
+};
 
-export type HandGradedHighlight = { x: number; y: number; width: number; height: number };
-
-export type HandGradedBodyPage = {
-  sectionTitle: string;
-  lines: string[];
-  gutterNotes: HandGradedGutterNote[];
-  highlights: HandGradedHighlight[];
-  marks: HandGradedMark[];
+export type HandGradedRubricRow = PauGradeCriterionResult & {
+  pointsEarned: number;
+  pointsMax: number;
 };
 
 export type HandGradedModel = {
   paperTitle: string;
+  headingBlock: string[];
   ink: PauGradeInkChoice;
   letterGrade: string | null;
   totalPercent: number;
+  rubricPointTotal: { earned: number; max: number };
   estimatedLine: string;
   blueNote: string | null;
-  coverMarks: HandGradedMark[];
-  bodyPages: HandGradedBodyPage[];
+  sections: HandGradedSectionBlock[];
   rubricTitle: string;
-  rubricRows: PauGradeCriterionResult[];
+  rubricRows: HandGradedRubricRow[];
   feedbackTitle: string;
   feedbackParagraphs: string[];
 };
 
-function firstSentence(text: string): string {
-  const trimmed = text.replace(/\s+/g, " ").trim();
-  if (!trimmed) return "";
-  const match = trimmed.match(/^(.{20,120}?[.!?])(\s|$)/);
-  return (match?.[1] ?? trimmed.slice(0, 100)).trim();
-}
-
-function wrapWords(text: string, width = 70): string[] {
+function wrapWords(text: string, width = 68): string[] {
   const words = text.replace(/\s+/g, " ").trim().split(" ");
   const lines: string[] = [];
   let line = "";
@@ -67,12 +60,58 @@ function wrapWords(text: string, width = 70): string[] {
     }
   }
   if (line) lines.push(line);
-  return lines;
+  return lines.length ? lines : [""];
 }
 
 function gutterFromCriterion(row: PauGradeCriterionResult): string {
   const parts = [row.works, row.missing, row.why].map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
   return parts.join(" ");
+}
+
+function rubricRowsWithPoints(criteria: PauGradeCriterionResult[]): HandGradedRubricRow[] {
+  return criteria.map((row) => ({
+    ...row,
+    pointsMax: row.weight,
+    pointsEarned: Math.round((row.scorePercent / 100) * row.weight),
+  }));
+}
+
+function sectionLinesWithAnnotations(
+  text: string,
+  related: PauGradeCriterionResult[],
+): HandGradedLineAnnotation[] {
+  const paras = text.split(/\n\n+/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const lines: HandGradedLineAnnotation[] = [];
+  for (let p = 0; p < paras.length; p += 1) {
+    const wrapped = wrapWords(paras[p]!);
+    wrapped.forEach((row, idx) => {
+      lines.push({ text: row });
+      if (idx === 0 && p === 0 && related.some((c) => c.highlight === "strength")) {
+        const last = lines[lines.length - 1]!;
+        last.showStar = true;
+        last.showSmiley = true;
+        last.showCheck = true;
+      }
+    });
+    if (p < paras.length - 1 && lines.length) {
+      lines[lines.length - 1]!.paragraphGapAfter = true;
+    }
+  }
+  if (!lines.length) {
+    lines.push({ text: "(No saved text in this section at grade time.)" });
+  }
+
+  related.slice(0, 2).forEach((row, noteIndex) => {
+    const targetIdx = Math.min(noteIndex * 2, lines.length - 1);
+    const target = lines[targetIdx]!;
+    target.gutterNote = gutterFromCriterion(row);
+    if (row.highlight === "biggest_opportunity") {
+      target.highlight = true;
+      target.underline = true;
+    }
+  });
+
+  return lines;
 }
 
 export function handGradedStudentPaper(input: {
@@ -112,63 +151,31 @@ export function buildHandGradedModel(input: {
   const { snapshot, paper } = input;
   const ink = pauGradeInkChoice(snapshot.openSectionTitles);
   const criteria = snapshot.criteria ?? [];
-  const bodyPages: HandGradedBodyPage[] = [];
+  const rubricRows = rubricRowsWithPoints(criteria);
+  const earned = rubricRows.reduce((sum, row) => sum + row.pointsEarned, 0);
+  const max = rubricRows.reduce((sum, row) => sum + row.pointsMax, 0);
+  const sections: HandGradedSectionBlock[] = [];
 
-  let yCursor = 0;
   for (const section of paper.sections) {
-    const lines = wrapWords(section.text || "(No saved text in this section at grade time.)");
-    const gutterNotes: HandGradedGutterNote[] = [];
-    const highlights: HandGradedHighlight[] = [];
-    const marks: HandGradedMark[] = [];
     const snapSection = snapshot.sections.find((row) => row.title === section.title);
-    const sectionCriteria = snapSection
+    const related = snapSection
       ? criteria.filter((row) => row.sectionKeys.includes(snapSection.sectionKey))
-      : [];
-    const related =
-      sectionCriteria.length > 0
-        ? sectionCriteria
-        : criteria.filter((row) => row.where.toLowerCase().includes(section.title.toLowerCase().slice(0, 6)));
+      : criteria.filter((row) => row.where.toLowerCase().includes(section.title.toLowerCase().slice(0, 6)));
 
-    for (const row of related.slice(0, 2)) {
-      gutterNotes.push({ text: gutterFromCriterion(row) });
-      if (row.highlight === "strength") {
-        marks.push({ kind: "star", x: 92, y: 720 - (yCursor % 600) });
-        marks.push({ kind: "smiley", x: 108, y: 720 - (yCursor % 600) });
-        marks.push({ kind: "check", x: 76, y: 720 - (yCursor % 600) });
-      }
-      if (row.highlight === "biggest_opportunity") {
-        const quote = firstSentence(row.where || row.missing || row.works);
-        if (quote) {
-          highlights.push({ x: 72, y: 708 - (yCursor % 600), width: 360, height: 14 });
-          marks.push({ kind: "underline", x: 72, y: 706 - (yCursor % 600), width: Math.min(quote.length * 5.5, 360) });
-        }
-      }
-      marks.push({
-        kind: "arrow",
-        x1: 430,
-        y1: 715 - (yCursor % 600),
-        x2: 380,
-        y2: 708 - (yCursor % 600),
-      });
-    }
-
-    const sectionResult = snapshot.sections.find((row) => row.title === section.title);
-    if (sectionResult?.meetsBar) {
-      marks.push({ kind: "check", x: 70, y: 700 - (yCursor % 600) });
-    }
-
-    bodyPages.push({ sectionTitle: section.title, lines, gutterNotes, highlights, marks });
-    yCursor += lines.length * 16 + 40;
+    sections.push({
+      title: section.title,
+      lines: sectionLinesWithAnnotations(section.text, related),
+    });
   }
 
-  const coverMarks: HandGradedMark[] = [
-    {
-      kind: "circle",
-      cx: 306,
-      cy: 620,
-      r: snapshot.letterGrade ? 46 : 38,
-    },
-  ];
+  const headingBlock = [
+    paper.studentName,
+    paper.instructorName,
+    paper.course,
+    paper.due,
+  ]
+    .map((row) => (typeof row === "string" ? row.replace(/\s+/g, " ").trim() : ""))
+    .filter(Boolean);
 
   const feedbackParagraphs = [
     snapshot.reasoning.replace(/\s+/g, " ").trim(),
@@ -177,15 +184,16 @@ export function buildHandGradedModel(input: {
 
   return {
     paperTitle: paper.displayTitle ?? paper.title,
+    headingBlock,
     ink,
     letterGrade: snapshot.letterGrade ?? null,
     totalPercent: snapshot.totalPercent,
+    rubricPointTotal: { earned, max: max || 100 },
     estimatedLine: HAND_GRADED_ESTIMATED_NOT_OFFICIAL,
     blueNote: ink.blueNote,
-    coverMarks,
-    bodyPages,
+    sections,
     rubricTitle: HAND_GRADED_RUBRIC_SUMMARY_TITLE,
-    rubricRows: criteria,
+    rubricRows,
     feedbackTitle: HAND_GRADED_FEEDBACK_SUMMARY_TITLE,
     feedbackParagraphs,
   };
