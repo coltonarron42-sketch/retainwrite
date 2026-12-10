@@ -134,7 +134,19 @@ export class RealtimeVoice {
   constructor(
     private paperId: string,
     private on: RtEvents,
-    private opts: { welcome: boolean; welcomeIndex: number; welcomeText?: string | null; effort?: "none" | "high"; vad?: "client" | "server"; tuning?: Record<string, string>; gate?: number; stage?: 1 | 2 | 3 },
+    private opts: {
+      welcome: boolean;
+      welcomeIndex: number;
+      welcomeText?: string | null;
+      effort?: "none" | "high";
+      vad?: "client" | "server";
+      tuning?: Record<string, string>;
+      gate?: number;
+      stage?: 1 | 2 | 3;
+      flowCheck?: boolean;
+      bootScreen?: string;
+      bootSpoken?: string;
+    },
   ) {}
 
   /** Call inside the tap. */
@@ -204,7 +216,8 @@ export class RealtimeVoice {
     const resume = this.resume ?? (this.reconnects > 0 ? this.resumeToken : null);
     if (resume) q.set("resume", resume);
     if (this.opts.gate) q.set("gate", String(this.opts.gate));
-    if (this.opts.stage === 1 || this.opts.stage === 3) q.set("stage", String(this.opts.stage));
+    if (this.opts.flowCheck) q.set("flowCheck", "1");
+    else if (this.opts.stage === 1 || this.opts.stage === 3) q.set("stage", String(this.opts.stage));
     const ws = new WebSocket(`${proto}://${location.host}/api/voice/realtime?${q}`);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
@@ -212,9 +225,26 @@ export class RealtimeVoice {
       for (const b of this.early.splice(0)) ws.send(b);
       if (!this.started) {
         this.started = true;
-        ws.send(JSON.stringify({ type: "rw.start", welcome: this.opts.welcome, welcomeIndex: this.opts.welcomeIndex, welcomeText: this.opts.welcomeText ?? null }));
+        if (this.opts.flowCheck && this.opts.bootScreen && !this.screenMsg) {
+          this.screenMsg = {
+            type: "rw.screen",
+            text: this.opts.bootScreen.slice(0, 800),
+            choices: [],
+            followUp: false,
+            ...(this.opts.bootSpoken ? { spoken: this.opts.bootSpoken.slice(0, 1600) } : {}),
+          };
+        }
+        if (this.screenMsg) ws.send(JSON.stringify({ ...this.screenMsg, followUp: false }));
+        ws.send(
+          JSON.stringify({
+            type: "rw.start",
+            welcome: this.opts.welcome,
+            welcomeIndex: this.opts.welcomeIndex,
+            welcomeText: this.opts.welcomeText ?? null,
+            flowCheck: this.opts.flowCheck === true,
+          }),
+        );
       }
-      if (this.screenMsg) ws.send(JSON.stringify({ ...this.screenMsg, followUp: false }));
       if (this.typing) ws.send(JSON.stringify({ type: "rw.typing", on: true }));
       if (this.reconnects > 0 && this.dropRemainder) ws.send(JSON.stringify({ type: "rw.resume_hint", remainder: this.dropRemainder }));
       this.dropRemainder = "";

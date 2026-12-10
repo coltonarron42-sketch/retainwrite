@@ -10,6 +10,7 @@ import { shouldRenderCitationArticleSearchPanel } from "@/lib/flow-checks/progre
 import {
   archiveFlowCheckVoiceCall,
   flowCheckRecommendationText,
+  flowCheckVoiceBoot,
   flowCheckVoiceScreenText,
   mergeFlowCheckVoiceArchive,
   readFlowCheckVoiceArchive,
@@ -91,7 +92,7 @@ export function FlowCheckFlagPanel({
 
   const rt = useRealtimeCall({
     paperId,
-    stage: 2,
+    flowCheckBoot: () => flowCheckVoiceBoot(voiceCtx),
     saveNote: async (spoken, kind) => {
       const screen = flowCheckVoiceScreenText(voiceCtx);
       if (kind === "submit") {

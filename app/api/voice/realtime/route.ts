@@ -63,6 +63,7 @@ export async function GET(request: Request) {
         vadTuning: vadTuning(url),
         gate: gateFor(url, (paper.current_stage as number | null) ?? 1),
         stage: liveStage(url.searchParams.get("stage"), (paper.current_stage as number | null) ?? 1),
+        flowCheck: url.searchParams.get("flowCheck") === "1",
         vad: url.searchParams.get("vad") === "server" ? "server" : url.searchParams.get("vad") === "client" ? "client" : process.env.PAU_REALTIME_VAD === "client" ? "client" : "server",
       });
     },

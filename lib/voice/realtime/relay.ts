@@ -6,7 +6,8 @@ import { isWelcomeLine, WELCOME_BACK_LINES } from "@/lib/coach/welcome-back";
 import { rulesStanceIntent } from "@/lib/stages/stance-intent";
 import { SWAP_ASK } from "@/lib/stages/stance-turn";
 import { gateSpoken } from "@/lib/stages/soft-gate";
-import { buildInstructions, buildStage1Instructions, buildStage3Instructions } from "./persona";
+import { buildFlowCheckInstructions, buildInstructions, buildStage1Instructions, buildStage3Instructions } from "./persona";
+import { FLOW_CHECK_FIRST_TURN_HINT } from "@/lib/voice/flow-check-voice";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
 import { classifyTurn, voiceEffort } from "@/lib/coach/effort";
 import { proseVerdict } from "@/lib/coach/prose-gate";
@@ -42,6 +43,8 @@ export type RelayContext = {
   gate?: { stage: number; paperStage: number };
   /** The live stage this call coaches: 1 (Intake) or 2 (Stance, the default). */
   stage?: 1 | 2 | 3;
+  /** Flow-check flag coaching: no Stage 2 drafting/stance boot. */
+  flowCheck?: boolean;
 };
 
 const TOOLS = [
@@ -206,8 +209,9 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
   };
   let flow: FlowState | null = null;
   let flow1: Stage1State | null = null;
+  const flowCheck = ctx.flowCheck === true && !ctx.gate;
   const stage1 = ctx.stage === 1 && !ctx.gate;
-  const stage3 = ctx.stage === 3 && !ctx.gate;
+  const stage3 = ctx.stage === 3 && !ctx.gate && !flowCheck;
   let flow3: Stage3State | null = null;
   // Stages where the app owns every step and her only write is submit_answer.
   const appOwned = stage1 || stage3;
@@ -657,6 +661,7 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
   });
 
   const refreshFlow = async () => {
+    if (flowCheck) return flow;
     void loadPauContextBlock(ctx.supabase, ctx.paperId)
       .then((r) => {
         paperBlock = r.block;
@@ -704,11 +709,13 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
       .filter(Boolean)
       .join("\n");
   const instructions = () =>
-    stage3
-      ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Stage 3: drafting from their locked ideas."}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
-      : stage1
-      ? buildStage1Instructions(`${flow1 ? stage1Block(flow1) : "Stage 1: Intake. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
-      : buildInstructions(`${flow ? stateBlock(flow) : "Stage 2: Stance. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3));
+    flowCheck
+      ? buildFlowCheckInstructions(extraState() || "Flow-check flag on screen.")
+      : stage3
+        ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Stage 3: drafting from their locked ideas."}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
+        : stage1
+          ? buildStage1Instructions(`${flow1 ? stage1Block(flow1) : "Stage 1: Intake. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
+          : buildInstructions(`${flow ? stateBlock(flow) : "Stage 2: Stance. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3));
 
   await refreshFlow();
 
@@ -1481,6 +1488,13 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
         if (e.welcome === true) {
           // PC-28: the app's filled-in welcome line (its own copy, checked against the templates).
           upSend(say(welcomeLine));
+        } else if (flowCheck) {
+          upSend({
+            type: "response.create",
+            response: {
+              instructions: `${instructions()}\n# This response only\n${FLOW_CHECK_FIRST_TURN_HINT}`,
+            },
+          });
         } else {
           upSend({
             type: "response.create",
@@ -1639,7 +1653,7 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
           ownSection = stage3SectionOf(text);
           ownLines = false;
         }
-        if (changed) void refreshFlow().then(() => sessionUpdate());
+        if (changed && !flowCheck) void refreshFlow().then(() => sessionUpdate());
         if (e.followUp === true && choices.length) {
           followUpPending = true;
           if (!responding) void runFollowUp();
