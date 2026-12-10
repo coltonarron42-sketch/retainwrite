@@ -26,5 +26,9 @@ describe("skeletonPauHandoffCoach", () => {
     expect(req.ask).toMatch(/whole paper/i);
     expect(req.section).toBe("Story hour");
     expect(req.message).toBe("How can I say this more clearly?");
+    expect(req.focus.sentence).toBe("The library hosts weekly story hour for children.");
+    expect(req.focus.before).toBe("Intro line.");
+    expect(req.focus.after).toBe("Closing line.");
+    expect(req.focus.sectionTitle).toBe("Story hour");
   });
 });

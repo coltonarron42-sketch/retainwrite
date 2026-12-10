@@ -41,6 +41,12 @@ import { checkLinks } from "@/lib/voice/realtime/links";
 import { signSpoken, spokenFrom } from "@/lib/coach/spoken-sign";
 import type { PaperContext } from "@/lib/stage1/paper-context";
 import { askedStyle, knownExamplesFor, researchCloser } from "@/lib/coach/known-examples";
+import {
+  HANDOFF_EMPTY_REPLY,
+  HANDOFF_FOCUS_SYSTEM,
+  dropHandoffTemplateParas,
+  skeletonHandoffUserPrompt,
+} from "@/lib/skeleton/pau-handoff-coach";
 
 export const runtime = "nodejs";
 /** #79: a missing ghost is backfilled in after() (plan + section-by-section writing, usually 1-3 min). */
@@ -73,6 +79,18 @@ const bodySchema = z.object({
   notes: z.string().max(8000).optional(),
   /** Dev/test only: skip the search cache for a real, uncached search (ignored where the cache is off). */
   fresh: z.boolean().optional(),
+  /**
+   * Skeleton Edit-with-Pau (#327). When set, coach this sentence only.
+   * Do not rebuild the turn from saved stance, section rows, or reading points.
+   */
+  focus: z
+    .object({
+      sentence: z.string().min(1).max(2000),
+      before: z.string().max(2000).nullable().optional(),
+      after: z.string().max(2000).nullable().optional(),
+      sectionTitle: z.string().max(200),
+    })
+    .optional(),
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
@@ -132,6 +150,65 @@ export async function POST(request: Request, ctx: Ctx) {
       console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, ms: Date.now() - started, ok: true, writeRequest: true });
       const spokenText = spokenFrom(paras);
       return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
+    }
+    // #327: Skeleton handoff. The focus sentence is the whole task. Skip paper_context,
+    // stance rows, ghost guidance, and the structured reading-point answer template.
+    if (body.focus) {
+      emit(STATUS_ROTATION.think[0]!);
+      const handoffUser = skeletonHandoffUserPrompt(
+        {
+          sentence: body.focus.sentence,
+          before: body.focus.before ?? null,
+          after: body.focus.after ?? null,
+          sectionTitle: body.focus.sectionTitle,
+        },
+        body.message,
+      );
+      const res = await grokChatJson({
+        model: MODEL_FAST,
+        system: HANDOFF_FOCUS_SYSTEM,
+        user: handoffUser,
+        reasoningEffort: "low",
+        jsonSchema: {
+          name: "coach_handoff",
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: { paras: { type: "array", items: { type: "string" } } },
+            required: ["paras"],
+          },
+        },
+        timeoutMs: 11_000,
+      });
+      let paras: string[] = [];
+      if (res.ok) {
+        try {
+          const j = JSON.parse(res.text) as { paras?: unknown };
+          paras = dropHandoffTemplateParas(cleanPauParas(j.paras));
+        } catch {
+          paras = [];
+        }
+      }
+      if (paras.some((p) => !assertCoachingOnly(p).ok)) paras = [];
+      if (!paras.length) paras = [HANDOFF_EMPTY_REPLY];
+      console.info("[coach-answer]", {
+        mode: "answer",
+        asked: body.mode,
+        path: "handoff-focus",
+        stage: body.stage,
+        ms: Date.now() - started,
+        ok: true,
+        streamed: streaming,
+      });
+      const spokenText = spokenFrom(paras);
+      return {
+        paras,
+        sources: [] as ResearchSource[],
+        mode: "answer" as const,
+        effort: "low" as const,
+        gated: false,
+        spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
+      };
     }
     // t213u #4: a question about an assigned reading we don't have the text of → look for the reading itself.
     const unread = unreadReadingNames({
