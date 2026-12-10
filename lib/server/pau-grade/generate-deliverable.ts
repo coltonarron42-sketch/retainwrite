@@ -46,7 +46,7 @@ export async function generatePauGradeDeliverable(input: {
   const model = buildHandGradedModel({ snapshot: input.snapshot, paper: studentPaper });
   const generatedAt = Date.now();
   try {
-    const pdf = buildHandGradedPdf(model);
+    const pdf = await buildHandGradedPdf(model);
     const docx = buildHandGradedDocx(studentPaper, model);
     const record: PauGradeDeliverableRecord = {
       v: 1,

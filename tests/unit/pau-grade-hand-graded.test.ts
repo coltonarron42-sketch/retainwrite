@@ -1,4 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { unzipSync } from "fflate";
+import { buildHandGradedDocx } from "@/lib/pau-grade/hand-graded-docx";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildHandGradedPdf } from "@/lib/pau-grade/hand-graded-pdf";
@@ -115,6 +117,38 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(model.ink.blueNote).toBe(note);
   });
 
+  it("uses pdf-lib with full Nanum Pen Script (not hand-rolled PDF streams)", () => {
+    const pkg = readFileSync("package.json", "utf8");
+    expect(pkg).toContain("pdf-lib");
+    expect(pkg).toContain("@pdf-lib/fontkit");
+    expect(readFileSync("lib/pau-grade/hand-graded-pdf.ts", "utf8")).toContain("PDFDocument");
+    expect(readFileSync("lib/pau-grade/hand-graded-pdf.ts", "utf8")).toContain("NanumPenScript-Regular.ttf");
+  });
+
+  it("hand-graded Word appendix opens with rubric and ink-colored text", () => {
+    const model = modelForOpen([]);
+    const paper = studentPaperFromSaved({
+      title: "Sleep and Schools",
+      studentName: "Sam",
+      course: "ENG",
+      due: "Dec 10",
+      citationStyle: "MLA",
+      formattingRules: ["double-spaced"],
+      assignmentText: "Write.",
+      sections: [
+        { key: "intro", title: "Introduction", ideas: [], status: "confirmed" },
+        { key: "body1", title: "Body", ideas: [], status: "confirmed" },
+      ],
+      drafts: baseSnapshot().sectionTexts ?? {},
+      studentSavedOnly: true,
+    });
+    const docx = buildHandGradedDocx(paper, model);
+    const xml = new TextDecoder().decode(unzipSync(docx)["word/document.xml"]!);
+    expect(xml).toContain("Rubric summary");
+    expect(xml).toContain("C62828");
+    expect(xml).toContain("Solid argument");
+  });
+
   it("retry deliverable route does not call grading", () => {
     const deliverable = readFileSync("app/api/papers/[paperId]/pau-grade/deliverable/route.ts", "utf8");
     const grade = readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8");
@@ -132,9 +166,9 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).not.toMatch(/ExportActions[\s\S]*withGrade/);
   });
 
-  it("writes sample red and blue hand-graded PDFs to fixtures", () => {
-    const red = buildHandGradedPdf(modelForOpen([]));
-    const blue = buildHandGradedPdf(modelForOpen(["Conclusion"]));
+  it("writes sample red and blue hand-graded PDFs to fixtures", async () => {
+    const red = await buildHandGradedPdf(modelForOpen([]));
+    const blue = await buildHandGradedPdf(modelForOpen(["Conclusion"]));
     expect(red[0]).toBe(0x25); // %
     expect(String.fromCharCode(red[1]!, red[2]!, red[3]!)).toBe("PDF");
     const dir = join(process.cwd(), "tests/fixtures/pau-grade-hand-graded");
@@ -144,5 +178,21 @@ describe("Pau grade hand-graded PDF chunk 3", () => {
     expect(red.byteLength).toBeGreaterThan(500);
     expect(blue.byteLength).toBeGreaterThan(500);
     expect(readFileSync(join(dir, "sample-red-ink.pdf")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+
+  it("sample PDFs extract readable ink text via poppler", async () => {
+    const { execSync } = await import("node:child_process");
+    const dir = join(process.cwd(), "tests/fixtures/pau-grade-hand-graded");
+    for (const name of ["sample-red-ink.pdf", "sample-blue-ink.pdf"]) {
+      const path = join(dir, name);
+      const text = execSync(`pdftotext "${path}" -`, { encoding: "utf8" });
+      expect(text).toMatch(/estimated grade, not official/i);
+      expect(text).toMatch(/Rubric summary/i);
+      expect(text).toMatch(/Feedback summary/i);
+      expect(text).not.toMatch(/HI>B6/);
+      const popplerErr = execSync(`pdftoppm -f 1 -l 1 "${path}" /tmp/pau-grade-ink 2>&1`, { encoding: "utf8" });
+      expect(popplerErr).not.toMatch(/Syntax Error/i);
+      expect(popplerErr).not.toMatch(/Bad FCHECK/i);
+    }
   });
 });
