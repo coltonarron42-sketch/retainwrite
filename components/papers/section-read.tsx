@@ -8,12 +8,14 @@ export function SectionRead({
   title,
   text: sectionText,
   editHref,
+  onEditSection,
   onBack,
   tone = "page",
 }: {
   title: string;
   text: string;
-  editHref: string;
+  editHref?: string;
+  onEditSection?: () => void;
   onBack: () => void;
   tone?: "page" | "ink";
 }) {
@@ -54,9 +56,15 @@ export function SectionRead({
           You haven&apos;t written this section yet.
         </p>
       )}
-      <a href={editHref} className="ds-btn-primary mt-8 inline-flex" data-edit-section>
-        Edit this section
-      </a>
+      {onEditSection ? (
+        <button type="button" className="ds-btn-primary mt-8 inline-flex" data-edit-section onClick={onEditSection}>
+          Edit this section
+        </button>
+      ) : editHref ? (
+        <a href={editHref} className="ds-btn-primary mt-8 inline-flex" data-edit-section>
+          Edit this section
+        </a>
+      ) : null}
     </article>
   );
 }
