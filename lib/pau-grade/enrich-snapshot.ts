@@ -5,6 +5,7 @@ import {
   type BuildCriterionInput,
 } from "@/lib/pau-grade/criterion-assessment";
 import { letterGradeForPercent, letterScaleSourceTexts, parseLetterGradeScale } from "@/lib/pau-grade/letter-scale";
+import { dedupeCriteriaToRubricOrder } from "@/lib/pau-grade/dedupe-rubric-criteria";
 import { openSectionTitles } from "@/lib/pau-grade/open-sections";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
@@ -35,13 +36,14 @@ export function enrichPauGradeSnapshot(input: EnrichPauGradeInput): PauGradeSnap
   };
 
   const { criteria, totalPercent, basisScoringNote } = buildCriterionAssessment(buildInput);
+  const dedupedCriteria = dedupeCriteriaToRubricOrder(criteria, input.requirements);
   const scale = parseLetterGradeScale(letterScaleSourceTexts(input.requirements));
   const letterGrade = letterGradeForPercent(totalPercent, scale);
 
   return {
     ...input.snapshot,
     totalPercent,
-    criteria,
+    criteria: dedupedCriteria,
     letterGrade: letterGrade ?? undefined,
     basisScoringNote: basisScoringNote ?? undefined,
     openSectionTitles: openTitles.length ? openTitles : undefined,

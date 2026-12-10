@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { PauGradeCriterionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
+import { dedupeCriteriaByNameForDisplay } from "@/lib/pau-grade/dedupe-rubric-criteria";
 import {
   PAU_GRADE_ESTIMATED_DISCLAIMER,
   PAU_GRADE_UNCHANGED_MESSAGE,
@@ -37,7 +38,7 @@ export function PauGradeReportCard({
   /** When false, hide the assignment-sheet rubric disclaimer (checker without a rubric). */
   showAssignmentRubricDisclaimer?: boolean;
 }) {
-  const criteria = snapshot.criteria ?? [];
+  const criteria = dedupeCriteriaByNameForDisplay(snapshot.criteria ?? []);
   const letter = snapshot.letterGrade;
   const night = theme === "nightLibrary";
 

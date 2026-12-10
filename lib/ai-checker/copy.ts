@@ -25,4 +25,7 @@ export const AI_CHECKER_NEXT_THREE_STEP_3 = "Check the draft again when you’re
 
 export const AI_CHECKER_PENDING_CLAIM_STORAGE_KEY = "rw_ai_checker_pending_claim_v1";
 
+/** Last checker result in this tab (restored after signup back-navigation). */
+export const AI_CHECKER_LAST_RESULT_STORAGE_KEY = "rw_ai_checker_last_result_v1";
+
 export const AI_CHECKER_CLAIM_PATH = "/ai-checker/claim";
