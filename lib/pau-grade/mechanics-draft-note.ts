@@ -368,7 +368,8 @@ function startsWithSubordinate(text: string): boolean {
   return SUBORDINATE.has(first);
 }
 
-function startsWithRelativeSubordinateOrParticiple(text: string): boolean {
+/** Only the token(s) immediately after a comma — not a later "that" in the first clause. */
+function startsWithRelativeSubordinateOrParticipleAfterComma(text: string): boolean {
   const trimmed = text.trim().replace(/[.!?]+$/, "");
   if (!trimmed) return false;
   if (/^(even though|even if)\b/i.test(trimmed)) return true;
@@ -380,38 +381,6 @@ function startsWithRelativeSubordinateOrParticiple(text: string): boolean {
     return true;
   }
   return false;
-}
-
-function isStandaloneSubordinateOrRelativeClause(sentence: string): boolean {
-  const trimmed = sentence.replace(/\s+/g, " ").trim();
-  if (/^[,;]/.test(trimmed)) return false;
-  const body = trimmed.replace(/[.!?]+$/, "");
-  const words = body.split(/\s+/).filter(Boolean);
-  if (words.length < 3 || words.length > 22) return false;
-  const first = wordToken(words[0] ?? "");
-  if (first === "that" && /^that\s+(is|was|are|were)\b/i.test(body)) return false;
-  if (body.includes(",")) {
-    const afterComma = body.slice(body.indexOf(",") + 1).trim();
-    if (afterComma && shortClauseHasSubjectAndFiniteVerb(afterComma)) return false;
-  }
-  if (first === "which" || first === "who" || first === "whom" || first === "whose") {
-    return true;
-  }
-  if (SUBORDINATE.has(first) || first === "if" || first === "unless") {
-    return true;
-  }
-  return false;
-}
-
-function isSentenceWithoutFiniteVerb(sentence: string): boolean {
-  const trimmed = sentence.replace(/\s+/g, " ").trim();
-  const body = trimmed.replace(/[.!?]+$/, "");
-  const words = body.split(/\s+/).filter(Boolean);
-  if (words.length < 3 || words.length > 18) return false;
-  if (!/^[A-Z]/.test(trimmed)) return false;
-  if (hasFiniteVerb(body)) return false;
-  const hasParticipleOrNominal = words.some((word) => /^[a-z]+(ing|ed)$/i.test(wordToken(word)));
-  return hasParticipleOrNominal || words.length >= 4;
 }
 
 function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
@@ -445,8 +414,8 @@ function commaSplice(sentence: string): boolean {
     const left = parts.slice(0, i + 1).join(",").trim();
     const right = parts.slice(i + 1).join(",").trim();
     if (startsWithIntro(left) || startsWithSubordinate(left)) continue;
-    if (startsWithRelativeSubordinateOrParticiple(right)) continue;
-    if (shortClauseHasSubjectAndFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
+    if (startsWithRelativeSubordinateOrParticipleAfterComma(right)) continue;
+    if (hasFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
   }
   return false;
 }
@@ -493,19 +462,10 @@ export function detectMechanicsIssue(sentence: string): string | null {
   if (/\b(\w+)\s+\1\b/i.test(trimmed) && !/\b(had|that)\s+\1\b/i.test(trimmed)) {
     return "a word appears twice in a row";
   }
-  if (/^just do it[.!?]?$/i.test(trimmed)) {
-    return "this phrase may be too informal for academic writing";
-  }
   if (/^[a-z]/.test(trimmed) && hasFiniteVerb(trimmed) && !/^i['\s]/i.test(trimmed)) {
     return "sentence may need a capital letter at the start";
   }
   if (/(^|\s)i(\s|'|,)/.test(trimmed)) return "lowercase i where I may be needed";
-  if (isStandaloneSubordinateOrRelativeClause(trimmed)) {
-    return "this looks like a dependent clause standing alone without a full sentence";
-  }
-  if (isSentenceWithoutFiniteVerb(sentence)) {
-    return "this sentence may be a fragment with no finite verb";
-  }
   if (commaSplice(trimmed)) return "a comma may be joining two sentences (comma splice)";
   if (isRunOn(sentence)) return "this long sentence may be a run-on — try splitting it";
   const wordCount = trimmed.split(/\s+/).length;

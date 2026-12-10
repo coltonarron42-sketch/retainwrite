@@ -2,9 +2,22 @@ import { describe, expect, it } from "vitest";
 import { BIGGEST_OPPORTUNITY_WHY } from "@/lib/pau-grade/criterion-assessment";
 import { detectMechanicsIssue, mechanicsNoteFromDraftTexts } from "@/lib/pau-grade/mechanics-draft-note";
 
-describe("QA #376 — comma splice and fragment precision", () => {
+describe("QA #376 — comma splice precision (no fragment detector)", () => {
   const nonrestrictiveRelative =
     "Fewer cars also means cleaner air, which matters for kids who walk home from school past busy roads.";
+
+  const bikeLaneSplice =
+    "Many drivers in my city complain that bike lanes take away parking, the city should listen to cyclists too.";
+
+  const cleanMustNotFlag = [
+    nonrestrictiveRelative,
+    "Which of these options is best for students?",
+    "Who can argue with that?",
+    "Whose idea was this?",
+    "When in doubt, ask a teacher.",
+    "Thanks for reading my essay.",
+    "Good luck on your test tomorrow!",
+  ];
 
   it("does not flag nonrestrictive relative clauses after a comma (issue acceptance)", () => {
     expect(detectMechanicsIssue(nonrestrictiveRelative)).toBeNull();
@@ -17,15 +30,19 @@ describe("QA #376 — comma splice and fragment precision", () => {
     ).not.toMatch(/comma splice/i);
   });
 
-  it("flags true comma splices and fragments QA called out", () => {
+  it("does not flag clean questions, greetings, or subordinate-led sentences", () => {
+    for (const sentence of cleanMustNotFlag) {
+      expect(detectMechanicsIssue(sentence), sentence).toBeNull();
+    }
+    expect(mechanicsNoteFromDraftTexts({ body1: "Thanks for reading my essay." }, { scorePercent: 60 })).not.toContain(
+      "Thanks for reading",
+    );
+  });
+
+  it("flags the bike-lane splice regression and other true splices", () => {
+    expect(detectMechanicsIssue(bikeLaneSplice)).toMatch(/comma splice/i);
     expect(detectMechanicsIssue("I went to the store, I bought some milk.")).toMatch(/comma splice/i);
-    expect(detectMechanicsIssue("Which matters for kids who walk home past busy roads.")).toMatch(
-      /dependent clause standing alone/i,
-    );
-    expect(detectMechanicsIssue("Walking home from school past busy roads every afternoon.")).toMatch(
-      /fragment with no finite verb/i,
-    );
-    expect(detectMechanicsIssue("just do it.")).toMatch(/too informal/i);
+    expect(detectMechanicsIssue("She loves pizza, he prefers pasta.")).toMatch(/comma splice/i);
   });
 
   it("P3: biggest-opportunity Why copy avoids closest-to-the-bar wording", () => {
