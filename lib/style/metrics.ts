@@ -76,7 +76,7 @@ export function countSyllables(word: string): number {
   return Math.max(1, groups?.length ?? 1);
 }
 
-function tokenizeWords(text: string): string[] {
+export function tokenizeWords(text: string): string[] {
   return text
     .toLowerCase()
     .match(/[a-z']+/g)

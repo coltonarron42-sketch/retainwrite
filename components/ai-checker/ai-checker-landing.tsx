@@ -54,7 +54,7 @@ const SIGNALS = [
   "Stock phrases",
 ] as const;
 
-export function AiCheckerLanding() {
+export function AiCheckerLanding({ emailReportEnabled = false }: { emailReportEnabled?: boolean }) {
   const draftId = useId();
   const rubricId = useId();
   const [draft, setDraft] = useState("");
@@ -371,6 +371,7 @@ export function AiCheckerLanding() {
                 rubricGradeNotice={gradeResult.rubricGradeNotice}
                 pdfBase64={gradeResult.pdfBase64}
                 docxBase64={gradeResult.docxBase64}
+                emailReportEnabled={emailReportEnabled}
                 onDownloadPdf={() =>
                   downloadBase64File(gradeResult.pdfBase64!, "pau-estimated-grade.pdf", "application/pdf")
                 }

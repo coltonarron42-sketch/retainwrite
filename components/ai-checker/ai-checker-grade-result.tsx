@@ -11,6 +11,8 @@ import {
   AI_CHECKER_PAU_PANEL_BODY,
   AI_CHECKER_PAU_PANEL_HEADLINE,
 } from "@/lib/ai-checker/copy";
+import { AiCheckerEmailReport } from "@/components/ai-checker/ai-checker-email-report";
+import { AiCheckerWritingSignalsPanel } from "@/components/ai-checker/ai-checker-writing-signals-panel";
 import { buildAiCheckerNextThreeSteps } from "@/lib/ai-checker/next-three-steps";
 import { writeAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -22,6 +24,7 @@ type Props = {
   rubricGradeNotice?: string;
   pdfBase64: string;
   docxBase64: string;
+  emailReportEnabled: boolean;
   onDownloadPdf: () => void;
   onDownloadDocx: () => void;
 };
@@ -36,6 +39,8 @@ export function AiCheckerGradeResult({
   rubricText,
   snapshot,
   rubricGradeNotice,
+  pdfBase64,
+  emailReportEnabled,
   onDownloadPdf,
   onDownloadDocx,
 }: Props) {
@@ -68,6 +73,8 @@ export function AiCheckerGradeResult({
         criteriaExpandedByDefault
         showAssignmentRubricDisclaimer={Boolean(rubricText.trim())}
       />
+
+      <AiCheckerWritingSignalsPanel draftText={draftText} />
 
       {snapshot.reasoning ? (
         <p className="text-sm leading-relaxed text-[#c5cdd9]" data-ai-checker-reasoning>
@@ -144,6 +151,13 @@ export function AiCheckerGradeResult({
             Download Word
           </button>
         </div>
+        <AiCheckerEmailReport
+          emailReportEnabled={emailReportEnabled}
+          draftText={draftText}
+          snapshot={snapshot}
+          pdfBase64={pdfBase64}
+          rubricGradeNotice={rubricGradeNotice}
+        />
       </div>
     </div>
   );
