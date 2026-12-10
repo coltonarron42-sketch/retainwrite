@@ -12,7 +12,7 @@ import {
 import { SentenceManuscriptSlip } from "@/components/stages/chat/sentence-manuscript-slip";
 import type { RealtimeCall } from "@/components/stages/loop/realtime-voice";
 import type { VoiceThreadLine } from "@/lib/voice/drafting-voice-transcript";
-import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
+import { PauGradeInChat, type PauGradeImproveBridge } from "@/components/stages/chat/pau-grade-in-chat";
 import { MainChatVoiceWaveButton, VoiceCallOverlay } from "@/components/stages/chat/voice-call-overlay";
 
 export function DraftingMainChat({
@@ -43,6 +43,7 @@ export function DraftingMainChat({
   flowCheckSentence,
   showPauGrade,
   draftRevision,
+  pauGradeImproveBridge,
 }: {
   paperId: string;
   sectionTitle: string;
@@ -75,6 +76,7 @@ export function DraftingMainChat({
   showPauGrade?: boolean;
   /** Bumps after each saved sentence to refresh server-side outOfDate on GET. */
   draftRevision?: number;
+  pauGradeImproveBridge?: PauGradeImproveBridge | null;
 }) {
   const call = voiceCall ?? null;
   return (
@@ -121,7 +123,12 @@ export function DraftingMainChat({
           <PauPauGroup bubbles={[currentPrompt]} headingId={labelledBy} headingIndex={0} currentQuestion live />
         ) : null}
         {showPauGrade ? (
-          <PauGradeInChat paperId={paperId} enabled={showPauGrade} draftRevision={draftRevision} />
+          <PauGradeInChat
+            paperId={paperId}
+            enabled={showPauGrade}
+            draftRevision={draftRevision}
+            improveBridge={pauGradeImproveBridge}
+          />
         ) : null}
       </MainChatThread>
       <ComposerDock>
