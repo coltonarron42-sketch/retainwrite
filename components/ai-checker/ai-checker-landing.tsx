@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useId, useMemo, useState } from "react";
+import { AI_CHECKER_RUBRIC_EMPTY_WARNING } from "@/lib/ai-checker/copy";
 import { AI_CHECKER_FAQ } from "@/lib/ai-checker/faq";
 import { extractDraftFile, extractRubricFile } from "@/lib/ai-checker/draft-extract";
 import {
@@ -10,7 +11,6 @@ import {
   AI_CHECKER_MIN_WORDS,
   aiCheckerLimitMessage,
   validateAiCheckerDraft,
-  validateAiCheckerRubric,
 } from "@/lib/ai-checker/limits";
 import { wordCount } from "@/lib/utils";
 
@@ -98,11 +98,6 @@ export function AiCheckerLanding() {
     setSubmitError(null);
     setDraftError(null);
     setRubricError(null);
-    const rubricCheck = validateAiCheckerRubric(rubric);
-    if (!rubricCheck.ok) {
-      setRubricError(aiCheckerLimitMessage(rubricCheck.issue));
-      return;
-    }
     const draftCheck = validateAiCheckerDraft(draft);
     if (!draftCheck.ok) {
       setDraftError(aiCheckerLimitMessage(draftCheck.issue));
@@ -131,10 +126,8 @@ export function AiCheckerLanding() {
     }
   }, [draft, rubric]);
 
-  const canSubmit =
-    busy === null &&
-    validateAiCheckerRubric(rubric).ok &&
-    validateAiCheckerDraft(draft).ok;
+  const rubricMissing = !rubric.trim();
+  const canSubmit = busy === null && validateAiCheckerDraft(draft).ok;
 
   return (
     <div className="min-h-screen bg-[#0c1018] font-ds-sans text-[#e9e4da]" data-ai-checker-landing>
@@ -250,13 +243,12 @@ export function AiCheckerLanding() {
 
             <div className="mt-8 border-t border-[#2f384c] pt-6">
               <label className="text-sm font-semibold text-[#e9e4da]" htmlFor={rubricId}>
-                Assignment rubric or grading criteria <span className="text-[#f0a89a]">(required)</span>
+                Assignment rubric or grading criteria <span className="text-[#9aa6ba]">(optional)</span>
               </label>
               <p className="mt-1 text-xs text-[#8f9aad]">Paste or upload how your professor will grade this paper.</p>
               <textarea
                 id={rubricId}
                 data-ai-checker-rubric
-                required
                 className="mt-3 min-h-28 w-full resize-y rounded-xl border border-[#3d465c] bg-[#0f141f] px-3 py-3 text-[15px] leading-relaxed text-[#f2eee6] placeholder:text-[#6d788e] focus:border-[#c9a227] focus:outline-none focus:ring-2 focus:ring-[#c9a227]/30"
                 value={rubric}
                 onChange={(event) => {
@@ -280,6 +272,16 @@ export function AiCheckerLanding() {
                 </p>
               ) : null}
             </div>
+
+            {rubricMissing ? (
+              <div
+                className="mt-6 rounded-2xl border-2 border-[#e8b84a]/70 bg-[#2a2418] px-4 py-4 text-base font-semibold leading-snug text-[#ffe9b8] shadow-[0_0_24px_rgba(232,184,74,0.15)]"
+                data-ai-checker-rubric-warning
+                role="status"
+              >
+                {AI_CHECKER_RUBRIC_EMPTY_WARNING}
+              </div>
+            ) : null}
 
             <button
               type="button"

@@ -1,4 +1,4 @@
-/** FAQ copy from ai-checker-landing-copy.md (question 7 uses Colton-approved 30-day link wording). */
+/** FAQ copy from ai-checker-landing-copy.md and retainwrite-ai-checker-spec.md section 16. */
 export const AI_CHECKER_FAQ = [
   {
     question: "Can this tell me whether my paper will be flagged as AI?",
@@ -33,6 +33,6 @@ export const AI_CHECKER_FAQ = [
   {
     question: "What happens to the draft I paste?",
     answer:
-      "Drafts aren't stored unless you are signed in and opt in. We never use drafts for training. You can check a draft with no account. If you enter your email for the full report, we keep the scores and the short quoted lines in a private link for 30 days so you can reopen it, then we delete them. We do not keep the full text unless you have an account and ask us to save it. You must be 13 or older to use the tool.",
+      "Drafts aren't stored unless you are signed in and opt in. We never use drafts for training. We analyze your draft in memory to build your report, then discard it. We keep only anonymous numbers, like word count and signal scores, to keep the tool honest and fair. If you enter your email, we email you a copy of your full report; we don't keep the quoted lines on our servers. If you have an account, you can choose to save a report (and, separately, your draft) and delete it anytime. You must be 13 or older to use the tool.",
   },
 ] as const;

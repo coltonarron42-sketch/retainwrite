@@ -35,6 +35,7 @@ describe("AI checker PR1 limits", () => {
   it("accepts drafts within word and character bounds", () => {
     expect(validateAiCheckerDraft(sampleDraft).ok).toBe(true);
     expect(validateAiCheckerRubric("Grade on thesis and evidence.").ok).toBe(true);
+    expect(validateAiCheckerRubric("").ok).toBe(false);
   });
 
   it("rejects drafts that are too short, too long, or over the character cap", () => {
@@ -50,6 +51,8 @@ describe("AI checker PR1 limits", () => {
     expect(ok.ok).toBe(true);
     const short = validateAiCheckerSubmitBody({ draftText: "hi", rubricText: "Rubric" });
     expect(short.ok).toBe(false);
+    const noRubric = validateAiCheckerSubmitBody({ draftText: sampleDraft, rubricText: "" });
+    expect(noRubric.ok).toBe(true);
   });
 });
 
@@ -132,11 +135,24 @@ describe("AI checker submit stub", () => {
 });
 
 describe("AI checker marketing guardrails", () => {
-  it("ships FAQ 7 with the 30-day private link answer", () => {
+  it("ships FAQ 7 with in-memory-only privacy wording", () => {
     const q7 = AI_CHECKER_FAQ[6];
     expect(q7.question).toMatch(/draft I paste/i);
-    expect(q7.answer).toMatch(/30 days/);
-    expect(q7.answer).not.toMatch(/PENDING/i);
+    expect(q7.answer).toMatch(/analyze your draft in memory/i);
+    expect(q7.answer).toMatch(/we don't keep the quoted lines on our servers/i);
+    expect(q7.answer).not.toMatch(/30[- ]day/i);
+  });
+
+  it("keeps 30-day link copy off the ai-checker page sources", () => {
+    const roots = ["components/ai-checker", "lib/ai-checker", "app/(marketing)/ai-checker", "app/api/ai-checker"];
+    const hits: string[] = [];
+    for (const root of roots) {
+      for (const file of walk(root)) {
+        const text = readFileSync(file, "utf8");
+        if (/30[- ]days?/i.test(text)) hits.push(file);
+      }
+    }
+    expect(hits).toEqual([]);
   });
 
   it("avoids banned detector-evasion phrases in checker sources", () => {
@@ -155,5 +171,12 @@ describe("AI checker marketing guardrails", () => {
   it("uses the discard-file helper copy verbatim", () => {
     const landing = readFileSync("components/ai-checker/ai-checker-landing.tsx", "utf8");
     expect(landing).toContain("We read the text, then discard the file.");
+  });
+
+  it("does not promote the Pau grade upsell lines reserved for PR 3", () => {
+    const landing = readFileSync("components/ai-checker/ai-checker-landing.tsx", "utf8");
+    expect(landing).not.toMatch(/Want an estimated grade before you turn it in/i);
+    expect(landing).not.toMatch(/Get Professor Pau's Grade/i);
+    expect(landing).not.toMatch(/Opens in your free RetainWrite account/i);
   });
 });
