@@ -27,6 +27,27 @@ function averageScore(rows: PauGradeSectionResult[], keys: string[]): number {
   return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
 }
 
+export function normalizeCriterionLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** When works and missing collapse to the same line (common after regrade), use a gap note or omit. */
+export function criterionMissingAfterDedupe(
+  works: string,
+  missing: string,
+  scorePercent: number,
+): string {
+  if (normalizeCriterionLine(works) !== normalizeCriterionLine(missing)) return missing;
+  if (scorePercent >= 85) return "";
+  if (scorePercent >= 70) {
+    return "Add clearer evidence and specificity in your own words to close the remaining gap.";
+  }
+  if (scorePercent >= 50) {
+    return "Build out this criterion with more complete draft material in your own words.";
+  }
+  return "This criterion still needs substantive draft text before it can meet the bar.";
+}
+
 function summarizeWorks(rows: PauGradeSectionResult[], keys: string[]): string {
   const keySet = new Set(keys);
   const notes = rows
@@ -135,7 +156,8 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
       const keys = sectionKeysForCriterion(index, rubricRows.length, confirmedKeys);
       const scorePercent = averageScore(input.sectionResults, keys);
       const works = summarizeWorks(input.sectionResults, keys);
-      const missing = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
+      const missingRaw = summarizeMissing(input.sectionResults, keys, input.openSectionTitles);
+      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
       return {
         name: row.name,
         weight: weights[index] ?? 1,
@@ -143,7 +165,7 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         works,
         missing,
         where: summarizeWhere(sectionMeta, keys),
-        why: summarizeWhy(scorePercent, works, missing),
+        why: summarizeWhy(scorePercent, works, missing || missingRaw),
         sectionKeys: keys,
       };
     });
@@ -152,7 +174,8 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
     if (!namesToRescore || namesToRescore.has(goalName) || !priorByName.has(goalName)) {
       const scorePercent = averageScore(input.sectionResults, confirmedKeys);
       const works = summarizeWorks(input.sectionResults, confirmedKeys);
-      const missing = summarizeMissing(input.sectionResults, confirmedKeys, input.openSectionTitles);
+      const missingRaw = summarizeMissing(input.sectionResults, confirmedKeys, input.openSectionTitles);
+      const missing = criterionMissingAfterDedupe(works, missingRaw, scorePercent);
       built = [
         {
           name: goalName,
@@ -161,7 +184,7 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
           works,
           missing,
           where: summarizeWhere(sectionMeta, confirmedKeys),
-          why: summarizeWhy(scorePercent, works, missing),
+          why: summarizeWhy(scorePercent, works, missing || missingRaw),
           sectionKeys: [...confirmedKeys],
         },
       ];

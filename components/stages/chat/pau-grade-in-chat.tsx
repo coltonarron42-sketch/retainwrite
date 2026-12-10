@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { PauGradeReportCard } from "@/components/stages/chat/pau-grade-report-card";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -13,6 +13,10 @@ type GradeResponse = {
   unchanged?: boolean;
   unchangedMessage?: string;
 };
+
+export function scrollPauGradeBlockIntoView(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
 
 export function PauGradeInChat({
   paperId,
@@ -29,6 +33,8 @@ export function PauGradeInChat({
   const [outOfDate, setOutOfDate] = useState(false);
   const [grading, setGrading] = useState(false);
   const [unchangedOffer, setUnchangedOffer] = useState(false);
+  const storedCardRef = useRef<HTMLDivElement>(null);
+  const unchangedOfferRef = useRef<HTMLDivElement>(null);
 
   const loadLatest = useCallback(async () => {
     if (!enabled) return;
@@ -57,6 +63,18 @@ export function PauGradeInChat({
     if (!enabled || draftRevision == null || draftRevision === 0) return;
     void loadLatest();
   }, [draftRevision, enabled, loadLatest]);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(storedCardRef.current));
+    return () => window.cancelAnimationFrame(id);
+  }, [snapshot]);
+
+  useEffect(() => {
+    if (!unchangedOffer) return;
+    const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(unchangedOfferRef.current));
+    return () => window.cancelAnimationFrame(id);
+  }, [unchangedOffer]);
 
   async function runGrade(force?: boolean) {
     setGrading(true);
@@ -105,13 +123,14 @@ export function PauGradeInChat({
         </div>
       ) : null}
       {hasGrade && snapshot ? (
-        <div className="mt-4 space-y-2" data-pau-grade-stored-card>
+        <div ref={storedCardRef} className="mt-4 space-y-2" data-pau-grade-stored-card>
           <PauPauGroup bubbles={["Here is your estimated grade from the rubric on your assignment sheet."]} />
           <PauGradeReportCard
             snapshot={snapshot}
             outOfDate={outOfDate}
             grading={grading}
             unchangedOffer={unchangedOffer}
+            unchangedOfferRef={unchangedOfferRef}
             onRegrade={() => void runGrade()}
             onContinueAnyway={() => void runGrade(true)}
             onDismissUnchanged={() => setUnchangedOffer(false)}

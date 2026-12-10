@@ -1258,7 +1258,7 @@ export function DraftingStage({
               </div>
             </div>
           ) : null}
-          {mainChatV3 && !suppressPrompts ? (
+          {mainChatV3 ? (
             <DraftingMainChat
               paperId={paperId}
               sectionTitle={current.title}
@@ -1266,8 +1266,8 @@ export function DraftingStage({
               progressTotal={plan.length}
               assignmentTitle={assignmentTitle}
               assignmentSubtitle={assignmentSubtitle}
-              priorPauLines={priorPauLines}
-              currentPrompt={currentPauPrompt}
+              priorPauLines={suppressPrompts ? [] : priorPauLines}
+              currentPrompt={suppressPrompts ? "" : currentPauPrompt}
               savedSentences={savedSectionSentences}
               voiceArchive={voiceArchive}
               rtMode={rtMode}
