@@ -108,6 +108,29 @@ const PRONOUNS = new Set([
 ]);
 
 const DETERMINERS = new Set(["the", "a", "an", "my", "our", "their", "his", "her", "its", "your"]);
+const QUANTIFIER_DETERMINERS = new Set(["many", "several", "few", "some", "most", "each", "every"]);
+const LEADING_ADJECTIVE_OPENERS = new Set([
+  "tired",
+  "hungry",
+  "excited",
+  "proud",
+  "happy",
+  "sad",
+  "angry",
+  "worried",
+  "pleased",
+  "thrilled",
+  "relieved",
+  "surprised",
+  "lonely",
+  "afraid",
+  "ready",
+  "willing",
+  "able",
+  "unable",
+  "concerned",
+  "determined",
+]);
 
 const AUXILIARIES = new Set([
   "is",
@@ -405,17 +428,70 @@ function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
   return false;
 }
 
+function isQuoteChar(char: string | undefined): boolean {
+  return char === '"' || char === "\u201c" || char === "\u201d";
+}
+
+/** Comma indices that are not inside dialogue quotes or flush against a quote mark. */
+function commaBoundariesOutsideQuotes(text: string): number[] {
+  const indices: number[] = [];
+  let inQuote = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (isQuoteChar(ch)) {
+      inQuote = !inQuote;
+      continue;
+    }
+    if (ch !== "," || inQuote) continue;
+    if (isQuoteChar(text[i - 1]) || isQuoteChar(text[i + 1])) continue;
+    if (/^\s*["\u201c]/.test(text.slice(i + 1))) continue;
+    indices.push(i);
+  }
+  return indices;
+}
+
+function indexOfExplicitSubject(words: string[]): number {
+  for (let i = 0; i < words.length; i++) {
+    const token = wordToken(words[i] ?? "");
+    if (PRONOUNS.has(token)) return i;
+    if (DETERMINERS.has(token) && words[i + 1]) return i;
+    if (QUANTIFIER_DETERMINERS.has(token) && words[i + 1]) return i;
+    if (i === 0 && /^[A-Z][a-zA-Z]+$/.test(words[i] ?? "")) {
+      if (LEADING_ADJECTIVE_OPENERS.has(token)) continue;
+      if (wordToken(words[1] ?? "") === "and") continue;
+      return i;
+    }
+  }
+  return -1;
+}
+
+function leftClauseHasExplicitSubjectWithFiniteVerb(left: string): boolean {
+  const words = left.trim().replace(/[.!?]+$/, "").split(/\s+/).filter(Boolean);
+  if (words.length < 2) return false;
+  const subjectIdx = indexOfExplicitSubject(words);
+  if (subjectIdx < 0) return false;
+  const subjectToken = wordToken(words[subjectIdx] ?? "");
+  let verbStart = subjectIdx + 1;
+  if (DETERMINERS.has(subjectToken) || QUANTIFIER_DETERMINERS.has(subjectToken)) {
+    verbStart = subjectIdx + 2;
+  }
+  const slice = words.slice(subjectIdx);
+  return clauseHasFiniteVerbNearStart(slice, verbStart - subjectIdx);
+}
+
 function commaSplice(sentence: string): boolean {
   const trimmed = sentence.replace(/\s+/g, " ").trim();
   if (startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
-  const parts = trimmed.split(",");
-  if (parts.length < 2) return false;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const left = parts.slice(0, i + 1).join(",").trim();
-    const right = parts.slice(i + 1).join(",").trim();
+  const boundaries = commaBoundariesOutsideQuotes(trimmed);
+  if (!boundaries.length) return false;
+  for (const index of boundaries) {
+    const left = trimmed.slice(0, index).trim();
+    const right = trimmed.slice(index + 1).trim();
     if (startsWithIntro(left) || startsWithSubordinate(left)) continue;
     if (startsWithRelativeSubordinateOrParticipleAfterComma(right)) continue;
-    if (hasFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) return true;
+    if (leftClauseHasExplicitSubjectWithFiniteVerb(left) && shortClauseHasSubjectAndFiniteVerb(right)) {
+      return true;
+    }
   }
   return false;
 }

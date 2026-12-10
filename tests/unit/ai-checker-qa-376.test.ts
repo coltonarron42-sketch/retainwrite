@@ -17,6 +17,10 @@ describe("QA #376 — comma splice precision (no fragment detector)", () => {
     "When in doubt, ask a teacher.",
     "Thanks for reading my essay.",
     "Good luck on your test tomorrow!",
+    "Tired and hungry, the players walked slowly off the field.",
+    "Tired and hungry, we went home to eat dinner.",
+    "Excited and proud, she showed her medal to the class.",
+    'She said, "Bike lanes are safe," and the council agreed.',
   ];
 
   it("does not flag nonrestrictive relative clauses after a comma (issue acceptance)", () => {
