@@ -20,6 +20,7 @@ import {
 } from "@/components/skeleton/skeleton-hand-edit";
 import { sectionContentKey } from "@/lib/papers/draft-box";
 import { persistField } from "@/lib/papers/persist";
+import { publishSkeletonPauHandoff } from "@/lib/skeleton/pau-handoff";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
 
@@ -131,6 +132,26 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   const sections = resolved.sections;
   const waiting = resolved.waiting;
 
+  useEffect(() => {
+    if (demoMode || typeof window === "undefined") return;
+    const key = new URLSearchParams(window.location.search).get("skeletonSection")?.trim();
+    if (key) show();
+  }, [demoMode, show]);
+
+  useEffect(() => {
+    if (!open || demoMode || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const key = params.get("skeletonSection")?.trim();
+    if (!key) return;
+    const match = sections.find((s) => s.sectionKey === key && s.completed);
+    if (!match) return;
+    setHandMode(null);
+    setReading(match);
+    params.delete("skeletonSection");
+    const next = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
+  }, [open, sections, demoMode]);
+
   const openSection = (s: PaperSection) => {
     if (!s.completed || !s.sectionKey || paperStage < 2) return;
     setHandMode(null);
@@ -162,6 +183,22 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
         prose={readingProse}
         mode={handMode}
         onBack={() => setHandMode(null)}
+        onEditWithPau={({ sentenceIndex, sentenceText, composerSeed }) => {
+          const sectionKey = reading.sectionKey;
+          if (!sectionKey) return;
+          publishSkeletonPauHandoff({
+            paperId,
+            sectionKey,
+            sectionTitle: reading.title,
+            sentenceIndex,
+            sentenceText,
+            sectionProse: readingProse,
+            composerSeed,
+          });
+          setHandMode(null);
+          setReading(null);
+          close();
+        }}
         onSaved={(snapshot, nextProse) => {
           setDrafts((prev) => ({ ...prev, [snapshot.sectionKey]: nextProse }));
           setUndo(snapshot);

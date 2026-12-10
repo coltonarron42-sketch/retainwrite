@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExportActions } from "@/components/papers/export-actions";
-import { editSectionHref, SectionRead } from "@/components/papers/section-read";
+import { SectionRead } from "@/components/papers/section-read";
+import { skeletonHandSectionHref } from "@/lib/skeleton/pau-handoff";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
@@ -147,7 +148,10 @@ function SkeletonPage({
             <SectionRead
               title={open.title}
               text={openText}
-              editHref={editSectionHref(paperId, open.sectionKey ?? open.id)}
+              onEditSection={() => {
+                const key = open.sectionKey ?? open.id;
+                window.location.href = skeletonHandSectionHref(paperId, key, stage);
+              }}
               onBack={() => setOpenId(null)}
             />
           </div>

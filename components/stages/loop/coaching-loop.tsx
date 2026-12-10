@@ -124,6 +124,8 @@ import { openMyPapers } from "@/lib/stages/open-papers";
 import { startRoadmapRevise } from "@/lib/stages/roadmap-revise";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
+import { useSkeletonPauHandoff } from "@/lib/skeleton/pau-handoff";
+import { SkeletonPauHandoffChat } from "@/components/stages/loop/skeleton-pau-handoff-chat";
 import {
   afterMirror,
   afterProbe,
@@ -2126,9 +2128,14 @@ export function CoachingLoop({
   }).length;
   const namesAreSaved = session.sections.length > 0 && Boolean(session.roadmapConfirmed);
   const stanceReady = sheetNamedCount > 0 || namesAreSaved;
+  const pauHandoff = useSkeletonPauHandoff(paperId);
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
+      {pauHandoff ? (
+        <SkeletonPauHandoffChat paperId={paperId} stage={stage} handoff={pauHandoff} />
+      ) : (
+        <>
       {openingPapers ? (
         <p className="mb-4 text-sm font-medium text-rw-ink" role="status" data-opening-papers>
           Opening My Papers
@@ -2539,6 +2546,8 @@ export function CoachingLoop({
           ))}
         </div>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

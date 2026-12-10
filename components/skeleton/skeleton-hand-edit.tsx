@@ -6,9 +6,6 @@ import { sectionContentKey } from "@/lib/papers/draft-box";
 import { persistField } from "@/lib/papers/persist";
 import { savedSectionText } from "@/lib/papers/student-paper";
 
-/** Chunk 2+; hidden for hand-edit chunk 1. */
-const SHOW_EDIT_WITH_PAU = false;
-
 export type SkeletonHandMode =
   | { kind: "edit"; sentenceIndex: number }
   | { kind: "add"; insertAt: number };
@@ -97,6 +94,7 @@ export function SkeletonHandEditPane({
   mode,
   onSaved,
   onBack,
+  onEditWithPau,
 }: {
   paperId: string;
   sectionTitle: string;
@@ -105,6 +103,7 @@ export function SkeletonHandEditPane({
   mode: SkeletonHandMode;
   onSaved: (snapshot: SkeletonUndoSnapshot, nextProse: string) => void;
   onBack: () => void;
+  onEditWithPau?: (payload: { sentenceIndex: number; sentenceText: string; composerSeed: string }) => void;
 }) {
   const sentences = sectionSentenceList(prose);
   const inputId = useId();
@@ -178,12 +177,41 @@ export function SkeletonHandEditPane({
       <div className="mt-4 rounded-[12px] border border-ds-sage/50 bg-white px-4 py-4 shadow-ds-card md:px-5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ds-muted">{sectionTitle}</p>
-          <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ds-sage-ink" data-skeleton-corner-label>
-            {corner}
+          <span className="flex items-center gap-2">
+            {mode.kind === "edit" && onEditWithPau ? (
+              <button
+                type="button"
+                className="hidden rounded-full border border-ds-sage px-2 py-1 text-[12px] font-semibold text-ds-sage-ink md:inline-flex"
+                data-edit-with-pau
+                onClick={() =>
+                  onEditWithPau({
+                    sentenceIndex: mode.sentenceIndex,
+                    sentenceText: sentences[mode.sentenceIndex] ?? "",
+                    composerSeed: draft,
+                  })
+                }
+              >
+                Edit with Pau
+              </button>
+            ) : null}
+            <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-ds-sage-ink" data-skeleton-corner-label>
+              {corner}
+            </span>
           </span>
         </div>
-        {SHOW_EDIT_WITH_PAU ? (
-          <button type="button" className="mt-3 hidden w-full rounded-full border border-ds-sage px-3 py-2 text-sm font-semibold text-ds-sage-ink" data-edit-with-pau>
+        {mode.kind === "edit" && onEditWithPau ? (
+          <button
+            type="button"
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-ds-sage px-3 py-2 text-sm font-semibold text-ds-sage-ink md:hidden"
+            data-edit-with-pau
+            onClick={() =>
+              onEditWithPau({
+                sentenceIndex: mode.sentenceIndex,
+                sentenceText: sentences[mode.sentenceIndex] ?? "",
+                composerSeed: draft,
+              })
+            }
+          >
             Edit with Pau
           </button>
         ) : null}
@@ -215,7 +243,7 @@ export function SkeletonHandEditPane({
             disabled={!draft.trim() || saving}
             onClick={() => void save()}
           >
-            Save
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
         {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}

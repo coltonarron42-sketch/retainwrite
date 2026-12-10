@@ -34,7 +34,7 @@ afterEach(() => {
 
 const PROSE = "First sentence here. Second sentence follows.";
 
-function renderEdit(mode: SkeletonHandMode, onSaved = vi.fn(), onBack = vi.fn()) {
+function renderEdit(mode: SkeletonHandMode, onSaved = vi.fn(), onBack = vi.fn(), onEditWithPau = vi.fn()) {
   act(() => {
     root.render(
       createElement(SkeletonHandEditPane, {
@@ -45,18 +45,44 @@ function renderEdit(mode: SkeletonHandMode, onSaved = vi.fn(), onBack = vi.fn())
         mode,
         onSaved,
         onBack,
+        onEditWithPau,
       }),
     );
   });
 }
 
 describe("Skeleton hand edit pane", () => {
-  it("has no mic, waveform, or Edit with Pau affordance", () => {
+  it("has no mic or waveform, and shows Edit with Pau", () => {
     renderEdit({ kind: "edit", sentenceIndex: 0 });
     const pane = document.querySelector("[data-skeleton-hand-edit]")!;
-    expect(pane.querySelector('[data-edit-with-pau]')).toBeNull();
+    expect(pane.querySelector('[data-edit-with-pau]')).toBeTruthy();
     expect(pane.querySelector('[aria-label*="microphone" i], [data-mic], button[title*="mic" i]')).toBeNull();
     expect(pane.textContent).not.toMatch(/waveform|flow check|spelling/i);
+  });
+
+  it("shows Saving… while persist is in flight", async () => {
+    let resolve: (v: boolean) => void = () => {};
+    vi.mocked(persistField).mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    renderEdit({ kind: "edit", sentenceIndex: 0 });
+    const input = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
+      setter.call(input, "Revised first.");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.click();
+    });
+    expect(document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.textContent).toMatch(/Saving/);
+    await act(async () => {
+      resolve(true);
+      await Promise.resolve();
+    });
   });
 
   it("disables Save while the box is empty", () => {
