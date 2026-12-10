@@ -33,10 +33,12 @@ describe("hand-graded render version (#351)", () => {
     ).toBe(true);
   });
 
-  it("reports only one PDF ready line in chat markup", () => {
+  it("mounts HandGradedExportActions only once in chat source", () => {
     const report = readFileSync("components/stages/chat/pau-grade-report-card.tsx", "utf8");
     const inchat = readFileSync("components/stages/chat/pau-grade-in-chat.tsx", "utf8");
+    const improve = readFileSync("components/stages/chat/pau-grade-improve-walk.tsx", "utf8");
     expect(report).not.toContain("data-pau-grade-pdf-ready");
-    expect(inchat).toContain("HandGradedExportActions");
+    expect((inchat.match(/<HandGradedExportActions/g) ?? []).length).toBe(1);
+    expect(improve).not.toContain("HandGradedExportActions");
   });
 });

@@ -2,7 +2,6 @@
 
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { ExportActions } from "@/components/papers/export-actions";
-import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { PauGradeImproveStop } from "@/lib/pau-grade/improve-walk-stops";
 
@@ -49,7 +48,6 @@ export function PauGradeImproveOffer({
       </div>
       <div className="mt-3" data-pau-grade-improve-export-actions>
         <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
-        <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
       </div>
     </div>
   );
@@ -99,7 +97,6 @@ export function PauGradeImproveStopPanel({
       </p>
       <div data-pau-grade-improve-export-strip>
         <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
-        <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
       </div>
       <div className="flex flex-wrap gap-2">
         <button

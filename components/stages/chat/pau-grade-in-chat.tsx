@@ -292,9 +292,6 @@ export function PauGradeInChat({
           {showExportOffer && !walking && !endPrompt ? (
             <div className="mt-3" data-pau-grade-export-only style={composerDockClearanceStyle()}>
               <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
-              <div className="mt-3" data-pau-grade-hand-export>
-                <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
-              </div>
             </div>
           ) : null}
           {walking && currentStop && walkProgress ? (
