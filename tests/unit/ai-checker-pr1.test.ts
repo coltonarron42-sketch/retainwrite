@@ -4,7 +4,12 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { findAiCheckerBannedPhrase } from "@/lib/ai-checker/banned-phrases";
-import { extractDocxText, extractPdfTextClient } from "@/lib/ai-checker/draft-extract";
+import {
+  extractDocxText,
+  extractPdfTextClient,
+  joinPdfLinesPreservingParagraphs,
+} from "@/lib/ai-checker/draft-extract";
+import { fetchGoogleDocExport, GoogleDocFetchRedirectError } from "@/lib/ai-checker/google-docs-fetch";
 import { AI_CHECKER_FAQ } from "@/lib/ai-checker/faq";
 import { googleDocTextExportUrl, parseGoogleDocId } from "@/lib/ai-checker/google-docs";
 import {
@@ -70,6 +75,15 @@ describe("AI checker PR1 extraction", () => {
     expect(text).toMatch(/First paragraph\.\n+Second paragraph\./);
   });
 
+  it("inserts blank lines between PDF paragraphs when the vertical gap is large", () => {
+    const text = joinPdfLinesPreservingParagraphs([
+      { text: "First paragraph line.", y: 200, lineHeight: 12 },
+      { text: "Same paragraph, next line.", y: 188, lineHeight: 12 },
+      { text: "Second paragraph.", y: 140, lineHeight: 12 },
+    ]);
+    expect(text).toMatch(/First paragraph line\.\nSame paragraph, next line\.\n\nSecond paragraph\./);
+  });
+
   it("keeps line-oriented pdf text from the browser extractor", async () => {
     const fixture = readFileSync("tests/fixtures/pau-grade-hand-graded/sample-red-ink.pdf");
     const text = await extractPdfTextClient(new Uint8Array(fixture));
@@ -84,6 +98,24 @@ describe("AI checker Google Docs URL rules", () => {
     expect(parseGoogleDocId(`https://docs.google.com/document/d/${id}/edit?usp=sharing`)).toBe(id);
     expect(parseGoogleDocId(`https://drive.google.com/file/d/${id}/view`)).toBeNull();
     expect(googleDocTextExportUrl(id)).toBe(`https://docs.google.com/document/d/${id}/export?format=txt`);
+  });
+
+  it("rejects export redirects to hosts outside Google Docs", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.redirect("https://evil.example/steal", 302),
+    );
+    await expect(
+      fetchGoogleDocExport(
+        new URL("https://docs.google.com/document/d/abc123/export?format=txt"),
+        { headers: { Accept: "text/plain" } },
+        fetchMock,
+      ),
+    ).rejects.toBeInstanceOf(GoogleDocFetchRedirectError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/docs\.google\.com\//),
+      expect.objectContaining({ redirect: "manual" }),
+    );
   });
 
   it("fetch route returns clear errors for bad hosts and sharing", async () => {
@@ -113,6 +145,27 @@ describe("AI checker Google Docs URL rules", () => {
     expect(blocked.status).toBe(400);
     const body = (await blocked.json()) as { error?: string };
     expect(body.error).toMatch(/link can view/i);
+    vi.unstubAllGlobals();
+  });
+
+  it("fetch route rejects redirects to an outside host", async () => {
+    const { POST } = await import("@/app/api/ai-checker/fetch-google-doc/route");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.redirect("https://evil.example/steal", 302)),
+    );
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/fetch-google-doc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: "https://docs.google.com/document/d/abc123/edit",
+        }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toMatch(/can't use/i);
     vi.unstubAllGlobals();
   });
 });

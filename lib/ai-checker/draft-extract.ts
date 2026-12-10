@@ -13,6 +13,35 @@ function decodeXmlEntities(text: string) {
     .replace(/&amp;/g, "&");
 }
 
+const PDF_PARAGRAPH_GAP_FACTOR = 1.6;
+
+type PdfTextLine = { text: string; y: number; lineHeight: number };
+
+function pdfItemY(transform: number[] | undefined): number | null {
+  if (!transform || transform.length < 6) return null;
+  return transform[5]!;
+}
+
+function pdfItemLineHeight(transform: number[] | undefined): number {
+  if (!transform?.length) return 12;
+  return Math.max(Math.abs(transform[3] ?? 0), Math.abs(transform[0] ?? 0), 1);
+}
+
+/** Join PDF lines; a large vertical gap between baselines starts a new paragraph. */
+export function joinPdfLinesPreservingParagraphs(lines: PdfTextLine[]): string {
+  if (!lines.length) return "";
+  const parts: string[] = [lines[0]!.text];
+  for (let i = 1; i < lines.length; i++) {
+    const prev = lines[i - 1]!;
+    const cur = lines[i]!;
+    const baselineGap = prev.y - cur.y;
+    const normalGap = Math.max(prev.lineHeight, cur.lineHeight, 1);
+    const separator = baselineGap > normalGap * PDF_PARAGRAPH_GAP_FACTOR ? "\n\n" : "\n";
+    parts.push(separator, cur.text);
+  }
+  return parts.join("").trim();
+}
+
 export async function extractDocxText(bytes: Uint8Array): Promise<string> {
   const { strFromU8, unzipSync } = await import("fflate");
   const files = unzipSync(bytes, { filter: (entry) => entry.name === "word/document.xml" });
@@ -57,17 +86,26 @@ export async function extractPdfTextClient(bytes: Uint8Array): Promise<string> {
     const page = await doc.getPage(n);
     const content = await page.getTextContent();
     let line = "";
-    const lines: string[] = [];
-    for (const item of content.items as { str?: string; hasEOL?: boolean }[]) {
+    let lineY = 0;
+    let lineHeight = 12;
+    const lines: PdfTextLine[] = [];
+    for (const item of content.items as { str?: string; hasEOL?: boolean; transform?: number[] }[]) {
       if (typeof item.str !== "string") continue;
+      const y = pdfItemY(item.transform);
+      const h = pdfItemLineHeight(item.transform);
+      if (!line) {
+        lineY = y ?? lineY;
+        lineHeight = h;
+      }
       line += item.str;
+      lineHeight = Math.max(lineHeight, h);
       if (item.hasEOL) {
-        lines.push(line);
+        lines.push({ text: line, y: y ?? lineY, lineHeight });
         line = "";
       }
     }
-    if (line) lines.push(line);
-    pageTexts.push(lines.join("\n").trim());
+    if (line) lines.push({ text: line, y: lineY, lineHeight });
+    pageTexts.push(joinPdfLinesPreservingParagraphs(lines));
   }
   const text = pageTexts.filter(Boolean).join("\n\n").trim();
   if (!text) {

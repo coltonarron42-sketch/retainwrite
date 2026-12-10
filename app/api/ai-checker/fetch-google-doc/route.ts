@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { fetchGoogleDocExport, GoogleDocFetchRedirectError } from "@/lib/ai-checker/google-docs-fetch";
 import { googleDocTextExportUrl, parseGoogleDocId } from "@/lib/ai-checker/google-docs";
 
 export const runtime = "nodejs";
@@ -40,11 +41,13 @@ export async function POST(request: Request) {
   }
   let response: Response;
   try {
-    response = await fetch(exportUrl.toString(), {
-      redirect: "follow",
+    response = await fetchGoogleDocExport(exportUrl, {
       headers: { Accept: "text/plain,*/*" },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof GoogleDocFetchRedirectError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     return NextResponse.json(
       { error: "We couldn't reach Google Docs. Check the link and try again." },
       { status: 502 },
