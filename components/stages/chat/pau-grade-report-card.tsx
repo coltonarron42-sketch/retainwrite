@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type RefObject } from "react";
+import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { PauGradeCriterionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
 import {
   PAU_GRADE_ESTIMATED_DISCLAIMER,
@@ -33,6 +34,7 @@ export function PauGradeReportCard({
     <article
       className="mx-auto w-full max-w-[420px] rounded-2xl border border-[#2d5a3d] bg-[#f4faf3] p-4 shadow-sm"
       data-pau-grade-report-card
+      style={composerDockClearanceStyle()}
     >
       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#2d5a3d]">Estimated grade</p>
       <div className="mt-2 flex flex-wrap items-end gap-3">
@@ -89,6 +91,7 @@ export function PauGradeReportCard({
           ref={unchangedOfferRef}
           className="mt-4 rounded-lg border border-ds-border bg-white px-3 py-3 text-sm text-ds-ink"
           data-pau-grade-unchanged
+          style={composerDockClearanceStyle()}
         >
           <p>{PAU_GRADE_UNCHANGED_MESSAGE}</p>
           <div className="mt-2 flex flex-wrap gap-2">

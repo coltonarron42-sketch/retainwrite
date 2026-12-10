@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { PauGradeReportCard } from "@/components/stages/chat/pau-grade-report-card";
+import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 type GradeResponse = {
@@ -15,7 +16,7 @@ type GradeResponse = {
 };
 
 export function scrollPauGradeBlockIntoView(node: HTMLElement | null) {
-  node?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  node?.scrollIntoView({ block: "end", behavior: "smooth" });
 }
 
 export function PauGradeInChat({
@@ -123,7 +124,12 @@ export function PauGradeInChat({
         </div>
       ) : null}
       {hasGrade && snapshot ? (
-        <div ref={storedCardRef} className="mt-4 space-y-2" data-pau-grade-stored-card>
+        <div
+          ref={storedCardRef}
+          className="mt-4 space-y-2"
+          data-pau-grade-stored-card
+          style={composerDockClearanceStyle()}
+        >
           <PauPauGroup bubbles={["Here is your estimated grade from the rubric on your assignment sheet."]} />
           <PauGradeReportCard
             snapshot={snapshot}

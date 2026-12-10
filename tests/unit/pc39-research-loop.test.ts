@@ -429,7 +429,8 @@ describe("QA #108: confirm choices stay above the composer dock", () => {
     const dock = read("components/stages/stage1/chat-bubbles.tsx");
     expect(dock).toContain("data-composer-spacer");
     expect(dock).not.toMatch(/data-composer-spacer className="sm:hidden"/);
-    expect(dock).toContain('root.style.setProperty("--rw-dock-h", `${dockH}px`)');
+    expect(dock).toContain("composerDockHeightCSSValue");
+    expect(dock).toContain('root.style.setProperty(COMPOSER_DOCK_HEIGHT_VAR');
     expect(dock).not.toMatch(/phone \? dockH : 0/);
     expect(dock).toContain("pointer-events-none");
     expect(dock).toContain("pointer-events-auto");
