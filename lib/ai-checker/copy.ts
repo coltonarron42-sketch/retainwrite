@@ -17,12 +17,11 @@ export const AI_CHECKER_IMPROVE_CTA = "Want help making it better?";
 
 export const AI_CHECKER_NEXT_THREE_STEPS_HEADING = "Your next three steps";
 
-/** Design-approved copy from the AI Check concepts brief. */
-export const AI_CHECKER_NEXT_THREE_STEPS = [
-  "Start with the biggest gap Pau flagged in the rubric above.",
-  "Put your own example, reason, and sentence back into that section.",
-  "Keep revising section by section until you can explain every claim out loud.",
-] as const;
+export const AI_CHECKER_NEXT_THREE_STEP_1_FALLBACK_FOCUS = "your weakest section";
+
+export const AI_CHECKER_NEXT_THREE_STEP_2 = "Add one detail you actually found in a source.";
+
+export const AI_CHECKER_NEXT_THREE_STEP_3 = "Check the draft again when you’re done.";
 
 export const AI_CHECKER_PENDING_CLAIM_STORAGE_KEY = "rw_ai_checker_pending_claim_v1";
 

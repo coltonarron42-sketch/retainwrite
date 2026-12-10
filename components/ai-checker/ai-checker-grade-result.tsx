@@ -7,11 +7,11 @@ import {
   AI_CHECKER_CLAIM_PATH,
   AI_CHECKER_HEURISTIC_GRADE_NOTE,
   AI_CHECKER_IMPROVE_CTA,
-  AI_CHECKER_NEXT_THREE_STEPS,
   AI_CHECKER_NEXT_THREE_STEPS_HEADING,
   AI_CHECKER_PAU_PANEL_BODY,
   AI_CHECKER_PAU_PANEL_HEADLINE,
 } from "@/lib/ai-checker/copy";
+import { buildAiCheckerNextThreeSteps } from "@/lib/ai-checker/next-three-steps";
 import { writeAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
@@ -39,6 +39,8 @@ export function AiCheckerGradeResult({
   onDownloadPdf,
   onDownloadDocx,
 }: Props) {
+  const nextThreeSteps = buildAiCheckerNextThreeSteps(snapshot);
+
   const onImprove = () => {
     writeAiCheckerPendingClaim({ draftText, rubricText, snapshot, rubricGradeNotice });
   };
@@ -83,7 +85,7 @@ export function AiCheckerGradeResult({
       <div data-ai-checker-next-steps>
         <h4 className="font-display text-base text-[#f0ebe3]">{AI_CHECKER_NEXT_THREE_STEPS_HEADING}</h4>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#c5cdd9]">
-          {AI_CHECKER_NEXT_THREE_STEPS.map((step) => (
+          {nextThreeSteps.map((step) => (
             <li key={step} data-ai-checker-next-step>
               {step}
             </li>

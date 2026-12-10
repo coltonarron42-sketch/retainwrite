@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AI_CHECKER_HEURISTIC_GRADE_NOTE,
   AI_CHECKER_IMPROVE_CTA,
-  AI_CHECKER_NEXT_THREE_STEPS,
+  AI_CHECKER_NEXT_THREE_STEP_2,
+  AI_CHECKER_NEXT_THREE_STEP_3,
   AI_CHECKER_PAU_PANEL_BODY,
   AI_CHECKER_PAU_PANEL_HEADLINE,
 } from "@/lib/ai-checker/copy";
 import { AI_CHECKER_MIN_WORDS } from "@/lib/ai-checker/limits";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
+import { buildAiCheckerNextThreeSteps } from "@/lib/ai-checker/next-three-steps";
 import { buildAiCheckerClaimAutosaves } from "@/lib/server/ai-checker/bootstrap-claim";
 
 vi.mock("server-only", () => ({}));
@@ -213,15 +215,48 @@ describe("AI checker PR3 claim", () => {
     expect(copy).toContain(AI_CHECKER_PAU_PANEL_BODY);
     expect(copy).toContain(AI_CHECKER_IMPROVE_CTA);
     expect(copy).toContain(AI_CHECKER_HEURISTIC_GRADE_NOTE);
-    for (const step of AI_CHECKER_NEXT_THREE_STEPS) {
-      expect(copy).toContain(step);
-    }
+    expect(copy).toContain(AI_CHECKER_NEXT_THREE_STEP_2);
+    expect(copy).toContain(AI_CHECKER_NEXT_THREE_STEP_3);
     const ui = readFileSync("components/ai-checker/ai-checker-grade-result.tsx", "utf8");
     expect(ui).toContain("AI_CHECKER_PAU_PANEL_HEADLINE");
     expect(ui).toContain("AI_CHECKER_HEURISTIC_GRADE_NOTE");
-    expect(ui).toContain("AI_CHECKER_NEXT_THREE_STEPS");
+    expect(ui).toContain("buildAiCheckerNextThreeSteps");
     expect(ui).toContain('data-ai-checker-heuristic-label');
     expect(ui).toContain("snapshot.gradeSource === \"heuristic\"");
+  });
+
+  it("builds step 1 from the lowest-scoring criterion or section", () => {
+    const steps = buildAiCheckerNextThreeSteps({
+      ...snapshotFixture,
+      sections: [
+        { sectionKey: "intro", title: "Introduction", scorePercent: 80, note: "", meetsBar: true },
+        { sectionKey: "body", title: "Body", scorePercent: 45, note: "", meetsBar: false },
+      ],
+      criteria: [
+        {
+          name: "Evidence",
+          weight: 40,
+          scorePercent: 50,
+          works: "",
+          missing: "",
+          where: "Body",
+          why: "",
+          sectionKeys: ["body"],
+        },
+      ],
+    });
+    expect(steps[0]).toBe("Open Body and answer its question in your own words.");
+    expect(steps[1]).toBe(AI_CHECKER_NEXT_THREE_STEP_2);
+    expect(steps[2]).toBe(AI_CHECKER_NEXT_THREE_STEP_3);
+  });
+
+  it("uses the weakest-section fallback when the snapshot has no sections or criteria", () => {
+    const steps = buildAiCheckerNextThreeSteps({
+      ...snapshotFixture,
+      sections: [],
+      criteria: [],
+    });
+    expect(steps[0]).toBe("Open your weakest section and answer its question in your own words.");
   });
 
   it("grade route still does not spend the free paper", () => {
