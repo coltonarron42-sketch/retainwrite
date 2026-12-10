@@ -110,6 +110,8 @@ export type ChatComposerProps = {
   enterSends?: boolean;
   /** Grok Voice realtime (Stage 2 PoC): its controls replace the old call loop and dictation mic. */
   realtimeSlot?: React.ReactNode;
+  /** Main chat: dictation mic stays available while realtimeSlot is shown elsewhere. */
+  dictationWithRealtime?: boolean;
 };
 
 /** 12px top padding + three 16px/1.6 lines: the phone composer never changes height. */
@@ -140,6 +142,7 @@ export function ChatComposer({
   minRows = 2,
   enterSends = true,
   realtimeSlot,
+  dictationWithRealtime = false,
 }: ChatComposerProps) {
   const menuId = useId();
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -732,7 +735,7 @@ export function ChatComposer({
               </button>
             ) : null}
             {realtimeSlot ?? null}
-            {canDictate && !callOn && !realtimeSlot ? (
+            {canDictate && !callOn && (!realtimeSlot || dictationWithRealtime) ? (
               <button
                 type="button"
                 aria-label={listening ? "Stop voice typing" : "Voice typing: speak and it types into the box"}
