@@ -21,6 +21,7 @@ export type AiCheckerClaimAutosaveRow = {
 
 export function loopSessionJsonFromSplit(sections: ReturnType<typeof splitAiCheckerDraft>["sections"]): string {
   return JSON.stringify({
+    aiCheckerClaim: true,
     sections: sections.map((row) => ({
       key: row.key,
       title: row.title,

@@ -11,6 +11,7 @@ import {
 import { AI_CHECKER_MIN_WORDS } from "@/lib/ai-checker/limits";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 import { buildAiCheckerNextThreeSteps } from "@/lib/ai-checker/next-three-steps";
+import { sanitizeAiCheckerClaimSnapshot } from "@/lib/ai-checker/sanitize-claim-snapshot";
 import { buildAiCheckerClaimAutosaves } from "@/lib/server/ai-checker/bootstrap-claim";
 
 vi.mock("server-only", () => ({}));
@@ -52,6 +53,7 @@ const state = vi.hoisted(() => {
   const seed = () => ({
     profile: { free_paper_used: false, paper_credits: 0, unlimited_access: false, unlimited_until: null },
     paperInserts: [] as Record<string, unknown>[],
+    insertPaperError: null as { code: string } | null,
     profileUpdates: [] as Record<string, unknown>[],
     autosaves: [] as Record<string, unknown>[],
     tables: {
@@ -107,6 +109,10 @@ vi.mock("@/lib/supabase/server", () => ({
         maybeSingle: async () => ({ data: match()[0] ?? null }),
         insert: async (row: Record<string, unknown> | Record<string, unknown>[]) => {
           const list = Array.isArray(row) ? row : [row];
+          if (table === "papers" && state.current.insertPaperError) {
+            rows().push(...list);
+            return { error: state.current.insertPaperError };
+          }
           if (table === "papers") state.current.paperInserts.push(...list);
           rows().push(...list);
           return { error: null };
@@ -262,6 +268,80 @@ describe("AI checker PR3 claim", () => {
   it("grade route still does not spend the free paper", () => {
     const gradeRoute = readFileSync("app/api/ai-checker/grade/route.ts", "utf8");
     expect(gradeRoute).not.toContain("ensureUserPaper");
+  });
+
+  it("returns 409 when an existing in-app paper would be overwritten", async () => {
+    state.current.tables.papers.push({ id: CLAIM_TOKEN, user_id: state.current.userId });
+    state.current.tables.paper_autosaves.push({
+      paper_id: CLAIM_TOKEN,
+      user_id: state.current.userId,
+      field_key: "loop_session",
+      draft_text: JSON.stringify({ sections: [] }),
+    });
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: CLAIM_TOKEN,
+          draftText: minimalDraft,
+          rubricText: "Rubric",
+          snapshot: snapshotFixture,
+        }),
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect(state.current.paperInserts).toHaveLength(0);
+  });
+
+  it("treats duplicate paper insert as resume after a double tap", async () => {
+    state.current.insertPaperError = { code: "23505" };
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: CLAIM_TOKEN,
+          draftText: minimalDraft,
+          rubricText: "Rubric",
+          snapshot: snapshotFixture,
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("rejects rubric text over the cap", async () => {
+    const { AI_CHECKER_MAX_RUBRIC_CHARS } = await import("@/lib/ai-checker/limits");
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const res = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: CLAIM_TOKEN,
+          draftText: minimalDraft,
+          rubricText: "x".repeat(AI_CHECKER_MAX_RUBRIC_CHARS + 1),
+          snapshot: snapshotFixture,
+        }),
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("stores ai_checker snapshot source on claim bootstrap history", () => {
+    const { autosaves } = buildAiCheckerClaimAutosaves({
+      draftText: minimalDraft,
+      snapshot: sanitizeAiCheckerClaimSnapshot({
+        ...snapshotFixture,
+        totalPercent: 200,
+      } as import("@/lib/pau-grade/types").PauGradeSnapshot),
+    });
+    const history = autosaves.find((row) => row.field_key === PAU_GRADE_HISTORY_KEY);
+    expect(history?.draft_text).toContain('"snapshotSource":"ai_checker"');
+    expect(history?.draft_text).toContain('"totalPercent":100');
   });
 });
 

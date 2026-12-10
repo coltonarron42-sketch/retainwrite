@@ -57,6 +57,15 @@ export async function ensureUserPaper(
     current_stage: 1,
   });
   if (error) {
+    if (error.code === "23505" && paperId) {
+      const { data: raced } = await supabase
+        .from("papers")
+        .select("id")
+        .eq("id", paperId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (raced?.id) return { ok: true, id: raced.id };
+    }
     console.error("[papers] create failed", { code: error.code, message: error.message });
     return { ok: false, status: 500, error: "Could not start the paper. Please try again." };
   }

@@ -1,5 +1,6 @@
 import { AiCheckerClaimClient } from "@/components/ai-checker/ai-checker-claim-client";
 import { requireUser } from "@/lib/auth/require-user";
+import { hasStripeConfig } from "@/lib/env";
 
 export const metadata = { title: "Start coaching on your draft" };
 
@@ -14,7 +15,7 @@ export default async function AiCheckerClaimPage() {
           We&apos;re loading your draft into Retain and Write so you can revise it sentence by sentence with Pau.
         </p>
         <div className="mt-8">
-          <AiCheckerClaimClient />
+          <AiCheckerClaimClient stripeConfigured={hasStripeConfig()} />
         </div>
       </div>
     </div>

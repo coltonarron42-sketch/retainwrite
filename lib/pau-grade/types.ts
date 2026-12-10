@@ -39,6 +39,9 @@ export type PauGradeBasis = "rubric" | "student_goals";
 
 export type PauGradeGradeSource = "model" | "heuristic";
 
+/** Where the grade snapshot originated (claim flow stamps ai_checker). */
+export type PauGradeSnapshotSource = "ai_checker" | "in_app";
+
 export type PauGradeCitationAudit = {
   status: "nothing_to_check" | "ok" | "issues";
   notes: string[];
@@ -60,6 +63,7 @@ export type PauGradeSnapshot = {
   /** Server-only: student text graded per section (not sent to the client). */
   sectionTexts?: Record<string, string>;
   gradeSource?: PauGradeGradeSource;
+  snapshotSource?: PauGradeSnapshotSource;
   /** Set when gradeSource is heuristic. */
   fallbackReason?: string;
   /** Logic version; older snapshots trigger a full re-grade. */

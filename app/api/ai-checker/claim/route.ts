@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { validateAiCheckerDraft } from "@/lib/ai-checker/limits";
+import { AI_CHECKER_MAX_RUBRIC_CHARS, validateAiCheckerDraft } from "@/lib/ai-checker/limits";
+import { sanitizeAiCheckerClaimSnapshot } from "@/lib/ai-checker/sanitize-claim-snapshot";
 import { requirementsFromAiCheckerRubric } from "@/lib/ai-checker/rubric-requirements";
 import { ensureUserPaper } from "@/lib/papers/account";
 import {
@@ -8,6 +9,7 @@ import {
   draftRedirectForClaim,
   paperTitleForClaim,
 } from "@/lib/server/ai-checker/bootstrap-claim";
+import { AI_CHECKER_CLAIM_STAGE_FLAG, paperEligibleForAiCheckerClaim } from "@/lib/server/ai-checker/claim-paper-guard";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -28,7 +30,7 @@ const snapshotSchema = z
 const bodySchema = z.object({
   claimToken: z.string().uuid(),
   draftText: z.string(),
-  rubricText: z.string().default(""),
+  rubricText: z.string().max(AI_CHECKER_MAX_RUBRIC_CHARS).default(""),
   snapshot: snapshotSchema,
   rubricGradeNotice: z.string().optional(),
 });
@@ -45,6 +47,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid claim payload." }, { status: 400 });
   }
 
+  if (body.rubricText.length > AI_CHECKER_MAX_RUBRIC_CHARS) {
+    return NextResponse.json({ error: "Rubric is too long for the checker claim." }, { status: 400 });
+  }
+
   const draftCheck = validateAiCheckerDraft(body.draftText);
   if (!draftCheck.ok) {
     return NextResponse.json({ error: "Draft no longer meets the checker limits." }, { status: 400 });
@@ -59,6 +65,14 @@ export async function POST(request: Request) {
   }
 
   const paperId = body.claimToken;
+  const eligible = await paperEligibleForAiCheckerClaim(supabase, user.id, paperId);
+  if (!eligible.ok) {
+    return NextResponse.json(
+      { error: "This paper already exists and cannot be claimed from the checker." },
+      { status: 409 },
+    );
+  }
+
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) {
     return NextResponse.json({ error: ensured.error }, { status: ensured.status });
@@ -72,17 +86,18 @@ export async function POST(request: Request) {
     .eq("field_key", "loop_session")
     .maybeSingle();
 
+  const snapshot = sanitizeAiCheckerClaimSnapshot(body.snapshot as PauGradeSnapshot);
+
   if (existingSession?.paper_id) {
     const { sections, drafts } = buildAiCheckerClaimAutosaves({
       draftText: body.draftText,
-      snapshot: body.snapshot as PauGradeSnapshot,
+      snapshot,
     });
     const redirectUrl = draftRedirectForClaim(sections, drafts).replace("{paperId}", ensured.id);
     return NextResponse.json({ ok: true, paperId: ensured.id, redirectUrl, idempotent: true });
   }
 
   const requirements = await requirementsFromAiCheckerRubric(body.rubricText);
-  const snapshot = body.snapshot as PauGradeSnapshot;
   const { autosaves, sections, drafts } = buildAiCheckerClaimAutosaves({
     draftText: body.draftText,
     snapshot,
@@ -99,7 +114,7 @@ export async function POST(request: Request) {
     stage,
     status: "complete",
     completed_at: now,
-    data: stage === 4 ? { aiCheckerClaim: true } : {},
+    data: stage === 4 ? { [AI_CHECKER_CLAIM_STAGE_FLAG]: true } : {},
   }));
   stageRows.push({
     paper_id: ensured.id,

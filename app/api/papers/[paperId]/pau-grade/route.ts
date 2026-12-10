@@ -15,6 +15,7 @@ import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import { dedupeImprovementHintsForSections } from "@/lib/pau-grade/finalize-snapshot";
+import { pauGradeShouldFullRegradeAfterAiCheckerClaim } from "@/lib/ai-checker/sanitize-claim-snapshot";
 import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
 import { PAU_GRADE_UNCHANGED_MESSAGE } from "@/lib/pau-grade/regrade-messages";
 import {
@@ -194,7 +195,14 @@ export async function POST(request: Request, ctx: Ctx) {
     }
   } else {
     const changed = changedSectionKeys(latestSnapshot.sectionHashes, currentHashes);
-    if (changed.length > 0) {
+    if (changed.length > 0 && pauGradeShouldFullRegradeAfterAiCheckerClaim(latestSnapshot)) {
+      try {
+        const keys = sections.map((s) => s.key);
+        snapshot = dedupe(await scoreFull(), keys);
+      } catch {
+        return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
+      }
+    } else if (changed.length > 0) {
       try {
         const partial = await runPauGrade(gradeInput, {
           sectionKeysToScore: changed,

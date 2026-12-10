@@ -61,7 +61,12 @@ export function AiCheckerGradeResult({
         ) : null}
       </div>
 
-      <PauGradeReportCard snapshot={snapshot} theme="nightLibrary" readOnly />
+      <PauGradeReportCard
+        snapshot={snapshot}
+        theme="nightLibrary"
+        readOnly
+        criteriaExpandedByDefault
+      />
 
       {snapshot.reasoning ? (
         <p className="text-sm leading-relaxed text-[#c5cdd9]" data-ai-checker-reasoning>
@@ -69,7 +74,7 @@ export function AiCheckerGradeResult({
         </p>
       ) : null}
 
-      {!snapshot.criteria?.length && snapshot.sections.length ? (
+      {snapshot.sections.length ? (
         <ul className="space-y-3" data-ai-checker-section-notes>
           {snapshot.sections.map((row) => (
             <li key={row.sectionKey} className="rounded-lg border border-[#2a3448] px-3 py-2 text-sm text-[#dde3ec]">

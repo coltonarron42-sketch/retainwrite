@@ -19,6 +19,7 @@ export function PauGradeReportCard({
   onDismissUnchanged,
   theme = "light",
   readOnly = false,
+  criteriaExpandedByDefault = false,
 }: {
   snapshot: PauGradeSnapshot;
   outOfDate?: boolean;
@@ -30,6 +31,8 @@ export function PauGradeReportCard({
   onDismissUnchanged?: () => void;
   theme?: "light" | "nightLibrary";
   readOnly?: boolean;
+  /** When true, criterion rows start open (checker result view). */
+  criteriaExpandedByDefault?: boolean;
 }) {
   const criteria = snapshot.criteria ?? [];
   const letter = snapshot.letterGrade;
@@ -95,7 +98,12 @@ export function PauGradeReportCard({
       {criteria.length ? (
         <ul className="mt-4 space-y-2" data-pau-grade-criteria>
           {criteria.map((row) => (
-            <CriterionRow key={row.name} row={row} theme={theme} />
+            <CriterionRow
+              key={row.name}
+              row={row}
+              theme={theme}
+              defaultExpanded={criteriaExpandedByDefault}
+            />
           ))}
         </ul>
       ) : null}
@@ -139,8 +147,16 @@ export function PauGradeReportCard({
   );
 }
 
-function CriterionRow({ row, theme = "light" }: { row: PauGradeCriterionResult; theme?: "light" | "nightLibrary" }) {
-  const [open, setOpen] = useState(false);
+function CriterionRow({
+  row,
+  theme = "light",
+  defaultExpanded = false,
+}: {
+  row: PauGradeCriterionResult;
+  theme?: "light" | "nightLibrary";
+  defaultExpanded?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultExpanded);
   const night = theme === "nightLibrary";
   const label =
     row.highlight === "strength"

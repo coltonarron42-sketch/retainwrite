@@ -1,71 +1,117 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { CheckoutOptions } from "@/components/billing/checkout-options";
+import { AI_CHECKER_CLAIM_PATH } from "@/lib/ai-checker/copy";
 import { clearAiCheckerPendingClaim, readAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
-export function AiCheckerClaimClient() {
-  const router = useRouter();
-  const started = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
 
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+type Phase = "loading" | "paywall" | "error" | "redirecting";
+
+export function AiCheckerClaimClient({
+  stripeConfigured,
+}: {
+  stripeConfigured: boolean;
+}) {
+  const router = useRouter();
+  const attemptRef = useRef(0);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [error, setError] = useState<string | null>(null);
+
+  const runClaim = useCallback(async () => {
     const pending = readAiCheckerPendingClaim();
     if (!pending) {
       setError("We couldn't find your checker draft. Run a new check and choose help making it better.");
-      setBusy(false);
+      setPhase("error");
       return;
     }
 
-    void (async () => {
-      try {
-        const res = await fetch("/api/ai-checker/claim", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            claimToken: pending.claimToken,
-            draftText: pending.draftText,
-            rubricText: pending.rubricText,
-            snapshot: pending.snapshot,
-            rubricGradeNotice: pending.rubricGradeNotice,
-          }),
-        });
-        const data = (await res.json()) as { ok?: boolean; redirectUrl?: string; error?: string };
-        if (!res.ok || !data.redirectUrl) {
-          setError(data.error ?? "We couldn't start your paper. Try again.");
-          setBusy(false);
-          return;
-        }
-        clearAiCheckerPendingClaim();
-        router.replace(data.redirectUrl);
-      } catch {
-        setError("We couldn't reach the server. Try again.");
-        setBusy(false);
+    setPhase("loading");
+    setError(null);
+    try {
+      const res = await fetch("/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          claimToken: pending.claimToken,
+          draftText: pending.draftText,
+          rubricText: pending.rubricText,
+          snapshot: pending.snapshot,
+          rubricGradeNotice: pending.rubricGradeNotice,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; redirectUrl?: string; error?: string };
+      if (res.status === 402) {
+        setPhase("paywall");
+        return;
       }
-    })();
+      if (!res.ok || !data.redirectUrl) {
+        setError(data.error ?? "We couldn't start your paper. Try again.");
+        setPhase("error");
+        return;
+      }
+      clearAiCheckerPendingClaim();
+      setPhase("redirecting");
+      router.replace(data.redirectUrl);
+    } catch {
+      setError("We couldn't reach the server. Try again.");
+      setPhase("error");
+    }
   }, [router]);
 
-  if (busy && !error) {
+  useEffect(() => {
+    attemptRef.current += 1;
+    void runClaim();
+  }, [runClaim]);
+
+  if (phase === "paywall") {
     return (
-      <p className="text-[#c5cdd9]" role="status" data-ai-checker-claim-busy>
-        Setting up your paper for sentence-by-sentence coaching…
-      </p>
+      <div data-ai-checker-claim-paywall>
+        <p className="mb-6 text-sm leading-relaxed text-[#b8c0d0]">
+          Add a paper credit to load this checker draft into sentence-by-sentence coaching. Your draft stays saved in
+          this browser until you finish checkout.
+        </p>
+        <CheckoutOptions
+          demoMode={!stripeConfigured}
+          stripeConfigured={stripeConfigured}
+          cancelPath={AI_CHECKER_CLAIM_PATH}
+          afterCheckoutPath={AI_CHECKER_CLAIM_PATH}
+        />
+      </div>
     );
   }
 
-  if (error) {
+  if (phase === "error" && error) {
     return (
       <div className="space-y-4" data-ai-checker-claim-error>
         <p className="text-[#f0ebe3]" role="alert">
           {error}
         </p>
-        <Link href="/ai-checker" className="font-semibold text-[#c9a227] underline">
-          Back to the checker
-        </Link>
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            className="rounded-2xl bg-[#c9a227] px-5 py-2.5 text-sm font-semibold text-[#1a1408]"
+            onClick={() => {
+              attemptRef.current += 1;
+              void runClaim();
+            }}
+          >
+            Try again
+          </button>
+          <Link href="/ai-checker" className="font-semibold text-[#c9a227] underline">
+            Back to the checker
+          </Link>
+        </div>
       </div>
+    );
+  }
+
+  if (phase === "loading") {
+    return (
+      <p className="text-[#c5cdd9]" role="status" data-ai-checker-claim-busy>
+        Setting up your paper for sentence-by-sentence coaching…
+      </p>
     );
   }
 
