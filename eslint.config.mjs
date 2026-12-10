@@ -13,6 +13,7 @@ const eslintConfig = [
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     rules: {
+      "react-hooks/rules-of-hooks": "error",
       "no-restricted-imports": [
         "error",
         {

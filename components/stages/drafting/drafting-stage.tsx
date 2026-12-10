@@ -704,6 +704,10 @@ export function DraftingStage({
     sectionFacts,
     sections,
   ]);
+  const savedSectionSentences = useMemo(
+    () => sentencesFromStoredProse(committedSectionText).filter((s) => s.trim().length > 0),
+    [committedSectionText],
+  );
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
     id: `${current?.key ?? "p"}-${ideaIndex}`,
@@ -944,10 +948,6 @@ export function DraftingStage({
     Boolean(focusSection) &&
     !closingOffer &&
     (step === "read" || step === "draft" || step === "tighten");
-  const savedSectionSentences = useMemo(
-    () => sentencesFromStoredProse(committedSectionText).filter((s) => s.trim().length > 0),
-    [committedSectionText],
-  );
   const priorPauLines = orientation.length > 1 ? orientation.slice(0, -1) : [];
   const currentPauPrompt = (orientation.length ? orientation[orientation.length - 1] : null) ?? shapeLine;
   const assignmentTitle = assignmentCard?.title ?? current.title;
