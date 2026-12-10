@@ -244,6 +244,9 @@ export class RealtimeVoice {
             flowCheck: this.opts.flowCheck === true,
           }),
         );
+      } else if (this.screenMsg) {
+        // Reconnect: rw.start already ran; restore on-screen context for the relay.
+        ws.send(JSON.stringify({ ...this.screenMsg, followUp: false }));
       }
       if (this.typing) ws.send(JSON.stringify({ type: "rw.typing", on: true }));
       if (this.reconnects > 0 && this.dropRemainder) ws.send(JSON.stringify({ type: "rw.resume_hint", remainder: this.dropRemainder }));
