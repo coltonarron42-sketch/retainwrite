@@ -1008,6 +1008,7 @@ export function StanceChat(props: Props) {
           bubbles={currentBubbles}
           headingIndex={Math.max(0, currentBubbles.length - 1)}
           headingId="stance-question"
+          currentQuestion
           live
         >
           <p className={dsCaption} data-section-step data-section-key={section.key}>

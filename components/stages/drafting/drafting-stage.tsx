@@ -59,6 +59,8 @@ import { resumeScreenAfterEdit, savedSectionText } from "@/lib/papers/student-pa
 import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { SaveStatus } from "@/components/stages/save-status";
+import { DraftingMainChat } from "@/components/stages/chat/drafting-main-chat";
+import { showSectionFlowCheckButton } from "@/lib/drafting/section-flow-check";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
@@ -106,6 +108,8 @@ type Props = {
   blockedCoachingExamples?: string[];
   /** Prior flow-check analysis exists (re-check after edits). */
   hasStoredFlowAnalysis?: boolean;
+  /** Pinned assignment card in main chat (draft path). */
+  assignmentCard?: { title: string; subtitle: string } | null;
 };
 
 type Saved = Record<string, string[]>;
@@ -145,6 +149,7 @@ export function DraftingStage({
   savedDrafts = {},
   blockedCoachingExamples = [],
   hasStoredFlowAnalysis = false,
+  assignmentCard = null,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -699,6 +704,10 @@ export function DraftingStage({
     sectionFacts,
     sections,
   ]);
+  const savedSectionSentences = useMemo(
+    () => sentencesFromStoredProse(committedSectionText).filter((s) => s.trim().length > 0),
+    [committedSectionText],
+  );
   const sentences = current ? saved[current.key] ?? [] : [];
   const localIdeas = (current?.notes ?? []).map((text, ideaIndex) => ({
     id: `${current?.key ?? "p"}-${ideaIndex}`,
@@ -935,9 +944,18 @@ export function DraftingStage({
       (row) =>
         row.kind === "intro" && !sectionTabAllowed(row.key, row.kind),
     );
+  const mainChatV3 =
+    Boolean(focusSection) &&
+    !closingOffer &&
+    (step === "read" || step === "draft" || step === "tighten");
+  const priorPauLines = orientation.length > 1 ? orientation.slice(0, -1) : [];
+  const currentPauPrompt = (orientation.length ? orientation[orientation.length - 1] : null) ?? shapeLine;
+  const assignmentTitle = assignmentCard?.title ?? current.title;
+  const assignmentSubtitle = assignmentCard?.subtitle ?? "Assignment";
 
   return (
     <div className={reduceMotion ? "" : "transition-opacity"}>
+      {mainChatV3 ? null : (
       <div className="mb-2 flex gap-2 text-xs font-medium text-rw-ink/80">
         {skeleton.map((block) => (
           <span key={block.key} className="min-w-0 flex-1 truncate">
@@ -945,7 +963,8 @@ export function DraftingStage({
           </span>
         ))}
       </div>
-      <nav aria-label="Paper progress" className="mb-4">
+      )}
+      <nav aria-label="Paper progress" className={`mb-4 ${mainChatV3 ? "sr-only" : ""}`}>
         {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady) ? (
           <p className="sr-only">
             {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady)}
@@ -1106,14 +1125,49 @@ export function DraftingStage({
               </div>
             </div>
           ) : null}
-          {focusSection && orientation.length && !suppressPrompts && !closingOffer ? (
+          {mainChatV3 && !suppressPrompts ? (
+            <DraftingMainChat
+              paperId={paperId}
+              sectionTitle={current.title}
+              progressIndex={progressIndex >= 0 ? progressIndex : index}
+              progressTotal={plan.length}
+              assignmentTitle={assignmentTitle}
+              assignmentSubtitle={assignmentSubtitle}
+              priorPauLines={priorPauLines}
+              currentPrompt={currentPauPrompt}
+              savedSentences={savedSectionSentences}
+              draft={draft}
+              onDraftChange={(value) => {
+                boxTouched.current = true;
+                setCoachingPasteError(null);
+                setCitationArticleResults([]);
+                setCitationArticleMessage(null);
+                setDraft(value);
+              }}
+              onSend={() => void saveSentence()}
+              showFlowCheck={showSectionFlowCheckButton(savedSectionSentences.length)}
+              onShowExample={() => setExample(labeledExample(current.kind))}
+              onFlowCheck={() => void goToFlowChecks(focusSection!)}
+              composerBelow={
+                <>
+                  {coachingPasteError ? (
+                    <p className="text-sm text-red-700" data-draft-coaching-paste-block>
+                      {coachingPasteError}
+                    </p>
+                  ) : null}
+                  <SaveStatus status={draftStatus} />
+                </>
+              }
+            />
+          ) : null}
+          {focusSection && orientation.length && !suppressPrompts && !closingOffer && !mainChatV3 ? (
             <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-rw-ink/90" data-draft-orientation>
               {orientation.map((line) => (
                 <p key={line.slice(0, 48)}>{line}</p>
               ))}
             </div>
           ) : null}
-          {step !== "opener" ? (
+          {step !== "opener" && !mainChatV3 ? (
             <div className="text-sm text-rw-ink/80" data-draft-idea>
               {(() => {
                 const ideas = current.notes.filter(Boolean);
@@ -1156,7 +1210,7 @@ export function DraftingStage({
               {current.kind === "intro" ? <p className="mt-3 font-medium">{FIRST_SUMMARY[variant]}</p> : null}
             </div>
           ) : null}
-          {step === "read" || step === "draft" || step === "tighten" ? (
+          {(step === "read" || step === "draft" || step === "tighten") && !mainChatV3 ? (
             <div className="space-y-3">
               <div className="space-y-2">
                 {focusSection ? null : sentences.map((sentence, sentenceIndex) => (

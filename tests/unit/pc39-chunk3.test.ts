@@ -174,7 +174,7 @@ describe("prior voice profile", () => {
 
 describe("nav", () => {
   it("the logo goes home and login lands on My Papers", () => {
-    expect(read("app/app/layout.tsx")).toContain('href="/"');
+    expect(read("components/app/paper-session-header.tsx")).toContain('href="/"');
     expect(read("app/page.tsx")).toContain('href="/"');
     expect(read("components/marketing/site-header.tsx")).toContain('href="/"');
     expect(read("app/auth/actions.ts")).toContain('redirect("/")');

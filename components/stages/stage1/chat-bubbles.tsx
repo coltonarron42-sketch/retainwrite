@@ -8,13 +8,22 @@ import { cn } from "@/lib/utils";
 import { tidyPunct } from "@/lib/copy/tidy";
 import { parseSourcesLine } from "@/lib/coach/sources-line";
 import { plainText } from "@/lib/voice/presence";
-import { PauFace, SpeakingWaves, useBubbleSpeaking } from "@/components/stages/stage1/pau-presence";
+import { PauScholarIcon, type PauScholarState } from "@/components/coach/pau-scholar-icon";
+import { SpeakingWaves, useBubbleSpeaking } from "@/components/stages/stage1/pau-presence";
 
-/** Small round mark for the coach: a flat face, Design System colors only. */
-export function PauPauAvatar({ size = "md", alive = false }: { size?: "sm" | "md"; alive?: boolean }) {
+/** Scholar 4b mark for Pau in chat bubbles. */
+export function PauPauAvatar({
+  size = "md",
+  alive = false,
+}: {
+  size?: "sm" | "md";
+  alive?: boolean;
+}) {
+  const px = size === "sm" ? 24 : 26;
+  const state: PauScholarState = alive ? "think" : "idle";
   return (
-    <span aria-hidden data-pau-avatar className={size === "sm" ? "flex h-6 w-6 shrink-0" : "flex h-8 w-8 shrink-0 sm:h-10 sm:w-10"}>
-      <PauFace alive={alive} className="h-full w-full" />
+    <span aria-hidden data-pau-avatar className="mt-0.5 flex shrink-0">
+      <PauScholarIcon size={px} state={state} />
     </span>
   );
 }
@@ -84,6 +93,7 @@ export function PauPauGroup({
   live = false,
   children,
   className,
+  currentQuestion = false,
 }: {
   bubbles: ReactNode[];
   showName?: boolean;
@@ -95,6 +105,8 @@ export function PauPauGroup({
   /** Extra content at the end of the same reply (buttons, captions). */
   children?: ReactNode;
   className?: string;
+  /** h06 highlight on the active coaching prompt (history stays normal). */
+  currentQuestion?: boolean;
 }) {
   const shown = bubbles
     .map((b, i) => ({ b, i }))
@@ -102,7 +114,17 @@ export function PauPauGroup({
     .map(({ b, i }) => ({ b: typeof b === "string" ? (parseSourcesLine(b) ? <SourcesLinks line={b} /> : tidyPunct(b)) : b, i }));
   const speaking = useBubbleSpeaking(plainText(shown.map(({ b }) => b)));
   return (
-    <div className={cn("flex items-start gap-2 sm:gap-3", className)} data-pau-turn data-chat-line="pau">
+    <div
+      className={cn(
+        "flex items-start gap-2.5 sm:gap-3",
+        currentQuestion &&
+          "rounded-[4px_12px_12px_4px] border-l-[3px] border-l-ds-accent bg-ds-sage-wash py-2 pl-2.5 pr-2",
+        className,
+      )}
+      data-pau-turn
+      data-chat-line="pau"
+      data-current-question={currentQuestion || undefined}
+    >
       <PauPauAvatar alive={speaking} />
       <div className="min-w-0 flex-1">
         {showName ? (
@@ -119,7 +141,10 @@ export function PauPauGroup({
               <Tag
                 key={i}
                 id={i === headingIndex ? headingId : undefined}
-                className="font-ds-sans text-[18px] font-normal leading-[1.6] text-ds-ink"
+                className={cn(
+                  "font-ds-sans text-[17px] leading-[1.52] text-ds-ink",
+                  currentQuestion && i === headingIndex ? "font-medium" : "font-normal",
+                )}
               >
                 {b}
               </Tag>

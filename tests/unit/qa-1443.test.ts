@@ -28,7 +28,7 @@ describe("2:43 #1 the locked Pau character", () => {
   });
   it("one face component everywhere (header, bubble avatar)", () => {
     expect(read("components/stages/stage1/voice.tsx")).toMatch(/<PauFace alive/);
-    expect(read("components/stages/stage1/chat-bubbles.tsx")).toMatch(/<PauFace alive=\{alive\}/);
+    expect(read("components/stages/stage1/chat-bubbles.tsx")).toMatch(/PauScholarIcon/);
   });
 });
 

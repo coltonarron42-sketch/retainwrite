@@ -164,7 +164,7 @@ describe("presence: face, glance/blink, speaking waves", () => {
     const { PauPauGroup } = await import("@/components/stages/stage1/chat-bubbles");
     const html = renderToStaticMarkup(createElement(PauPauGroup, { bubbles: ["Hello there, what do you think?"] }));
     expect(html).not.toContain("data-pau-waves");
-    expect(html).toContain('data-pau-face="still"');
+    expect(html).toContain("data-pau-scholar-icon");
     expect(html).not.toContain(">PP<");
   });
   it("motion is CSS-only and off under reduced motion", () => {

@@ -66,6 +66,12 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
       <div className="mt-6">
         <DraftingStage
           paperId={paperId}
+          assignmentCard={{
+            title: portal.paper.title?.trim() || "Your assignment",
+            subtitle: portal.paper.required_length?.trim()
+              ? `Assignment · ${portal.paper.required_length.trim()}`
+              : "Assignment",
+          }}
           promptType={portal.promptType}
           storyAngle={portal.storyAngle}
           thesis={portal.thesis}

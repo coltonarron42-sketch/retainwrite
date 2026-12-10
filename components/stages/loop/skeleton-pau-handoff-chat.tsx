@@ -16,6 +16,7 @@ import {
   clearSkeletonPauHandoff,
   type SkeletonPauHandoff,
 } from "@/lib/skeleton/pau-handoff";
+import { skeletonPauHandoffCoachRequest } from "@/lib/skeleton/pau-handoff-coach";
 import { readsAsFullReplacementSentence, SENTENCE_REPLACE_CONFIRM } from "@/lib/skeleton/replacement-sentence";
 
 const OPEN_ASK = "How can I help with this sentence?";
@@ -41,15 +42,13 @@ export function SkeletonPauHandoffChat({
   const inFlight = useRef(false);
 
   async function coachReply(message: string): Promise<string[]> {
+    const focused = skeletonPauHandoffCoachRequest(handoff, message);
     const d = await fetchPauAnswer(
       `/api/papers/${paperId}/coach/answer`,
       {
         mode: "answer",
-        message: message.slice(0, 2000),
         stage: stage === 3 ? 3 : 2,
-        section: handoff.sectionTitle,
-        ask: OPEN_ASK,
-        notes: handoff.sentenceText.slice(0, 2000),
+        ...focused,
       },
       { kind: statusKindFor("answer"), idleMs: 22_000, maxMs: 55_000, onStatus: (line) => setStatus(line) },
     );
