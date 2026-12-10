@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
+import { parseCheckoutCancelPath, parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
 import { CHECKOUT_PRODUCTS, SITE_URL } from "@/lib/config";
 import { hasStripeConfig, hasSupabaseConfig } from "@/lib/env";
 import { getStripe } from "@/lib/stripe";
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     }
 
     const origin = request.headers.get("origin") || SITE_URL;
-    const cancelPath = parseCheckoutReturnPath(body.cancelPath) ?? "/pricing";
+    const cancelPath = parseCheckoutCancelPath(body.cancelPath);
     const successReturn = parseCheckoutReturnPath(body.successReturnPath);
     const successQuery = new URLSearchParams({ session_id: "{CHECKOUT_SESSION_ID}" });
     if (successReturn) successQuery.set("return", successReturn);

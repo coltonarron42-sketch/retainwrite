@@ -54,6 +54,7 @@ const state = vi.hoisted(() => {
     profile: { free_paper_used: false, paper_credits: 0, unlimited_access: false, unlimited_until: null },
     paperInserts: [] as Record<string, unknown>[],
     insertPaperError: null as { code: string } | null,
+    markerUpsertFailures: 0,
     profileUpdates: [] as Record<string, unknown>[],
     autosaves: [] as Record<string, unknown>[],
     tables: {
@@ -106,6 +107,9 @@ vi.mock("@/lib/supabase/server", () => ({
           filters.push([key, value]);
           return api;
         },
+        limit() {
+          return api;
+        },
         maybeSingle: async () => ({ data: match()[0] ?? null }),
         insert: async (row: Record<string, unknown> | Record<string, unknown>[]) => {
           const list = Array.isArray(row) ? row : [row];
@@ -134,7 +138,16 @@ vi.mock("@/lib/supabase/server", () => ({
         upsert(row: Record<string, unknown> | Record<string, unknown>[]) {
           const list = Array.isArray(row) ? row : [row];
           return {
-            then(resolve: (value: { error: null }) => void) {
+            then(resolve: (value: { error: { message: string } | null }) => void) {
+              const markerFail =
+                table === "paper_autosaves" &&
+                state.current.markerUpsertFailures > 0 &&
+                list.some((entry) => entry.field_key === "server:ai_checker_claim");
+              if (markerFail) {
+                state.current.markerUpsertFailures -= 1;
+                resolve({ error: { message: "marker upsert failed" } });
+                return;
+              }
               if (table === "paper_autosaves") state.current.autosaves.push(...list);
               for (const entry of list) rows().push({ ...entry });
               resolve({ error: null });
@@ -270,7 +283,7 @@ describe("AI checker PR3 claim", () => {
     expect(gradeRoute).not.toContain("ensureUserPaper");
   });
 
-  it("returns 409 when an owned paper exists without a checker claim marker", async () => {
+  it("resumes an unfinished checker shell (charged paper, no marker yet)", async () => {
     state.current.tables.papers.push({ id: CLAIM_TOKEN, user_id: state.current.userId });
     const { POST } = await import("@/app/api/ai-checker/claim/route");
     const res = await POST(
@@ -285,8 +298,38 @@ describe("AI checker PR3 claim", () => {
         }),
       }),
     );
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
     expect(state.current.paperInserts).toHaveLength(0);
+  });
+
+  it("retries after a failed marker write without charging again", async () => {
+    state.current.markerUpsertFailures = 1;
+    const { POST } = await import("@/app/api/ai-checker/claim/route");
+    const body = JSON.stringify({
+      claimToken: CLAIM_TOKEN,
+      draftText: minimalDraft,
+      rubricText: "Rubric",
+      snapshot: snapshotFixture,
+    });
+    const first = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
+    expect(first.status).toBe(500);
+    expect(state.current.paperInserts).toHaveLength(1);
+    const second = await POST(
+      new Request("http://localhost/api/ai-checker/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
+    expect(second.status).toBe(200);
+    expect(state.current.paperInserts).toHaveLength(1);
+    expect(state.current.profileUpdates.filter((row) => row.free_paper_used === true)).toHaveLength(1);
   });
 
   it("returns 409 when an existing in-app paper would be overwritten", async () => {

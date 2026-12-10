@@ -4,23 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { parseCheckoutReturnPath } from "@/lib/billing/checkout-return-path";
-import { AI_CHECKER_PENDING_CLAIM_STORAGE_KEY } from "@/lib/ai-checker/copy";
 
 export function BillingSuccessContinue({ returnPath }: { returnPath?: string | null }) {
   const [target, setTarget] = useState<string | null>(null);
 
   useEffect(() => {
     const fromQuery = parseCheckoutReturnPath(returnPath ?? null);
-    if (fromQuery) {
-      setTarget(fromQuery);
-      return;
-    }
-    try {
-      const raw = sessionStorage.getItem(AI_CHECKER_PENDING_CLAIM_STORAGE_KEY);
-      if (raw) setTarget("/ai-checker/claim");
-    } catch {
-      // ignore
-    }
+    if (fromQuery) setTarget(fromQuery);
   }, [returnPath]);
 
   useEffect(() => {

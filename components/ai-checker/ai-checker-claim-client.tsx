@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckoutOptions } from "@/components/billing/checkout-options";
 import { AI_CHECKER_CLAIM_PATH } from "@/lib/ai-checker/copy";
+import {
+  AI_CHECKER_CLAIM_402_MAX_ATTEMPTS,
+  AI_CHECKER_CLAIM_402_RETRY_MS,
+  delay,
+} from "@/lib/ai-checker/claim-retry";
 import { clearAiCheckerPendingClaim, readAiCheckerPendingClaim } from "@/lib/ai-checker/pending-claim";
 
 type Phase = "loading" | "paywall" | "error" | "redirecting";
@@ -30,30 +35,37 @@ export function AiCheckerClaimClient({
     setPhase("loading");
     setError(null);
     try {
-      const res = await fetch("/api/ai-checker/claim", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          claimToken: pending.claimToken,
-          draftText: pending.draftText,
-          rubricText: pending.rubricText,
-          snapshot: pending.snapshot,
-          rubricGradeNotice: pending.rubricGradeNotice,
-        }),
-      });
-      const data = (await res.json()) as { ok?: boolean; redirectUrl?: string; error?: string };
-      if (res.status === 402) {
-        setPhase("paywall");
+      for (let attempt = 0; attempt < AI_CHECKER_CLAIM_402_MAX_ATTEMPTS; attempt++) {
+        const res = await fetch("/api/ai-checker/claim", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            claimToken: pending.claimToken,
+            draftText: pending.draftText,
+            rubricText: pending.rubricText,
+            snapshot: pending.snapshot,
+            rubricGradeNotice: pending.rubricGradeNotice,
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean; redirectUrl?: string; error?: string };
+        if (res.status === 402) {
+          if (attempt < AI_CHECKER_CLAIM_402_MAX_ATTEMPTS - 1) {
+            await delay(AI_CHECKER_CLAIM_402_RETRY_MS);
+            continue;
+          }
+          setPhase("paywall");
+          return;
+        }
+        if (!res.ok || !data.redirectUrl) {
+          setError(data.error ?? "We couldn't start your paper. Try again.");
+          setPhase("error");
+          return;
+        }
+        clearAiCheckerPendingClaim();
+        setPhase("redirecting");
+        router.replace(data.redirectUrl);
         return;
       }
-      if (!res.ok || !data.redirectUrl) {
-        setError(data.error ?? "We couldn't start your paper. Try again.");
-        setPhase("error");
-        return;
-      }
-      clearAiCheckerPendingClaim();
-      setPhase("redirecting");
-      router.replace(data.redirectUrl);
     } catch {
       setError("We couldn't reach the server. Try again.");
       setPhase("error");
