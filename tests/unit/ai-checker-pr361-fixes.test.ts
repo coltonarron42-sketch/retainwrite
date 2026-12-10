@@ -77,8 +77,10 @@ describe("AI checker PR361 review fixes", () => {
     expect(src).toContain("data-ai-checker-claim-paywall");
     expect(src).toContain("res.status === 402");
     expect(src).toContain("afterCheckoutPath={AI_CHECKER_CLAIM_PATH}");
-    expect(src).toMatch(/res\.status === 402[\s\S]*setPhase\("paywall"\)/);
-    expect(src).toContain('if (res.status === 402) {\n        setPhase("paywall");\n        return;\n      }');
+    expect(src).toContain("AI_CHECKER_CLAIM_402_MAX_ATTEMPTS");
+    expect(src).toMatch(
+      /for \(let attempt = 0; attempt < AI_CHECKER_CLAIM_402_MAX_ATTEMPTS; attempt\+\+\)[\s\S]*res\.status === 402[\s\S]*AI_CHECKER_CLAIM_402_RETRY_MS[\s\S]*setPhase\("paywall"\)/,
+    );
   });
 });
 
