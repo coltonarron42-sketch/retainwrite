@@ -115,7 +115,7 @@ function scoreBurstiness(lengths: number[]): { score: number; detail: string } {
         : "some back-and-forth between shorter and longer stretches";
   return {
     score: Math.min(100, Math.max(0, score)),
-    detail: `Rhythm across the draft: ${rhythm}. Higher strength means patterns look more even machine-like.`,
+    detail: `Rhythm across the draft: ${rhythm}. Higher strength means sentence lengths stay very even throughout.`,
   };
 }
 

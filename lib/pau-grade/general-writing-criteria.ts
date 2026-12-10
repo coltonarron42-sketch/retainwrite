@@ -1,7 +1,10 @@
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { mechanicsNoteFromDraftTexts } from "@/lib/pau-grade/mechanics-draft-note";
+import {
+  mechanicsNoteFromDraftTexts,
+  mechanicsWorksFromDraftTexts,
+} from "@/lib/pau-grade/mechanics-draft-note";
 
-export { mechanicsNoteFromDraftTexts };
+export { mechanicsNoteFromDraftTexts, mechanicsWorksFromDraftTexts };
 
 export const PAU_GENERAL_WRITING_CRITERION_DEFS = [
   { name: "Thesis", weight: 25 },
