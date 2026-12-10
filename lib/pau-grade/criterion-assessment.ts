@@ -12,6 +12,7 @@ import {
   mechanicsWorksFromDraftTexts,
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
+import { MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE } from "@/lib/pau-grade/mechanics-draft-note";
 import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
 
@@ -170,6 +171,14 @@ export function summarizeWhy(score: number, works: string, missing: string): str
   return `The score fits what works (${worksSnippet}) versus what is still missing.`;
 }
 
+function forbidReadCleanOnBiggestOpportunity(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
+  return criteria.map((row) => {
+    if (row.highlight !== "biggest_opportunity" || !isMechanicsCriterionName(row.name)) return row;
+    if (!/read clean/i.test(row.missing)) return row;
+    return { ...row, missing: MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE };
+  });
+}
+
 function assignHighlights(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
   if (!criteria.length) return criteria;
   let strengthIdx = 0;
@@ -314,7 +323,7 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
     }
   }
 
-  const criteria = assignHighlights(built);
+  const criteria = forbidReadCleanOnBiggestOpportunity(assignHighlights(built));
   const totalPercent = weightedTotalPercent(
     criteria.map((row) => ({ scorePercent: row.scorePercent, weight: row.weight })),
   );

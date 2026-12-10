@@ -4,6 +4,7 @@ import { summarizeWhy } from "@/lib/pau-grade/criterion-assessment";
 import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import {
+  detectMechanicsIssue,
   MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE,
   MECHANICS_READ_CLEAN_MESSAGE,
   mechanicsNoteFromDraftTexts,
@@ -157,5 +158,101 @@ describe("QA #373 Mechanics follow-up (issue comment)", () => {
     const flagged = mechanicsNoteFromDraftTexts({ body1: splice }, { scorePercent: 55 });
     expect(flagged).toMatch(/comma splice/i);
     expect(flagged).toContain(`"${splice.trim()}"`);
+  });
+
+  it("does not flag clean sentences and does flag true splices and run-ons", () => {
+    const clean = [
+      "In conclusion, bike lanes make streets safer for everyone who uses them.",
+      "However, the data show a clear pattern in the results.",
+      "For example, teens sleep less during the school week than on weekends.",
+      "First, the district surveyed families about start times.",
+      "Also, later bells reduced tardies across the district.",
+      "Because teens need sleep, schools should start later in the day.",
+      "When classes begin early, students struggle to stay awake.",
+      "If districts delay bells, attendance usually improves.",
+      "Although the change costs money, families support it.",
+      "My city, Portland, has many bike lanes for commuters.",
+      "Mayor Chen, a longtime cyclist, supported the new lanes.",
+      "Researchers measured sleep, focus, and attendance during the semester.",
+    ];
+    for (const sentence of clean) {
+      expect(detectMechanicsIssue(sentence), sentence).toBeNull();
+    }
+
+    const splices = [
+      "Teens need sleep, they cannot focus in the morning.",
+      "The city built lanes, drivers complain about the parking.",
+      "Students were tired, they left class early.",
+    ];
+    for (const sentence of splices) {
+      expect(detectMechanicsIssue(sentence), sentence).toMatch(/comma splice/i);
+    }
+
+    const runOn =
+      "Students stay up late they cannot focus in class the next morning this pattern repeats across the week when districts refuse later bells for teenagers who need more sleep than adults do every single night before school starts each day.";
+    expect(runOn.split(/\s+/).length).toBeGreaterThanOrEqual(40);
+    expect(detectMechanicsIssue(runOn)).toMatch(/run-on/i);
+  });
+
+  it("enrich: clean draft at 55% is generic, at 90% reads clean, 87% lowest row does not", () => {
+    const cleanDraft = {
+      intro: "Schools should start later because teenagers need more sleep to focus in class.",
+      body1: "Research shows that sleep loss hurts memory and attention in morning periods.",
+      body2: "District pilots that delayed bells reported better attendance and fewer tardies.",
+      conclusion: "In conclusion, bike lanes make streets safer for everyone who uses them.",
+    };
+    const base = mechanicsAt55Snapshot();
+
+    const at55 = enrichPauGradeSnapshot({
+      snapshot: {
+        ...base,
+        sections: base.sections.map((row) =>
+          row.sectionKey === "conclusion" ? { ...row, scorePercent: 55 } : { ...row, scorePercent: 80 },
+        ),
+      },
+      requirements: fourRowWritingRubricRequirements(),
+      sections: SECTION_KEYS,
+      drafts: cleanDraft,
+    });
+    const low = at55.criteria?.find((row) => row.name === "Mechanics");
+    expect(low?.scorePercent).toBe(55);
+    expect(low?.missing).toBe(MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE);
+    expect(low?.missing).not.toMatch(/read clean/i);
+    expect(low?.missing).not.toContain("bike lanes");
+
+    const at90 = enrichPauGradeSnapshot({
+      snapshot: {
+        ...base,
+        sections: base.sections.map((row) => {
+          if (row.sectionKey === "conclusion") return { ...row, scorePercent: 90 };
+          if (row.sectionKey === "intro") return { ...row, scorePercent: 70 };
+          return { ...row, scorePercent: 92 };
+        }),
+      },
+      requirements: fourRowWritingRubricRequirements(),
+      sections: SECTION_KEYS,
+      drafts: cleanDraft,
+    });
+    const high = at90.criteria?.find((row) => row.name === "Mechanics");
+    expect(high?.scorePercent).toBe(90);
+    expect(high?.highlight).not.toBe("biggest_opportunity");
+    expect(high?.missing).toBe(MECHANICS_READ_CLEAN_MESSAGE);
+
+    const at87 = enrichPauGradeSnapshot({
+      snapshot: {
+        ...base,
+        sections: base.sections.map((row) =>
+          row.sectionKey === "conclusion" ? { ...row, scorePercent: 87 } : { ...row, scorePercent: 95 },
+        ),
+      },
+      requirements: fourRowWritingRubricRequirements(),
+      sections: SECTION_KEYS,
+      drafts: cleanDraft,
+    });
+    const lowest = at87.criteria?.find((row) => row.name === "Mechanics");
+    expect(lowest?.scorePercent).toBe(87);
+    expect(lowest?.highlight).toBe("biggest_opportunity");
+    expect(lowest?.missing).not.toMatch(/read clean/i);
+    expect(lowest?.missing).toBe(MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE);
   });
 });
