@@ -11,6 +11,7 @@ import { readPauGradeDeliverable } from "@/lib/server/pau-grade/deliverable-stor
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ paperId: string }> };
 

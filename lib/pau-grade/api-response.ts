@@ -4,7 +4,7 @@ import { pauGradeIsOutOfDate } from "@/lib/pau-grade/stale-grade";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 export type PauGradeDeliverableView = {
-  status: "ready" | "failed";
+  status: "pending" | "ready" | "failed";
   ink: "red" | "blue" | null;
   error?: string | null;
 };
@@ -22,6 +22,9 @@ export function pauGradeDeliverableView(
   snapshotAt: number,
 ): PauGradeDeliverableView | undefined {
   if (!deliverable || deliverable.snapshotAt !== snapshotAt) return undefined;
+  if (deliverable.status === "pending") {
+    return { status: "pending", ink: deliverable.ink, error: null };
+  }
   const ready = deliverable.status === "ready" && deliverableMatchesSnapshot(deliverable, snapshotAt);
   return {
     status: ready ? "ready" : "failed",

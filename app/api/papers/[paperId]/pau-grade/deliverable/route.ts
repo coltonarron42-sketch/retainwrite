@@ -11,6 +11,7 @@ import { generatePauGradeDeliverable } from "@/lib/server/pau-grade/generate-del
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 type Ctx = { params: Promise<{ paperId: string }> };
 
@@ -38,14 +39,16 @@ export async function GET(_request: Request, ctx: Ctx) {
   ]);
   const snapshot = latestSnapshot(history);
   if (!snapshot) return NextResponse.json({ ok: false, phase: "empty" });
-  const ready = deliverableMatchesSnapshot(deliverable, snapshot.at);
+  const matched = deliverable && deliverable.snapshotAt === snapshot.at ? deliverable : null;
+  const ready = deliverableMatchesSnapshot(matched, snapshot.at);
+  const status = !matched ? "pending" : matched.status === "ready" && !ready ? "failed" : matched.status;
   return NextResponse.json({
     ok: true,
     snapshotAt: snapshot.at,
-    status: deliverable?.status ?? "failed",
+    status,
     ready,
-    ink: deliverable?.ink ?? null,
-    error: deliverable?.error ?? null,
+    ink: matched?.ink ?? null,
+    error: matched?.status === "failed" ? matched.error ?? null : null,
   });
 }
 
