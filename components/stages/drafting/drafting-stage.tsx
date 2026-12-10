@@ -815,9 +815,7 @@ export function DraftingStage({
     Boolean(focusSection) && !closingOffer && (step === "read" || step === "draft" || step === "tighten");
   const rtFlag = useRealtimeFlag(paperId);
   const rtMode = rtFlag === true && voiceMainChatEnabled;
-  const [voiceArchive, setVoiceArchive] = useState<VoiceThreadLine[]>(() =>
-    voiceSectionKey ? readVoiceArchive(paperId, voiceSectionKey) : [],
-  );
+  const [voiceArchive, setVoiceArchive] = useState<VoiceThreadLine[]>([]);
   useEffect(() => {
     if (!voiceSectionKey) {
       setVoiceArchive([]);
