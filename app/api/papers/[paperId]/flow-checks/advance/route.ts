@@ -6,6 +6,7 @@ import {
   allFlagsResolved,
   completeFinalPass,
   confirmFormatting,
+  flowFlagsForSession,
   markFlag,
   nextUnresolvedFlag,
   parseFlowProgress,
@@ -133,11 +134,12 @@ export async function POST(request: Request, ctx: Ctx) {
   } else if (body.action === "final_pass_done") {
     progress = completeFinalPass(progress);
   } else {
+    const sessionFlags = flowFlagsForSession(analysis.flags, sentences);
     const flag =
-      (body.flagId && analysis.flags.find((row) => row.id === body.flagId)) ||
-      nextUnresolvedFlag(analysis.flags, progress);
+      (body.flagId && sessionFlags.find((row) => row.id === body.flagId)) ||
+      nextUnresolvedFlag(sessionFlags, progress);
     if (!flag) {
-      if (allFlagsResolved(analysis.flags, progress) && !progress.finalPassDone) {
+      if (allFlagsResolved(sessionFlags, progress) && !progress.finalPassDone) {
         progress = completeFinalPass(progress);
       }
       const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
@@ -215,7 +217,7 @@ export async function POST(request: Request, ctx: Ctx) {
       };
     }
     progress = markFlag(progress, flag.id, body.action === "fix" ? "fixed" : "skipped");
-    if (allFlagsResolved(analysis.flags, progress) && !progress.finalPassDone) {
+    if (allFlagsResolved(sessionFlags, progress) && !progress.finalPassDone) {
       progress = completeFinalPass(progress);
     }
   }

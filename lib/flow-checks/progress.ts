@@ -37,13 +37,23 @@ export function dedupeFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[])
       const text = sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ?? flag.reason.slice(0, 120).toLowerCase();
       key = `${flag.type}:sentence:${flag.sectionKey}:${text}`;
     } else {
-      key = `${flag.type}:${flag.sectionKey}:${flag.sentenceIndex}`;
+      const text =
+        sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ??
+        flag.reason.replace(/\s+/g, " ").trim().toLowerCase();
+      key = text
+        ? `${flag.type}:sentence:${flag.sectionKey}:${text}`
+        : `${flag.type}:${flag.sectionKey}:${flag.sentenceIndex}`;
     }
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(flag);
   }
   return out;
+}
+
+/** Deduped + document-order flags for Flow UI and advance/skip resolution (see buildFlowSessionView). */
+export function flowFlagsForSession(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
+  return orderFlowFlags(dedupeFlowFlags(flags, sentences), sentences);
 }
 
 export function orderFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
