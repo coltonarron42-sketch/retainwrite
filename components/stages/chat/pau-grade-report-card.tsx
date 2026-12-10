@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import type { PauGradeCriterionResult, PauGradeSnapshot } from "@/lib/pau-grade/types";
 import {
   PAU_GRADE_ESTIMATED_DISCLAIMER,
@@ -12,6 +12,7 @@ export function PauGradeReportCard({
   outOfDate,
   grading,
   unchangedOffer,
+  unchangedOfferRef,
   onRegrade,
   onContinueAnyway,
   onDismissUnchanged,
@@ -20,6 +21,7 @@ export function PauGradeReportCard({
   outOfDate?: boolean;
   grading?: boolean;
   unchangedOffer?: boolean;
+  unchangedOfferRef?: RefObject<HTMLDivElement | null>;
   onRegrade: () => void;
   onContinueAnyway?: () => void;
   onDismissUnchanged?: () => void;
@@ -84,6 +86,7 @@ export function PauGradeReportCard({
       </div>
       {unchangedOffer ? (
         <div
+          ref={unchangedOfferRef}
           className="mt-4 rounded-lg border border-ds-border bg-white px-3 py-3 text-sm text-ds-ink"
           data-pau-grade-unchanged
         >
@@ -139,10 +142,12 @@ function CriterionRow({ row }: { row: PauGradeCriterionResult }) {
             <span className="font-semibold text-ds-ink">What works: </span>
             {row.works}
           </p>
-          <p>
-            <span className="font-semibold text-ds-ink">What&apos;s missing: </span>
-            {row.missing}
-          </p>
+          {row.missing.trim() ? (
+            <p>
+              <span className="font-semibold text-ds-ink">What&apos;s missing: </span>
+              {row.missing}
+            </p>
+          ) : null}
           <p>
             <span className="font-semibold text-ds-ink">Where: </span>
             {row.where}

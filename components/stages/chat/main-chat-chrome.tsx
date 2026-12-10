@@ -89,9 +89,17 @@ export function SessionSectionPill({
   );
 }
 
+/** Extra scroll room so the last thread row (e.g. Pau grade offers) clears the fixed composer. */
+export const MAIN_CHAT_THREAD_COMPOSER_PAD = "pb-[max(1.5rem,var(--rw-dock-h,7rem))]";
+
 export function MainChatThread({ children }: { children: ReactNode }) {
   return (
-    <div className="space-y-3 pb-6 [mask-image:linear-gradient(transparent,#000_16px)]" data-main-chat-thread role="log">
+    <div
+      className={`space-y-3 [mask-image:linear-gradient(transparent,#000_16px)] ${MAIN_CHAT_THREAD_COMPOSER_PAD}`}
+      data-main-chat-thread
+      data-main-chat-composer-pad
+      role="log"
+    >
       {children}
     </div>
   );
