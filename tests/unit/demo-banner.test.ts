@@ -14,8 +14,10 @@ describe("demo loss banner", () => {
 
   it("gives demo sessions an Exit demo control that runs the sign-out action", () => {
     const layout = readFileSync("app/app/layout.tsx", "utf8");
-    expect(layout).toContain('label="Exit demo"');
-    expect(layout).toContain('access.kind === "demo"');
+    const headerNav = readFileSync("components/app/paper-session-header.tsx", "utf8");
+    expect(layout).toContain("PaperSessionHeader");
+    expect(headerNav).toContain('label="Exit demo"');
+    expect(headerNav).toContain('accessKind === "demo"');
     const button = readFileSync("components/auth/log-out-button.tsx", "utf8");
     expect(button).toContain("signOutAction");
     const actions = readFileSync("app/auth/actions.ts", "utf8");
