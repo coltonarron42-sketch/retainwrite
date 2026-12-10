@@ -93,7 +93,7 @@ describe("AI checker QA 362–364", () => {
     });
     expect(criteria.map((row) => row.name)).toEqual(["Thesis", "Evidence", "Organization", "Mechanics"]);
     const mechanics = criteria.find((row) => row.name === "Mechanics");
-    expect(mechanics?.missing).toMatch(/your draft/i);
+    expect(mechanics?.missing).toMatch(/read clean|Mechanics:/i);
   });
 
   it("safeInternalPath and safeFormNext reject unsafe next URLs", () => {

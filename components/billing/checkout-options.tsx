@@ -9,6 +9,7 @@ import {
   getDemoProfile,
   saveDemoProfile,
 } from "@/lib/demo/store";
+import { sanitizeCheckoutErrorFromApi } from "@/lib/billing/checkout-client-error";
 import { formatUsd } from "@/lib/utils";
 
 type Kind = "single" | "pack3";
@@ -107,7 +108,7 @@ export function CheckoutOptions({
       });
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
-        throw new Error(data.error || "Could not start checkout");
+        throw new Error(sanitizeCheckoutErrorFromApi(data.error) || "Could not start checkout");
       }
       window.location.href = data.url;
     } catch (err) {
