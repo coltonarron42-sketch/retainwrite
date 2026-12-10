@@ -27,7 +27,24 @@ export function bibliographyWorkTitle(reading: SavedReading): string {
     }
     if (title === before) break;
   }
-  return title.replace(/[?.]+$/g, "");
+  return title.replace(/\.+$/g, "");
+}
+
+/** Journal/volume/pages when the student saved a full APA tail in notes (literal only). */
+export function apaPublicationFromReadingNotes(reading: SavedReading): string | null {
+  const notes = reading.notes?.replace(/\s+/g, " ").trim();
+  if (!notes || notes.length < 16) return null;
+  const tail =
+    notes.match(
+      /\?\s+([A-Z][^,]+(?:\s+[A-Z][^,]+)*),\s*(\d+)\s*,\s*([\d–—-]+)\s*\.(?:\s+https?:\/\/\S+)?\s*$/i,
+    ) ??
+    notes.match(
+      /\.\s+([A-Z][^,]+(?:\s+[A-Z][^,]+)*),\s*(\d+)\s*,\s*([\d–—-]+)\s*\.(?:\s+https?:\/\/\S+)?\s*$/i,
+    );
+  if (!tail) return null;
+  const journal = tail[1]!.trim();
+  if (journal.length < 6 || journal.length > 80 || /[?()]/.test(journal)) return null;
+  return `${journal}, ${tail[2]}, ${tail[3]!.replace(/[–—]/g, "-")}.`;
 }
 
 function exportHttpUrl(reading: SavedReading): string | null {
@@ -85,7 +102,8 @@ export function bibliographyExportParts(
 ): { workTitle: string; publication: string | null; url: string | null } {
   return {
     workTitle: bibliographyWorkTitle(reading),
-    publication: apaPublicationFromAssignment(assignmentText, reading),
+    publication:
+      apaPublicationFromAssignment(assignmentText, reading) ?? apaPublicationFromReadingNotes(reading),
     url: exportHttpUrl(reading),
   };
 }

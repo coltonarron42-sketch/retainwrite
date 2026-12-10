@@ -194,6 +194,16 @@ export function sentenceHasParentheticalCitation(sentence: string): boolean {
   return /\([^)]{2,120}\)/.test(sentence);
 }
 
+function apaWorkTitleForBibliography(title: string): string {
+  return title.replace(/\s+/g, " ").trim().replace(/\.+$/g, "");
+}
+
+function apaBibliographyTitleSuffix(title: string): string {
+  const work = apaWorkTitleForBibliography(title);
+  if (/[?!]$/.test(work)) return work;
+  return `${work}.`;
+}
+
 export function bibliographyLine(
   reading: SavedReading,
   citationStyle: string | null,
@@ -222,13 +232,13 @@ export function bibliographyLine(
   }
   let line = "";
   if (author && year) {
-    line = `${apaReferenceLead(author)} (${year}). ${workTitle.replace(/[?.]+$/g, "")}.`;
+    line = `${apaReferenceLead(author)} (${year}). ${apaBibliographyTitleSuffix(workTitle)}`;
     if (parts.publication) line = `${line} ${parts.publication}`.trim();
-  } else if (author) line = `${author}. ${workTitle.replace(/[?.]+$/g, "")}.`;
-  else if (year) line = `${workTitle.replace(/[?.]+$/g, "")}. (${year}).`;
-  else line = `${workTitle.replace(/\?+$/g, "")}.`;
+  } else if (author) line = `${author}. ${apaBibliographyTitleSuffix(workTitle)}`;
+  else if (year) line = `${apaBibliographyTitleSuffix(workTitle)} (${year}).`;
+  else line = apaBibliographyTitleSuffix(workTitle);
   if (parts.url) line = `${line} ${parts.url}`.trim();
-  line = line.replace(/\?\./g, ".");
+  line = line.replace(/\.\.(?!\d)/g, ".");
   return { readingTitle: title, line: `${line}${placeholder}`.trim(), needsDetails };
 }
 
