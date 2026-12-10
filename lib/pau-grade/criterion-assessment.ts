@@ -12,6 +12,7 @@ import {
   mechanicsWorksFromDraftTexts,
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
+import { truncateCriterionSnippet } from "@/lib/pau-grade/criterion-snippet";
 import { PAU_GRADE_UNDETAILED_RUBRIC_NOTE } from "@/lib/pau-grade/regrade-messages";
 
 export function sectionKeysForCriterion(
@@ -128,7 +129,7 @@ function buildWorksAndMissing(input: {
 }): { works: string; missing: string; missingRaw: string } {
   let missingRaw = summarizeMissing(input.sectionResults, input.keys, input.openSectionTitles);
   if (isMechanicsCriterionName(input.criterionName) && input.drafts) {
-    missingRaw = mechanicsNoteFromDraftTexts(input.drafts);
+    missingRaw = mechanicsNoteFromDraftTexts(input.drafts, { scorePercent: input.scorePercent });
   }
   let works =
     isMechanicsCriterionName(input.criterionName) && input.drafts
@@ -159,13 +160,14 @@ function summarizeWhere(sectionTitles: { key: string; title: string }[], keys: s
   return titles.length ? titles.join(", ") : "Across your draft sections";
 }
 
-function summarizeWhy(score: number, works: string, missing: string): string {
+export function summarizeWhy(score: number, works: string, missing: string): string {
   if (score >= 85) return "The draft meets the bar for this criterion on what you wrote.";
   if (score >= 70) return "You are close; the gap is mostly about depth and clarity, not missing requirements.";
   if (missing.toLowerCase().includes("empty") || missing.toLowerCase().includes("open")) {
     return "The score reflects missing or thin text, not an invented rubric requirement.";
   }
-  return `The score fits what works (${works.slice(0, 80)}…) versus what is still missing.`;
+  const worksSnippet = truncateCriterionSnippet(works, 80);
+  return `The score fits what works (${worksSnippet}) versus what is still missing.`;
 }
 
 function assignHighlights(criteria: PauGradeCriterionResult[]): PauGradeCriterionResult[] {
