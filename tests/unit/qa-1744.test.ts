@@ -241,7 +241,8 @@ describe("QA 5:44 PM: gates and copy", () => {
     const s1 = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(s1).toMatch(/if \(!paper \|\| resumePending \|\| !confirmReady\) \{/);
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
-    expect(loop).toMatch(/if \(!session\) \{\n\s*if \(!sessionLoaded\) \{/);
+    expect(loop).toMatch(/if \(!session\) \{[\s\S]*?if \(!sessionLoaded\) \{/);
+    expect(loop).toMatch(/useSkeletonPauHandoff\(paperId\)/);
     const s3 = readFileSync("components/stages/loop/outline-chat.tsx", "utf8");
     expect(s3).toMatch(/useState<\{ key: string \| null; text: string \}>\(\(\) => \(\{/);
     expect(s3).not.toMatch(/!== forKey/);
