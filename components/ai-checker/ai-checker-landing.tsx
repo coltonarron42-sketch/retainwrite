@@ -12,6 +12,7 @@ import {
   aiCheckerLimitMessage,
   validateAiCheckerDraft,
 } from "@/lib/ai-checker/limits";
+import { AiCheckerGradeResult } from "@/components/ai-checker/ai-checker-grade-result";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { wordCount } from "@/lib/utils";
 
@@ -325,82 +326,25 @@ export function AiCheckerLanding() {
               </p>
             ) : null}
 
-            {gradeResult?.snapshot ? (
-              <div
-                className="mt-8 rounded-xl border border-[#3d4d68] bg-[#101828] p-5"
-                data-ai-checker-grade-result
-              >
-                <h3 className="font-display text-lg text-[#f0ebe3]">Professor Pau&apos;s estimated grade</h3>
-                {gradeResult.rubricGradeNotice ? (
-                  <p className="mt-2 text-sm font-semibold text-[#e8c468]" data-ai-checker-rubric-notice>
-                    {gradeResult.rubricGradeNotice}
-                  </p>
-                ) : null}
-                {gradeResult.snapshot.basisScoringNote ? (
-                  <p className="mt-2 text-sm text-[#b8c4d8]" data-ai-checker-basis-note>
-                    {gradeResult.snapshot.basisScoringNote}
-                  </p>
-                ) : null}
-                <p className="mt-3 font-display text-4xl text-[#c9e4c5]" data-ai-checker-total>
-                  {gradeResult.snapshot.totalPercent}%
-                </p>
-                <p className="mt-2 text-sm leading-relaxed text-[#c5cdd9]">{gradeResult.snapshot.reasoning}</p>
-                {gradeResult.snapshot.criteria?.length ? (
-                  <ul className="mt-4 space-y-3" data-ai-checker-criteria>
-                    {gradeResult.snapshot.criteria.map((row) => (
-                      <li key={row.name} className="rounded-lg border border-[#2a3448] px-3 py-2 text-sm text-[#dde3ec]">
-                        <p className="font-semibold text-[#f0ebe3]">
-                          {row.name} · {row.scorePercent}%
-                        </p>
-                        <p className="mt-1 text-[#b0bccf]">{row.works}</p>
-                        {row.missing ? <p className="mt-1 text-[#9aa6ba]">{row.missing}</p> : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <ul className="mt-4 space-y-2" data-ai-checker-section-notes>
-                    {gradeResult.snapshot.sections.map((row) => (
-                      <li key={row.sectionKey} className="text-sm text-[#dde3ec]">
-                        <span className="font-semibold text-[#f0ebe3]">
-                          {row.title} ({row.scorePercent}%)
-                        </span>
-                        {": "}
-                        {row.note}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    className="rounded-lg bg-[#c9a227] px-4 py-2 text-sm font-semibold text-[#1a1408] hover:bg-[#dbb23a]"
-                    data-ai-checker-download-pdf
-                    onClick={() =>
-                      downloadBase64File(
-                        gradeResult.pdfBase64!,
-                        "pau-estimated-grade.pdf",
-                        "application/pdf",
-                      )
-                    }
-                  >
-                    Download PDF
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-[#5a6a88] px-4 py-2 text-sm font-semibold text-[#e9e4da] hover:border-[#8b9ab5]"
-                    data-ai-checker-download-docx
-                    onClick={() =>
-                      downloadBase64File(
-                        gradeResult.docxBase64!,
-                        "pau-estimated-grade.docx",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                      )
-                    }
-                  >
-                    Download Word
-                  </button>
-                </div>
-              </div>
+            {gradeResult?.snapshot && gradeResult.pdfBase64 && gradeResult.docxBase64 ? (
+              <AiCheckerGradeResult
+                draftText={draft}
+                rubricText={rubric}
+                snapshot={gradeResult.snapshot}
+                rubricGradeNotice={gradeResult.rubricGradeNotice}
+                pdfBase64={gradeResult.pdfBase64}
+                docxBase64={gradeResult.docxBase64}
+                onDownloadPdf={() =>
+                  downloadBase64File(gradeResult.pdfBase64!, "pau-estimated-grade.pdf", "application/pdf")
+                }
+                onDownloadDocx={() =>
+                  downloadBase64File(
+                    gradeResult.docxBase64!,
+                    "pau-estimated-grade.docx",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                  )
+                }
+              />
             ) : null}
           </div>
         </section>
