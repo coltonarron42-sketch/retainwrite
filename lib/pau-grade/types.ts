@@ -20,6 +20,21 @@ export type PauGradeSectionResult = {
   helpOnly?: string;
 };
 
+export type PauGradeCriterionHighlight = "strength" | "biggest_opportunity";
+
+export type PauGradeCriterionResult = {
+  name: string;
+  weight: number;
+  scorePercent: number;
+  works: string;
+  missing: string;
+  where: string;
+  why: string;
+  highlight?: PauGradeCriterionHighlight;
+  /** Section keys used to score this criterion (for incremental regrade). */
+  sectionKeys: string[];
+};
+
 export type PauGradeBasis = "rubric" | "student_goals";
 
 export type PauGradeGradeSource = "model" | "heuristic";
@@ -48,6 +63,14 @@ export type PauGradeSnapshot = {
   /** Set when gradeSource is heuristic. */
   fallbackReason?: string;
   /** Logic version; older snapshots trigger a full re-grade. */
+  /** Rubric-order criterion breakdown for the in-chat report card. */
+  criteria?: PauGradeCriterionResult[];
+  /** Set only when the assignment text includes a letter scale. */
+  letterGrade?: string;
+  /** One-line note when the rubric was not detailed enough for per-criterion scoring. */
+  basisScoringNote?: string;
+  /** Confirmed sections missing student text or not yet confirmed. */
+  openSectionTitles?: string[];
 };
 
 export type PauGradeHistory = {

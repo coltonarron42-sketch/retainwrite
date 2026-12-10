@@ -232,6 +232,7 @@ export function DraftingStage({
   const [localSectionDrafts, setLocalSectionDrafts] = useState(savedDrafts);
   const [closingOffer, setClosingOffer] = useState(false);
   const [suppressPrompts, setSuppressPrompts] = useState(false);
+  const [draftRevision, setDraftRevision] = useState(0);
   const [pasteBlocklist, setPasteBlocklist] = useState(blockedCoachingExamples);
   useEffect(() => {
     setPasteBlocklist(blockedCoachingExamples);
@@ -956,6 +957,7 @@ export function DraftingStage({
     if (!result.ok) return;
     if (!result.skipped) {
       boxTouched.current = true;
+      setDraftRevision((revision) => revision + 1);
       setCitationNudge(null);
       setCitationArticleResults([]);
       setCitationArticleMessage(null);
@@ -1271,6 +1273,8 @@ export function DraftingStage({
               showFlowCheck={showSectionFlowCheckButton(savedSectionSentences.length)}
               onShowExample={() => setExample(labeledExample(current.kind))}
               onFlowCheck={() => void goToFlowChecks(focusSection!)}
+              showPauGrade={hasStoredFlowAnalysis}
+              draftRevision={draftRevision}
               composerBelow={
                 <>
                   {coachingPasteError ? (

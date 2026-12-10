@@ -12,6 +12,7 @@ import {
 import { SentenceManuscriptSlip } from "@/components/stages/chat/sentence-manuscript-slip";
 import type { RealtimeCall } from "@/components/stages/loop/realtime-voice";
 import type { VoiceThreadLine } from "@/lib/voice/drafting-voice-transcript";
+import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
 import { MainChatVoiceWaveButton, VoiceCallOverlay } from "@/components/stages/chat/voice-call-overlay";
 
 export function DraftingMainChat({
@@ -40,6 +41,8 @@ export function DraftingMainChat({
   onVoiceCallType,
   voiceCallSubtitle,
   flowCheckSentence,
+  showPauGrade,
+  draftRevision,
 }: {
   paperId: string;
   sectionTitle: string;
@@ -68,6 +71,10 @@ export function DraftingMainChat({
   onVoiceCallType?: () => void;
   voiceCallSubtitle?: string;
   flowCheckSentence?: string | null;
+  /** Flow checks finished at least once — student may request Pau's grade in chat. */
+  showPauGrade?: boolean;
+  /** Bumps after each saved sentence so the grade card can show Out of date. */
+  draftRevision?: number;
 }) {
   const call = voiceCall ?? null;
   return (
@@ -112,6 +119,9 @@ export function DraftingMainChat({
         ) : null}
         {currentPrompt ? (
           <PauPauGroup bubbles={[currentPrompt]} headingId={labelledBy} headingIndex={0} currentQuestion live />
+        ) : null}
+        {showPauGrade ? (
+          <PauGradeInChat paperId={paperId} enabled={showPauGrade} draftRevision={draftRevision} />
         ) : null}
       </MainChatThread>
       <ComposerDock>

@@ -3,6 +3,7 @@ import { wordCount } from "@/lib/utils";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
 import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
+import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
@@ -85,7 +86,7 @@ export function gradePaperHeuristic(input: {
     drafts: input.drafts,
   });
 
-  return {
+  const base: PauGradeSnapshot = {
     v: 1,
     at: Date.now(),
     totalPercent,
@@ -94,4 +95,10 @@ export function gradePaperHeuristic(input: {
     sections: sectionResults,
     gradeSource: "heuristic",
   };
+  return enrichPauGradeSnapshot({
+    snapshot: base,
+    requirements: input.requirements,
+    sections: input.sections,
+    drafts: input.drafts,
+  });
 }

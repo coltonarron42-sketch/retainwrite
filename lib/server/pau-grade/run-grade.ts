@@ -15,6 +15,7 @@ import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
 import { buildPauGradeModelUserPrompt, pauGradeModelSystemPrompt } from "@/lib/pau-grade/model-grade-prompt";
 import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { lookupModeledSectionRow, type ModeledSectionRow } from "@/lib/pau-grade/resolve-modeled-section";
+import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
 import { studentDraftText } from "@/lib/drafting/write-order";
@@ -266,7 +267,7 @@ async function gradeWithModel(input: GradeModelInput): Promise<PauGradeSnapshot 
           })
       : sectionResults;
 
-    return {
+    const base: PauGradeSnapshot = {
       v: 1,
       at: Date.now(),
       totalPercent: rollupSectionScores(allSectionsForReasoning.map((s) => s.scorePercent)),
@@ -279,6 +280,13 @@ async function gradeWithModel(input: GradeModelInput): Promise<PauGradeSnapshot 
       sections: sectionResults,
       gradeSource: "model",
     };
+    return enrichPauGradeSnapshot({
+      snapshot: base,
+      requirements: input.requirements,
+      sections: input.sections,
+      drafts: input.drafts,
+      changedSectionKeys: input.sectionKeysToScore,
+    });
   } catch (error) {
     logPauGradeFallback("model_json_parse_error", { message: String((error as Error)?.message ?? error).slice(0, 120) });
     return null;
@@ -330,9 +338,16 @@ export async function runPauGrade(input: {
   });
   if (modeled) return modeled;
   logPauGradeFallback("grade_with_model_null", { partial: Boolean(scoreKeys?.length) });
-  return {
-    ...fallback,
-    gradeSource: "heuristic",
-    fallbackReason: "grade_with_model_null",
-  };
+  const enrichedFallback = enrichPauGradeSnapshot({
+    snapshot: {
+      ...fallback,
+      gradeSource: "heuristic",
+      fallbackReason: "grade_with_model_null",
+    },
+    requirements: input.requirements,
+    sections: input.sections,
+    drafts: input.drafts,
+    changedSectionKeys: scoreKeys,
+  });
+  return enrichedFallback;
 }
