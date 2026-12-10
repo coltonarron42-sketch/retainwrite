@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
+import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
 import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
+import { pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
 import { hasSupabaseConfig } from "@/lib/env";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -46,10 +48,23 @@ export async function GET(_request: Request, ctx: Ctx) {
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
 
-  const history = await readPauGradeHistory(paperId, user.id);
+  const [{ data: saves }, history] = await Promise.all([
+    supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", user.id),
+    readPauGradeHistory(paperId, user.id),
+  ]);
   const view = clientPauGradeView(history);
   if (!view.ok) return NextResponse.json({ ok: false, phase: "empty" });
-  return NextResponse.json(clientSafePauGradePayload(view));
+  const { currentHashes } = pauGradeContextFromAutosaves(saves ?? []);
+  const payload = buildPauGradeApiPayload({
+    snapshot: view.snapshot,
+    historyCount: view.historyCount,
+    currentHashes,
+  });
+  return NextResponse.json(clientSafePauGradePayload(payload));
 }
 
 const postBodySchema = z.object({
@@ -237,24 +252,18 @@ export async function POST(request: Request, ctx: Ctx) {
   });
 
   if (!appendSnapshot) {
-    const view = clientPauGradeView({
-      ...priorHistory,
-      snapshots: priorHistory.snapshots,
+    const apiPayload = buildPauGradeApiPayload({
+      snapshot,
+      historyCount: priorHistory.snapshots.length,
+      currentHashes,
     });
-    const payload = view.ok
-      ? clientSafePauGradePayload({
-          ...view,
-          unchanged: true,
-          unchangedMessage: PAU_GRADE_UNCHANGED_MESSAGE,
-        })
-      : clientSafePauGradePayload({
-          ok: true,
-          snapshot,
-          historyCount: priorHistory.snapshots.length,
-          unchanged: true,
-          unchangedMessage: PAU_GRADE_UNCHANGED_MESSAGE,
-        });
-    return NextResponse.json(payload);
+    return NextResponse.json(
+      clientSafePauGradePayload({
+        ...apiPayload,
+        unchanged: true,
+        unchangedMessage: PAU_GRADE_UNCHANGED_MESSAGE,
+      }),
+    );
   }
 
   const portal = await loadPaperPortal(user.id, paperId);
@@ -280,6 +289,12 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("id", paperId)
     .eq("user_id", user.id);
 
-  const view = clientPauGradeView(history);
-  return NextResponse.json(clientSafePauGradePayload(view.ok ? view : { ok: true, snapshot, historyCount: history.snapshots.length }));
+  const latest = clientPauGradeView(history);
+  const snap = latest.ok ? latest.snapshot : snapshot;
+  const apiPayload = buildPauGradeApiPayload({
+    snapshot: snap,
+    historyCount: history.snapshots.length,
+    currentHashes,
+  });
+  return NextResponse.json(clientSafePauGradePayload(apiPayload));
 }

@@ -71,9 +71,9 @@ export function DraftingMainChat({
   onVoiceCallType?: () => void;
   voiceCallSubtitle?: string;
   flowCheckSentence?: string | null;
-  /** Flow checks finished at least once — student may request Pau's grade in chat. */
+  /** Paper has at least one saved student sentence — manual grade is allowed. */
   showPauGrade?: boolean;
-  /** Bumps after each saved sentence so the grade card can show Out of date. */
+  /** Bumps after each saved sentence to refresh server-side outOfDate on GET. */
   draftRevision?: number;
 }) {
   const call = voiceCall ?? null;

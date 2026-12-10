@@ -7,7 +7,9 @@ import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 type GradeResponse = {
   ok?: boolean;
+  phase?: string;
   snapshot?: PauGradeSnapshot;
+  outOfDate?: boolean;
   unchanged?: boolean;
   unchangedMessage?: string;
 };
@@ -18,31 +20,43 @@ export function PauGradeInChat({
   draftRevision,
 }: {
   paperId: string;
-  /** Student may request a grade any time; chip shows when flow checks finished. */
+  /** True when the paper has at least one saved student sentence. */
   enabled: boolean;
-  /** Increments when saved section text changes after a grade. */
+  /** Bumps after each saved sentence to refresh server outOfDate. */
   draftRevision?: number;
 }) {
   const [snapshot, setSnapshot] = useState<PauGradeSnapshot | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [outOfDate, setOutOfDate] = useState(false);
   const [grading, setGrading] = useState(false);
   const [unchangedOffer, setUnchangedOffer] = useState(false);
-  const [gradedRevision, setGradedRevision] = useState<number | null>(null);
-  const outOfDate =
-    gradedRevision != null && draftRevision != null && draftRevision > gradedRevision;
 
   const loadLatest = useCallback(async () => {
+    if (!enabled) return;
     try {
       const res = await fetch(`/api/papers/${paperId}/pau-grade`);
       const data = (await res.json()) as GradeResponse;
-      if (data.snapshot) {
+      if (data.ok && data.snapshot) {
         setSnapshot(data.snapshot);
-        setVisible(true);
+        setOutOfDate(Boolean(data.outOfDate));
+        return;
+      }
+      if (data.phase === "empty" || data.ok === false) {
+        setSnapshot(null);
+        setOutOfDate(false);
       }
     } catch {
       /* ignore */
     }
-  }, [paperId]);
+  }, [enabled, paperId]);
+
+  useEffect(() => {
+    void loadLatest();
+  }, [loadLatest]);
+
+  useEffect(() => {
+    if (!enabled || draftRevision == null || draftRevision === 0) return;
+    void loadLatest();
+  }, [draftRevision, enabled, loadLatest]);
 
   async function runGrade(force?: boolean) {
     setGrading(true);
@@ -55,15 +69,16 @@ export function PauGradeInChat({
       });
       const data = (await res.json()) as GradeResponse;
       if (data.unchanged && !force) {
-        if (data.snapshot) setSnapshot(data.snapshot);
-        setVisible(true);
+        if (data.snapshot) {
+          setSnapshot(data.snapshot);
+          setOutOfDate(Boolean(data.outOfDate));
+        }
         setUnchangedOffer(true);
         return;
       }
       if (data.snapshot) {
         setSnapshot(data.snapshot);
-        setVisible(true);
-        if (draftRevision != null) setGradedRevision(draftRevision);
+        setOutOfDate(Boolean(data.outOfDate));
       }
     } finally {
       setGrading(false);
@@ -72,9 +87,11 @@ export function PauGradeInChat({
 
   if (!enabled) return null;
 
+  const hasGrade = Boolean(snapshot);
+
   return (
     <div data-pau-grade-in-chat>
-      {!visible ? (
+      {!hasGrade ? (
         <div className="mt-3 flex justify-center">
           <button
             type="button"
@@ -87,8 +104,8 @@ export function PauGradeInChat({
           </button>
         </div>
       ) : null}
-      {visible && snapshot ? (
-        <div className="mt-4 space-y-2">
+      {hasGrade && snapshot ? (
+        <div className="mt-4 space-y-2" data-pau-grade-stored-card>
           <PauPauGroup bubbles={["Here is your estimated grade from the rubric on your assignment sheet."]} />
           <PauGradeReportCard
             snapshot={snapshot}
@@ -100,11 +117,6 @@ export function PauGradeInChat({
             onDismissUnchanged={() => setUnchangedOffer(false)}
           />
         </div>
-      ) : null}
-      {visible && !snapshot ? (
-        <button type="button" className="mt-2 text-sm font-semibold text-ds-accent" onClick={() => void loadLatest()}>
-          Refresh grade
-        </button>
       ) : null}
     </div>
   );

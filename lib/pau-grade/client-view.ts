@@ -5,6 +5,7 @@ export type ClientPauGradeView = {
   ok: true;
   snapshot: PauGradeSnapshot;
   historyCount: number;
+  outOfDate?: boolean;
 };
 
 export function latestSnapshot(history: PauGradeHistory | null): PauGradeSnapshot | null {
