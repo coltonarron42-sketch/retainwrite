@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ExportActions } from "@/components/papers/export-actions";
+import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import { continueDraftingHref } from "@/lib/drafting/continue-draft";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -132,7 +133,8 @@ export function PauGradeStage({ paperId, title, draftSections, drafts, emptyTitl
         <Link href={keepEditingHref} className="ds-btn-secondary" data-pau-grade-keep-editing>
           Keep editing
         </Link>
-        <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} withGrade />
+        <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
+        <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
       </div>
       <Link href="/app" className="ds-focus inline-block text-[16px] font-semibold text-ds-ink">
         Your papers

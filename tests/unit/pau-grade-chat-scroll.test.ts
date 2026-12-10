@@ -81,6 +81,7 @@ describe("Pau grade thread vs composer (#339)", () => {
     const inchat = readFileSync("components/stages/chat/pau-grade-in-chat.tsx", "utf8");
     expect(report).toContain("composerDockClearanceStyle");
     expect(inchat).toContain("composerDockClearanceStyle");
+    expect(inchat).toContain("improveOfferRef");
     expect(composerDockClearanceStyle().scrollMarginBottom).toContain(COMPOSER_DOCK_HEIGHT_VAR);
   });
 
