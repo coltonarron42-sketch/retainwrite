@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  isUnauthorizedDeliverableResponse,
+  shouldSkipPauGradeDeliverableFetch,
+} from "@/lib/pau-grade/deliverable-client";
+import { onSignedOut } from "@/lib/session/signedOut";
 
 type Phase = "loading" | "empty" | "pending" | "ready" | "failed";
 
@@ -11,14 +16,17 @@ type DeliverableStatus = {
   ready?: boolean;
 };
 
-const ensuring = new Map<string, Promise<DeliverableStatus>>();
+const ensuring = new Map<string, Promise<DeliverableStatus | null>>();
 
-async function readStatus(paperId: string): Promise<DeliverableStatus> {
+async function readStatus(paperId: string): Promise<DeliverableStatus | null> {
+  if (shouldSkipPauGradeDeliverableFetch()) return null;
   const res = await fetch(`/api/papers/${paperId}/pau-grade/deliverable`);
+  if (isUnauthorizedDeliverableResponse(res.status)) return null;
   return (await res.json()) as DeliverableStatus;
 }
 
-function ensureDeliverable(paperId: string): Promise<DeliverableStatus> {
+function ensureDeliverable(paperId: string): Promise<DeliverableStatus | null> {
+  if (shouldSkipPauGradeDeliverableFetch()) return Promise.resolve(null);
   const current = ensuring.get(paperId);
   if (current) return current;
   const job = fetch(`/api/papers/${paperId}/pau-grade/deliverable`, {
@@ -26,7 +34,10 @@ function ensureDeliverable(paperId: string): Promise<DeliverableStatus> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ retry: true }),
   })
-    .then((res) => res.json() as Promise<DeliverableStatus>)
+    .then((res) => {
+      if (isUnauthorizedDeliverableResponse(res.status)) return null;
+      return res.json() as Promise<DeliverableStatus>;
+    })
     .finally(() => {
       ensuring.delete(paperId);
     });
@@ -44,7 +55,11 @@ export function HandGradedExportActions({
 }) {
   const [phase, setPhase] = useState<Phase>("loading");
 
-  const apply = useCallback((data: DeliverableStatus) => {
+  const apply = useCallback((data: DeliverableStatus | null) => {
+    if (!data) {
+      setPhase("empty");
+      return;
+    }
     if (!data.ok && data.phase === "empty") {
       setPhase("empty");
       return;
@@ -61,6 +76,10 @@ export function HandGradedExportActions({
   }, []);
 
   const retry = useCallback(async () => {
+    if (shouldSkipPauGradeDeliverableFetch()) {
+      setPhase("empty");
+      return;
+    }
     setPhase("pending");
     try {
       apply(await ensureDeliverable(paperId));
@@ -71,10 +90,23 @@ export function HandGradedExportActions({
 
   useEffect(() => {
     let cancel = false;
+    const stop = () => {
+      cancel = true;
+      setPhase("empty");
+    };
+    const offSignedOut = onSignedOut(stop);
     (async () => {
+      if (shouldSkipPauGradeDeliverableFetch()) {
+        if (!cancel) setPhase("empty");
+        return;
+      }
       try {
         const data = await readStatus(paperId);
         if (cancel) return;
+        if (!data) {
+          setPhase("empty");
+          return;
+        }
         if (!data.ok && data.phase === "empty") {
           setPhase("empty");
           return;
@@ -87,6 +119,10 @@ export function HandGradedExportActions({
           setPhase("failed");
           return;
         }
+        if (shouldSkipPauGradeDeliverableFetch()) {
+          setPhase("empty");
+          return;
+        }
         setPhase("pending");
         const next = await ensureDeliverable(paperId);
         if (!cancel) apply(next);
@@ -96,6 +132,7 @@ export function HandGradedExportActions({
     })();
     return () => {
       cancel = true;
+      offSignedOut();
     };
   }, [apply, paperId]);
 

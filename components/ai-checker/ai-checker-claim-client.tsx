@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckoutOptions } from "@/components/billing/checkout-options";
 import { AI_CHECKER_CLAIM_PATH } from "@/lib/ai-checker/copy";
@@ -37,7 +36,6 @@ export function AiCheckerClaimClient({
 }: {
   stripeConfigured: boolean;
 }) {
-  const router = useRouter();
   const attemptRef = useRef(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -98,14 +96,14 @@ export function AiCheckerClaimClient({
         clearAiCheckerPendingClaim();
         clearAiCheckerLastResult();
         setPhase("redirecting");
-        router.replace(data.redirectUrl);
+        window.location.assign(data.redirectUrl);
         return;
       }
     } catch {
       setError("We couldn't reach the server. Try again.");
       setPhase("error");
     }
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     attemptRef.current += 1;

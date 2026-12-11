@@ -13,6 +13,7 @@ import { SentenceManuscriptSlip } from "@/components/stages/chat/sentence-manusc
 import type { RealtimeCall } from "@/components/stages/loop/realtime-voice";
 import type { VoiceThreadLine } from "@/lib/voice/drafting-voice-transcript";
 import { PauGradeInChat, type PauGradeImproveBridge } from "@/components/stages/chat/pau-grade-in-chat";
+import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { MainChatVoiceWaveButton, VoiceCallOverlay } from "@/components/stages/chat/voice-call-overlay";
 
 export function DraftingMainChat({
@@ -42,6 +43,7 @@ export function DraftingMainChat({
   voiceCallSubtitle,
   flowCheckSentence,
   showPauGrade,
+  initialPauGrade,
   draftRevision,
   pauGradeImproveBridge,
 }: {
@@ -74,6 +76,7 @@ export function DraftingMainChat({
   flowCheckSentence?: string | null;
   /** Paper has at least one saved student sentence — manual grade is allowed. */
   showPauGrade?: boolean;
+  initialPauGrade?: { snapshot: PauGradeSnapshot; outOfDate: boolean } | null;
   /** Bumps after each saved sentence to refresh server-side outOfDate on GET. */
   draftRevision?: number;
   pauGradeImproveBridge?: PauGradeImproveBridge | null;
@@ -126,6 +129,7 @@ export function DraftingMainChat({
           <PauGradeInChat
             paperId={paperId}
             enabled={showPauGrade}
+            initialGrade={initialPauGrade}
             draftRevision={draftRevision}
             improveBridge={pauGradeImproveBridge}
           />

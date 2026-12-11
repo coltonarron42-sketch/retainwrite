@@ -10,6 +10,7 @@ import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import type { DraftSectionRow } from "@/lib/drafting/write-order";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
+import { pauGradeSeedFromAutosaves, type PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 
 export type ListedPaper = DemoPaper & {
@@ -238,6 +239,7 @@ export type PaperPortal = {
   promptType: "lesson" | "personal_experience" | "mixed";
   storyAngle: string;
   thesis: string;
+  pauGradeSeed: PauGradeSeed | null;
 };
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
@@ -302,6 +304,7 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
   const parsed = portalSections(session);
   const intro = parsed.sections.find((section) => section.kind === "intro");
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
+  const pauGradeSeed = pauGradeSeedFromAutosaves(saves ?? []);
   return {
     paper: {
       ...loaded.paper,
@@ -314,5 +317,6 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
     promptType: parsed.promptType,
     storyAngle: loaded.storyAnswer ?? "",
     thesis,
+    pauGradeSeed,
   };
 }

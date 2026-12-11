@@ -27,6 +27,8 @@ import {
   PAU_GRADE_CHECKER_GRADE_INTRO,
   PAU_GRADE_ESTIMATED_DISCLAIMER_CHECKER,
 } from "@/lib/pau-grade/regrade-messages";
+import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
+import { signedOut } from "@/lib/session/signedOut";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 type GradeResponse = {
@@ -55,16 +57,18 @@ export function scrollPauGradeBlockIntoView(node: HTMLElement | null) {
 export function PauGradeInChat({
   paperId,
   enabled,
+  initialGrade,
   draftRevision,
   improveBridge,
 }: {
   paperId: string;
   enabled: boolean;
+  initialGrade?: PauGradeSeed | null;
   draftRevision?: number;
   improveBridge?: PauGradeImproveBridge | null;
 }) {
-  const [snapshot, setSnapshot] = useState<PauGradeSnapshot | null>(null);
-  const [outOfDate, setOutOfDate] = useState(false);
+  const [snapshot, setSnapshot] = useState<PauGradeSnapshot | null>(() => initialGrade?.snapshot ?? null);
+  const [outOfDate, setOutOfDate] = useState(() => Boolean(initialGrade?.outOfDate));
   const [grading, setGrading] = useState(false);
   const [unchangedOffer, setUnchangedOffer] = useState(false);
   const [walkStops, setWalkStops] = useState<PauGradeImproveStop[]>([]);
@@ -77,9 +81,10 @@ export function PauGradeInChat({
   const fromAiChecker = snapshot?.snapshotSource === "ai_checker";
 
   const loadLatest = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || signedOut()) return;
     try {
       const res = await fetch(`/api/papers/${paperId}/pau-grade`);
+      if (res.status === 401 || res.status === 403) return;
       const data = (await res.json()) as GradeResponse;
       if (data.ok && data.snapshot) {
         setSnapshot(data.snapshot);
@@ -96,8 +101,9 @@ export function PauGradeInChat({
   }, [enabled, paperId]);
 
   useEffect(() => {
+    if (!enabled) return;
     void loadLatest();
-  }, [loadLatest]);
+  }, [enabled, loadLatest]);
 
   useEffect(() => {
     if (!enabled || draftRevision == null || draftRevision === 0) return;
