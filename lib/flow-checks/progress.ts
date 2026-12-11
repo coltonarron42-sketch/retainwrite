@@ -1,5 +1,6 @@
 // SOP: coaching only, never generate submission text
 
+import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
 import type { FlowChecksProgress, FlowFlag, FlagResolution, LocatedSentence } from "@/lib/flow-checks/types";
 import { sentenceContextWindow } from "@/lib/flow-checks/context";
 import { clientCoachingView, coachingSuggestion } from "@/lib/flow-checks/reasons";
@@ -112,7 +113,7 @@ export function flowPhase(
   if (mode === "review") return "review";
   const open = nextUnresolvedFlag(flags, progress);
   if (open) return "flag";
-  if (progress.formattingConfirmed && progress.formattingStage?.complete) return "formatting_result";
+  if (progress.formattingConfirmed && isFormattingExportReady(progress)) return "formatting_result";
   if (progress.finalPassDone) {
     const hasStyle =
       context?.hasFormattingStyle ??

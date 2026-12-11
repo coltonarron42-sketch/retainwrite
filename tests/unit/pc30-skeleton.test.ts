@@ -34,7 +34,7 @@ describe("PC-30 Skeleton sections: order and count", () => {
   it("puts a title page first only when the assignment asks for one", () => {
     expect(paperSections({ view: viewFor(800), words: {}, titlePage: true })[0]).toMatchObject({ id: "title", title: "Title Page", completed: false, sectionKey: null });
     expect(needsTitlePage({ formattingRules: ["Include a title page"] })).toBe(true);
-    expect(needsTitlePage({ citationStyle: "apa" })).toBe(true);
+    expect(needsTitlePage({ citationStyle: "apa" })).toBe(false);
     expect(needsTitlePage({ citationStyle: "mla" })).toBe(false);
     expect(needsTitlePage({ text: "No title page needed.", citationStyle: "apa" })).toBe(false);
     expect(needsTitlePage({})).toBe(false);

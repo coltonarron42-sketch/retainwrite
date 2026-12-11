@@ -71,9 +71,45 @@ export function styleChoiceToCitationStyle(choice: FormattingStyleChoice): strin
 export function resolvedFormattingStyle(
   progress: FlowChecksProgress,
   assignmentStyle: string | null,
+  portalCitationStyle?: string | null,
 ): string | null {
   if (assignmentStyle) return assignmentStyle;
-  return progress.formattingStage?.style ?? null;
+  if (progress.formattingStage?.style) return progress.formattingStage.style;
+  if (isLegacyFormattingComplete(progress) && portalCitationStyle?.trim()) {
+    return portalCitationStyle.trim();
+  }
+  return null;
+}
+
+/** Pre-formattingStage papers that already confirmed formatting. */
+export function isLegacyFormattingComplete(progress: FlowChecksProgress): boolean {
+  return Boolean(progress.formattingConfirmed && progress.formattingStage == null);
+}
+
+export function isFormattingExportReady(progress: FlowChecksProgress): boolean {
+  if (progress.formattingStage != null) return Boolean(progress.formattingStage.complete);
+  return Boolean(progress.formattingConfirmed);
+}
+
+export function flowFormattedPortalBuildFlags(
+  progress: FlowChecksProgress,
+  apply: ReturnType<typeof formattingApplyFlags>,
+  style: string | null,
+): {
+  citationStyleOverride?: string | null;
+  applyTitlePage?: boolean;
+  applyInTextCitations?: boolean;
+  applyBibliography?: boolean;
+} {
+  if (isLegacyFormattingComplete(progress)) {
+    return { citationStyleOverride: style };
+  }
+  return {
+    citationStyleOverride: style,
+    applyTitlePage: apply.titlePage,
+    applyInTextCitations: apply.inTextCitations,
+    applyBibliography: apply.bibliography,
+  };
 }
 
 export function studentSavedSourceCount(requirements: AssignmentRequirements | null): number {
@@ -102,7 +138,6 @@ export function formattingItemPlan(input: {
   const blob = `${(input.formattingRules ?? []).join(" ")} ${input.assignmentText}`;
   const titleRequired = needsTitlePage({
     formattingRules: input.formattingRules,
-    citationStyle: input.citationStyle,
     text: input.assignmentText,
   });
   const bibliographyRequired =

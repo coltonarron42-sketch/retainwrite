@@ -13,6 +13,7 @@ import {
   reviewItems,
 } from "@/lib/flow-checks/progress";
 import { formattingSourceDropdownTitles, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
+import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
 import type { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import type { FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
 import type { FlowAnalysis, FlowChecksProgress, FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
@@ -117,7 +118,7 @@ export function buildFlowSessionView(input: {
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);
     }
-    if (input.paperId && input.progress.formattingStage?.complete) {
+    if (input.paperId && isFormattingExportReady(input.progress)) {
       base.exportDocxHref = `/api/papers/${input.paperId}/export?format=docx&flowFormatted=1`;
       base.exportPdfHref = `/api/papers/${input.paperId}/export?format=pdf&flowFormatted=1`;
     }

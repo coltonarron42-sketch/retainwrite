@@ -3,6 +3,7 @@ import {
   assignmentCitationStyle,
   formattingApplyFlags,
   formattingItemPlan,
+  isLegacyFormattingComplete,
   needsFormattingOptInPrompts,
   resolvedFormattingStyle,
   studentSavedSourceCount,
@@ -14,9 +15,10 @@ export function flowFormattingContext(input: {
   requirements: AssignmentRequirements | null;
   assignmentText: string;
   formattingRules: string[] | null;
+  portalCitationStyle?: string | null;
 }) {
   const assignmentStyle = assignmentCitationStyle(input.requirements, input.assignmentText);
-  const style = resolvedFormattingStyle(input.progress, assignmentStyle);
+  const style = resolvedFormattingStyle(input.progress, assignmentStyle, input.portalCitationStyle);
   const plan = formattingItemPlan({
     assignmentText: input.assignmentText,
     formattingRules: input.formattingRules,
@@ -30,6 +32,10 @@ export function flowFormattingContext(input: {
     plan,
     apply: formattingApplyFlags(plan),
     needsOptIn: input.progress.finalPassDone ? needsFormattingOptInPrompts(plan) : false,
-    hasFormattingStyle: Boolean(assignmentStyle || input.progress.formattingStage?.style),
+    hasFormattingStyle: Boolean(
+      assignmentStyle ||
+        input.progress.formattingStage?.style ||
+        isLegacyFormattingComplete(input.progress),
+    ),
   };
 }

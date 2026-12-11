@@ -141,12 +141,12 @@ export function wordsForBlock(block: Block, bodyBlocks: Block[], words: Skeleton
   return last && !bodyBlocks.some((b) => b.ideaRefs.length) ? [...own, ...(w.outline ?? [])] : own;
 }
 
-/** Does the assignment call for a title page? (formatting rules, wording, or APA). */
+/** Does the assignment call for a title page? (formatting rules or sheet wording only). */
 export function needsTitlePage(input: { formattingRules?: string[] | null; citationStyle?: string | null; text?: string | null }): boolean {
   const rules = (input.formattingRules ?? []).join(" ");
-  if (/\b(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`)) return !/\bno\s+(title|cover)\s*page\b/i.test(`${rules} ${input.text ?? ""}`);
-  // Stored styles are "APA 7", not the bare word "apa".
-  return /^apa\b/i.test((input.citationStyle ?? "").trim());
+  const blob = `${rules} ${input.text ?? ""}`;
+  if (/\b(title|cover)\s*page\b/i.test(blob)) return !/\bno\s+(title|cover)\s*page\b/i.test(blob);
+  return false;
 }
 
 /** The session section a shape group is worked on in. */

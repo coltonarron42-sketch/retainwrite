@@ -136,11 +136,16 @@ export async function POST(request: Request, ctx: Ctx) {
     const portal = await loadPaperPortal(user.id, paperId);
     if (!portal) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+    const portalStyle =
+      portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
+        ? portal.requirements.citationStyle.value
+        : portal.requirements?.citationStyleOther || portal.paper.citation_style;
     const fmtCtx = flowFormattingContext({
       progress,
       requirements: portal.requirements,
       assignmentText,
       formattingRules: portal.requirements?.formattingRules.value ?? null,
+      portalCitationStyle: portalStyle,
     });
     if (!fmtCtx.style) {
       return NextResponse.json({ error: "Pick a citation style first." }, { status: 409 });
@@ -169,19 +174,19 @@ export async function POST(request: Request, ctx: Ctx) {
     });
     const complete = evaluateFormattingComplete(formatting, fmtCtx.plan);
     progress = markFormattingStageComplete(progress, complete);
-    await writeFlowFormatting(paperId, user.id, formatting);
-    await supabase.from("paper_autosaves").upsert(
-      {
-        paper_id: paperId,
-        user_id: user.id,
-        field_key: sourceTextCacheKey(paperId),
-        draft_text: JSON.stringify(sourceTextCache),
-        submitted: true,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "paper_id,field_key" },
-    );
     if (complete) {
+      await writeFlowFormatting(paperId, user.id, formatting);
+      await supabase.from("paper_autosaves").upsert(
+        {
+          paper_id: paperId,
+          user_id: user.id,
+          field_key: sourceTextCacheKey(paperId),
+          draft_text: JSON.stringify(sourceTextCache),
+          submitted: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "paper_id,field_key" },
+      );
       progress = confirmFormatting(completeFinalPass(progress));
     } else {
       progress = completeFinalPass(progress);

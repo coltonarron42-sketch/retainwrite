@@ -156,11 +156,16 @@ export async function POST(request: Request, ctx: Ctx) {
     headingDetails: body.headingDetails,
   });
   const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+  const portalStyle =
+    portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
+      ? portal.requirements.citationStyle.value
+      : portal.requirements?.citationStyleOther || portal.paper.citation_style;
   const fmtCtx = flowFormattingContext({
     progress,
     requirements: portal.requirements,
     assignmentText,
     formattingRules: portal.requirements?.formattingRules.value ?? null,
+    portalCitationStyle: portalStyle,
   });
   const { formatting, sourceTextCache } = await buildFormattingForPortal(portal, studentName, {
     saves: saves ?? [],
@@ -190,18 +195,20 @@ export async function POST(request: Request, ctx: Ctx) {
     },
     { onConflict: "paper_id,field_key" },
   );
-  await writeFlowFormatting(paperId, user.id, formatting);
-  await supabase.from("paper_autosaves").upsert(
-    {
-      paper_id: paperId,
-      user_id: user.id,
-      field_key: sourceTextCacheKey(paperId),
-      draft_text: JSON.stringify(sourceTextCache),
-      submitted: true,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "paper_id,field_key" },
-  );
+  if (complete) {
+    await writeFlowFormatting(paperId, user.id, formatting);
+    await supabase.from("paper_autosaves").upsert(
+      {
+        paper_id: paperId,
+        user_id: user.id,
+        field_key: sourceTextCacheKey(paperId),
+        draft_text: JSON.stringify(sourceTextCache),
+        submitted: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "paper_id,field_key" },
+    );
+  }
 
   const analysis = await readFlowAnalysis(paperId, user.id);
   if (!analysis) return NextResponse.json({ error: "Analysis missing" }, { status: 409 });
