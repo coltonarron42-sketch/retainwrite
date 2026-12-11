@@ -95,6 +95,7 @@ export default async function DraftSectionPage({ params, searchParams }: Props) 
           lockedTabNote={lockedTabNote}
           blockedCoachingExamples={blockedCoachingExamples}
           hasStoredFlowAnalysis={hasStoredFlowAnalysis}
+          initialPauGrade={portal.pauGradeSeed}
           sections={locked.map((item) => ({
             key: item.key,
             title: (item.skeletonTitle || item.title).replace(/\s+/g, " ").trim(),

@@ -118,6 +118,8 @@ type Props = {
   blockedCoachingExamples?: string[];
   /** Prior flow-check analysis exists (re-check after edits). */
   hasStoredFlowAnalysis?: boolean;
+  /** Server-loaded grade so the card shows on first paint (checker claim). */
+  initialPauGrade?: import("@/lib/pau-grade/seed-from-autosaves").PauGradeSeed | null;
   /** Pinned assignment card in main chat (draft path). */
   assignmentCard?: { title: string; subtitle: string } | null;
 };
@@ -181,6 +183,7 @@ export function DraftingStage({
   savedDrafts = {},
   blockedCoachingExamples = [],
   hasStoredFlowAnalysis = false,
+  initialPauGrade = null,
   assignmentCard = null,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
@@ -1347,6 +1350,7 @@ export function DraftingStage({
               onShowExample={() => setExample(labeledExample(current.kind))}
               onFlowCheck={() => void goToFlowChecks(focusSection!)}
               showPauGrade={pauGradeEligible}
+              initialPauGrade={initialPauGrade}
               draftRevision={draftRevision}
               pauGradeImproveBridge={pauGradeImproveBridge}
               composerBelow={
