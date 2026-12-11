@@ -74,6 +74,10 @@ export async function buildFormattingForPortal(
     citationOverrides?: CitationOverride[];
     readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
     headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
+    citationStyleOverride?: string | null;
+    applyTitlePage?: boolean;
+    applyInTextCitations?: boolean;
+    applyBibliography?: boolean;
   },
 ) {
   const paperId = input?.paperId ?? portal.paper.id;
@@ -100,9 +104,10 @@ export async function buildFormattingForPortal(
   const loaded = await loadSourceTextsForReadings({ readings, cache, intakeChecksByUrl });
   const rules = portal.requirements?.formattingRules.value ?? null;
   const style =
-    portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
+    input?.citationStyleOverride?.trim() ||
+    (portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
       ? portal.requirements.citationStyle.value
-      : portal.requirements?.citationStyleOther || portal.paper.citation_style;
+      : portal.requirements?.citationStyleOther || portal.paper.citation_style);
   const exportTitle = exportPaperTitle({
     storedTitle: portal.paper.title,
     assignmentSheet: assignmentText,
@@ -147,6 +152,9 @@ export async function buildFormattingForPortal(
     citationOverrides: input?.citationOverrides,
     readingDetailPatches: input?.readingDetailPatches,
     headingDetailPatches: sanitizedHeading,
+    applyTitlePage: input?.applyTitlePage,
+    applyInTextCitations: input?.applyInTextCitations,
+    applyBibliography: input?.applyBibliography,
   });
   return { formatting: result, sourceTextCache: loaded };
 }

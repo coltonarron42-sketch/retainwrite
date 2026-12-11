@@ -49,6 +49,12 @@ export type FlowChecksProgress = {
   reviewSeen?: boolean;
   finalPassDone?: boolean;
   formattingConfirmed?: boolean;
+  formattingStage?: {
+    style?: string;
+    styleFromAssignment?: boolean;
+    optIns?: Partial<Record<"titlePage" | "inTextCitations" | "bibliography", boolean>>;
+    complete?: boolean;
+  };
 };
 
 export type LocatedSentence = {

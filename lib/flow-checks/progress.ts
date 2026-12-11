@@ -88,14 +88,39 @@ export function allFlagsResolved(flags: FlowFlag[], progress: FlowChecksProgress
   return flags.every((flag) => Boolean(progress.resolved[flag.id]));
 }
 
-export type FlowPhase = "flag" | "exhausted" | "review" | "final_pass" | "flow_clean" | "formatting_prompt" | "formatting_result";
+export type FlowPhase =
+  | "flag"
+  | "exhausted"
+  | "review"
+  | "final_pass"
+  | "flow_clean"
+  | "formatting_style_pick"
+  | "formatting_opt_in"
+  | "formatting_prompt"
+  | "formatting_result";
 
-export function flowPhase(flags: FlowFlag[], progress: FlowChecksProgress, mode: "work" | "review"): FlowPhase {
+export function flowPhase(
+  flags: FlowFlag[],
+  progress: FlowChecksProgress,
+  mode: "work" | "review",
+  context?: {
+    assignmentStyle?: string | null;
+    needsOptIn?: boolean;
+    hasFormattingStyle?: boolean;
+  },
+): FlowPhase {
   if (mode === "review") return "review";
   const open = nextUnresolvedFlag(flags, progress);
   if (open) return "flag";
-  if (progress.formattingConfirmed) return "formatting_result";
-  if (progress.finalPassDone) return "formatting_prompt";
+  if (progress.formattingConfirmed && progress.formattingStage?.complete) return "formatting_result";
+  if (progress.finalPassDone) {
+    const hasStyle =
+      context?.hasFormattingStyle ??
+      Boolean(context?.assignmentStyle || progress.formattingStage?.style);
+    if (!hasStyle) return "formatting_style_pick";
+    if (context?.needsOptIn) return "formatting_opt_in";
+    return "formatting_prompt";
+  }
   if (allFlagsResolved(flags, progress)) return "flow_clean";
   if (!flags.length) return "flow_clean";
   return "flag";
