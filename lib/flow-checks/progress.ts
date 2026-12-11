@@ -98,7 +98,8 @@ export type FlowPhase =
   | "formatting_style_pick"
   | "formatting_opt_in"
   | "formatting_prompt"
-  | "formatting_result";
+  | "formatting_result"
+  | "export_step";
 
 export function flowPhase(
   flags: FlowFlag[],
@@ -113,7 +114,7 @@ export function flowPhase(
   if (mode === "review") return "review";
   const open = nextUnresolvedFlag(flags, progress);
   if (open) return "flag";
-  if (progress.formattingConfirmed && isFormattingExportReady(progress)) return "formatting_result";
+  if (progress.formattingConfirmed && isFormattingExportReady(progress)) return "export_step";
   if (progress.finalPassDone) {
     const hasStyle =
       context?.hasFormattingStyle ??

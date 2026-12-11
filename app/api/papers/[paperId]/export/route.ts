@@ -4,7 +4,13 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
-import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
+import {
+  exportFilename,
+  studentDocx,
+  studentPaperFromSaved,
+  studentPdf,
+  studentPlainTextExport,
+} from "@/lib/papers/student-paper";
 import { formattedExportPaper, formattingChoicesReplay } from "@/lib/flow-checks/formatting";
 import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import { flowFormattedPortalBuildFlags, isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
@@ -29,8 +35,8 @@ export async function GET(request: Request, ctx: Ctx) {
   const format = url.searchParams.get("format");
   const withGrade = url.searchParams.get("withGrade") === "1";
   const flowFormatted = url.searchParams.get("flowFormatted") === "1";
-  if (format !== "docx" && format !== "pdf") {
-    return NextResponse.json({ error: "Use format=docx or format=pdf" }, { status: 400 });
+  if (format !== "docx" && format !== "pdf" && format !== "plain") {
+    return NextResponse.json({ error: "Use format=docx, format=pdf, or format=plain" }, { status: 400 });
   }
   if (!hasSupabaseConfig()) {
     return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
@@ -84,6 +90,14 @@ export async function GET(request: Request, ctx: Ctx) {
       ...applyFlags,
     });
     const paper = formattedExportPaper(formatted, fresh);
+    if (format === "plain") {
+      return new NextResponse(studentPlainTextExport(paper), {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
     const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
     const type =
       format === "docx"
@@ -117,6 +131,11 @@ export async function GET(request: Request, ctx: Ctx) {
   if (withGrade) {
     const snapshot = latestSnapshot(await readPauGradeHistory(paperId, user.id));
     if (snapshot) paper = studentPaperWithPauGrade(paper, snapshot);
+  }
+  if (format === "plain") {
+    return new NextResponse(studentPlainTextExport(paper), {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
   }
   const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);
   const type =

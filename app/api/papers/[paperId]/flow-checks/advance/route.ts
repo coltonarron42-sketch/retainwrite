@@ -207,9 +207,6 @@ export async function POST(request: Request, ctx: Ctx) {
       (body.flagId && sessionFlags.find((row) => row.id === body.flagId)) ||
       nextUnresolvedFlag(sessionFlags, progress);
     if (!flag) {
-      if (allFlagsResolved(sessionFlags, progress) && !progress.finalPassDone) {
-        progress = completeFinalPass(progress);
-      }
       return NextResponse.json(
         await buildFlowChecksSessionView({
           userId: user.id,
@@ -284,9 +281,6 @@ export async function POST(request: Request, ctx: Ctx) {
       };
     }
     progress = markFlag(progress, flag.id, body.action === "fix" ? "fixed" : "skipped");
-    if (allFlagsResolved(sessionFlags, progress) && !progress.finalPassDone) {
-      progress = completeFinalPass(progress);
-    }
   }
 
   const now = new Date().toISOString();

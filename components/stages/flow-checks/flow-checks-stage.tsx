@@ -48,17 +48,18 @@ type SessionView = {
     | "formatting_style_pick"
     | "formatting_opt_in"
     | "formatting_prompt"
-    | "formatting_result";
+    | "formatting_result"
+    | "export_step";
   formattingStyle?: string;
   pendingFormattingItems?: FormattingStageItem[];
+  exportChoices?: { id: string; label: string; preferred: boolean; href: string | null }[];
+  exportCopyHref?: string;
   flag?: FlagView;
   message?: string;
   flowCleanNote?: string;
   review?: ReviewRow[];
   readOnly?: boolean;
   formatting?: ClientFormattingSummary;
-  exportDocxHref?: string;
-  exportPdfHref?: string;
 };
 
 export function FlowChecksStage({ paperId }: { paperId: string }) {
@@ -77,6 +78,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   const [articleResults, setArticleResults] = useState<
     { title: string; url: string; why: string; citeHint: string }[]
   >([]);
+  const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
 
   useEffect(() => {
     const hd = session?.formatting?.headingDetails;
@@ -309,11 +311,73 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     );
   }
 
-  if (session?.phase === "formatting_result") {
+  async function copyExportText() {
+    if (!session?.exportCopyHref) return;
+    setError(null);
+    setCopyExportState("copying");
+    try {
+      const res = await fetch(session.exportCopyHref);
+      if (res.status === 409) {
+        setError("Finish formatting before you copy or download.");
+        setCopyExportState("idle");
+        return;
+      }
+      if (!res.ok) {
+        setError("Could not load your paper text.");
+        setCopyExportState("idle");
+        return;
+      }
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      setCopyExportState("copied");
+    } catch {
+      setError("Could not copy to the clipboard.");
+      setCopyExportState("idle");
+    }
+  }
+
+  if (session?.phase === "export_step") {
     const fmt = session.formatting;
     return (
-      <section className="space-y-4" data-flow-formatting-result>
+      <section className="space-y-4" data-flow-export-step>
         <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        <FlowPanel title="Export">
+          <div className="flex flex-col gap-3">
+            {(session.exportChoices ?? []).map((choice) => {
+              if (choice.id === "copy") {
+                return (
+                  <Button
+                    key={choice.id}
+                    type="button"
+                    variant="outline"
+                    data-flow-export-copy
+                    disabled={copyExportState === "copying"}
+                    onClick={() => void copyExportText()}
+                  >
+                    {copyExportState === "copied"
+                      ? "Copied"
+                      : copyExportState === "copying"
+                        ? "Copying…"
+                        : choice.label}
+                    {choice.preferred ? " (assignment asks for this)" : ""}
+                  </Button>
+                );
+              }
+              return (
+                <a key={choice.id} href={choice.href ?? "#"} className="ds-focus inline-flex">
+                  <Button
+                    type="button"
+                    variant={choice.id === "pdf" ? "outline" : undefined}
+                    data-flow-export={choice.id}
+                  >
+                    {choice.label}
+                    {choice.preferred ? " (assignment asks for this)" : ""}
+                  </Button>
+                </a>
+              );
+            })}
+          </div>
+        </FlowPanel>
         {fmt?.formatSummary?.length ? (
           <FlowPanel title="What Pau applied">
             <ul className="list-disc pl-5 text-sm text-ds-muted">
@@ -468,22 +532,6 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             {reapplying ? "Re-applying…" : "Re-apply formatting"}
           </Button>
         ) : null}
-        <div className="flex flex-wrap gap-3">
-          {session.exportDocxHref ? (
-            <a href={session.exportDocxHref} className="ds-focus inline-flex">
-              <Button type="button" data-flow-download-docx>
-                Download Word
-              </Button>
-            </a>
-          ) : null}
-          {session.exportPdfHref ? (
-            <a href={session.exportPdfHref} className="ds-focus inline-flex">
-              <Button type="button" variant="outline" data-flow-download-pdf>
-                Download PDF
-              </Button>
-            </a>
-          ) : null}
-        </div>
         <div className="flex flex-wrap items-center gap-4" data-flow-formatting-footer>
           <Link
             href={`/app/papers/${paperId}/pau-grade`}

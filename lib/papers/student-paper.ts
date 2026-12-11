@@ -9,6 +9,25 @@ import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string; key?: string };
 
+/** Plain text for clipboard export: section bodies then references. */
+export function studentPlainTextExport(paper: StudentPaper): string {
+  const lines: string[] = [];
+  for (const section of paper.sections) {
+    const heading = section.title?.trim();
+    if (heading && !paper.omitSectionHeadings) lines.push(heading);
+    const body = section.text?.trim();
+    if (body) lines.push(body);
+    if (body || (heading && !paper.omitSectionHeadings)) lines.push("");
+  }
+  while (lines.length && lines.at(-1) === "") lines.pop();
+  if (paper.referenceLines?.length) {
+    lines.push("");
+    if (paper.referenceTitle?.trim()) lines.push(paper.referenceTitle.trim());
+    for (const line of paper.referenceLines) lines.push(line);
+  }
+  return lines.join("\n").trim();
+}
+
 export type StudentPaper = {
   title: string;
   /** Title page line when assignment names a paper number, e.g. Paper #2: … */
