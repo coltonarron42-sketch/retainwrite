@@ -451,6 +451,16 @@ export function DraftingStage({
   }, [screen]);
 
   function draftRowsFromFacts(): DraftSectionRow[] {
+    if (!sectionFacts.length) {
+      return sections.map((meta) => ({
+        key: meta.key,
+        title: meta.title,
+        kind: meta.kind,
+        status: "confirmed",
+        ideas: meta.ideas,
+        lockedNotes: meta.lockedNotes?.length ? meta.lockedNotes : confirmedNotes(meta.ideas),
+      }));
+    }
     return sectionFacts.map((s) => {
       const meta = sections.find((row) => row.key === s.key);
       return {
@@ -494,7 +504,9 @@ export function DraftingStage({
       persist: async (request) => {
         const ctx = sentencePersistCtx.current;
         const rows = ctx.draftRowsFromFacts();
-        const sourceIdeaIds = sourceIdeaIdsForCoachingCommit(rows, request.sectionKey, request.proseBefore);
+        const sourceIdeaIds = request.sourceIdeaIds.length
+          ? request.sourceIdeaIds
+          : sourceIdeaIdsForCoachingCommit(rows, request.sectionKey, request.proseBefore);
         const editingFocus = ctx.focusSection === request.sectionKey;
         const sectionText = editingFocus ? request.nextSentences.join(" ") : request.committed;
         if (ctx.coachingPasteBlocked(sectionText) || ctx.coachingPasteBlocked(request.sentence)) {
