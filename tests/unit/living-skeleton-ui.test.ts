@@ -630,4 +630,71 @@ describe("Living Skeleton UI", () => {
     expect(document.querySelectorAll("[data-skeleton-compare-idea]").length).toBe(0);
     expect(document.querySelector("[data-skeleton-no-ideas]")?.textContent).toBe("No ideas");
   });
+
+  it("shows exact No ideas for a pre-#386 sentence carrying a positional id while a fresh sentence keeps its idea", () => {
+    const records: Record<string, DraftSentenceRecord[]> = {
+      ethics: [
+        {
+          id: "legacy-s0",
+          text: "Legacy sentence saved before Living Skeleton.",
+          order: 0,
+          sourceIdeaIds: ["ethics:0"],
+          savedAt: "2026-12-10T20:00:00.000Z",
+        },
+        {
+          id: "fresh-s1",
+          text: "I told my manager about the miscount the same day.",
+          order: 1,
+          sourceIdeaIds: ["ethics:1"],
+          savedAt: "2026-12-11T09:00:00.000Z",
+        },
+      ],
+    };
+
+    act(() => {
+      root.render(
+        createElement(SkeletonOverlay, {
+          paperId: "paper-legacy-vs-fresh",
+          sections: SECTIONS,
+          drafts: {
+            ethics:
+              "Legacy sentence saved before Living Skeleton. I told my manager about the miscount the same day.",
+          },
+          sentenceRecords: records,
+          waiting: null,
+          direction: null,
+          interactive: () => true,
+          canEdit: false,
+          onOpen: () => {},
+          onClose: () => {},
+          returnFocus: () => null,
+        }),
+      );
+    });
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-block="ethics"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
+    });
+    expect(document.querySelectorAll("[data-skeleton-compare-idea]").length).toBe(0);
+    expect(document.querySelector("[data-skeleton-no-ideas]")?.textContent).toBe("No ideas");
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="1"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
+    });
+    expect(
+      [...document.querySelectorAll("[data-skeleton-compare-idea]")].map((el) => el.textContent),
+    ).toEqual(["Honesty: I told my manager about the miscount the same day"]);
+  });
 });

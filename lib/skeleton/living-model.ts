@@ -5,8 +5,11 @@ import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { sectionSentenceList } from "@/lib/flow-checks/fix";
 import { reconcileSentenceStoreWithPlainText } from "@/lib/papers/section-sentence-save";
 import {
+  isLegacySentenceRecord,
   isSentenceStorageFieldKey,
   parseSectionSentenceStore,
+  sanitizeSentenceRecords,
+  sanitizeSiblingSentenceRecords,
   type DraftSentenceRecord,
 } from "@/lib/papers/sentence-records";
 import { savedSectionText } from "@/lib/papers/student-paper";
@@ -217,26 +220,32 @@ export function buildLivingSections(input: {
             { v: 1, sentences: storedRecords },
             cleanProse,
           );
-          sentences = reconciled.sentences.map((rec, slot) => ({
-            id: rec.id,
-            text: rec.text,
-            pos: slot,
-            sourceIdeaIds: [...rec.sourceIdeaIds],
-            linkedIdeas: resolveSentenceLinkedIdeas(rec.sourceIdeaIds, globalIdeaMap),
-          }));
+          sentences = reconciled.sentences.map((rec, slot) => {
+            const safeIds = isLegacySentenceRecord(rec) ? [] : [...rec.sourceIdeaIds];
+            return {
+              id: rec.id,
+              text: rec.text,
+              pos: slot,
+              sourceIdeaIds: safeIds,
+              linkedIdeas: resolveSentenceLinkedIdeas(safeIds, globalIdeaMap),
+            };
+          });
         } else {
           sentences = legacySentencesFromText(sectionKey, cleanProse);
         }
       }
     } else if (storedRecords && storedRecords.length > 0) {
       const ordered = storedRecords.slice().sort((a, b) => a.order - b.order);
-      sentences = ordered.map((rec, slot) => ({
-        id: rec.id,
-        text: rec.text,
-        pos: slot,
-        sourceIdeaIds: [...rec.sourceIdeaIds],
-        linkedIdeas: resolveSentenceLinkedIdeas(rec.sourceIdeaIds, globalIdeaMap),
-      }));
+      sentences = ordered.map((rec, slot) => {
+        const safeIds = isLegacySentenceRecord(rec) ? [] : [...rec.sourceIdeaIds];
+        return {
+          id: rec.id,
+          text: rec.text,
+          pos: slot,
+          sourceIdeaIds: safeIds,
+          linkedIdeas: resolveSentenceLinkedIdeas(safeIds, globalIdeaMap),
+        };
+      });
     } else if ((legacyDirectMode || pastDrafting) && section.completed) {
       const fallbackText = savedSectionText(
         (section.notes?.length ? section.notes : section.preview).join(" "),
@@ -318,13 +327,22 @@ export function updatedSentenceRecordsForProse(
  */
 export function sentenceRecordsFromAutosavePayload(payload: {
   sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
-  drafts?: { fieldKey?: string | null; field_key?: string | null; text?: string | null; draft_text?: string | null }[] | null;
+  drafts?:
+    | {
+        fieldKey?: string | null;
+        field_key?: string | null;
+        text?: string | null;
+        draft_text?: string | null;
+        updatedAt?: string | null;
+        updated_at?: string | null;
+      }[]
+    | null;
 } | null | undefined): Record<string, DraftSentenceRecord[]> {
   const out: Record<string, DraftSentenceRecord[]> = {};
   if (payload?.sentenceRecords) {
     for (const [key, list] of Object.entries(payload.sentenceRecords)) {
       if (!key || !Array.isArray(list) || !list.length) continue;
-      out[key] = list.slice().sort((a, b) => a.order - b.order);
+      out[key] = sanitizeSentenceRecords(list);
     }
   }
   for (const row of payload?.drafts ?? []) {
@@ -334,7 +352,10 @@ export function sentenceRecordsFromAutosavePayload(payload: {
     if (!secKey || out[secKey]?.length) continue;
     const parsed = parseSectionSentenceStore(row.text ?? row.draft_text ?? null);
     if (parsed?.sentences.length) {
-      out[secKey] = parsed.sentences;
+      out[secKey] = sanitizeSiblingSentenceRecords(
+        parsed.sentences,
+        row.updatedAt ?? row.updated_at ?? null,
+      );
     }
   }
   return out;

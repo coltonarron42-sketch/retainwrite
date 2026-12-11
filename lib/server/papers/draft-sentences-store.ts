@@ -1,6 +1,17 @@
 // SOP: coaching only, never generate submission text
 
-import type { DraftSentenceRecord, SectionSentenceStore } from "@/lib/papers/sentence-records";
+import {
+  DURABLE_IDEA_LINKS_SINCE,
+  encodeSectionSentenceStore,
+  isDurableIdeaLinkTimestamp,
+  isSentenceStorageFieldKey,
+  parseSectionSentenceStore,
+  sanitizeSentenceRecords,
+  sanitizeSiblingSentenceRecords,
+  sanitizeSiblingSentenceStoreRaw,
+  type DraftSentenceRecord,
+  type SectionSentenceStore,
+} from "@/lib/papers/sentence-records";
 
 export type PaperDraftSentenceDbRow = {
   paper_id: string;
@@ -82,7 +93,9 @@ export function sentenceRecordsBySectionFromDbRows(
     position?: unknown;
     sentence_text?: unknown;
     source_idea_ids?: unknown;
+    created_at?: unknown;
   }[],
+  since: string = DURABLE_IDEA_LINKS_SINCE,
 ): Record<string, DraftSentenceRecord[]> {
   const grouped: Record<string, DraftSentenceRecord[]> = {};
   for (const row of rows) {
@@ -91,16 +104,80 @@ export function sentenceRecordsBySectionFromDbRows(
     const id = typeof row.sentence_id === "string" && row.sentence_id.trim() ? row.sentence_id.trim() : "";
     if (!sectionKey || !text || !id) continue;
     const order = typeof row.position === "number" && Number.isFinite(row.position) ? row.position : 0;
-    const sourceIdeaIds = Array.isArray(row.source_idea_ids)
-      ? normalizeSourceIdeaIds(row.source_idea_ids as string[])
-      : [];
+    const createdAt =
+      typeof row.created_at === "string" && row.created_at.trim() ? row.created_at.trim() : undefined;
+    const legacyRow = Boolean(createdAt && !isDurableIdeaLinkTimestamp(createdAt, since));
+    const sourceIdeaIds =
+      !legacyRow && Array.isArray(row.source_idea_ids)
+        ? normalizeSourceIdeaIds(row.source_idea_ids as string[])
+        : [];
     if (!grouped[sectionKey]) grouped[sectionKey] = [];
-    grouped[sectionKey]!.push({ id, text, order, sourceIdeaIds });
+    grouped[sectionKey]!.push(
+      createdAt ? { id, text, order, sourceIdeaIds, savedAt: createdAt } : { id, text, order, sourceIdeaIds },
+    );
   }
   for (const key of Object.keys(grouped)) {
     grouped[key]!.sort((a, b) => a.order - b.order);
   }
   return grouped;
+}
+
+/**
+ * Merge durable table records with sibling autosave rows (`draft:{sectionKey}:sentences`).
+ * Table rows win per section; sibling fallbacks strip pre-#386 heuristic positional links.
+ */
+export function mergeAutosaveSentenceRecords(input: {
+  tableSentences: Record<string, DraftSentenceRecord[]>;
+  autosaveRows: readonly {
+    field_key?: unknown;
+    draft_text?: unknown;
+    updated_at?: unknown;
+  }[];
+  since?: string;
+}): Record<string, DraftSentenceRecord[]> {
+  const since = input.since ?? DURABLE_IDEA_LINKS_SINCE;
+  const sentenceRecords: Record<string, DraftSentenceRecord[]> = {};
+  for (const [key, list] of Object.entries(input.tableSentences)) {
+    if (!key || !Array.isArray(list) || !list.length) continue;
+    sentenceRecords[key] = sanitizeSentenceRecords(list, since);
+  }
+  for (const row of input.autosaveRows) {
+    const fieldKey = String(row.field_key ?? "");
+    if (!isSentenceStorageFieldKey(fieldKey)) continue;
+    const secKey = fieldKey.slice("draft:".length, -":sentences".length);
+    if (!secKey || sentenceRecords[secKey]?.length) continue;
+    const parsed = parseSectionSentenceStore(
+      typeof row.draft_text === "string" ? row.draft_text : null,
+    );
+    if (parsed?.sentences.length) {
+      sentenceRecords[secKey] = sanitizeSiblingSentenceRecords(
+        parsed.sentences,
+        typeof row.updated_at === "string" ? row.updated_at : null,
+        since,
+      );
+    }
+  }
+  return sentenceRecords;
+}
+
+/**
+ * Resolve the prior sentence store for a section save without copying pre-#386
+ * sibling-store positional links into `paper_draft_sentences`.
+ */
+export function resolveExistingSectionStoreRaw(input: {
+  tableRecords?: readonly DraftSentenceRecord[] | null;
+  siblingRaw?: string | null;
+  siblingUpdatedAt?: string | null;
+  since?: string;
+}): string | null {
+  const since = input.since ?? DURABLE_IDEA_LINKS_SINCE;
+  if (input.tableRecords?.length) {
+    return encodeSectionSentenceStore({
+      v: 1,
+      sentences: sanitizeSentenceRecords(input.tableRecords, since),
+    });
+  }
+  return sanitizeSiblingSentenceStoreRaw(input.siblingRaw, input.siblingUpdatedAt, since);
 }
 
 /**
@@ -224,6 +301,7 @@ export async function loadPaperDraftSentences(
                     position?: unknown;
                     sentence_text?: unknown;
                     source_idea_ids?: unknown;
+                    created_at?: unknown;
                   }[]
                 | null;
               error: PostgrestErrorLike;
@@ -233,7 +311,7 @@ export async function loadPaperDraftSentences(
       };
     };
     const { data, error } = await table
-      .select("section_key, sentence_id, position, sentence_text, source_idea_ids")
+      .select("section_key, sentence_id, position, sentence_text, source_idea_ids, created_at")
       .eq("paper_id", input.paperId)
       .eq("user_id", input.userId)
       .order("position", { ascending: true });
