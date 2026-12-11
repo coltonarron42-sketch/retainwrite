@@ -57,6 +57,8 @@ describe("owner dashboard", () => {
       NOW,
     );
 
+    expect(data.signups).toBe(2);
+    expect(data.activeThisWeek).toBe(2);
     expect(data.started).toBe(3);
     expect(data.finished).toBe(1);
     expect(data.inProgress).toBe(2);
@@ -78,8 +80,11 @@ describe("owner dashboard", () => {
     expect(data.creditsUsed).toBeNull();
     expect(data.unlimitedGranted).toBe(2);
     expect(data.unlimitedActive).toBe(1);
+    expect(data.papers.map((row) => row.status)).toEqual(["Assignment", "Research", "Ready"]);
+    expect(data.papers[2]).toMatchObject({ email: "ada@example.com", stage: 2, status: "Ready" });
     expect(data.accounts[0]).toMatchObject({
       email: "ada@example.com",
+      signedUp: "2026-06-01T00:00:00.000Z",
       papers: 2,
       furthestStage: 2,
       creditsRemaining: 2,
@@ -111,6 +116,11 @@ describe("owner dashboard", () => {
     expect(page).toContain("requireAdmin");
     expect(page).toContain("notFound()");
     expect(page).toContain("OwnerOverview");
+    const overview = readFileSync("components/admin/owner-overview.tsx", "utf8");
+    expect(overview).toContain("Search by email");
+    expect(overview).toContain("Signups:");
+    expect(overview).toContain("Active this week:");
+    expect(overview).toContain("Papers Ready:");
     expect(readFileSync("components/admin/owner-overview.tsx", "utf8")).not.toContain("createServiceRoleClient");
     const student = [
       "components/app/dashboard.tsx",
