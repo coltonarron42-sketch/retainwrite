@@ -36,7 +36,6 @@ export function AiCheckerClaimClient({
 }: {
   stripeConfigured: boolean;
 }) {
-  const router = useRouter();
   const attemptRef = useRef(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +103,7 @@ export function AiCheckerClaimClient({
       setError("We couldn't reach the server. Try again.");
       setPhase("error");
     }
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     attemptRef.current += 1;
