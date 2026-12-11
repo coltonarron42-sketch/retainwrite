@@ -13,6 +13,7 @@ import {
   reviewItems,
 } from "@/lib/flow-checks/progress";
 import { formattingSourceDropdownTitles, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
+import { FLOW_EXPORT_PLAIN_URL, flowExportChoiceViews } from "@/lib/flow-checks/export-stage";
 import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
 import type { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import type { FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
@@ -112,15 +113,25 @@ export function buildFlowSessionView(input: {
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (ctx?.style) base.formattingStyle = ctx.style;
   }
+  if (phase === "export_step") {
+    base.message = "Your paper is ready to export.";
+    base.review = reviewItems(flags, input.progress, input.sentences);
+    if (input.formatting) {
+      base.formatting = clientFormattingSummary(input.formatting);
+    }
+    if (input.paperId) {
+      base.exportChoices = flowExportChoiceViews({
+        paperId: input.paperId,
+        preferred: ctx?.preferredExport ?? null,
+      });
+      base.exportCopyHref = FLOW_EXPORT_PLAIN_URL(input.paperId);
+    }
+  }
   if (phase === "formatting_result") {
     base.message = "Formatted paper is ready to download.";
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);
-    }
-    if (input.paperId && isFormattingExportReady(input.progress)) {
-      base.exportDocxHref = `/api/papers/${input.paperId}/export?format=docx&flowFormatted=1`;
-      base.exportPdfHref = `/api/papers/${input.paperId}/export?format=pdf&flowFormatted=1`;
     }
   }
   if (phase === "final_pass") {

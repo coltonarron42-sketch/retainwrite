@@ -114,6 +114,9 @@ describe("auto-advance to formatting after flags", () => {
         apply: { titlePage: false, inTextCitations: false, bibliography: false },
         needsOptIn: false,
         hasFormattingStyle: false,
+        preferredExport: null,
+        assignmentText: "",
+        formattingRules: null,
       },
     });
     expect(view.phase).toBe("formatting_style_pick");

@@ -71,7 +71,7 @@ describe("PR #383 review fixes", () => {
     };
     expect(isLegacyFormattingComplete(legacy)).toBe(true);
     expect(isFormattingExportReady(legacy)).toBe(true);
-    expect(flowPhase([], legacy, "work")).toBe("formatting_result");
+    expect(flowPhase([], legacy, "work")).toBe("export_step");
     expect(
       flowFormattedPortalBuildFlags(legacy, { titlePage: false, inTextCitations: true, bibliography: true }, "APA 7"),
     ).toEqual({ citationStyleOverride: "APA 7" });

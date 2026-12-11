@@ -1,4 +1,5 @@
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { assignmentPreferredExportChoice } from "@/lib/flow-checks/export-stage";
 import {
   assignmentCitationStyle,
   formattingApplyFlags,
@@ -37,5 +38,8 @@ export function flowFormattingContext(input: {
         input.progress.formattingStage?.style ||
         isLegacyFormattingComplete(input.progress),
     ),
+    preferredExport: assignmentPreferredExportChoice(input.assignmentText, input.formattingRules),
+    assignmentText: input.assignmentText,
+    formattingRules: input.formattingRules,
   };
 }

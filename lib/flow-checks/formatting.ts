@@ -10,6 +10,7 @@ import {
   apaReferenceLead,
   authorSortKey,
   mlaWorksCitedAuthor,
+  lastNameToken,
   normalizeSavedReading,
   readingAuthorYear,
 } from "@/lib/flow-checks/reading-details";
@@ -339,6 +340,33 @@ export function applyReadingsToSections(input: {
   return { drafts: out, inserted, uncertain, citedTitles };
 }
 
+/** Any reading whose in-text form (including student-typed parentheticals) appears in prose. */
+export function readingTitlesCitedInDraftText(
+  drafts: Record<string, string>,
+  readings: SavedReading[],
+  citationStyle: string | null,
+): string[] {
+  const text = Object.values(drafts).join("\n");
+  const titles: string[] = [];
+  for (const reading of readings) {
+    const title = reading.title.replace(/\s+/g, " ").trim();
+    const cite = inTextCitationForReading(reading, citationStyle);
+    if (cite && text.includes(cite)) {
+      titles.push(title);
+      continue;
+    }
+    const meta = readingAuthorYear(reading);
+    const year = meta?.year?.match(/\d{4}/)?.[0];
+    const last = meta?.author ? lastNameToken(meta.author) : "";
+    if (!year || !last) continue;
+    const escaped = last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`\\([^)]*${escaped}[^)]*${year}[^)]*\\)`, "i").test(text)) {
+      titles.push(title);
+    }
+  }
+  return titles;
+}
+
 export function buildFlowFormattingResult(input: {
   title?: string | null;
   studentName?: string | null;
@@ -407,7 +435,11 @@ export function buildFlowFormattingResult(input: {
         uncertain: [] as NonNullable<FlowFormattingResult["uncertainCitations"]>,
         citedTitles: new Set<string>(),
       };
-  const citedReadings = readings.filter((r) => cited.citedTitles.has(r.title));
+  const citedTitleSet = new Set(cited.citedTitles);
+  for (const title of readingTitlesCitedInDraftText(cited.drafts, readings, input.citationStyle ?? null)) {
+    citedTitleSet.add(title);
+  }
+  const citedReadings = readings.filter((r) => citedTitleSet.has(r.title));
   const sorted = [...citedReadings].sort((a, b) => authorSortKey(a).localeCompare(authorSortKey(b)));
   const bibOpts = { assignmentText: input.assignmentText ?? null };
   const bibliography = sorted.map((r) => bibliographyLine(r, input.citationStyle ?? null, bibOpts));
@@ -418,13 +450,13 @@ export function buildFlowFormattingResult(input: {
   for (const reading of readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
     const used =
-      cited.citedTitles.has(title) ||
+      citedTitleSet.has(title) ||
       readingAppearsInDraftProse(title, input.drafts) ||
       cited.uncertain.some((row) => row.sentence.toLowerCase().includes(title.slice(0, 12).toLowerCase()));
     if (!used) continue;
     const ry = readingAuthorYear(reading);
     if (!ry?.author || !ry.year) missingDetails.add(title);
-    if (cited.citedTitles.has(title)) {
+    if (citedTitleSet.has(title)) {
       const entry = bibliography.find((row) => row.readingTitle === title);
       if (entry?.needsDetails) missingDetails.add(title);
     }
