@@ -32,7 +32,7 @@ import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { cardFromLeadResearch, type SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { Stage2Roadmap } from "@/components/stages/loop/stage2-roadmap";
 import { buildStage2Roadmap, roadmapFromStoredSections, sectionsAfterJobCall, showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
-import { sectionLockTransition } from "@/lib/coach/welcome-back";
+import { resolvePaperWelcomeStage, sectionLockTransition, type PaperWelcomeStage } from "@/lib/coach/welcome-back";
 import { afterContinueAnyway, applyProbeLogic, withoutAlertReadBack } from "@/lib/coaching/probeLogic";
 import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
 import { clearPendingStage2 } from "@/lib/stage1/pendingStage2";
@@ -108,8 +108,12 @@ import {
   type CountedAnswer,
 } from "@/lib/style/voiceBaseline";
 import { applyOutlineDrafts } from "@/lib/papers/outline";
+import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { draftPointer } from "@/lib/papers/draft-resume";
 import { persistField } from "@/lib/papers/persist";
+import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
+import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
+import { flowProgressRawFromAutosavePayload, sentenceRecordsFromAutosavePayload } from "@/lib/skeleton/living-model";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
 import { SaveStatus } from "@/components/stages/save-status";
@@ -384,6 +388,11 @@ export function CoachingLoop({
   // Before that, show a loading line, not the paste box: the confirmed
   // assignment is on its way and must not be asked for again.
   const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [liveDrafts, setLiveDrafts] = useState<Record<string, string>>({});
+  const [liveSentenceRecords, setLiveSentenceRecords] = useState<Record<string, DraftSentenceRecord[]>>({});
+  const [liveResumeScreen, setLiveResumeScreen] = useState<string | null>(null);
+  const [liveFlowProgress, setLiveFlowProgress] = useState<string | null>(null);
+  const [paperWelcomeStage, setPaperWelcomeStage] = useState<PaperWelcomeStage>("ready");
   const [entryRoadmap, setEntryRoadmap] = useState(true);
   const [roadmapJobsPending, setRoadmapJobsPending] = useState(false);
   // North star D: what Stage 1 learned (read-back, material key points, decision), for Stages 2-3.
@@ -455,7 +464,18 @@ export function CoachingLoop({
   usePublishSkeleton(
     paperId,
     sessionLoaded
-      ? { view: skeletonView, words: skelWords, direction: skeleton.direction, sessionKeys: skelSections.map((item) => item.key), rows: paperSectionsFromLoop(skelSections), waiting: skelSections.length ? null : "The assignment didn't name sections yet." }
+      ? {
+          view: skeletonView,
+          words: skelWords,
+          direction: skeleton.direction,
+          sessionKeys: skelSections.map((item) => item.key),
+          rows: paperSectionsFromLoop(skelSections),
+          drafts: liveDrafts,
+          sentenceRecords: liveSentenceRecords,
+          resumeScreen: liveResumeScreen,
+          flowProgressRaw: liveFlowProgress,
+          waiting: skelSections.length ? null : "The assignment didn't name sections yet.",
+        }
       : null,
   );
   // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
@@ -573,8 +593,25 @@ export function CoachingLoop({
       drafts: { fieldKey: string; text: string; updatedAt?: string | null }[],
       sectionKey?: string | null,
       resume?: { stage?: number; screen?: string | null } | null,
+      sentenceRecords?: Record<string, DraftSentenceRecord[]> | null,
     ) => {
       if (cancelled) return;
+      const draftMap = paperDraftsFromRows(drafts);
+      const recordsMap = sentenceRecordsFromAutosavePayload({ sentenceRecords, drafts });
+      const flowRaw = flowProgressRawFromAutosavePayload({ drafts });
+      const screen = resume?.screen ?? null;
+      setLiveDrafts(draftMap);
+      setLiveSentenceRecords(recordsMap);
+      setLiveResumeScreen(screen);
+      setLiveFlowProgress(flowRaw);
+      setPaperWelcomeStage(
+        resolvePaperWelcomeStage({
+          resumeScreen: screen,
+          flowProgressRaw: flowRaw,
+          hasDraft: Object.keys(draftMap).length > 0,
+          emptySection: base?.sections ? emptyConfirmedTitles(base.sections, draftMap).length > 0 : false,
+        }),
+      );
       setSessionLoaded(true);
       if (!base?.sections) {
         const text = assignmentPrompt?.trim() || "";
@@ -667,9 +704,9 @@ export function CoachingLoop({
     }
     void fetch(`/api/papers/${paperId}/autosave`)
       .then(async (res) => (res.ok ? res.json() : null))
-      .then((data: { session?: Session; drafts?: { fieldKey: string; text: string }[]; resume?: { stage?: number; screen?: string | null; sectionKey?: string } } | null) => {
+      .then((data: { session?: Session; drafts?: { fieldKey: string; text: string }[]; resume?: { stage?: number; screen?: string | null; sectionKey?: string }; sentenceRecords?: Record<string, DraftSentenceRecord[]> } | null) => {
         const remote = data?.session?.sections ? data.session : data?.session ?? null;
-        finish(preferSessionOnReload(remote, saved), data?.drafts ?? [], data?.resume?.sectionKey, data?.resume);
+        finish(preferSessionOnReload(remote, saved), data?.drafts ?? [], data?.resume?.sectionKey, data?.resume, data?.sentenceRecords ?? null);
       })
       .catch(() => finish(saved, []));
     return () => {
@@ -2228,6 +2265,7 @@ export function CoachingLoop({
           sources={pctx?.summaries ?? (pctx?.summary ? [pctx.summary] : [])}
           skeleton={skeleton}
           earlier={stage1Past}
+          paperWelcomeStage={paperWelcomeStage}
           paperId={paperId}
           intro={{
             ...stage2IntroText(pctx?.readback ? { ...pctx.readback, sections: pctx.readback.sections?.length ? pctx.readback.sections : assignmentSections({ sheetText: session.assignmentText }).map((s) => s.title) } : pctx?.readback, {
