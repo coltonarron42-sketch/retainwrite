@@ -69,13 +69,14 @@ describe("status and title page", () => {
     expect(home).not.toContain("Unfunded");
   });
 
-  it("APA title page uses stored facts and does not invent a name; the title keeps its casing", () => {
+  it("title page uses stored facts and does not invent a name when the assignment requires one", () => {
     const named = studentPaperFromSaved({
       title: "should high schools start later in the morning?",
       studentName: "Ada Lovelace",
       course: "History 201",
       due: "December 8",
       citationStyle: "APA 7",
+      assignmentText: "Include a title page.",
       sections: [{ key: "intro", title: "Introduction with thesis" }],
       drafts: {},
     });
