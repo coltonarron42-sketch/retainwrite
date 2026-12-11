@@ -19,6 +19,8 @@ import {
 import {
   buildLivingSections,
   compareIdeasDisplay,
+  flowProgressRawFromAutosavePayload,
+  isPaperPastDrafting,
   LABEL_NO_IDEAS,
   LABEL_VIEW_IDEAS,
   sentenceRecordsFromAutosavePayload,
@@ -438,6 +440,162 @@ describe("Living Skeleton legacy fallback and compare model", () => {
     expect(models[1]?.remainingIdeas.map((i) => i.id)).toEqual(["ethics:1", "ethics:2"]);
     expect(models[2]?.canExpand).toBe(true);
     expect(models[3]?.canExpand).toBe(false);
+  });
+
+  it("shows legacy sentences and drafted check status for a past-drafting paper without table rows", () => {
+    const flowPayload = {
+      drafts: [
+        { fieldKey: "draft:intro", text: "One concise legacy intro sentence." },
+        { fieldKey: "draft:ethics", text: "One legacy ethics sentence covering my principles." },
+        { fieldKey: "draft:conclusion", text: "One closing legacy sentence." },
+        { fieldKey: "flow_checks", text: JSON.stringify({ v: 1, resolved: { f1: "fixed" } }) },
+      ],
+      sentenceRecords: {},
+    };
+    const flowRaw = flowProgressRawFromAutosavePayload(flowPayload);
+    expect(flowRaw).toBeTruthy();
+
+    const drafts = {
+      intro: "One concise legacy intro sentence.",
+      ethics: "One legacy ethics sentence covering my principles.",
+      conclusion: "One closing legacy sentence.",
+    };
+    const pastDrafting = isPaperPastDrafting({
+      paperStage: 2,
+      resumeScreen: "flow_checks",
+      flowProgressRaw: flowRaw,
+      drafts,
+      sentenceRecords: {},
+    });
+    expect(pastDrafting).toBe(true);
+
+    // A stage-2 ready paper with no saved drafts yet is not past drafting.
+    expect(
+      isPaperPastDrafting({
+        paperStage: 2,
+        resumeScreen: "ready",
+        flowProgressRaw: null,
+        drafts: {},
+        sentenceRecords: {},
+      }),
+    ).toBe(false);
+
+    const models = buildLivingSections({
+      sections: SAMPLE_SECTIONS.slice(0, 3),
+      drafts,
+      sentenceRecords: {},
+      pastDrafting,
+    });
+    expect(models.map((m) => m.progress)).toEqual(["drafted", "drafted", "drafted"]);
+    expect(models.every((m) => m.sentences.length === 1)).toBe(true);
+    expect(models.every((m) => m.remainingIdeas.length === 0)).toBe(true);
+    for (const model of models) {
+      expect(model.sentences[0]?.sourceIdeaIds).toEqual([]);
+      expect(model.sentences[0]?.linkedIdeas).toEqual([]);
+      expect(compareIdeasDisplay(model.sentences[0]!.linkedIdeas)).toEqual({
+        hasIdeas: false,
+        emptyLabel: LABEL_NO_IDEAS,
+        ideas: [],
+      });
+    }
+  });
+
+  it("records only the active locked idea per sentence and empty when past locked ideas or unlinked", () => {
+    const oneIdeaSection = [
+      {
+        key: "intro",
+        title: "Introduction",
+        kind: "intro",
+        status: "confirmed",
+        lockedNotes: ["Single thesis idea"],
+      },
+      {
+        key: "ethics",
+        title: "Ethics",
+        kind: "body",
+        status: "confirmed",
+        lockedNotes: ["Fairness rules", "Honesty with manager"],
+      },
+      {
+        key: "blank",
+        title: "Blank",
+        kind: "body",
+        status: "confirmed",
+        lockedNotes: [],
+        ideas: [],
+      },
+      {
+        key: "conclusion",
+        title: "Conclusion",
+        kind: "conclusion",
+        status: "confirmed",
+        lockedNotes: ["Wrap up takeaway"],
+      },
+    ];
+
+    // Single-idea section: sentence 1 gets intro:0; sentences 2 and 3 get [].
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "intro", "")).toEqual(["intro:0"]);
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "intro", "My opening claim.")).toEqual([]);
+    expect(
+      sourceIdeaIdsForCoachingCommit(oneIdeaSection, "intro", "My opening claim. A second sentence."),
+    ).toEqual([]);
+
+    // Paraphrased first sentence still advances sentence 2 to ethics:1, then sentence 3 gets [].
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "ethics", "")).toEqual(["ethics:0"]);
+    expect(
+      sourceIdeaIdsForCoachingCommit(oneIdeaSection, "ethics", "Treating people equally matters."),
+    ).toEqual(["ethics:1"]);
+    expect(
+      sourceIdeaIdsForCoachingCommit(
+        oneIdeaSection,
+        "ethics",
+        "Treating people equally matters. I spoke up right away.",
+      ),
+    ).toEqual([]);
+
+    // Zero locked ideas never fabricates a section idea id.
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "blank", "")).toEqual([]);
+
+    // Conclusion with 1 locked idea never fabricates a second fallback idea id.
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "conclusion", "")).toEqual(["conclusion:0"]);
+    expect(sourceIdeaIdsForCoachingCommit(oneIdeaSection, "conclusion", "First closing line.")).toEqual([]);
+  });
+
+  it("resolves two sentences in one section strictly to their own recorded ids or No ideas", () => {
+    const models = buildLivingSections({
+      sections: SAMPLE_SECTIONS,
+      drafts: {
+        ethics: "First sentence on honesty. Second sentence with no linked idea.",
+      },
+      sentenceRecords: {
+        ethics: [
+          {
+            id: "e-a",
+            text: "First sentence on honesty.",
+            order: 0,
+            sourceIdeaIds: ["ethics:1"],
+          },
+          {
+            id: "e-b",
+            text: "Second sentence with no linked idea.",
+            order: 1,
+            sourceIdeaIds: [],
+          },
+        ],
+      },
+    });
+    const ethics = models[1]!;
+    expect(ethics.sentences).toHaveLength(2);
+    expect(ethics.sentences[0]?.linkedIdeas.map((i) => i.id)).toEqual(["ethics:1"]);
+    expect(ethics.sentences[1]?.linkedIdeas).toEqual([]);
+    expect(compareIdeasDisplay(ethics.sentences[0]!.linkedIdeas).ideas.map((i) => i.text)).toEqual([
+      "Honesty: I told my manager about the miscount the same day",
+    ]);
+    expect(compareIdeasDisplay(ethics.sentences[1]!.linkedIdeas)).toEqual({
+      hasIdeas: false,
+      emptyLabel: LABEL_NO_IDEAS,
+      ideas: [],
+    });
   });
 });
 

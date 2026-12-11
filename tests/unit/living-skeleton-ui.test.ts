@@ -479,4 +479,155 @@ describe("Living Skeleton UI", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("shows legacy sentences and drafted checks for a Flow checks paper even when skeleton fetch fails", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/skeleton")) {
+        return new Response("error", { status: 500 });
+      }
+      if (url.endsWith("/autosave")) {
+        return new Response(
+          JSON.stringify({
+            resume: { stage: 2, screen: "flow_checks" },
+            session: {
+              sections: [
+                {
+                  key: "intro",
+                  kind: "intro",
+                  status: "confirmed",
+                  title: "introduction",
+                  ideas: ["Intro hook idea", "Intro thesis idea"],
+                  lockedNotes: ["Intro hook idea", "Intro thesis idea"],
+                },
+                {
+                  key: "ethics",
+                  kind: "body",
+                  status: "confirmed",
+                  title: "ethical principles",
+                  ideas: ["Fairness counts", "Honesty builds trust"],
+                  lockedNotes: ["Fairness counts", "Honesty builds trust"],
+                },
+              ],
+            },
+            drafts: [
+              { fieldKey: "draft:intro", text: "Legacy drafted intro sentence." },
+              { fieldKey: "draft:ethics", text: "Legacy drafted ethics sentence." },
+              { fieldKey: "flow_checks", text: JSON.stringify({ v: 1, resolved: {} }) },
+            ],
+            sentenceRecords: {},
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    try {
+      act(() => {
+        root.render(
+          createElement(SkeletonDock, {
+            paperId: "paper-flow-legacy",
+            stage: 2,
+            paperStage: 2,
+          }),
+        );
+      });
+
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>("[data-skeleton-open]")!.click();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const introRow = document.querySelector('[data-skeleton-row="intro"]')!;
+      const ethicsRow = document.querySelector('[data-skeleton-row="ethics"]')!;
+      expect(introRow.getAttribute("data-skeleton-progress")).toBe("drafted");
+      expect(ethicsRow.getAttribute("data-skeleton-progress")).toBe("drafted");
+      expect(introRow.querySelector("[data-skeleton-check]")).toBeTruthy();
+      expect(ethicsRow.querySelector("[data-skeleton-check]")).toBeTruthy();
+
+      act(() => {
+        document.querySelector<HTMLButtonElement>('[data-skeleton-block="ethics"]')!.click();
+      });
+      const sentBtn = document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!;
+      expect(sentBtn.textContent).toBe("Legacy drafted ethics sentence.");
+      act(() => {
+        sentBtn.click();
+      });
+      act(() => {
+        document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
+      });
+      expect(document.querySelector("[data-skeleton-no-ideas]")?.textContent).toBe("No ideas");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("shows distinct ideas and exact No ideas for two sentences in one section without section fallback", () => {
+    const records: Record<string, DraftSentenceRecord[]> = {
+      ethics: [
+        {
+          id: "s-linked",
+          text: "I told my manager about the miscount the same day.",
+          order: 0,
+          sourceIdeaIds: ["ethics:1"],
+        },
+        {
+          id: "s-unlinked",
+          text: "That moment shaped how I lead shifts now.",
+          order: 1,
+          sourceIdeaIds: [],
+        },
+      ],
+    };
+
+    act(() => {
+      root.render(
+        createElement(SkeletonOverlay, {
+          paperId: "paper-compare",
+          sections: SECTIONS,
+          drafts: {
+            ethics:
+              "I told my manager about the miscount the same day. That moment shaped how I lead shifts now.",
+          },
+          sentenceRecords: records,
+          waiting: null,
+          direction: null,
+          interactive: () => true,
+          canEdit: false,
+          onOpen: () => {},
+          onClose: () => {},
+          returnFocus: () => null,
+        }),
+      );
+    });
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-block="ethics"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
+    });
+    const firstCompare = [...document.querySelectorAll("[data-skeleton-compare-idea]")].map(
+      (el) => el.textContent,
+    );
+    expect(firstCompare).toEqual(["Honesty: I told my manager about the miscount the same day"]);
+
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="1"]')!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
+    });
+    expect(document.querySelectorAll("[data-skeleton-compare-idea]").length).toBe(0);
+    expect(document.querySelector("[data-skeleton-no-ideas]")?.textContent).toBe("No ideas");
+  });
 });
