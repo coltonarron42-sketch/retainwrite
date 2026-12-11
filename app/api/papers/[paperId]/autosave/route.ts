@@ -8,7 +8,18 @@ import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
-import { isSentenceStorageFieldKey, sectionSentencesKey } from "@/lib/papers/sentence-records";
+import {
+  encodeSectionSentenceStore,
+  isSentenceStorageFieldKey,
+  parseSectionSentenceStore,
+  sectionSentencesKey,
+  type DraftSentenceRecord,
+  type SectionSentenceStore,
+} from "@/lib/papers/sentence-records";
+import {
+  loadPaperDraftSentences,
+  syncSectionDraftSentences,
+} from "@/lib/server/papers/draft-sentences-store";
 import {
   isSectionContentSave,
   nextSentenceStoreForSectionSave,
@@ -77,14 +88,18 @@ export async function GET(_request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
   const auth = await owner(paperId);
   if (!auth) return NextResponse.json({ drafts: [], resume: null, session: null });
-  const { data, error } = await auth.supabase
-    .from("paper_autosaves")
-    .select("field_key, draft_text, submitted, updated_at")
-    .eq("paper_id", paperId)
-    .eq("user_id", auth.userId);
+  const [autosaveResult, tableSentences] = await Promise.all([
+    auth.supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text, submitted, updated_at")
+      .eq("paper_id", paperId)
+      .eq("user_id", auth.userId),
+    loadPaperDraftSentences(auth.supabase, { paperId, userId: auth.userId }),
+  ]);
+  const { data, error } = autosaveResult;
   if (error) {
     console.error("[autosave] load failed", { code: error.code, message: error.message });
-    return NextResponse.json({ drafts: [], resume: null, session: null });
+    return NextResponse.json({ drafts: [], resume: null, session: null, sentenceRecords: {} });
   }
   const rows = data ?? [];
   const sessionRow = rows.find((row) => row.field_key === "loop_session");
@@ -94,6 +109,17 @@ export async function GET(_request: Request, ctx: Ctx) {
       session = JSON.parse(sessionRow.draft_text);
     } catch {
       session = null;
+    }
+  }
+  const sentenceRecords: Record<string, DraftSentenceRecord[]> = { ...tableSentences };
+  for (const row of rows) {
+    const fieldKey = String(row.field_key ?? "");
+    if (!isSentenceStorageFieldKey(fieldKey)) continue;
+    const secKey = fieldKey.slice("draft:".length, -":sentences".length);
+    if (!secKey || sentenceRecords[secKey]?.length) continue;
+    const parsed = parseSectionSentenceStore(row.draft_text);
+    if (parsed?.sentences.length) {
+      sentenceRecords[secKey] = parsed.sentences;
     }
   }
   return NextResponse.json({
@@ -113,6 +139,7 @@ export async function GET(_request: Request, ctx: Ctx) {
       })),
     resume: auth.resume,
     session,
+    sentenceRecords,
   });
 }
 
@@ -142,6 +169,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const now = new Date().toISOString();
   let textToSave = body.text;
   let sentenceRowWrite: ReturnType<typeof sentenceAutosaveRow> | null = null;
+  let sentenceStoreToSync: SectionSentenceStore | null = null;
   const sectionKey = sectionKeyFromContentFieldKey(body.fieldKey);
   if (sectionKey && body.submitted && isSectionContentSave(body.fieldKey)) {
     const sentencesKey = sectionSentencesKey(sectionKey);
@@ -155,18 +183,30 @@ export async function POST(request: Request, ctx: Ctx) {
     const existing = priorRows?.find((row) => row.field_key === sentencesKey);
     const priorContent = priorRows?.find((row) => row.field_key === contentKey);
     const proseBeforeSave = String(priorContent?.draft_text ?? "");
+    let existingStoreRaw = existing?.draft_text ?? null;
+    if (!existingStoreRaw) {
+      const tableSentences = await loadPaperDraftSentences(auth.supabase, {
+        paperId,
+        userId: auth.userId,
+      });
+      const fromTable = tableSentences[sectionKey];
+      if (fromTable?.length) {
+        existingStoreRaw = encodeSectionSentenceStore({ v: 1, sentences: fromTable });
+      }
+    }
     textToSave = persistedSectionProseForSave({
-      existingStoreRaw: existing?.draft_text ?? null,
+      existingStoreRaw,
       proseBeforeSave,
       fullPlainText: body.text,
       sentenceCommit: body.sentenceCommit,
     });
     const store = nextSentenceStoreForSectionSave({
-      existingStoreRaw: existing?.draft_text ?? null,
+      existingStoreRaw,
       proseBeforeSave,
       sentenceCommit: body.sentenceCommit,
       fullPlainText: textToSave,
     });
+    sentenceStoreToSync = store;
     sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);
   }
   // One row per field. loop_session is only the session JSON, so an utterance
@@ -229,6 +269,15 @@ export async function POST(request: Request, ctx: Ctx) {
   if (failed?.error) {
     console.error(`[autosave] ${failed.label} failed`, { code: failed.error.code, message: failed.error.message });
     return NextResponse.json({ error: "Could not save." }, { status: 500 });
+  }
+  if (sectionKey && sentenceStoreToSync) {
+    await syncSectionDraftSentences(auth.supabase, {
+      paperId,
+      userId: auth.userId,
+      sectionKey,
+      store: sentenceStoreToSync,
+      now,
+    });
   }
   // PC-32 (Colton t219u): a saved Stage 2/3 session carries the student's newest words; the voice
   // profile picks them up quietly (throttled, after the response; never part of the save).

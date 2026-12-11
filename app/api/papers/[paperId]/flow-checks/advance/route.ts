@@ -30,6 +30,7 @@ import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
 import { sectionSentencesKey } from "@/lib/papers/sentence-records";
 import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib/papers/section-sentence-save";
+import { syncSectionDraftSentences } from "@/lib/server/papers/draft-sentences-store";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { loadPaperPortal } from "@/lib/papers/load";
@@ -271,6 +272,13 @@ export async function POST(request: Request, ctx: Ctx) {
         },
         { onConflict: "paper_id,field_key" },
       );
+      await syncSectionDraftSentences(supabase, {
+        paperId,
+        userId: user.id,
+        sectionKey: flag.sectionKey,
+        store: sentenceStore,
+        now: nowFix,
+      });
       drafts[flag.sectionKey] = updated;
       analysis = {
         ...analysis,

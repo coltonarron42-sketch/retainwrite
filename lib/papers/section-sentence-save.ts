@@ -48,17 +48,41 @@ export function reconcileSentenceStoreWithPlainText(
     return prose.trim() ? appendSentenceRecord(emptySentenceStore(), { text: prose.trim(), sourceIdeaIds: [] }) : emptySentenceStore();
   }
   const existing = store.sentences.slice().sort((a, b) => a.order - b.order);
-  const sentences = parts.map((text, order) => {
-    const prior = existing[order];
-    if (prior && prior.text === text) {
-      return { ...prior, order };
+  const claimedIds = new Set<string>();
+  const matchedByPos: ((typeof existing)[number] | null)[] = parts.map((text, pos) => {
+    const samePos = existing[pos];
+    if (samePos && samePos.text === text && !claimedIds.has(samePos.id)) {
+      claimedIds.add(samePos.id);
+      return samePos;
     }
-    const byText = existing.find((row) => row.text === text);
+    return null;
+  });
+  for (let pos = 0; pos < parts.length; pos += 1) {
+    if (matchedByPos[pos]) continue;
+    const text = parts[pos]!;
+    for (const row of existing) {
+      if (row.text === text && !claimedIds.has(row.id)) {
+        claimedIds.add(row.id);
+        matchedByPos[pos] = row;
+        break;
+      }
+    }
+  }
+  const sentences = parts.map((text, order) => {
+    const matched = matchedByPos[order];
+    if (matched) {
+      return { ...matched, text, order };
+    }
+    const prior = existing[order];
+    if (prior && !claimedIds.has(prior.id)) {
+      claimedIds.add(prior.id);
+      return { ...prior, text, order };
+    }
     return {
-      id: prior?.id ?? byText?.id ?? newSentenceId(),
+      id: newSentenceId(),
       text,
       order,
-      sourceIdeaIds: prior?.sourceIdeaIds ?? byText?.sourceIdeaIds ?? [],
+      sourceIdeaIds: [],
     };
   });
   return { v: 1, sentences };
