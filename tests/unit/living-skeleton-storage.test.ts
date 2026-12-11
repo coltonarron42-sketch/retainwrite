@@ -9,9 +9,15 @@ import {
   sentenceAutosaveRow,
 } from "@/lib/papers/section-sentence-save";
 import {
+  DURABLE_IDEA_LINKS_SINCE,
+  encodeSectionSentenceStore,
+} from "@/lib/papers/sentence-records";
+import {
   draftSentenceRowsFromStore,
   isMissingDraftSentencesTableError,
   loadPaperDraftSentences,
+  mergeAutosaveSentenceRecords,
+  resolveExistingSectionStoreRaw,
   sentenceRecordsBySectionFromDbRows,
   syncSectionDraftSentences,
   type PaperDraftSentenceDbRow,
@@ -596,6 +602,149 @@ describe("Living Skeleton legacy fallback and compare model", () => {
       emptyLabel: LABEL_NO_IDEAS,
       ideas: [],
     });
+  });
+
+  it("clears pre-#386 sibling-store positional ids to No ideas while fresh post-#386 sentences keep their matched idea", () => {
+    const legacySiblingRaw = JSON.stringify({
+      v: 1,
+      sentences: [
+        {
+          id: "legacy-intro-0",
+          text: "Legacy sentence written before Living Skeleton.",
+          order: 0,
+          sourceIdeaIds: ["intro:0"],
+        },
+      ],
+    });
+
+    const freshStore = nextSentenceStoreForSectionSave({
+      existingStoreRaw: null,
+      proseBeforeSave: "",
+      sentenceCommit: {
+        text: "The principle I return to most is fairness.",
+        sourceIdeaIds: ["ethics:0"],
+      },
+      fullPlainText: "The principle I return to most is fairness.",
+      now: "2026-12-11T09:00:00.000Z",
+    });
+
+    const merged = mergeAutosaveSentenceRecords({
+      tableSentences: sentenceRecordsBySectionFromDbRows([
+        {
+          section_key: "ethics",
+          sentence_id: freshStore.sentences[0]!.id,
+          position: 0,
+          sentence_text: freshStore.sentences[0]!.text,
+          source_idea_ids: freshStore.sentences[0]!.sourceIdeaIds,
+          created_at: "2026-12-11T09:00:00.000Z",
+        },
+      ]),
+      autosaveRows: [
+        {
+          field_key: "draft:intro:sentences",
+          draft_text: legacySiblingRaw,
+          updated_at: "2026-12-10T22:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(merged.intro?.[0]?.sourceIdeaIds).toEqual([]);
+    expect(merged.ethics?.[0]?.sourceIdeaIds).toEqual(["ethics:0"]);
+
+    const models = buildLivingSections({
+      sections: SAMPLE_SECTIONS,
+      drafts: {
+        intro: "Legacy sentence written before Living Skeleton.",
+        ethics: "The principle I return to most is fairness.",
+      },
+      sentenceRecords: merged,
+    });
+
+    expect(models[0]?.sentences[0]?.linkedIdeas).toEqual([]);
+    expect(compareIdeasDisplay(models[0]!.sentences[0]!.linkedIdeas)).toEqual({
+      hasIdeas: false,
+      emptyLabel: LABEL_NO_IDEAS,
+      ideas: [],
+    });
+    expect(models[1]?.sentences[0]?.linkedIdeas.map((item) => item.text)).toEqual([
+      "Fairness: the same rules apply to everyone",
+    ]);
+
+    // Pre-#386 sibling row without updatedAt in client payload also clears to No ideas.
+    const clientFallback = sentenceRecordsFromAutosavePayload({
+      sentenceRecords: {},
+      drafts: [{ fieldKey: "draft:intro:sentences", text: legacySiblingRaw }],
+    });
+    expect(clientFallback.intro?.[0]?.sourceIdeaIds).toEqual([]);
+
+    // Pre-#386 paper_draft_sentences row (created_at before cutoff) clears to No ideas.
+    const preCutoffDb = sentenceRecordsBySectionFromDbRows([
+      {
+        section_key: "intro",
+        sentence_id: "old-row-0",
+        position: 0,
+        sentence_text: "Legacy sentence written before Living Skeleton.",
+        source_idea_ids: ["intro:0"],
+        created_at: "2026-12-10T23:59:59.000Z",
+      },
+    ]);
+    expect(preCutoffDb.intro?.[0]?.sourceIdeaIds).toEqual([]);
+    expect(DURABLE_IDEA_LINKS_SINCE).toBe("2026-12-11T07:35:06.000Z");
+  });
+
+  it("does not copy pre-#386 sibling positional links into paper_draft_sentences on later edit or append", () => {
+    const legacySiblingRaw = encodeSectionSentenceStore({
+      v: 1,
+      sentences: [
+        {
+          id: "legacy-ethics-0",
+          text: "Legacy ethics sentence.",
+          order: 0,
+          sourceIdeaIds: ["ethics:0"],
+        },
+      ],
+    });
+
+    const sanitizedRaw = resolveExistingSectionStoreRaw({
+      tableRecords: undefined,
+      siblingRaw: legacySiblingRaw,
+      siblingUpdatedAt: "2026-12-10T18:30:00.000Z",
+    });
+
+    // Editing the legacy sentence keeps its id without carrying over the pre-#386 positional link.
+    const afterHandEdit = nextSentenceStoreForSectionSave({
+      existingStoreRaw: sanitizedRaw,
+      proseBeforeSave: "Legacy ethics sentence.",
+      fullPlainText: "Legacy ethics sentence tightened.",
+      now: "2026-12-11T09:15:00.000Z",
+    });
+    expect(afterHandEdit.sentences[0]?.id).toBe("legacy-ethics-0");
+    expect(afterHandEdit.sentences[0]?.sourceIdeaIds).toEqual([]);
+
+    // Appending a freshly drafted sentence after a legacy sentence links only the new sentence.
+    const afterFreshAppend = nextSentenceStoreForSectionSave({
+      existingStoreRaw: sanitizedRaw,
+      proseBeforeSave: "Legacy ethics sentence.",
+      sentenceCommit: {
+        text: "Honesty matters on every shift.",
+        sourceIdeaIds: ["ethics:1"],
+      },
+      fullPlainText: "Legacy ethics sentence. Honesty matters on every shift.",
+      now: "2026-12-11T09:20:00.000Z",
+    });
+    expect(afterFreshAppend.sentences[0]?.sourceIdeaIds).toEqual([]);
+    expect(afterFreshAppend.sentences[1]?.sourceIdeaIds).toEqual(["ethics:1"]);
+    expect(afterFreshAppend.sentences[1]?.savedAt).toBe("2026-12-11T09:20:00.000Z");
+
+    const models = buildLivingSections({
+      sections: SAMPLE_SECTIONS,
+      drafts: { ethics: "Legacy ethics sentence. Honesty matters on every shift." },
+      sentenceRecords: { ethics: afterFreshAppend.sentences },
+    });
+    expect(compareIdeasDisplay(models[1]!.sentences[0]!.linkedIdeas).emptyLabel).toBe("No ideas");
+    expect(models[1]?.sentences[1]?.linkedIdeas.map((item) => item.text)).toEqual([
+      "Honesty: I told my manager about the miscount the same day",
+    ]);
   });
 });
 

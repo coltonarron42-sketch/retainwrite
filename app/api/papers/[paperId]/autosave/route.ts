@@ -9,15 +9,14 @@ import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-b
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
 import {
-  encodeSectionSentenceStore,
   isSentenceStorageFieldKey,
-  parseSectionSentenceStore,
   sectionSentencesKey,
-  type DraftSentenceRecord,
   type SectionSentenceStore,
 } from "@/lib/papers/sentence-records";
 import {
   loadPaperDraftSentences,
+  mergeAutosaveSentenceRecords,
+  resolveExistingSectionStoreRaw,
   syncSectionDraftSentences,
 } from "@/lib/server/papers/draft-sentences-store";
 import {
@@ -111,17 +110,10 @@ export async function GET(_request: Request, ctx: Ctx) {
       session = null;
     }
   }
-  const sentenceRecords: Record<string, DraftSentenceRecord[]> = { ...tableSentences };
-  for (const row of rows) {
-    const fieldKey = String(row.field_key ?? "");
-    if (!isSentenceStorageFieldKey(fieldKey)) continue;
-    const secKey = fieldKey.slice("draft:".length, -":sentences".length);
-    if (!secKey || sentenceRecords[secKey]?.length) continue;
-    const parsed = parseSectionSentenceStore(row.draft_text);
-    if (parsed?.sentences.length) {
-      sentenceRecords[secKey] = parsed.sentences;
-    }
-  }
+  const sentenceRecords = mergeAutosaveSentenceRecords({
+    tableSentences,
+    autosaveRows: rows,
+  });
   return NextResponse.json({
     drafts: rows
       // Server-only rows (the ghost script) never reach the browser (Colton t221u).
@@ -174,37 +166,39 @@ export async function POST(request: Request, ctx: Ctx) {
   if (sectionKey && body.submitted && isSectionContentSave(body.fieldKey)) {
     const sentencesKey = sectionSentencesKey(sectionKey);
     const contentKey = body.fieldKey;
-    const { data: priorRows } = await auth.supabase
-      .from("paper_autosaves")
-      .select("field_key, draft_text")
-      .eq("paper_id", paperId)
-      .eq("user_id", auth.userId)
-      .in("field_key", [sentencesKey, contentKey]);
+    const [{ data: priorRows }, tableSentences] = await Promise.all([
+      auth.supabase
+        .from("paper_autosaves")
+        .select("field_key, draft_text, updated_at")
+        .eq("paper_id", paperId)
+        .eq("user_id", auth.userId)
+        .in("field_key", [sentencesKey, contentKey]),
+      loadPaperDraftSentences(auth.supabase, {
+        paperId,
+        userId: auth.userId,
+      }),
+    ]);
     const existing = priorRows?.find((row) => row.field_key === sentencesKey);
     const priorContent = priorRows?.find((row) => row.field_key === contentKey);
     const proseBeforeSave = String(priorContent?.draft_text ?? "");
-    let existingStoreRaw = existing?.draft_text ?? null;
-    if (!existingStoreRaw) {
-      const tableSentences = await loadPaperDraftSentences(auth.supabase, {
-        paperId,
-        userId: auth.userId,
-      });
-      const fromTable = tableSentences[sectionKey];
-      if (fromTable?.length) {
-        existingStoreRaw = encodeSectionSentenceStore({ v: 1, sentences: fromTable });
-      }
-    }
+    const existingStoreRaw = resolveExistingSectionStoreRaw({
+      tableRecords: tableSentences[sectionKey],
+      siblingRaw: existing?.draft_text ?? null,
+      siblingUpdatedAt: typeof existing?.updated_at === "string" ? existing.updated_at : null,
+    });
     textToSave = persistedSectionProseForSave({
       existingStoreRaw,
       proseBeforeSave,
       fullPlainText: body.text,
       sentenceCommit: body.sentenceCommit,
+      now,
     });
     const store = nextSentenceStoreForSectionSave({
       existingStoreRaw,
       proseBeforeSave,
       sentenceCommit: body.sentenceCommit,
       fullPlainText: textToSave,
+      now,
     });
     sentenceStoreToSync = store;
     sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);

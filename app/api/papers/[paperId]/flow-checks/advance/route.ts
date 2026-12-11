@@ -30,7 +30,11 @@ import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
 import { sectionSentencesKey } from "@/lib/papers/sentence-records";
 import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib/papers/section-sentence-save";
-import { syncSectionDraftSentences } from "@/lib/server/papers/draft-sentences-store";
+import {
+  loadPaperDraftSentences,
+  resolveExistingSectionStoreRaw,
+  syncSectionDraftSentences,
+} from "@/lib/server/papers/draft-sentences-store";
 import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
 import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { loadPaperPortal } from "@/lib/papers/load";
@@ -95,7 +99,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const { data: saves } = await supabase
     .from("paper_autosaves")
-    .select("field_key, draft_text")
+    .select("field_key, draft_text, updated_at")
     .eq("paper_id", paperId)
     .eq("user_id", user.id);
 
@@ -256,8 +260,17 @@ export async function POST(request: Request, ctx: Ctx) {
       );
       const sentencesKey = sectionSentencesKey(flag.sectionKey);
       const sentenceRow = (saves ?? []).find((row) => row.field_key === sentencesKey);
+      const tableSentences = await loadPaperDraftSentences(supabase, {
+        paperId,
+        userId: user.id,
+      });
+      const existingStoreRaw = resolveExistingSectionStoreRaw({
+        tableRecords: tableSentences[flag.sectionKey],
+        siblingRaw: sentenceRow?.draft_text ?? null,
+        siblingUpdatedAt: typeof sentenceRow?.updated_at === "string" ? sentenceRow.updated_at : null,
+      });
       const sentenceStore = sentenceStoreAfterSectionProseUpdate({
-        existingStoreRaw: sentenceRow?.draft_text ?? null,
+        existingStoreRaw,
         updatedPlainText: updated,
       });
       const sentenceWrite = sentenceAutosaveRow(flag.sectionKey, sentenceStore);
