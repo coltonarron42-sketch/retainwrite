@@ -8,10 +8,7 @@ import {
   reconcileSentenceStoreWithPlainText,
   sentenceAutosaveRow,
 } from "@/lib/papers/section-sentence-save";
-import {
-  DURABLE_IDEA_LINKS_SINCE,
-  encodeSectionSentenceStore,
-} from "@/lib/papers/sentence-records";
+import { encodeSectionSentenceStore } from "@/lib/papers/sentence-records";
 import {
   draftSentenceRowsFromStore,
   isMissingDraftSentencesTableError,
@@ -393,10 +390,7 @@ describe("Living Skeleton sentence-idea link persistence", () => {
       sentenceRecords: {},
       drafts: [{ fieldKey: "draft:ethics:sentences", text: storedRaw }],
     });
-    expect(fromSiblingStore.ethics?.map((r) => r.sourceIdeaIds)).toEqual([
-      ["ethics:0"],
-      ["ethics:1", "ethics:2"],
-    ]);
+    expect(fromSiblingStore.ethics?.map((r) => r.sourceIdeaIds)).toEqual([[], []]);
   });
 });
 
@@ -604,7 +598,7 @@ describe("Living Skeleton legacy fallback and compare model", () => {
     });
   });
 
-  it("clears pre-#386 sibling-store positional ids to No ideas while fresh post-#386 sentences keep their matched idea", () => {
+  it("strips sibling-store positional ids to No ideas while table-backed commits keep their matched idea", () => {
     const legacySiblingRaw = JSON.stringify({
       v: 1,
       sentences: [
@@ -625,7 +619,6 @@ describe("Living Skeleton legacy fallback and compare model", () => {
         sourceIdeaIds: ["ethics:0"],
       },
       fullPlainText: "The principle I return to most is fairness.",
-      now: "2026-12-11T09:00:00.000Z",
     });
 
     const merged = mergeAutosaveSentenceRecords({
@@ -636,14 +629,13 @@ describe("Living Skeleton legacy fallback and compare model", () => {
           position: 0,
           sentence_text: freshStore.sentences[0]!.text,
           source_idea_ids: freshStore.sentences[0]!.sourceIdeaIds,
-          created_at: "2026-12-11T09:00:00.000Z",
         },
       ]),
       autosaveRows: [
         {
           field_key: "draft:intro:sentences",
           draft_text: legacySiblingRaw,
-          updated_at: "2026-12-10T22:00:00.000Z",
+          updated_at: "2026-12-11T09:00:00.000Z",
         },
       ],
     });
@@ -670,29 +662,21 @@ describe("Living Skeleton legacy fallback and compare model", () => {
       "Fairness: the same rules apply to everyone",
     ]);
 
-    // Pre-#386 sibling row without updatedAt in client payload also clears to No ideas.
+    // Sibling row in client payload always clears to No ideas regardless of updatedAt.
     const clientFallback = sentenceRecordsFromAutosavePayload({
       sentenceRecords: {},
-      drafts: [{ fieldKey: "draft:intro:sentences", text: legacySiblingRaw }],
+      drafts: [
+        {
+          fieldKey: "draft:intro:sentences",
+          text: legacySiblingRaw,
+          updatedAt: "2026-12-11T09:00:00.000Z",
+        },
+      ],
     });
     expect(clientFallback.intro?.[0]?.sourceIdeaIds).toEqual([]);
-
-    // Pre-#386 paper_draft_sentences row (created_at before cutoff) clears to No ideas.
-    const preCutoffDb = sentenceRecordsBySectionFromDbRows([
-      {
-        section_key: "intro",
-        sentence_id: "old-row-0",
-        position: 0,
-        sentence_text: "Legacy sentence written before Living Skeleton.",
-        source_idea_ids: ["intro:0"],
-        created_at: "2026-12-10T23:59:59.000Z",
-      },
-    ]);
-    expect(preCutoffDb.intro?.[0]?.sourceIdeaIds).toEqual([]);
-    expect(DURABLE_IDEA_LINKS_SINCE).toBe("2026-12-11T07:35:06.000Z");
   });
 
-  it("does not copy pre-#386 sibling positional links into paper_draft_sentences on later edit or append", () => {
+  it("does not copy sibling-store positional links into paper_draft_sentences on later edit or append", () => {
     const legacySiblingRaw = encodeSectionSentenceStore({
       v: 1,
       sentences: [
@@ -708,20 +692,18 @@ describe("Living Skeleton legacy fallback and compare model", () => {
     const sanitizedRaw = resolveExistingSectionStoreRaw({
       tableRecords: undefined,
       siblingRaw: legacySiblingRaw,
-      siblingUpdatedAt: "2026-12-10T18:30:00.000Z",
     });
 
-    // Editing the legacy sentence keeps its id without carrying over the pre-#386 positional link.
+    // Editing the sibling-only sentence keeps its id without carrying over the untrusted link.
     const afterHandEdit = nextSentenceStoreForSectionSave({
       existingStoreRaw: sanitizedRaw,
       proseBeforeSave: "Legacy ethics sentence.",
       fullPlainText: "Legacy ethics sentence tightened.",
-      now: "2026-12-11T09:15:00.000Z",
     });
     expect(afterHandEdit.sentences[0]?.id).toBe("legacy-ethics-0");
     expect(afterHandEdit.sentences[0]?.sourceIdeaIds).toEqual([]);
 
-    // Appending a freshly drafted sentence after a legacy sentence links only the new sentence.
+    // Appending a freshly drafted sentence after a sibling-only sentence links only the new sentence.
     const afterFreshAppend = nextSentenceStoreForSectionSave({
       existingStoreRaw: sanitizedRaw,
       proseBeforeSave: "Legacy ethics sentence.",
@@ -730,11 +712,9 @@ describe("Living Skeleton legacy fallback and compare model", () => {
         sourceIdeaIds: ["ethics:1"],
       },
       fullPlainText: "Legacy ethics sentence. Honesty matters on every shift.",
-      now: "2026-12-11T09:20:00.000Z",
     });
     expect(afterFreshAppend.sentences[0]?.sourceIdeaIds).toEqual([]);
     expect(afterFreshAppend.sentences[1]?.sourceIdeaIds).toEqual(["ethics:1"]);
-    expect(afterFreshAppend.sentences[1]?.savedAt).toBe("2026-12-11T09:20:00.000Z");
 
     const models = buildLivingSections({
       sections: SAMPLE_SECTIONS,

@@ -104,8 +104,6 @@ export function nextSentenceStoreForSectionSave(input: {
   proseBeforeSave: string;
   sentenceCommit?: SentenceCommitInput | null;
   fullPlainText: string;
-  /** ISO timestamp applied to newly committed sentences. */
-  now?: string;
 }): SectionSentenceStore {
   let store = parseSectionSentenceStore(input.existingStoreRaw);
   const before = savedSectionText(input.proseBeforeSave);
@@ -128,7 +126,6 @@ export function nextSentenceStoreForSectionSave(input: {
     store = appendSentenceRecord(store, {
       text: commitText,
       sourceIdeaIds: input.sentenceCommit?.sourceIdeaIds,
-      savedAt: input.now ?? new Date().toISOString(),
     });
   }
   const storeProse = sectionPlainTextFromSentenceStore(store);
@@ -153,7 +150,6 @@ export function persistedSectionProseForSave(input: {
   proseBeforeSave: string;
   fullPlainText: string;
   sentenceCommit?: SentenceCommitInput | null;
-  now?: string;
 }): string {
   const incoming = savedSectionText(input.fullPlainText);
   const commit = input.sentenceCommit?.text?.trim();
@@ -163,7 +159,6 @@ export function persistedSectionProseForSave(input: {
     proseBeforeSave: input.proseBeforeSave,
     sentenceCommit: input.sentenceCommit,
     fullPlainText: input.fullPlainText,
-    now: input.now,
   });
   return sectionPlainTextFromSentenceStore(store);
 }

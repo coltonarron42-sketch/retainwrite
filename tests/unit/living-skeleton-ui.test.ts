@@ -7,7 +7,10 @@ import {
   SkeletonUndoToast,
   type SkeletonUndoSnapshot,
 } from "@/components/skeleton/skeleton-hand-edit";
-import { updatedSentenceRecordsForProse } from "@/lib/skeleton/living-model";
+import {
+  sentenceRecordsFromAutosavePayload,
+  updatedSentenceRecordsForProse,
+} from "@/lib/skeleton/living-model";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
@@ -631,25 +634,42 @@ describe("Living Skeleton UI", () => {
     expect(document.querySelector("[data-skeleton-no-ideas]")?.textContent).toBe("No ideas");
   });
 
-  it("shows exact No ideas for a pre-#386 sentence carrying a positional id while a fresh sentence keeps its idea", () => {
-    const records: Record<string, DraftSentenceRecord[]> = {
-      ethics: [
+  it("shows exact No ideas for a sibling-only sentence while a table-backed sentence keeps its idea", () => {
+    const records = sentenceRecordsFromAutosavePayload({
+      sentenceRecords: {
+        ethics: [
+          {
+            id: "fresh-s1",
+            text: "I told my manager about the miscount the same day.",
+            order: 1,
+            sourceIdeaIds: ["ethics:1"],
+          },
+        ],
+      },
+      drafts: [
         {
-          id: "legacy-s0",
-          text: "Legacy sentence saved before Living Skeleton.",
-          order: 0,
-          sourceIdeaIds: ["ethics:0"],
-          savedAt: "2026-12-10T20:00:00.000Z",
-        },
-        {
-          id: "fresh-s1",
-          text: "I told my manager about the miscount the same day.",
-          order: 1,
-          sourceIdeaIds: ["ethics:1"],
-          savedAt: "2026-12-11T09:00:00.000Z",
+          fieldKey: "draft:ethics:sentences",
+          updatedAt: "2026-12-11T07:40:31.591Z",
+          text: JSON.stringify({
+            v: 1,
+            sentences: [
+              {
+                id: "legacy-s0",
+                text: "Legacy sentence saved in the older store.",
+                order: 0,
+                sourceIdeaIds: ["ethics:0"],
+              },
+              {
+                id: "fresh-s1",
+                text: "I told my manager about the miscount the same day.",
+                order: 1,
+                sourceIdeaIds: ["ethics:0"],
+              },
+            ],
+          }),
         },
       ],
-    };
+    });
 
     act(() => {
       root.render(
@@ -658,7 +678,7 @@ describe("Living Skeleton UI", () => {
           sections: SECTIONS,
           drafts: {
             ethics:
-              "Legacy sentence saved before Living Skeleton. I told my manager about the miscount the same day.",
+              "Legacy sentence saved in the older store. I told my manager about the miscount the same day.",
           },
           sentenceRecords: records,
           waiting: null,

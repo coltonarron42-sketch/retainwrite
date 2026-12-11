@@ -5,11 +5,9 @@ import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { sectionSentenceList } from "@/lib/flow-checks/fix";
 import { reconcileSentenceStoreWithPlainText } from "@/lib/papers/section-sentence-save";
 import {
-  isLegacySentenceRecord,
   isSentenceStorageFieldKey,
   parseSectionSentenceStore,
-  sanitizeSentenceRecords,
-  sanitizeSiblingSentenceRecords,
+  stripSentenceIdeaLinks,
   type DraftSentenceRecord,
 } from "@/lib/papers/sentence-records";
 import { savedSectionText } from "@/lib/papers/student-paper";
@@ -220,32 +218,26 @@ export function buildLivingSections(input: {
             { v: 1, sentences: storedRecords },
             cleanProse,
           );
-          sentences = reconciled.sentences.map((rec, slot) => {
-            const safeIds = isLegacySentenceRecord(rec) ? [] : [...rec.sourceIdeaIds];
-            return {
-              id: rec.id,
-              text: rec.text,
-              pos: slot,
-              sourceIdeaIds: safeIds,
-              linkedIdeas: resolveSentenceLinkedIdeas(safeIds, globalIdeaMap),
-            };
-          });
+          sentences = reconciled.sentences.map((rec, slot) => ({
+            id: rec.id,
+            text: rec.text,
+            pos: slot,
+            sourceIdeaIds: [...rec.sourceIdeaIds],
+            linkedIdeas: resolveSentenceLinkedIdeas(rec.sourceIdeaIds, globalIdeaMap),
+          }));
         } else {
           sentences = legacySentencesFromText(sectionKey, cleanProse);
         }
       }
     } else if (storedRecords && storedRecords.length > 0) {
       const ordered = storedRecords.slice().sort((a, b) => a.order - b.order);
-      sentences = ordered.map((rec, slot) => {
-        const safeIds = isLegacySentenceRecord(rec) ? [] : [...rec.sourceIdeaIds];
-        return {
-          id: rec.id,
-          text: rec.text,
-          pos: slot,
-          sourceIdeaIds: safeIds,
-          linkedIdeas: resolveSentenceLinkedIdeas(safeIds, globalIdeaMap),
-        };
-      });
+      sentences = ordered.map((rec, slot) => ({
+        id: rec.id,
+        text: rec.text,
+        pos: slot,
+        sourceIdeaIds: [...rec.sourceIdeaIds],
+        linkedIdeas: resolveSentenceLinkedIdeas(rec.sourceIdeaIds, globalIdeaMap),
+      }));
     } else if ((legacyDirectMode || pastDrafting) && section.completed) {
       const fallbackText = savedSectionText(
         (section.notes?.length ? section.notes : section.preview).join(" "),
@@ -322,8 +314,8 @@ export function updatedSentenceRecordsForProse(
 
 /**
  * Extract sentence-to-idea links from GET /api/papers/[paperId]/autosave payload.
- * Prefers server-loaded sentenceRecords (from paper_draft_sentences / sibling store),
- * with fallback to any raw draft:{sectionKey}:sentences rows if present.
+ * Uses server-loaded sentenceRecords for trusted links; any raw draft:{sectionKey}:sentences
+ * sibling records always have their links stripped to [].
  */
 export function sentenceRecordsFromAutosavePayload(payload: {
   sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
@@ -342,21 +334,38 @@ export function sentenceRecordsFromAutosavePayload(payload: {
   if (payload?.sentenceRecords) {
     for (const [key, list] of Object.entries(payload.sentenceRecords)) {
       if (!key || !Array.isArray(list) || !list.length) continue;
-      out[key] = sanitizeSentenceRecords(list);
+      out[key] = list
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((rec) => ({
+          id: rec.id,
+          text: rec.text,
+          order: rec.order,
+          sourceIdeaIds: [...rec.sourceIdeaIds],
+        }));
     }
   }
   for (const row of payload?.drafts ?? []) {
     const fieldKey = String(row.fieldKey ?? row.field_key ?? "");
     if (!isSentenceStorageFieldKey(fieldKey)) continue;
     const secKey = fieldKey.slice("draft:".length, -":sentences".length);
-    if (!secKey || out[secKey]?.length) continue;
+    if (!secKey) continue;
     const parsed = parseSectionSentenceStore(row.text ?? row.draft_text ?? null);
-    if (parsed?.sentences.length) {
-      out[secKey] = sanitizeSiblingSentenceRecords(
-        parsed.sentences,
-        row.updatedAt ?? row.updated_at ?? null,
-      );
+    if (!parsed?.sentences.length) continue;
+    const stripped = stripSentenceIdeaLinks(parsed.sentences);
+    const trusted = out[secKey];
+    if (!trusted?.length) {
+      out[secKey] = stripped;
+      continue;
     }
+    const linksById = new Map<string, string[]>();
+    for (const rec of trusted) {
+      linksById.set(rec.id, [...rec.sourceIdeaIds]);
+    }
+    out[secKey] = stripped.map((rec) => ({
+      ...rec,
+      sourceIdeaIds: linksById.get(rec.id) ?? [],
+    }));
   }
   return out;
 }
