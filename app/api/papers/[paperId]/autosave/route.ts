@@ -169,7 +169,7 @@ export async function POST(request: Request, ctx: Ctx) {
     const [{ data: priorRows }, tableSentences] = await Promise.all([
       auth.supabase
         .from("paper_autosaves")
-        .select("field_key, draft_text, updated_at")
+        .select("field_key, draft_text")
         .eq("paper_id", paperId)
         .eq("user_id", auth.userId)
         .in("field_key", [sentencesKey, contentKey]),
@@ -184,21 +184,18 @@ export async function POST(request: Request, ctx: Ctx) {
     const existingStoreRaw = resolveExistingSectionStoreRaw({
       tableRecords: tableSentences[sectionKey],
       siblingRaw: existing?.draft_text ?? null,
-      siblingUpdatedAt: typeof existing?.updated_at === "string" ? existing.updated_at : null,
     });
     textToSave = persistedSectionProseForSave({
       existingStoreRaw,
       proseBeforeSave,
       fullPlainText: body.text,
       sentenceCommit: body.sentenceCommit,
-      now,
     });
     const store = nextSentenceStoreForSectionSave({
       existingStoreRaw,
       proseBeforeSave,
       sentenceCommit: body.sentenceCommit,
       fullPlainText: textToSave,
-      now,
     });
     sentenceStoreToSync = store;
     sentenceRowWrite = sentenceAutosaveRow(sectionKey, store);

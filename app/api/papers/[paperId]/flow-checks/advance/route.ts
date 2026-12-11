@@ -267,7 +267,6 @@ export async function POST(request: Request, ctx: Ctx) {
       const existingStoreRaw = resolveExistingSectionStoreRaw({
         tableRecords: tableSentences[flag.sectionKey],
         siblingRaw: sentenceRow?.draft_text ?? null,
-        siblingUpdatedAt: typeof sentenceRow?.updated_at === "string" ? sentenceRow.updated_at : null,
       });
       const sentenceStore = sentenceStoreAfterSectionProseUpdate({
         existingStoreRaw,
