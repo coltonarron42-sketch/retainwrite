@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text
 // Pure data model for the Living Skeleton UI.
 
+import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { sectionSentenceList } from "@/lib/flow-checks/fix";
 import { reconcileSentenceStoreWithPlainText } from "@/lib/papers/section-sentence-save";
 import {
@@ -109,6 +110,62 @@ function legacySentencesFromText(sectionKey: string, prose: string): LivingSente
   }));
 }
 
+function hasOwnKey(obj: Record<string, unknown> | null | undefined, key: string): boolean {
+  return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
+}
+
+function anyDraftTextPresent(
+  drafts: Record<string, string> | null | undefined,
+  sentenceRecords: Record<string, DraftSentenceRecord[]> | null | undefined,
+): boolean {
+  if (drafts) {
+    for (const val of Object.values(drafts)) {
+      if (savedSectionText(val).length > 0) return true;
+    }
+  }
+  if (sentenceRecords) {
+    for (const list of Object.values(sentenceRecords)) {
+      if (Array.isArray(list) && list.some((row) => row.text.trim().length > 0)) return true;
+    }
+  }
+  return false;
+}
+
+const POST_DRAFTING_SCREENS = new Set(["flow_checks", "formatting", "export", "pau_grade"]);
+
+/**
+ * True when the paper has moved past active drafting (Flow checks, formatting,
+ * export, Pau's grade, or a ready paper with saved draft prose).
+ */
+export function isPaperPastDrafting(input: {
+  paperStage?: number | null;
+  resumeScreen?: string | null;
+  flowProgressRaw?: string | null;
+  drafts?: Record<string, string> | null;
+  sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
+}): boolean {
+  const screen = (input.resumeScreen ?? "").trim();
+  if (POST_DRAFTING_SCREENS.has(screen)) return true;
+  if (Boolean(input.flowProgressRaw?.trim())) return true;
+  if (typeof input.paperStage === "number" && input.paperStage >= 6) return true;
+  if (screen === "ready" && anyDraftTextPresent(input.drafts, input.sentenceRecords)) return true;
+  return false;
+}
+
+/** Extract the raw flow_checks progress JSON string from an autosave payload. */
+export function flowProgressRawFromAutosavePayload(payload: {
+  drafts?: { fieldKey?: string | null; field_key?: string | null; text?: string | null; draft_text?: string | null }[] | null;
+} | null | undefined): string | null {
+  for (const row of payload?.drafts ?? []) {
+    const fieldKey = String(row.fieldKey ?? row.field_key ?? "");
+    if (fieldKey === FLOW_CHECKS_PROGRESS_KEY) {
+      const raw = String(row.text ?? row.draft_text ?? "").trim();
+      return raw || null;
+    }
+  }
+  return null;
+}
+
 /**
  * Derive Living Skeleton section models from PaperSection rows, plain-text drafts,
  * and durable sentence records. Ideas remain intact after use; legacy plain-text
@@ -118,9 +175,10 @@ export function buildLivingSections(input: {
   sections: PaperSection[];
   drafts?: Record<string, string>;
   sentenceRecords?: Record<string, DraftSentenceRecord[]>;
+  pastDrafting?: boolean;
 }): LivingSectionModel[] {
-  const { sections, drafts, sentenceRecords } = input;
-  const legacyDirectMode = drafts === undefined && sentenceRecords === undefined;
+  const { sections, drafts, sentenceRecords, pastDrafting = false } = input;
+  const legacyDirectMode = drafts == null && sentenceRecords == null;
 
   const ideasBySection = new Map<string, SkeletonIdeaItem[]>();
   const globalIdeaMap = new Map<string, SkeletonIdeaItem>();
@@ -137,13 +195,21 @@ export function buildLivingSections(input: {
   return sections.map((section, pos) => {
     const sectionKey = section.sectionKey ?? section.id;
     const ideas = ideasBySection.get(sectionKey) ?? [];
-    const hasDraftEntry =
-      drafts !== undefined && Object.prototype.hasOwnProperty.call(drafts, sectionKey);
-    const explicitDraft = hasDraftEntry ? drafts![sectionKey] : undefined;
-    const storedRecords = sentenceRecords?.[sectionKey] ?? null;
+    const draftKey = hasOwnKey(drafts, sectionKey)
+      ? sectionKey
+      : section.id !== sectionKey && hasOwnKey(drafts, section.id)
+        ? section.id
+        : null;
+    const explicitDraft = draftKey ? drafts![draftKey] : null;
+    const storedRecords =
+      sentenceRecords?.[sectionKey]?.length
+        ? sentenceRecords[sectionKey]!
+        : section.id !== sectionKey && sentenceRecords?.[section.id]?.length
+          ? sentenceRecords[section.id]!
+          : null;
 
     let sentences: LivingSentenceItem[] = [];
-    if (explicitDraft !== undefined) {
+    if (typeof explicitDraft === "string") {
       const cleanProse = savedSectionText(explicitDraft);
       if (cleanProse) {
         if (storedRecords && storedRecords.length > 0) {
@@ -171,7 +237,7 @@ export function buildLivingSections(input: {
         sourceIdeaIds: [...rec.sourceIdeaIds],
         linkedIdeas: resolveSentenceLinkedIdeas(rec.sourceIdeaIds, globalIdeaMap),
       }));
-    } else if (legacyDirectMode && section.completed) {
+    } else if ((legacyDirectMode || pastDrafting) && section.completed) {
       const fallbackText = savedSectionText(
         (section.notes?.length ? section.notes : section.preview).join(" "),
       );
@@ -190,6 +256,8 @@ export function buildLivingSections(input: {
     let remainingIdeas: SkeletonIdeaItem[];
     if (sentences.length === 0) {
       remainingIdeas = ideas;
+    } else if (pastDrafting) {
+      remainingIdeas = [];
     } else if (usedIdeaIds.size > 0) {
       remainingIdeas = ideas.filter((item) => !usedIdeaIds.has(item.id));
     } else if (sentences.length >= ideas.length) {

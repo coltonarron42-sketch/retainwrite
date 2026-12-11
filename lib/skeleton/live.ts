@@ -4,6 +4,7 @@
 // state); they publish that here so The Skeleton (rendered once per page, outside the chat) shows
 // exactly the same thing. This is a view of the live state, not a copy that's saved anywhere.
 import { useEffect, useSyncExternalStore } from "react";
+import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import type { PaperSection, SkeletonWords } from "@/lib/skeleton/sections";
 
@@ -17,6 +18,14 @@ export type LiveSkeleton = {
   sessionKeys?: string[] | null;
   /** Pattern 2 vertical outline, in the confirmed section order. */
   rows?: PaperSection[] | null;
+  /** Saved section prose by section key from the latest autosave load. */
+  drafts?: Record<string, string> | null;
+  /** Saved per-sentence records by section key from the latest autosave load. */
+  sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
+  /** Latest paper resume screen (e.g. flow_checks, ready, drafting). */
+  resumeScreen?: string | null;
+  /** Raw flow_checks autosave payload, when present. */
+  flowProgressRaw?: string | null;
 };
 
 const store = new Map<string, LiveSkeleton>();
