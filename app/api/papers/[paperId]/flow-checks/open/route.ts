@@ -5,13 +5,13 @@ import {
   reconcileFlowProgressForIncrementalRecheck,
 } from "@/lib/flow-checks/incremental-analysis";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
-import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
+import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
-import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
+import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { attachCitationCoachingToAnalysis } from "@/lib/server/flow-checks/attach-citation-coaching";
 import { runFlowAnalysis, runFlowAnalysisForSections } from "@/lib/server/flow-checks/run-analysis";
@@ -129,15 +129,14 @@ export async function POST(request: Request, ctx: Ctx) {
   });
   await writeFlowAnalysis(paperId, user.id, analysis);
 
-  const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
   return NextResponse.json(
-    buildFlowSessionView({
+    await buildFlowChecksSessionView({
+      userId: user.id,
+      paperId,
       analysis,
       progress,
       sentences,
       mode: body.mode ?? "work",
-      formatting,
-      paperId,
     }),
   );
 }

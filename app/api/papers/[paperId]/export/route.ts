@@ -6,6 +6,10 @@ import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { formattedExportPaper, formattingChoicesReplay } from "@/lib/flow-checks/formatting";
+import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
+import { flowFormattedPortalBuildFlags, isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
+import { parseFlowProgress } from "@/lib/flow-checks/progress";
+import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowFormatting } from "@/lib/server/flow-checks/store";
 import { readPauGradeHistory } from "@/lib/server/pau-grade/store";
@@ -48,21 +52,36 @@ export async function GET(request: Request, ctx: Ctx) {
       ? portal.requirements.citationStyle.value
       : portal.requirements?.citationStyleOther || portal.paper.citation_style;
   if (flowFormatted) {
-    const formatted = await readFlowFormatting(paperId, user.id);
-    if (!formatted?.paper) {
-      return NextResponse.json({ error: "Formatted export not ready" }, { status: 404 });
-    }
     const { data: saves } = await supabase
       .from("paper_autosaves")
       .select("field_key, draft_text")
       .eq("paper_id", paperId)
       .eq("user_id", user.id);
+    const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
+    const progress = parseFlowProgress(progressRow?.draft_text);
+    if (!isFormattingExportReady(progress)) {
+      return NextResponse.json({ error: "Formatting is not complete yet." }, { status: 409 });
+    }
+    const formatted = await readFlowFormatting(paperId, user.id);
+    if (!formatted?.paper) {
+      return NextResponse.json({ error: "Formatted export not ready" }, { status: 404 });
+    }
+    const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+    const fmtCtx = flowFormattingContext({
+      progress,
+      requirements: portal.requirements,
+      assignmentText,
+      formattingRules: portal.requirements?.formattingRules.value ?? null,
+      portalCitationStyle: style,
+    });
+    const applyFlags = flowFormattedPortalBuildFlags(progress, fmtCtx.apply, fmtCtx.style);
     const replay = formattingChoicesReplay(formatted);
     const { formatting: fresh } = await buildFormattingForPortal(portal, studentName, {
       saves: saves ?? [],
       paperId,
       citationOverrides: replay.citationOverrides,
       headingDetailPatches: replay.headingDetailPatches,
+      ...applyFlags,
     });
     const paper = formattedExportPaper(formatted, fresh);
     const bytes = format === "docx" ? studentDocx(paper) : studentPdf(paper);

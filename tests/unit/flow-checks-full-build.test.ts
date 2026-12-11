@@ -15,13 +15,13 @@ import { analyzeFlowHeuristic } from "@/lib/flow-checks/analyze-heuristic";
 import { clientCoachingView } from "@/lib/flow-checks/reasons";
 import {
   FLOW_CLEAN_DECLARATION,
-  FLOW_FORMATTING_QUESTION,
   allFlagsResolved,
   completeFinalPass,
   emptyFlowProgress,
   flowPhase,
   markFlag,
 } from "@/lib/flow-checks/progress";
+import { formattingItemPlan } from "@/lib/flow-checks/formatting-stage";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import type { FlowFlag } from "@/lib/flow-checks/types";
 import { COACHING_CONCEPT_LEAD_IN, OFF_TOPIC_COACHING_EXAMPLES } from "@/lib/flow-checks/coaching-pattern";
@@ -86,23 +86,41 @@ describe("intro_conclusion coverage", () => {
 });
 
 describe("auto-advance to formatting after flags", () => {
-  it("lands on formatting_prompt once every flag is resolved and final pass is done", () => {
+  it("lands on style pick once flags are resolved and final pass is done (no assignment style)", () => {
     const flags: FlowFlag[] = [{ id: "f1", type: "transition", sectionKey: "intro", sentenceIndex: 0, reason: "r" }];
     let progress = markFlag(emptyFlowProgress(), "f1", "fixed");
     progress = completeFinalPass(progress);
-    expect(flowPhase(flags, progress, "work")).toBe("formatting_prompt");
+    expect(
+      flowPhase(flags, progress, "work", {
+        assignmentStyle: null,
+        needsOptIn: false,
+        hasFormattingStyle: false,
+      }),
+    ).toBe("formatting_style_pick");
     const view = buildFlowSessionView({
       analysis: { v: 1, flags, at: 1 },
       progress,
       sentences: [],
       mode: "work",
+      formattingContext: {
+        assignmentStyle: null,
+        style: null,
+        plan: formattingItemPlan({
+          assignmentText: "",
+          formattingRules: null,
+          citationStyle: null,
+          savedSourceCount: 0,
+        }),
+        apply: { titlePage: false, inTextCitations: false, bibliography: false },
+        needsOptIn: false,
+        hasFormattingStyle: false,
+      },
     });
-    expect(view.message).toBe(FLOW_FORMATTING_QUESTION);
-    expect(view.flowCleanNote).toBe(FLOW_CLEAN_DECLARATION);
+    expect(view.phase).toBe("formatting_style_pick");
     const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
-    expect(ui).not.toContain("data-flow-final-pass-done");
-    expect(ui).not.toMatch(/data-flow-pau-grade[^\-]/);
+    expect(ui).toContain("data-flow-final-pass-done");
     expect(ui).toContain("data-flow-formatting-confirm");
+    expect(ui).toContain("data-flow-formatting-style-pick");
   });
 });
 

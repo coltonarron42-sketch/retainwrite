@@ -11,7 +11,17 @@ import {
   nextUnresolvedFlag,
   parseFlowProgress,
 } from "@/lib/flow-checks/progress";
-import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
+import {
+  assignmentCitationStyle,
+  evaluateFormattingComplete,
+  markFormattingStageComplete,
+  setAssignmentFormattingStyleOnProgress,
+  setFormattingOptInOnProgress,
+  setFormattingStyleOnProgress,
+  type FormattingStageItem,
+} from "@/lib/flow-checks/formatting-stage";
+import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
+import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/drafting/write-order";
 import { hasSupabaseConfig } from "@/lib/env";
@@ -33,9 +43,19 @@ import { createClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 
 const bodySchema = z.object({
-  action: z.enum(["fix", "skip", "final_pass_done", "formatting_confirm"]),
+  action: z.enum([
+    "fix",
+    "skip",
+    "final_pass_done",
+    "formatting_confirm",
+    "formatting_style",
+    "formatting_opt_in",
+  ]),
   flagId: z.string().max(120).optional(),
   text: z.string().max(4000).optional(),
+  formattingStyle: z.enum(["apa", "mla", "chicago", "none"]).optional(),
+  formattingItem: z.enum(["titlePage", "inTextCitations", "bibliography"]).optional(),
+  formattingYes: z.boolean().optional(),
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
@@ -100,9 +120,39 @@ export async function POST(request: Request, ctx: Ctx) {
   const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
   let progress = parseFlowProgress(progressRow?.draft_text);
 
-  if (body.action === "formatting_confirm") {
+  if (body.action === "formatting_style") {
+    if (!body.formattingStyle) {
+      return NextResponse.json({ error: "Pick a citation style." }, { status: 400 });
+    }
+    progress = setFormattingStyleOnProgress(progress, body.formattingStyle);
+  } else if (body.action === "formatting_opt_in") {
+    if (!body.formattingItem || body.formattingYes === undefined) {
+      return NextResponse.json({ error: "Choose yes or no." }, { status: 400 });
+    }
+    progress = setFormattingOptInOnProgress(progress, {
+      [body.formattingItem]: body.formattingYes,
+    } as Partial<Record<FormattingStageItem, boolean>>);
+  } else if (body.action === "formatting_confirm") {
     const portal = await loadPaperPortal(user.id, paperId);
     if (!portal) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+    const portalStyle =
+      portal.requirements?.citationStyle.value && portal.requirements.citationStyle.value !== "other"
+        ? portal.requirements.citationStyle.value
+        : portal.requirements?.citationStyleOther || portal.paper.citation_style;
+    const fmtCtx = flowFormattingContext({
+      progress,
+      requirements: portal.requirements,
+      assignmentText,
+      formattingRules: portal.requirements?.formattingRules.value ?? null,
+      portalCitationStyle: portalStyle,
+    });
+    if (!fmtCtx.style) {
+      return NextResponse.json({ error: "Pick a citation style first." }, { status: 409 });
+    }
+    if (fmtCtx.needsOptIn) {
+      return NextResponse.json({ error: "Answer the formatting questions first." }, { status: 409 });
+    }
     const { data: profile } = await supabase
       .from("profiles")
       .select("display_name")
@@ -117,22 +167,40 @@ export async function POST(request: Request, ctx: Ctx) {
       userId: user.id,
       citationOverrides: replay.citationOverrides,
       headingDetailPatches: replay.headingDetailPatches,
+      citationStyleOverride: fmtCtx.style,
+      applyTitlePage: fmtCtx.apply.titlePage,
+      applyInTextCitations: fmtCtx.apply.inTextCitations,
+      applyBibliography: fmtCtx.apply.bibliography,
     });
-    await writeFlowFormatting(paperId, user.id, formatting);
-    await supabase.from("paper_autosaves").upsert(
-      {
-        paper_id: paperId,
-        user_id: user.id,
-        field_key: sourceTextCacheKey(paperId),
-        draft_text: JSON.stringify(sourceTextCache),
-        submitted: true,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "paper_id,field_key" },
-    );
-    progress = confirmFormatting(completeFinalPass(progress));
+    const complete = evaluateFormattingComplete(formatting, fmtCtx.plan);
+    progress = markFormattingStageComplete(progress, complete);
+    if (complete) {
+      await writeFlowFormatting(paperId, user.id, formatting);
+      await supabase.from("paper_autosaves").upsert(
+        {
+          paper_id: paperId,
+          user_id: user.id,
+          field_key: sourceTextCacheKey(paperId),
+          draft_text: JSON.stringify(sourceTextCache),
+          submitted: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "paper_id,field_key" },
+      );
+      progress = confirmFormatting(completeFinalPass(progress));
+    } else {
+      progress = completeFinalPass(progress);
+    }
   } else if (body.action === "final_pass_done") {
     progress = completeFinalPass(progress);
+    const portal = await loadPaperPortal(user.id, paperId);
+    if (portal) {
+      const assignmentText = [portal.rawText, portal.paper.assignment_prompt ?? ""].filter(Boolean).join("\n");
+      const namedStyle = assignmentCitationStyle(portal.requirements, assignmentText);
+      if (namedStyle) {
+        progress = setAssignmentFormattingStyleOnProgress(progress, namedStyle);
+      }
+    }
   } else {
     const sessionFlags = flowFlagsForSession(analysis.flags, sentences);
     const flag =
@@ -142,15 +210,14 @@ export async function POST(request: Request, ctx: Ctx) {
       if (allFlagsResolved(sessionFlags, progress) && !progress.finalPassDone) {
         progress = completeFinalPass(progress);
       }
-      const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
       return NextResponse.json(
-        buildFlowSessionView({
+        await buildFlowChecksSessionView({
+          userId: user.id,
+          paperId,
           analysis,
           progress,
           sentences,
           mode: "work",
-          formatting,
-          paperId,
         }),
       );
     }
@@ -247,15 +314,14 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("user_id", user.id);
 
   const refreshedSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
-  const formatting = progress.formattingConfirmed ? await readFlowFormatting(paperId, user.id) : null;
   return NextResponse.json(
-    buildFlowSessionView({
+    await buildFlowChecksSessionView({
+      userId: user.id,
+      paperId,
       analysis,
       progress,
       sentences: refreshedSentences,
       mode: "work",
-      formatting,
-      paperId,
     }),
   );
 }

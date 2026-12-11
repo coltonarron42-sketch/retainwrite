@@ -165,6 +165,8 @@ export function studentPaperFromSaved(input: {
   referenceTitle?: string;
   referenceLines?: string[];
   instructorName?: string | null;
+  /** When set, overrides automatic title-page detection from the assignment. */
+  forceTitlePage?: boolean | null;
 }): StudentPaper {
   const sections: StudentSection[] = [];
   for (const section of input.sections) {
@@ -193,11 +195,14 @@ export function studentPaperFromSaved(input: {
   const styleUp = (citationStyle ?? "").toUpperCase();
   const apa = styleUp.includes("APA");
   const mla = styleUp.includes("MLA");
-  const titlePage = needsTitlePage({
-    formattingRules: input.formattingRules,
-    citationStyle: input.citationStyle,
-    text: input.assignmentText,
-  });
+  const titlePage =
+    input.forceTitlePage != null
+      ? input.forceTitlePage
+      : needsTitlePage({
+          formattingRules: input.formattingRules,
+          citationStyle: input.citationStyle,
+          text: input.assignmentText,
+        });
   return {
     title,
     displayTitle: titlePage ? titlePageDisplayTitle(title, input.assignmentText) : title,

@@ -219,6 +219,16 @@ export function bibliographyLine(
   const needsDetails = !meta?.author && !year && !parts.url;
   const placeholder = opts?.forExport ? "" : needsDetails ? " (add author and publication details)" : "";
   const author = meta?.author ? bibliographyAuthorDisplay(meta.author) : null;
+  if (style.includes("CHICAGO")) {
+    const quoted = `"${workTitle.replace(/[?.]+$/g, "")}."`;
+    let line = "";
+    if (author && year) line = `${author}. ${quoted} ${year}.`;
+    else if (author) line = `${author}. ${quoted}`;
+    else if (year) line = `${quoted} ${year}.`;
+    else line = `${workTitle.replace(/\?+$/g, "")}.`;
+    if (parts.url) line = `${line} ${parts.url}`.trim();
+    return { readingTitle: title, line: `${line}${placeholder}`.trim(), needsDetails };
+  }
   if (style.includes("MLA")) {
     const quoted = `"${workTitle.replace(/[?.]+$/g, "")}."`;
     let line = "";
@@ -348,6 +358,9 @@ export function buildFlowFormattingResult(input: {
   readingDetailPatches?: { title: string; author?: string; year?: string; url?: string }[];
   instructorName?: string | null;
   headingDetailPatches?: { studentName?: string; instructorName?: string; due?: string };
+  applyTitlePage?: boolean;
+  applyInTextCitations?: boolean;
+  applyBibliography?: boolean;
 }): FlowFormattingResult {
   let readings = input.readings
     .map((r) => normalizeSavedReading(r))
@@ -376,14 +389,24 @@ export function buildFlowFormattingResult(input: {
       );
     }
   }
-  const cited = applyReadingsToSections({
-    sections: input.sections,
-    drafts: input.drafts,
-    readings,
-    citationStyle: input.citationStyle ?? null,
-    sourceTexts: input.sourceTexts,
-    citationOverrides: input.citationOverrides,
-  });
+  const applyCitations = input.applyInTextCitations !== false;
+  const cited = applyCitations
+    ? applyReadingsToSections({
+        sections: input.sections,
+        drafts: input.drafts,
+        readings,
+        citationStyle: input.citationStyle ?? null,
+        sourceTexts: input.sourceTexts,
+        citationOverrides: input.citationOverrides,
+      })
+    : {
+        drafts: Object.fromEntries(
+          input.sections.map((section) => [section.key, (input.drafts[section.key] ?? "").trim()]),
+        ) as Record<string, string>,
+        inserted: [] as FlowFormattingResult["insertedCitations"],
+        uncertain: [] as NonNullable<FlowFormattingResult["uncertainCitations"]>,
+        citedTitles: new Set<string>(),
+      };
   const citedReadings = readings.filter((r) => cited.citedTitles.has(r.title));
   const sorted = [...citedReadings].sort((a, b) => authorSortKey(a).localeCompare(authorSortKey(b)));
   const bibOpts = { assignmentText: input.assignmentText ?? null };
@@ -409,6 +432,8 @@ export function buildFlowFormattingResult(input: {
   const sectionHashes = sectionTextHashes(input.sections, input.drafts);
   const style = (input.citationStyle ?? "").toUpperCase();
   const heading = input.headingDetailPatches;
+  const forceTitlePage =
+    input.applyTitlePage === undefined ? null : Boolean(input.applyTitlePage);
   let paper = studentPaperFromSaved({
     title: input.title,
     studentName: heading?.studentName?.trim() || input.studentName,
@@ -417,6 +442,7 @@ export function buildFlowFormattingResult(input: {
     citationStyle: input.citationStyle,
     formattingRules: input.formattingRules,
     assignmentText: input.assignmentText,
+    forceTitlePage,
     sections: input.sections.map((s) => ({
       key: s.key,
       title: s.title,
@@ -429,11 +455,16 @@ export function buildFlowFormattingResult(input: {
     instructorName: heading?.instructorName?.trim() || input.instructorName,
   });
   const needsRefs =
-    citedReadings.length > 0 ||
-    (input.assignmentText ?? "").toLowerCase().includes("works cited") ||
-    (input.assignmentText ?? "").toLowerCase().includes("reference");
+    input.applyBibliography !== false &&
+    (citedReadings.length > 0 ||
+      (input.assignmentText ?? "").toLowerCase().includes("works cited") ||
+      (input.assignmentText ?? "").toLowerCase().includes("reference"));
   if (needsRefs && exportBibliography.length) {
-    const refsTitle = style.includes("MLA") ? "Works Cited" : "References";
+    const refsTitle = style.includes("MLA")
+      ? "Works Cited"
+      : style.includes("CHICAGO")
+        ? "Bibliography"
+        : "References";
     paper = {
       ...paper,
       referenceLines: exportBibliography.map((row) => row.line),

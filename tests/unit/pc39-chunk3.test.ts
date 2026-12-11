@@ -83,7 +83,7 @@ describe("student export", () => {
     due: "December 5",
     citationStyle: "APA 7",
     formattingRules: [],
-    assignmentText: "Write an essay.",
+    assignmentText: "Write an essay. Include a title page.",
     sections: [
       { key: "intro", title: "introduction with thesis" },
       { key: "body", title: "body paragraphs with evidence" },
@@ -94,7 +94,7 @@ describe("student export", () => {
     },
   });
 
-  it("uses saved sentences only, keeps casing, and adds an APA title page", () => {
+  it("uses saved sentences only, keeps casing, and adds a title page when the assignment requires it", () => {
     expect(paper.titlePage).toBe(true);
     expect(paper.sections).toEqual([
       {

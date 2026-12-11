@@ -13,6 +13,9 @@ import {
   reviewItems,
 } from "@/lib/flow-checks/progress";
 import { formattingSourceDropdownTitles, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
+import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
+import type { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
+import type { FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
 import type { FlowAnalysis, FlowChecksProgress, FlowFlag, LocatedSentence } from "@/lib/flow-checks/types";
 
 export type ClientFormattingSummary = {
@@ -63,9 +66,15 @@ export function buildFlowSessionView(input: {
   mode: "work" | "review";
   formatting?: FlowFormattingResult | null;
   paperId?: string;
+  formattingContext?: ReturnType<typeof flowFormattingContext>;
 }) {
   const flags = flowFlagsForSession(input.analysis.flags, input.sentences);
-  const phase = flowPhase(flags, input.progress, input.mode);
+  const ctx = input.formattingContext;
+  const phase = flowPhase(flags, input.progress, input.mode, {
+    assignmentStyle: ctx?.assignmentStyle,
+    needsOptIn: ctx?.needsOptIn,
+    hasFormattingStyle: ctx?.hasFormattingStyle,
+  });
   const base: Record<string, unknown> = {
     ok: true,
     phase,
@@ -85,10 +94,23 @@ export function buildFlowSessionView(input: {
     base.message = FLOW_CLEAN_DECLARATION;
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
+  if (phase === "formatting_style_pick") {
+    base.message = "Which citation style should Pau use for this paper?";
+    base.review = reviewItems(flags, input.progress, input.sentences);
+    if (ctx?.style) base.formattingStyle = ctx.style;
+  }
+  if (phase === "formatting_opt_in") {
+    base.message = "Your assignment doesn't require everything. Choose what Pau should add.";
+    base.pendingFormattingItems = (["titlePage", "inTextCitations", "bibliography"] as FormattingStageItem[]).filter(
+      (key) => ctx?.plan[key]?.needsPrompt,
+    );
+    base.review = reviewItems(flags, input.progress, input.sentences);
+  }
   if (phase === "formatting_prompt") {
     base.message = FLOW_FORMATTING_QUESTION;
     base.flowCleanNote = FLOW_CLEAN_DECLARATION;
     base.review = reviewItems(flags, input.progress, input.sentences);
+    if (ctx?.style) base.formattingStyle = ctx.style;
   }
   if (phase === "formatting_result") {
     base.message = "Formatted paper is ready to download.";
@@ -96,7 +118,7 @@ export function buildFlowSessionView(input: {
     if (input.formatting) {
       base.formatting = clientFormattingSummary(input.formatting);
     }
-    if (input.paperId) {
+    if (input.paperId && isFormattingExportReady(input.progress)) {
       base.exportDocxHref = `/api/papers/${input.paperId}/export?format=docx&flowFormatted=1`;
       base.exportPdfHref = `/api/papers/${input.paperId}/export?format=pdf&flowFormatted=1`;
     }

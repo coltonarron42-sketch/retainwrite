@@ -9,6 +9,7 @@ import {
   FLOW_FORMATTING_QUESTION,
   shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
+import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 import { FlowCheckFlagPanel } from "@/components/stages/flow-checks/flow-check-flag-panel";
@@ -44,8 +45,12 @@ type SessionView = {
     | "review"
     | "final_pass"
     | "flow_clean"
+    | "formatting_style_pick"
+    | "formatting_opt_in"
     | "formatting_prompt"
     | "formatting_result";
+  formattingStyle?: string;
+  pendingFormattingItems?: FormattingStageItem[];
   flag?: FlagView;
   message?: string;
   flowCleanNote?: string;
@@ -217,9 +222,27 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     }
   }
 
-  async function advance(action: "fix" | "skip" | "formatting_confirm") {
+  type AdvanceAction =
+    | "fix"
+    | "skip"
+    | "final_pass_done"
+    | "formatting_confirm"
+    | "formatting_style"
+    | "formatting_opt_in";
+
+  async function advance(
+    action: AdvanceAction,
+    extra?: { formattingStyle?: "apa" | "mla" | "chicago" | "none"; formattingItem?: FormattingStageItem; formattingYes?: boolean },
+  ) {
     setError(null);
-    const body: Record<string, string> = { action };
+    const body: Record<string, string | boolean> = { action };
+    if (action === "formatting_style" && extra?.formattingStyle) {
+      body.formattingStyle = extra.formattingStyle;
+    }
+    if (action === "formatting_opt_in" && extra?.formattingItem !== undefined && extra.formattingYes !== undefined) {
+      body.formattingItem = extra.formattingItem;
+      body.formattingYes = extra.formattingYes;
+    }
     if (action === "fix") {
       if (!session?.flag?.id) return;
       if (!draft.trim()) {
@@ -477,6 +500,78 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     );
   }
 
+  if (session?.phase === "formatting_style_pick") {
+    return (
+      <section className="space-y-4" data-flow-formatting-style-pick>
+        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        <FlowPanel>
+          <div className="flex flex-wrap gap-3">
+            {(
+              [
+                ["apa", "APA"],
+                ["mla", "MLA"],
+                ["chicago", "Chicago"],
+                ["none", "No preference"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                data-flow-formatting-style={key}
+                variant="outline"
+                onClick={() => void advance("formatting_style", { formattingStyle: key })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
+  if (session?.phase === "formatting_opt_in") {
+    const pending = session.pendingFormattingItems ?? [];
+    const item = pending[0];
+    if (!item) {
+      return (
+        <section className="space-y-4" data-flow-formatting-opt-in>
+          <p className="text-ds-muted">Loading…</p>
+          <Button type="button" variant="outline" onClick={() => void load("work")}>
+            Refresh
+          </Button>
+        </section>
+      );
+    }
+    return (
+      <section className="space-y-4" data-flow-formatting-opt-in>
+        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        <p className="font-display text-xl text-ds-ink" data-flow-formatting-opt-in-item={item}>
+          Add {FORMATTING_ITEM_LABELS[item]}?
+        </p>
+        <FlowPanel>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              data-flow-formatting-opt-in-yes
+              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: true })}
+            >
+              Yes
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              data-flow-formatting-opt-in-no
+              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: false })}
+            >
+              No
+            </Button>
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
   if (session?.phase === "formatting_prompt") {
     const flowNote = session.flowCleanNote ?? session.message ?? FLOW_CLEAN_DECLARATION;
     const question =
@@ -486,6 +581,11 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
           {flowNote}
         </p>
+        {session.formattingStyle ? (
+          <p className="text-sm text-ds-muted" data-flow-formatting-style-label>
+            Style: {session.formattingStyle}
+          </p>
+        ) : null}
         <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
           {question}
         </p>
@@ -518,17 +618,14 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   if (session?.phase === "flow_clean") {
     const flowNote = session.message ?? FLOW_CLEAN_DECLARATION;
     return (
-      <section className="space-y-4" data-flow-formatting-prompt>
+      <section className="space-y-4" data-flow-flow-clean-panel>
         <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
           {flowNote}
         </p>
-        <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
-          {FLOW_FORMATTING_QUESTION}
-        </p>
         <FlowPanel>
           <div className="flex flex-wrap gap-3">
-            <Button type="button" data-flow-formatting-confirm onClick={() => void advance("formatting_confirm")}>
-              Yes — apply formatting
+            <Button type="button" data-flow-final-pass-done onClick={() => void advance("final_pass_done")}>
+              Continue to formatting
             </Button>
             <Button type="button" variant="outline" data-flow-review-flags onClick={() => void load("review")}>
               Review a flag

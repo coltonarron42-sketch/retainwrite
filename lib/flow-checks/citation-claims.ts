@@ -933,6 +933,12 @@ export function inTextCitationForReading(reading: SavedReading, citationStyle: s
   const meta = readingAuthorYear(reading);
   if (!meta?.author?.trim()) return null;
   const style = (citationStyle ?? "APA").toUpperCase();
+  if (style.includes("CHICAGO")) {
+    const year = meta.year?.trim();
+    const lead = apaAuthorLabel(meta.author);
+    if (!lead?.trim()) return null;
+    return year ? `(${lead} ${year})` : `(${lead})`;
+  }
   if (style.includes("MLA")) {
     const displayAuthor = bibliographyAuthorDisplay(meta.author);
     const label =

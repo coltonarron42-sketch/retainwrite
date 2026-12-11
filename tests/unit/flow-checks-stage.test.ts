@@ -118,7 +118,7 @@ describe("A5 formatting prompt and read-only review", () => {
       sentences,
       mode: "work",
     });
-    expect(view.phase).toBe("formatting_prompt");
+    expect(view.phase).toBe("formatting_style_pick");
     const review = buildFlowSessionView({ analysis, progress, sentences, mode: "review" });
     expect(review.readOnly).toBe(true);
     expect(reviewItems(flags, progress, sentences)).toHaveLength(1);
@@ -192,7 +192,7 @@ describe("client payload omits analysis internals", () => {
     expect(safe).not.toHaveProperty("ghostStructure");
     expect(safe).not.toHaveProperty("rawFlags");
     const open = readFileSync("app/api/papers/[paperId]/flow-checks/open/route.ts", "utf8");
-    expect(open).toContain("buildFlowSessionView");
+    expect(open).toContain("buildFlowChecksSessionView");
     expect(readFileSync("lib/flow-checks/open-plan.ts", "utf8")).toContain("reuse_cached");
     expect(open).toContain("runFlowAnalysisForSections");
     expect(open).not.toMatch(/void runFlowAnalysis/);
