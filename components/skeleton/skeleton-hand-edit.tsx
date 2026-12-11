@@ -6,6 +6,8 @@ import { sectionContentKey } from "@/lib/papers/draft-box";
 import { persistField } from "@/lib/papers/persist";
 import { savedSectionText } from "@/lib/papers/student-paper";
 
+import { SAVED_WORDS_CUE } from "@/lib/skeleton/living-model";
+
 export type SkeletonHandMode =
   | { kind: "edit"; sentenceIndex: number }
   | { kind: "add"; insertAt: number };
@@ -95,6 +97,7 @@ export function SkeletonHandEditPane({
   onSaved,
   onBack,
   onEditWithPau,
+  variant = "default",
 }: {
   paperId: string;
   sectionTitle: string;
@@ -104,6 +107,7 @@ export function SkeletonHandEditPane({
   onSaved: (snapshot: SkeletonUndoSnapshot, nextProse: string) => void;
   onBack: () => void;
   onEditWithPau?: (payload: { sentenceIndex: number; sentenceText: string; composerSeed: string }) => void;
+  variant?: "default" | "living";
 }) {
   const sentences = sectionSentenceList(prose);
   const inputId = useId();
@@ -164,6 +168,75 @@ export function SkeletonHandEditPane({
       return;
     }
     onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
+  }
+
+  if (variant === "living") {
+    const isEditMode = mode.kind === "edit";
+    const addSpot =
+      mode.kind === "add"
+        ? mode.insertAt <= 0
+          ? sentences.length === 0
+            ? "First sentence"
+            : "Goes before 1"
+          : mode.insertAt >= sentences.length
+            ? `Goes after ${sentences.length}`
+            : `Goes between ${mode.insertAt} and ${mode.insertAt + 1}`
+        : null;
+    return (
+      <div data-skeleton-hand-edit data-skeleton-hand-mode={mode.kind} className="mt-3 text-left">
+        <div className="rounded-[4px] bg-[#F5F5F1] p-3">
+          {addSpot ? (
+            <p className="mb-2 text-[13px] font-medium text-[#464D46]" data-skeleton-add-between>
+              {addSpot}
+            </p>
+          ) : null}
+          <label className="block" htmlFor={inputId}>
+            <span className="sr-only">{placeholder}</span>
+            <textarea
+              id={inputId}
+              rows={5}
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={placeholder}
+              className="w-full resize-y rounded-[4px] border-2 border-[#0B6909] bg-white px-4 py-3 font-display text-[16.5px] leading-[1.6] text-[#151915] outline-none focus-visible:ring-2 focus-visible:ring-[#0B6909]"
+              data-skeleton-hand-input
+            />
+          </label>
+        </div>
+        <p className="mt-2.5 font-sans text-[13px] leading-[1.5] text-[#A7BBAA]" data-skeleton-saved-cue>
+          {SAVED_WORDS_CUE}
+        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            className="skel-focus inline-flex min-h-[48px] items-center justify-center rounded-[4px] bg-[#F5F5F1] px-5 font-sans text-[15px] font-semibold text-[#0B6909] disabled:cursor-not-allowed disabled:opacity-45"
+            data-skeleton-hand-save
+            disabled={!draft.trim() || saving}
+            onClick={() => void save()}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+          {isEditMode && onEditWithPau ? (
+            <button
+              type="button"
+              className="skel-focus inline-flex min-h-[48px] items-center justify-center rounded-[4px] border border-[#2A4430] bg-[#162B1A] px-4 font-sans text-[14px] font-semibold text-[#B5C9B8] hover:text-white"
+              data-edit-with-pau
+              onClick={() =>
+                onEditWithPau({
+                  sentenceIndex: mode.sentenceIndex,
+                  sentenceText: sentences[mode.sentenceIndex] ?? "",
+                  composerSeed: draft,
+                })
+              }
+            >
+              Edit with Pau
+            </button>
+          ) : null}
+        </div>
+        {error ? <p className="mt-2 text-[14px] text-[#FEC100]" role="alert">{error}</p> : null}
+      </div>
+    );
   }
 
   return (
@@ -302,23 +375,39 @@ export function SkeletonUndoToast({
   snapshot,
   onUndo,
   onDismiss,
+  tone = "default",
 }: {
   snapshot: SkeletonUndoSnapshot;
   onUndo: () => void;
   onDismiss: () => void;
+  tone?: "default" | "dark";
 }) {
+  const dark = tone === "dark";
   return (
     <div
       role="status"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ds-border bg-white px-4 py-3 text-sm text-ds-ink shadow-ds-card"
+      className={
+        dark
+          ? "mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#2A4430] bg-[#162B1A] px-4 py-3 text-[14px] text-[#F1F5F1]"
+          : "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ds-border bg-white px-4 py-3 text-sm text-ds-ink shadow-ds-card"
+      }
       data-skeleton-undo-toast
     >
       <span>Saved in {snapshot.sectionTitle}.</span>
-      <span className="flex gap-2">
-        <button type="button" className="skel-hand-focus font-semibold text-ds-sage-ink underline" data-skeleton-undo onClick={onUndo}>
+      <span className="flex gap-4">
+        <button
+          type="button"
+          className={dark ? "skel-focus min-h-[44px] font-semibold text-[#B5C9B8] underline" : "skel-hand-focus font-semibold text-ds-sage-ink underline"}
+          data-skeleton-undo
+          onClick={onUndo}
+        >
           Undo
         </button>
-        <button type="button" className="skel-hand-focus text-ds-muted" onClick={onDismiss}>
+        <button
+          type="button"
+          className={dark ? "skel-focus min-h-[44px] text-[#A7BBAA]" : "skel-hand-focus text-ds-muted"}
+          onClick={onDismiss}
+        >
           Dismiss
         </button>
       </span>
