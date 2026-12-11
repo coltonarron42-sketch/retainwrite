@@ -55,7 +55,7 @@ import { wordCount } from "@/lib/utils";
 import { asideFollowUp, directionAsk, jobTeachAsk, pickedTeachOption, unsureReply, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import type { SaveStatusValue as DraftSaveStatus } from "@/lib/papers/use-draft-save";
 import type { SpeakItem } from "@/lib/voice/speech";
-import { sectionLabel } from "@/lib/coach/welcome-back";
+import { sectionLabel, type PaperWelcomeStage, type WelcomeFill } from "@/lib/coach/welcome-back";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 
@@ -230,6 +230,8 @@ type Props = {
   skeleton?: { view: SkeletonView | null; words: SkeletonWords; direction?: string | null };
   /** QA 1:11 AM #6: earlier stages for Past chat (Stage 1 here). */
   earlier?: PastLine[];
+  /** Real post-lock stage (flow checks, formatting, export, drafting, ready) for welcome copy. */
+  paperWelcomeStage?: PaperWelcomeStage;
 };
 
 /** PC-28: the earlier conversation for the read-only "Past chat" (section headings once). */
@@ -253,9 +255,13 @@ export function readyPaperTurn(sections: { status: string }[], kind: string): bo
 }
 
 /** PC-28: what the welcome line names: the last locked section and the one they're on. */
-export function focusFill(sections: { title: string; status: string }[], active: number): { done: string | null; next: string; ready?: boolean } {
+export function focusFill(
+  sections: { title: string; status: string }[],
+  active: number,
+  paperStage?: PaperWelcomeStage,
+): WelcomeFill {
   if (sections.length > 0 && sections.every((section) => section.status === "confirmed")) {
-    return { done: null, next: "", ready: true };
+    return paperStage ? { done: null, next: "", ready: true, paperStage } : { done: null, next: "", ready: true };
   }
   const done = [...sections.slice(0, active)].reverse().find((s) => s.status === "confirmed");
   return { done: done ? sectionLabel(done.title) : null, next: sectionLabel(sections[active]?.title) || "the next section" };
@@ -453,7 +459,12 @@ export function StanceChat(props: Props) {
   const vaguePushed = useRef(new Set<string>());
   const section = sections[active];
   // PC-28: a return with history opens a clean chat: one welcome line, then the exact turn they were on.
-  const focus = useFocusReturn(paperId, true, transcript.some((l) => l.who !== "pau") && sections.some((s) => s.status === "confirmed"), focusFill(sections, active));
+  const focus = useFocusReturn(
+    paperId,
+    true,
+    transcript.some((l) => l.who !== "pau") && sections.some((s) => s.status === "confirmed"),
+    focusFill(sections, active, props.paperWelcomeStage),
+  );
   const welcomeLine = focus.line;
   const [openerOpen, setOpenerOpen] = useState(false);
   const [panel, setPanel] = useState<"skeleton" | "past" | null>(null);

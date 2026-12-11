@@ -40,6 +40,8 @@ import {
 } from "@/components/skeleton/living-skeleton-views";
 import {
   buildLivingSections,
+  flowProgressRawFromAutosavePayload,
+  isPaperPastDrafting,
   sentenceRecordsFromAutosavePayload,
   updatedSentenceRecordsForProse,
   type LivingSectionModel,
@@ -89,8 +91,10 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [initialSectionId, setInitialSectionId] = useState<string | null>(null);
   const [undo, setUndo] = useState<UndoState | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [sentenceRecords, setSentenceRecords] = useState<Record<string, DraftSentenceRecord[]>>({});
+  const [fetchedDrafts, setFetchedDrafts] = useState<Record<string, string> | null>(null);
+  const [fetchedRecords, setFetchedRecords] = useState<Record<string, DraftSentenceRecord[]> | null>(null);
+  const [fetchedResumeScreen, setFetchedResumeScreen] = useState<string | null>(null);
+  const [fetchedFlowProgress, setFetchedFlowProgress] = useState<string | null>(null);
   const tabRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const opening = useRef(false);
@@ -111,47 +115,87 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
     return () => globalThis.removeEventListener(OPEN_EVENT, show);
   }, [show]);
 
-  // Always the latest saved state: ask again every time it opens (and while the shape is being built).
+  // Always the latest saved state: ask again every time it opens (autosave runs on its own so a slow or failed shape never blocks drafts).
   useEffect(() => {
     if (!open || demoMode) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const started = Date.now();
-    const load = async () => {
+    const loadAutosave = async () => {
       try {
-        const [skel, saved] = await Promise.all([
-          fetch(`/api/papers/${paperId}/skeleton`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as Promise<{ view?: SkeletonView | null; building?: boolean; reason?: string } | null>,
-          paperStage >= 2
-            ? (fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as Promise<{
-                session?: { sections?: SessionSectionLike[]; outlineDone?: string[] };
-                drafts?: { fieldKey: string; text: string }[];
-                sentenceRecords?: Record<string, DraftSentenceRecord[]>;
-              } | null>)
-            : Promise.resolve(null),
-        ]);
-        if (!alive) return;
-        const sections = saved?.session?.sections ?? null;
-        setDrafts(paperDraftsFromRows(saved?.drafts ?? []));
-        setSentenceRecords(sentenceRecordsFromAutosavePayload(saved));
-        const building = Boolean(skel?.building) || skel?.reason === "not_ready";
-        setFetched({
-          view: skel?.view ?? null,
-          building,
-          words: sections ? skeletonWordsFromSession(sections, saved?.session?.outlineDone ?? []) : null,
-          sessionKeys: sections ? sections.map((s) => s.key) : null,
-          rows: sections?.length ? paperSectionsFromLoop(sections) : null,
-        });
-        if (building && skel?.reason !== "not_ready" && Date.now() - started < 60_000) timer = setTimeout(() => void load(), 2000);
+        const res = await fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" });
+        const saved = (res.ok ? await res.json() : null) as {
+          session?: { sections?: SessionSectionLike[]; outlineDone?: string[] };
+          drafts?: { fieldKey: string; text: string }[];
+          resume?: { screen?: string | null } | null;
+          sentenceRecords?: Record<string, DraftSentenceRecord[]>;
+        } | null;
+        if (!alive || !saved) return;
+        const sections = saved.session?.sections ?? null;
+        setFetchedDrafts(paperDraftsFromRows(saved.drafts ?? []));
+        setFetchedRecords(sentenceRecordsFromAutosavePayload(saved));
+        setFetchedResumeScreen(saved.resume?.screen ?? null);
+        setFetchedFlowProgress(flowProgressRawFromAutosavePayload(saved));
+        setFetched((prev) => ({
+          view: prev?.view ?? null,
+          building: prev?.building ?? false,
+          words: sections ? skeletonWordsFromSession(sections, saved.session?.outlineDone ?? []) : (prev?.words ?? null),
+          sessionKeys: sections ? sections.map((s) => s.key) : (prev?.sessionKeys ?? null),
+          rows: sections?.length ? paperSectionsFromLoop(sections) : (prev?.rows ?? null),
+        }));
       } catch {
         /* keep current live copy */
       }
     };
-    void load();
+    const loadSkeleton = async () => {
+      try {
+        const res = await fetch(`/api/papers/${paperId}/skeleton`, { cache: "no-store" });
+        const skel = (res.ok ? await res.json() : null) as { view?: SkeletonView | null; building?: boolean; reason?: string } | null;
+        if (!alive || !skel) return;
+        const building = Boolean(skel.building) || skel.reason === "not_ready";
+        setFetched((prev) => ({
+          view: skel.view ?? null,
+          building,
+          words: prev?.words ?? null,
+          sessionKeys: prev?.sessionKeys ?? null,
+          rows: prev?.rows ?? null,
+        }));
+        if (building && skel.reason !== "not_ready" && Date.now() - started < 60_000) {
+          timer = setTimeout(() => void loadSkeleton(), 2000);
+        }
+      } catch {
+        /* keep current live copy */
+      }
+    };
+    void loadAutosave();
+    void loadSkeleton();
     return () => {
       alive = false;
       if (timer) clearTimeout(timer);
     };
   }, [open, paperId, demoMode, paperStage]);
+
+  const drafts = useMemo<Record<string, string>>(
+    () => fetchedDrafts ?? live?.drafts ?? {},
+    [fetchedDrafts, live?.drafts],
+  );
+  const sentenceRecords = useMemo<Record<string, DraftSentenceRecord[]>>(
+    () => fetchedRecords ?? live?.sentenceRecords ?? {},
+    [fetchedRecords, live?.sentenceRecords],
+  );
+  const resumeScreen = fetchedResumeScreen ?? live?.resumeScreen ?? null;
+  const flowProgressRaw = fetchedFlowProgress ?? live?.flowProgressRaw ?? null;
+  const pastDrafting = useMemo(
+    () =>
+      isPaperPastDrafting({
+        paperStage,
+        resumeScreen,
+        flowProgressRaw,
+        drafts,
+        sentenceRecords,
+      }),
+    [paperStage, resumeScreen, flowProgressRaw, drafts, sentenceRecords],
+  );
 
   // A fresh, finished shape from the server wins; otherwise what the chat shows.
   const view = fetched?.view && !fetched.building ? fetched.view : (live?.view ?? null);
@@ -207,11 +251,14 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
       submitted: true,
     });
     if (!ok) return;
-    setDrafts((prev) => ({ ...prev, [undo.sectionKey]: undo.priorProse }));
-    setSentenceRecords((prev) => ({
-      ...prev,
-      [undo.sectionKey]: undo.priorRecords ?? updatedSentenceRecordsForProse(prev[undo.sectionKey], undo.priorProse),
-    }));
+    setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [undo.sectionKey]: undo.priorProse }));
+    setFetchedRecords((prev) => {
+      const base = prev ?? sentenceRecords;
+      return {
+        ...base,
+        [undo.sectionKey]: undo.priorRecords ?? updatedSentenceRecordsForProse(base[undo.sectionKey], undo.priorProse),
+      };
+    });
     setUndo(null);
   }
 
@@ -238,6 +285,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
           sections={sections}
           drafts={drafts}
           sentenceRecords={sentenceRecords}
+          pastDrafting={pastDrafting}
           waiting={waiting}
           direction={view?.summary ?? null}
           interactive={(s) => Boolean(paperStage >= 2 && (s.sectionKey || s.completed || s.notes?.length))}
@@ -255,11 +303,14 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
           }
           onSaved={(snapshot, nextProse) => {
             const priorRecords = sentenceRecords[snapshot.sectionKey];
-            setDrafts((prev) => ({ ...prev, [snapshot.sectionKey]: nextProse }));
-            setSentenceRecords((prev) => ({
-              ...prev,
-              [snapshot.sectionKey]: updatedSentenceRecordsForProse(prev[snapshot.sectionKey], nextProse),
-            }));
+            setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [snapshot.sectionKey]: nextProse }));
+            setFetchedRecords((prev) => {
+              const base = prev ?? sentenceRecords;
+              return {
+                ...base,
+                [snapshot.sectionKey]: updatedSentenceRecordsForProse(base[snapshot.sectionKey], nextProse),
+              };
+            });
             setUndo({ ...snapshot, priorRecords });
           }}
           onEditWithPau={({ sectionKey, sectionTitle, sectionProse, sentencePos, sentenceText, composerSeed }) => {
@@ -338,6 +389,7 @@ export function SkeletonOverlay({
   sections,
   drafts,
   sentenceRecords,
+  pastDrafting = false,
   waiting,
   interactive,
   canEdit = false,
@@ -357,6 +409,7 @@ export function SkeletonOverlay({
   sections: PaperSection[];
   drafts?: Record<string, string>;
   sentenceRecords?: Record<string, DraftSentenceRecord[]>;
+  pastDrafting?: boolean;
   waiting: string | null;
   direction: string | null;
   interactive: (s: PaperSection) => boolean;
@@ -406,8 +459,8 @@ export function SkeletonOverlay({
   }, [initialSectionId]);
 
   const models = useMemo(
-    () => buildLivingSections({ sections, drafts, sentenceRecords }),
-    [sections, drafts, sentenceRecords],
+    () => buildLivingSections({ sections, drafts, sentenceRecords, pastDrafting }),
+    [sections, drafts, sentenceRecords, pastDrafting],
   );
 
   const activeSectionId = activeSectionIdOf(nav);

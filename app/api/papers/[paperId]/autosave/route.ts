@@ -87,7 +87,7 @@ async function owner(paperId: string) {
 export async function GET(_request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
   const auth = await owner(paperId);
-  if (!auth) return NextResponse.json({ drafts: [], resume: null, session: null });
+  if (!auth) return NextResponse.json({ drafts: [], resume: null, session: null, sentenceRecords: {} });
   const [autosaveResult, tableSentences] = await Promise.all([
     auth.supabase
       .from("paper_autosaves")

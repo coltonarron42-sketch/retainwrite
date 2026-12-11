@@ -1,3 +1,6 @@
+import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
+import { parseFlowProgress } from "@/lib/flow-checks/progress";
+
 /**
  * PC-28 (Colton t185u): every return opens a clean chat. Pau says ONE line,
  * picked at random, that means "we made progress: keep going, or check the
@@ -37,10 +40,75 @@ export const WELCOME_BACK_TEMPLATES = [
 const SAMPLE_DONE = "idea 2";
 const SAMPLE_NEXT = "idea 3";
 
-export type WelcomeFill = { done: string | null; next: string; ready?: boolean };
+export type PaperWelcomeStage =
+  | "ready"
+  | "drafting"
+  | "flow_checks"
+  | "formatting"
+  | "export"
+  | "pau_grade";
+
+export type WelcomeFill = {
+  done: string | null;
+  next: string;
+  ready?: boolean;
+  paperStage?: PaperWelcomeStage;
+};
 
 /** A Ready paper has nothing left to open. Do not name a section as up next. */
 export const READY_PAPER_WELCOME = "Every section is locked. The paper is ready on My Papers.";
+
+/** Welcome-back copy per post-lock stage so Pau matches the paper's real stage. */
+export const PAPER_STAGE_WELCOMES: Record<PaperWelcomeStage, string> = {
+  ready: READY_PAPER_WELCOME,
+  drafting: "Every section is locked, and your paper is in Drafting. Pick up where you left off from My Papers.",
+  flow_checks: "Every section is locked, and your paper is in Flow checks. Pick up where you left off in Flow checks.",
+  formatting: "Every section is locked, and your paper is in Formatting. Pick up where you left off in Flow checks.",
+  export: "Every section is locked, and your paper is ready for Export. Open Flow checks or My Papers to export it.",
+  pau_grade: "Every section is locked, and your paper is in Pau's grade. Open My Papers to review your grade.",
+};
+
+export function stageWelcomeLine(stage: PaperWelcomeStage = "ready"): string {
+  return PAPER_STAGE_WELCOMES[stage] ?? READY_PAPER_WELCOME;
+}
+
+/** Resolve the paper's real post-lock stage from resume screen, flow progress, and draft status. */
+export function resolvePaperWelcomeStage(input: {
+  resumeScreen?: string | null;
+  flowProgressRaw?: string | null;
+  hasDraft?: boolean;
+  emptySection?: boolean;
+}): PaperWelcomeStage {
+  const screen = (input.resumeScreen ?? "").trim();
+  const hasFlowRaw = Boolean(input.flowProgressRaw?.trim());
+  const flowProgress = hasFlowRaw ? parseFlowProgress(input.flowProgressRaw) : null;
+
+  if (screen === "pau_grade") return "pau_grade";
+  if (screen === "export") return "export";
+  if (screen === "formatting") return "formatting";
+  if (screen === "flow_checks") {
+    if (flowProgress?.formattingConfirmed && isFormattingExportReady(flowProgress)) return "export";
+    if (flowProgress?.finalPassDone) return "formatting";
+    return "flow_checks";
+  }
+  if (
+    input.emptySection ||
+    screen === "drafting" ||
+    screen === "draft" ||
+    screen === "milestone" ||
+    screen === "payoff"
+  ) {
+    return "drafting";
+  }
+  if (flowProgress) {
+    if (flowProgress.formattingConfirmed && isFormattingExportReady(flowProgress)) return "export";
+    if (flowProgress.finalPassDone) return "formatting";
+    if (Object.keys(flowProgress.resolved).length > 0 || flowProgress.reviewSeen) return "flow_checks";
+  }
+  if (screen === "ready") return "ready";
+  if (input.hasDraft) return "drafting";
+  return "ready";
+}
 
 function cap(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s;
@@ -62,7 +130,7 @@ export const WELCOME_BACK_LINES: readonly string[] = WELCOME_BACK_TEMPLATES.map(
 
 /** A random line for this return (index for tests). */
 export function welcomeBackLine(fill: WelcomeFill, index?: number): { line: string; index: number } {
-  if (fill.ready) return { line: READY_PAPER_WELCOME, index: 0 };
+  if (fill.ready) return { line: stageWelcomeLine(fill.paperStage ?? "ready"), index: 0 };
   const n = WELCOME_BACK_TEMPLATES.length;
   const i = index === undefined ? Math.floor(Math.random() * n) : ((index % n) + n) % n;
   return { line: fillWelcome(WELCOME_BACK_TEMPLATES[i]!, fill), index: i };
@@ -93,10 +161,12 @@ export function reviewWelcomeLine(stage: number, label: string | null | undefine
 }
 const REVIEW_RE = /^Welcome back\. Stage \d+(, [^,]{1,40},)? is done, so this is a read-only look back at what you saved\.( Your work picks up in Stage \d+\.)?$/;
 
+const STAGE_WELCOME_SET = new Set<string>(Object.values(PAPER_STAGE_WELCOMES));
+
 /** True for a filled welcome-back line (voice: the restore hold lets only this through). */
 export function isWelcomeLine(text: string): boolean {
   const t = text.trim();
-  return t === READY_PAPER_WELCOME || TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
+  return STAGE_WELCOME_SET.has(t) || TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
 }
 
 /** The line after a section lock, before the next section's teach. The last lock does not use it. */
