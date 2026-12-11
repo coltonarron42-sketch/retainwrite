@@ -221,12 +221,34 @@ body {
   to { opacity: 1; }
 }
 
-/* PC-30 The Skeleton (full screen). Subtle lift: ~1.02 scale, a few px up, deeper shadow. */
+/* PC-30 / Living Skeleton overlay (dark palette, margin rule, instant reduced motion). */
 .skel-overlay {
   opacity: 0;
   transition: opacity 200ms ease-out;
-  background: var(--ds-ink);
+  background: var(--ds-dark);
   color: var(--ds-on-ink);
+}
+.skel-plain-action {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #0b6909;
+  text-decoration: none;
+  cursor: pointer;
+}
+.skel-plain-action:hover {
+  color: #014501;
+}
+.skel-focus-light:focus-visible {
+  outline: 2px solid #0b6909;
+  outline-offset: 2px;
 }
 .skel-card-done {
   box-shadow: 0 1px 4px rgba(28, 43, 45, 0.06);
