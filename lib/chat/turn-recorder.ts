@@ -1,7 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PastLine } from "@/components/stages/focus-panels";
+
+export type PastLine = { who: "pau" | "you" | "pick"; text: string; heading?: string | null };
+
+export type LoopLine = { k: string; who: "pau" | "you" | "pick"; text: string; id?: string };
+
+export const STAGE1_PAST_KEY = "past_chat:stage1";
+
+export function coachNameNow(text: string): string {
+  return text.replace(/\bPau Pau\b/g, "Pau").replace(/\bPAU PAU\b/g, "PAU");
+}
+
+export function parsePastLines(text: string | null | undefined): PastLine[] {
+  if (!text) return [];
+  try {
+    const raw = JSON.parse(text) as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((l): l is PastLine => Boolean(l) && typeof (l as PastLine).text === "string" && ["pau", "you", "pick"].includes(String((l as PastLine).who)))
+      .map((l) => ({ who: l.who, text: l.text, heading: l.heading ?? null }));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Round 4 #3: Past chat is a recording of the turns as they render, never a reconstruction.

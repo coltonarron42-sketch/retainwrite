@@ -8,7 +8,8 @@ import {
   SEARCH_PROMPT_MAX_WORDS,
 } from "@/lib/config";
 import { wordCount } from "@/lib/utils";
-import { WILDCARD_SKIPPED_CAP } from "@/lib/coaching/researchCopy";
+
+const WILDCARD_SKIPPED_CAP = "wildcard_skipped_cap";
 
 export const CONTROVERSY_NOTES = [
   "although controversial",
