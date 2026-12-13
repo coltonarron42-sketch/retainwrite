@@ -16,10 +16,14 @@ import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
 import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
 import {
-  applyFlagConversationTurnsToBlock,
-  CONVERSATION_MEMORY_KEY,
-  parseConversationMemory,
-} from "@/lib/memory/paper-memory";
+  containsSuppliedBridgeWord,
+  explainFlag,
+  FLAG_ASK_SYSTEM,
+  FLAG_NEUTRAL_FALLBACK,
+  isFlagCoachingAsk,
+  isFlagWordOrStarterAsk,
+  type FlagExplainInput,
+} from "@/lib/flow-checks/flag-ask-coach";
 import { flagTypeLabel, humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import {
   BACKGROUND_LABEL,
@@ -64,19 +68,6 @@ export const maxDuration = 800;
  */
 const RETRY_INSTRUCTION =
   "Your previous draft read too much like a finished paper. Answer the student's question again, still directly and specifically: if they asked about a leader, give concrete facts about what that leader actually did (actions, decisions, habits), from paper_context or clearly labelled as general background, never invented. Use your own plain, conversational words. Don't phrase anything as a thesis, topic sentence or paper line.";
-
-const FLAG_ASK_SYSTEM =
-  'You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording for the student. Answer the student\'s message using the flag\'s plain-English flag_label, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Use the "Recent conversation" lines in paper_context to stay grounded in earlier turns. For a recall question (such as "what did I ask" or "why did I say..."), answer in one or two sentences by quoting or paraphrasing the student\'s own earlier words and Pau\'s earlier reply instead of re-explaining the flag. For a personal or reflective statement, briefly name what the student shared, connect it to the flagged sentence, and ask one question that leads back to their own wording. For a request for a word, phrase, or starter, never give the word or starter itself; coach on the relationship the sentence needs (contrast, cause, sequence, or example) and ask one question so the student picks their own wording. Otherwise explain clearly why this spot was flagged and what the student can check or adjust in their own words. Always refer to the flag in plain language (never output raw internal code names or underscore labels). Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {"paras": string[]}.';
-
-const FLAG_WHOLE_PROSE_WRITE =
-  /\bfor me\b|\b(?:write|draft|rewrite|compose|type up)\s+(?:me\s+)?(?:the|my|this|that|an?|it|one)\s+(?:\w+\s+){0,2}(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b|\b(?:give|send|hand|show)\s+me\s+(?:the|my|an?|a full|a whole|this|that)\s+(?:whole\s+|full\s+)?(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b/i;
-const FLAG_WORD_OR_STARTER_ASK =
-  /\b(?:word|words|phrase|phrases|starter|starters|connector|connectors|lead-?in)\b/i;
-
-function isFlagWordOrStarterAsk(message: string): boolean {
-  const clean = message.replace(/\s+/g, " ").trim();
-  return FLAG_WORD_OR_STARTER_ASK.test(clean) && !FLAG_WHOLE_PROSE_WRITE.test(clean);
-}
 
 /**
  * Stages 1-3 typed: Pau's free-form turns (PC-31, Colton t207u). Her new
@@ -141,6 +132,8 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const started = Date.now();
+  let authMs = 0;
+  let loadMs = 0;
   // QA 6:35 #3: research turns aim for ~20s; optional passes (rescue, background model) only run inside it.
   const TURN_BUDGET_MS = 19_000;
   let block = "";
@@ -152,44 +145,33 @@ export async function POST(request: Request, ctx: Ctx) {
   let authedSupabase: Awaited<ReturnType<typeof createClient>> | null = null;
   let authedUserId: string | null = null;
   const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
-  if (!(await getDemoSession()) && hasSupabaseConfig()) {
+  const authStarted = Date.now();
+  const demoSession = await getDemoSession();
+  if (!demoSession && hasSupabaseConfig()) {
     const supabase = await createClient();
     const { data: claims } = await supabase.auth.getClaims();
+    authMs = Date.now() - authStarted;
     const userId = typeof claims?.claims?.sub === "string" ? claims.claims.sub : null;
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     authedSupabase = supabase;
     authedUserId = userId;
     // #79: Stages 2-3 also read the hidden ghost script (Colton t221u): guidance only, gated below.
     const activeFlagId = body.flagContext?.id?.trim() || null;
-    const [{ data: paper }, loaded, g, memRes] = await Promise.all([
+    const isFlagTurn = Boolean(body.flagContext);
+    const loadStarted = Date.now();
+    const [{ data: paper }, loaded, g] = await Promise.all([
       supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle(),
       loadPauContextBlock(supabase, paperId, {
         userId,
         query: body.message,
         sectionKey: memorySectionKey,
+        ...(isFlagTurn ? { flagId: activeFlagId, maxChars: 2400, recentCap: 8, skipShape: true } : {}),
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
-      activeFlagId
-        ? supabase
-            .from("paper_autosaves")
-            .select("draft_text")
-            .eq("paper_id", paperId)
-            .eq("field_key", CONVERSATION_MEMORY_KEY)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
     ]);
+    loadMs = Date.now() - loadStarted;
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
-    if (activeFlagId) {
-      const memRow = memRes?.data as { draft_text?: string | null } | null;
-      const flagMem = parseConversationMemory(memRow?.draft_text ?? null);
-      if (flagMem.turns.length) {
-        block = applyFlagConversationTurnsToBlock(block, flagMem.turns, {
-          flagId: activeFlagId,
-          sectionKey: memorySectionKey,
-        });
-      }
-    }
     paperCtx = loaded?.ctx ?? null;
     const pair = loaded?.ctx ? fitPairFromContext(loaded.ctx as never) : null;
     leader = pair?.leader ?? null;
@@ -198,30 +180,51 @@ export async function POST(request: Request, ctx: Ctx) {
     ghost = g;
     // No ghost yet (it failed or timed out at Stage 1): build it in the background (capped).
     if (body.stage >= 2 && !g) after(() => backfillGhost(supabase, paperId, userId));
+  } else {
+    authMs = Date.now() - authStarted;
   }
 
-  const persistTypedTurns = async (replyParas: string[], flagId?: string | null) => {
-    if (!authedSupabase || !authedUserId || !replyParas.length) return;
+  const persistTypedTurns = async (
+    replyParas: string[],
+    flagId?: string | null,
+    persistStudentEvenIfEmpty = false,
+  ): Promise<number> => {
+    if (!authedSupabase || !authedUserId) return 0;
+    const replyText = replyParas.join("\n\n").trim();
+    if (!replyText && !persistStudentEvenIfEmpty) return 0;
+    const persistStarted = Date.now();
+    const turns: {
+      who: "student" | "pau";
+      text: string;
+      channel: "typed";
+      sectionKey: string | null;
+      flagId: string | null;
+    }[] = [
+      {
+        who: "student",
+        text: body.message,
+        channel: "typed",
+        sectionKey: memorySectionKey,
+        flagId: flagId ?? null,
+      },
+      ...(replyText
+        ? [
+            {
+              who: "pau" as const,
+              text: replyText,
+              channel: "typed" as const,
+              sectionKey: memorySectionKey,
+              flagId: flagId ?? null,
+            },
+          ]
+        : []),
+    ];
     await appendConversationTurns(authedSupabase, {
       paperId,
       userId: authedUserId,
-      turns: [
-        {
-          who: "student",
-          text: body.message,
-          channel: "typed",
-          sectionKey: memorySectionKey,
-          flagId: flagId ?? null,
-        },
-        {
-          who: "pau",
-          text: replyParas.join("\n\n"),
-          channel: "typed",
-          sectionKey: memorySectionKey,
-          flagId: flagId ?? null,
-        },
-      ],
+      turns,
     }).catch(() => undefined);
+    return Date.now() - persistStarted;
   };
 
   const streaming = body.stream === true;
@@ -234,9 +237,11 @@ export async function POST(request: Request, ctx: Ctx) {
     // #79 (QA 5:51 PM): "Just give me the intro paragraph" (any section) gets the same warm decline as the
     // thesis request, no recap, one question; no model call.
     if (isWriteRequest(body.message)) {
-      if (!(body.flagContext && isFlagWordOrStarterAsk(body.message))) {
+      if (!(body.flagContext && isFlagCoachingAsk(body.message))) {
         const paras = writeRequestReply(body.section ?? "", body.message);
-        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, ms: Date.now() - started, ok: true, writeRequest: true });
+        const flagId = body.flagContext?.id?.trim() || null;
+        const persistMs = body.flagContext ? await persistTypedTurns(paras, flagId, true) : 0;
+        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: Date.now() - started, ok: true, writeRequest: true });
         const spokenText = spokenFrom(paras);
         return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
       }
@@ -303,18 +308,22 @@ export async function POST(request: Request, ctx: Ctx) {
     if (body.flagContext) {
       emit(STATUS_ROTATION.think[0]!);
       const fc = body.flagContext;
+      const flagId = fc.id?.trim() || null;
+      const wordAsk = isFlagWordOrStarterAsk(body.message);
       const flagUser = JSON.stringify({
         flag: fc,
         flag_label: flagTypeLabel(fc.type),
         student_question: body.message,
         section: body.section ?? fc.sectionTitle ?? "",
+        ...(wordAsk ? { turn_focus: "word_level_bridge_coaching" } : {}),
         paper_context: block,
       });
+      const modelStarted = Date.now();
       const res = await grokChatJson({
         model: MODEL_FAST,
         system: FLAG_ASK_SYSTEM,
         user: flagUser,
-        reasoningEffort: "low",
+        reasoningEffort: "none",
         jsonSchema: {
           name: "coach_flag_ask",
           schema: {
@@ -324,47 +333,89 @@ export async function POST(request: Request, ctx: Ctx) {
             required: ["paras"],
           },
         },
-        timeoutMs: 11_000,
+        timeoutMs: 9_000,
       });
-      let paras: string[] = [];
+      const modelMs = Date.now() - modelStarted;
+      const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
+      const checkFlagParas = (candidate: string[]) => {
+        let out = candidate.map(humanizeFlagLabels).map((p) => p.trim()).filter(Boolean);
+        let blocked = false;
+        if (out.some((p) => !assertCoachingOnly(p).ok)) {
+          blocked = true;
+          out = [];
+        }
+        if (ghost && out.length) {
+          const kept = out.filter((p) => ghostLeakCheck(p, ghost, flagAllowed, body.message).ok);
+          if (kept.length !== out.length) {
+            blocked = true;
+            out = kept;
+          }
+        }
+        if (wordAsk && out.length && out.some((p) => containsSuppliedBridgeWord(p))) {
+          blocked = true;
+          out = [];
+        }
+        return { paras: out, blocked };
+      };
+      let modelParas: string[] = [];
       if (res.ok) {
         try {
-          paras = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras).map(humanizeFlagLabels);
+          modelParas = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras);
         } catch {
-          paras = [];
+          modelParas = [];
         }
       }
-      let gated = false;
-      if (paras.some((p) => !assertCoachingOnly(p).ok)) {
-        gated = true;
-        paras = [];
-      }
-      if (ghost && paras.length) {
-        const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
-        const kept = paras.filter((p) => ghostLeakCheck(p, ghost, flagAllowed, body.message).ok);
-        if (kept.length !== paras.length) {
-          gated = true;
-          paras = kept;
+      const checkedModel = checkFlagParas(modelParas);
+      const gated = checkedModel.blocked;
+      let paras = checkedModel.paras;
+      let fallback = false;
+      let fallbackReply: string | undefined;
+      if (!paras.length) {
+        fallback = true;
+        const explainInput: FlagExplainInput = {
+          type: fc.type,
+          reason: fc.reason,
+          structureNote: fc.structureNote,
+          suggestion: fc.suggestion,
+          prev: fc.prev,
+          next: fc.next,
+        };
+        let checkedFallback = checkFlagParas([explainFlag(explainInput, body.message)]).paras;
+        if (!checkedFallback.length) {
+          checkedFallback = checkFlagParas([FLAG_NEUTRAL_FALLBACK]).paras;
         }
+        const safeFallback = checkedFallback.length ? checkedFallback : [FLAG_NEUTRAL_FALLBACK];
+        if (gated) fallbackReply = safeFallback.join("\n\n");
+        else paras = safeFallback;
       }
+      const persistedParas = paras.length ? paras : fallbackReply ? [fallbackReply] : [];
+      const persistMs = await persistTypedTurns(persistedParas, flagId, true);
       console.info("[coach-answer]", {
         mode: "answer",
         asked: body.mode,
         path: "flag-ask",
         flagType: fc.type,
         stage: body.stage,
+        effort: "none",
+        authMs,
+        loadMs,
+        modelMs,
+        persistMs,
         ms: Date.now() - started,
-        ok: paras.length > 0,
+        promptChars: flagUser.length,
+        ok: persistedParas.length > 0,
         gated,
+        fallback,
         streamed: streaming,
       });
-      await persistTypedTurns(paras, fc.id ?? null);
-      const spokenText = paras.length ? spokenFrom(paras) : "";
+      const spokenText = persistedParas.length ? spokenFrom(persistedParas) : "";
       return {
         paras,
+        ...(fallbackReply ? { fallbackReply } : {}),
+        ...(fallback ? { fallback: true } : {}),
         sources: [] as ResearchSource[],
         mode: "answer" as const,
-        effort: "low" as const,
+        effort: "none" as const,
         gated,
         spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
       };

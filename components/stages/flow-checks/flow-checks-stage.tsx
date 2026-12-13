@@ -14,6 +14,7 @@ import {
   shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
 import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
+import { explainFlag } from "@/lib/flow-checks/flag-ask-coach";
 import { humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import type { LaterStep } from "@/lib/papers/resume";
@@ -30,6 +31,8 @@ const GRADE_OPENED_REPLY =
   "Professor Pau's grade is open below. Nothing here changes your current step.";
 const FLAG_CONVERSATIONAL_REPLY =
   "Got it — nothing was saved as a sentence. Write your updated sentence in your own words when you are ready, or choose Skip to move on.";
+const UNSAVED_CLIENT_FALLBACK_NOTE =
+  "(Not saved — check your connection and ask again if you want Pau to remember this.)";
 
 function localReplyForStep(phase: SessionView["phase"], text: string): string {
   if (phase === "export_step") {
@@ -118,42 +121,7 @@ function isShortFlagAck(raw: string): boolean {
 }
 
 export function explainFlagLocally(flag: FlagView, question?: string): string {
-  const reason = flag.reason.trim().replace(/[.!?]+$/, "");
-  const note = (flag.structureNote ?? flag.suggestion ?? "").trim().replace(/[.!?]+$/, "");
-  const asksSkip = Boolean(question && /\bskip\b/i.test(question));
-  const skipCue = asksSkip ? " You can choose Skip if you want to leave this sentence as written." : "";
-  const extra = note && note.toLowerCase() !== reason.toLowerCase() ? ` ${note}.` : "";
-
-  if (flag.type === "citation_count") {
-    return `This flag is about source coverage: ${reason}.${extra} Check which claim in your draft could point to another required or scholarly source in your own words.${skipCue}`;
-  }
-  if (flag.type === "citation_claim") {
-    return `This flag points to a specific claim that needs backing: ${reason}.${extra} Name the source or study that supports this sentence in your own words.${skipCue}`;
-  }
-  if (flag.type === "thesis_support") {
-    return `This flag checks how this sentence backs up your main claim: ${reason}.${extra} Look at how this detail supports your paper's central point, then revise in your own words.${skipCue}`;
-  }
-  if (flag.type === "transition") {
-    const neighbor = flag.context.prev?.trim()
-      ? " Look at the sentence right before this one and signal how the two ideas connect."
-      : flag.context.next?.trim()
-        ? " Look at the sentence right after this one and signal how the two ideas connect."
-        : "";
-    return `This flag is about the bridge into this sentence: ${reason}.${extra}${neighbor} Revise the connection in your own words.${skipCue}`;
-  }
-  if (flag.type === "repeated_idea") {
-    return `This flag notes an idea that overlaps with an earlier line: ${reason}.${extra} Decide whether to add a fresh detail here or tighten it in your own words.${skipCue}`;
-  }
-  if (flag.type === "choppy_order") {
-    return `This flag is about sentence order and flow with the surrounding lines: ${reason}.${extra} Rework the order or phrasing in your own words so the steps read smoothly.${skipCue}`;
-  }
-  if (flag.type === "logic_fit") {
-    return `This flag checks the reasoning step in this sentence: ${reason}.${extra} Clarify how your evidence leads to this point in your own words.${skipCue}`;
-  }
-  if (flag.type === "intro_conclusion") {
-    return `This flag compares what your opening promises with how your closing wraps up: ${reason}.${extra} Adjust the sentence in your own words so both ends match.${skipCue}`;
-  }
-  return `This flag is about the highlighted sentence: ${reason}.${extra} Update it in your own words when you are ready.${skipCue}`;
+  return explainFlag(flag, question);
 }
 
 type UncertainCitationRow = NonNullable<ClientFormattingSummary["uncertainCitations"]>[number];
@@ -503,17 +471,23 @@ export function FlowChecksStage({
         }),
       });
       const data = res.ok
-        ? ((await res.json().catch(() => null)) as { paras?: string[] } | null)
+        ? ((await res.json().catch(() => null)) as { paras?: string[]; fallbackReply?: string } | null)
         : null;
-      const reply = Array.isArray(data?.paras)
+      const parasReply = Array.isArray(data?.paras)
         ? data.paras
             .map((p) => String(p).trim())
             .filter(Boolean)
             .join("\n\n")
         : "";
-      appendFlagReply(flag.id, reply || explainFlagLocally(flag, text));
+      const fallbackReply =
+        typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
+      const serverReply = parasReply || fallbackReply;
+      appendFlagReply(
+        flag.id,
+        serverReply || `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`,
+      );
     } catch {
-      appendFlagReply(flag.id, explainFlagLocally(flag, text));
+      appendFlagReply(flag.id, `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`);
     } finally {
       setFlagAskSending(false);
     }

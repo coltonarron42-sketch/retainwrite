@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route routing flag word/starter asks to the flag coach, loading flag-prioritized Recent conversation memory, and coaching recall/reflection/starter turns without ghostwriting. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route persisting every flag Ask turn (including checked server fallbacks, gated fallbacks, and write-request declines), using single-read trimmed flag memory, fast none-effort flag coaching with word-level bridge guidance, and per-phase timing logs. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel sending every non-grade, non-short-ack flag Ask turn to /coach/answer with flagContext, appended persisted replies, human flag labels, and zero saves. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, rendering persisted server paras or fallbackReply, marking offline fallbacks as not saved, and keeping zero sentence saves from Ask. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
@@ -258,7 +258,7 @@ Rules:
 | `lib/server/hiddenDraft/guard.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/purge.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
-| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified Phase 2 memory retrieval with monotonic CAS writes. |
+| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock (including optional flagId, maxChars, recentCap, and skipShape) to unified Phase 2 memory retrieval with monotonic CAS writes. |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
 | `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store forwarding per-op opIds and skipping all writes when a retry resolves as duplicate:true. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |
