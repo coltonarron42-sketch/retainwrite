@@ -12,13 +12,8 @@ import {
   updatedSentenceRecordsForProse,
 } from "@/lib/skeleton/living-model";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
+import { resetSharedDocumentStoreForTests } from "@/lib/papers/use-shared-document";
 import type { PaperSection } from "@/lib/skeleton/sections";
-
-vi.mock("@/lib/papers/persist", () => ({
-  persistField: vi.fn(async () => true),
-}));
-
-import { persistField } from "@/lib/papers/persist";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,7 +91,8 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  vi.mocked(persistField).mockClear();
+  localStorage.clear();
+  resetSharedDocumentStoreForTests();
   globalThis.scrollTo = vi.fn() as unknown as typeof globalThis.scrollTo;
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -306,24 +302,39 @@ describe("Living Skeleton UI", () => {
     expect(editPane.querySelector("[data-edit-with-pau]")?.textContent).toBe("Edit with Pau");
 
     const box = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    expect(document.querySelector("[data-skeleton-hand-save]")).toBeNull();
+    const patchCalls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/document") && init?.method === "PATCH") patchCalls.push(url);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
     await act(async () => {
+      box.focus();
       setTextareaValue(box, "When I miscounted a deposit, I owned up right away.");
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.click();
+      box.blur();
+      await Promise.resolve();
     });
 
-    expect(persistField).toHaveBeenCalledTimes(1);
-    const dialog = document.querySelector("[data-skeleton-overlay]")!;
-    expect(dialog.getAttribute("data-skeleton-screen")).toBe("overview");
+    expect(patchCalls.length).toBeGreaterThanOrEqual(1);
     expect(document.querySelector("[data-skeleton-undo-toast]")).toBeTruthy();
 
+    // Step back from edit -> sentence -> section, verifying the updated sentence is visible
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-block="ethics"]')!.click();
+      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
+    });
+    act(() => {
+      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
     });
     expect(
       document.querySelector('[data-skeleton-sentence="1"]')?.textContent,
     ).toBe("When I miscounted a deposit, I owned up right away.");
+    vi.unstubAllGlobals();
   });
 
   it("supports Escape step-back stack and accordion single-open plus desktop split pane", () => {
