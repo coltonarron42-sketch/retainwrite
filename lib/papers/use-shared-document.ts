@@ -174,10 +174,6 @@ function getOrCreateEntry(paperId: string, demoMode?: boolean): SharedDocSnapsho
   return entry;
 }
 
-export function getSharedDocumentQueuedSeq(paperId: string): number {
-  return entries.get(paperId)?.queuedSeq ?? 0;
-}
-
 function isStructuralOp(op: SharedDocumentOp): boolean {
   return (
     op.type === "add_section" ||

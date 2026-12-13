@@ -11,12 +11,12 @@ import {
 } from "react";
 import { OPEN_EVENT, useLiveSkeleton } from "@/lib/skeleton/live";
 import {
+  isPaperPastDrafting,
   paperSections,
   resolveSkeletonRows,
   type PaperSection,
   type SkeletonWords,
 } from "@/lib/skeleton/sections";
-import { isPaperPastDrafting } from "@/lib/skeleton/living-model";
 import {
   draftsRecordFromSharedDocument,
   sentenceRecordsFromSharedDocument,

@@ -67,8 +67,8 @@ Rules:
 | `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet, forwarding live/provisional paper title into the v3 Floating Skeleton workspace. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | DELETED | Legacy dark SkeletonOverlay section views deleted after v3 workspace replacement. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay and surface="legacy" branch removed. |
-| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor committing exact-character sentence ops including empty-to-delete, capturing priorSentences for undo, and showing Saved only after 2xx ok:true acknowledgement. |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay removed and isPaperPastDrafting imported from sections.ts. |
+| `components/skeleton/skeleton-hand-edit.tsx` | A | DELETED | Superseded modal sentence editor deleted after v3 SkeletonSectionEditor replacement. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
@@ -222,7 +222,7 @@ Rules:
 | `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
-| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document store exporting refreshSharedDocument for live server sync on Skeleton open alongside idempotent op-batched auto-save. |
+| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document store exporting refreshSharedDocument for live server sync alongside idempotent op-batched auto-save (dead getSharedDocumentQueuedSeq removed). |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |
 | `lib/pau-grade/citation-audit.ts` | A | PENDING |  |
 | `lib/pau-grade/client-view.ts` | C | PENDING |  |
@@ -272,12 +272,12 @@ Rules:
 | `lib/session-events.ts` | A | PENDING |  |
 | `lib/skeleton/build.ts` | A | PENDING |  |
 | `lib/skeleton/live.ts` | A | REWRITTEN | Skeleton live-event store bridged to the shared paper document store. |
-| `lib/skeleton/living-model.ts` | A | KEPT-BRIDGE | Legacy Living Skeleton helpers retained until Phase 4c removal; dead overlay exports trimmed. |
+| `lib/skeleton/living-model.ts` | A | DELETED | Legacy Living Skeleton model deleted; live autosave and post-drafting helpers relocated to lib/skeleton/sections.ts. |
 | `lib/skeleton/living-nav.ts` | A | DELETED | Legacy 4-screen Skeleton modal nav stack deleted with SkeletonOverlay. |
 | `lib/skeleton/pau-handoff-coach.ts` | C | PENDING |  |
 | `lib/skeleton/pau-handoff.ts` | C | KEPT | Skeleton handoff prompt helper targeting chat route. |
 | `lib/skeleton/replacement-sentence.ts` | C | PENDING |  |
-| `lib/skeleton/sections.ts` | A | KEPT | Living Skeleton section builder with chat route link and unused SessionSectionLike export unexported. |
+| `lib/skeleton/sections.ts` | A | KEPT | Skeleton section builder plus relocated isPaperPastDrafting, flowProgressRawFromAutosavePayload, and sentenceRecordsFromAutosavePayload helpers. |
 | `lib/skeleton/shape.ts` | A | PENDING |  |
 | `lib/skeleton/tidy.ts` | C | PENDING |  |
 | `lib/skeleton/use-skeleton.ts` | A | PENDING |  |
@@ -393,15 +393,15 @@ Rules:
 | `tests/unit/leads-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/length-not-sections.test.ts` | C test | PENDING |  |
 | `tests/unit/lesson-header.test.ts` | C test | PENDING |  |
-| `tests/unit/living-skeleton-sibling-trust.test.ts` | A test | PENDING |  |
-| `tests/unit/living-skeleton-storage.test.ts` | A test | KEPT | Living-model storage tests trimmed of deleted living-nav cases (deleted with living-model.ts in Phase 4c). |
+| `tests/unit/living-skeleton-sibling-trust.test.ts` | A test | DELETED | Superseded living-model sibling-trust test deleted with living-model.ts; draft-sentences-store coverage moved to v3-p4c-hand-edit-removed.test.ts. |
+| `tests/unit/living-skeleton-storage.test.ts` | A test | DELETED | Superseded living-model storage test deleted with living-model.ts; helper and draft-sentences-store coverage moved to v3-p4c-hand-edit-removed.test.ts. |
 | `tests/unit/living-skeleton-ui.test.ts` | A test | DELETED | Superseded dark-overlay Skeleton UI test suite deleted (covered by v3-p3a and v3-p3b suites). |
 | `tests/unit/loading-feedback.test.ts` | C test | PENDING |  |
 | `tests/unit/local-draft.test.ts` | A test | PENDING |  |
 | `tests/unit/lock-in-8979.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/lockin-discussion.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/main-chat-v3.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/main-chat-voice.test.ts` | C test | PENDING |  |
+| `tests/unit/main-chat-voice.test.ts` | C test | KEPT | Main-chat voice tests with deleted skeleton-hand-edit.tsx grep removed. |
 | `tests/unit/missing-important.test.ts` | C test | PENDING |  |
 | `tests/unit/narrow-reason.test.ts` | C test | PENDING |  |
 | `tests/unit/northstar-stage1.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -463,7 +463,7 @@ Rules:
 | `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-t302.test.ts` | C test | PENDING |  |
-| `tests/unit/prc-slot-save-order.test.ts` | A test | KEPT | Unit tests verifying single-flight serialization, per-op opIds idempotency across retries and reload, route pass-through, and honest save status text. |
+| `tests/unit/prc-slot-save-order.test.ts` | A test | KEPT | Unit tests verifying single-flight serialization, per-op opIds idempotency across retries and reload, route pass-through, and SkeletonWorkspacePanel sync status honesty. |
 | `tests/unit/qa-0116.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-0306.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-0603.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -544,7 +544,7 @@ Rules:
 | `tests/unit/signup-existing-account.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/single-reply.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/skeleton-fix.test.ts` | A test | KEPT | Shape, title, and direction unit tests with obsolete SkeletonOverlay dock grep removed. |
-| `tests/unit/skeleton-hand-edit.test.ts` | A test | REWRITTEN | Continuous auto-save assertions with zero Save buttons and zero discard confirm dialogs. |
+| `tests/unit/skeleton-hand-edit.test.ts` | A test | DELETED | Superseded SkeletonHandEditPane test deleted (covered by v3-p3a and v3-p3b suites). |
 | `tests/unit/skeleton-pau-handoff.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/source-hints.test.ts` | A test | PENDING |  |
 | `tests/unit/source-tiers.test.ts` | C test | PENDING |  |

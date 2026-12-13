@@ -98,7 +98,6 @@ import {
 import { seedSharedDocument, useSharedDocument } from "@/lib/papers/use-shared-document";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
-import { flowProgressRawFromAutosavePayload, sentenceRecordsFromAutosavePayload } from "@/lib/skeleton/living-model";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
 import { refreshStoredLogic, revisionPrefill } from "@/lib/coaching/logicRevision";
@@ -106,7 +105,13 @@ import { keptIdeas, probeForThinNote, THIN_NOTE } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
 import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-chat";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
-import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
+import {
+  flowProgressRawFromAutosavePayload,
+  pendingSectionStorageKey,
+  sentenceRecordsFromAutosavePayload,
+  skeletonWordsFromSession,
+  withoutSectionQuery,
+} from "@/lib/skeleton/sections";
 import { openMyPapers } from "@/lib/stages/open-papers";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
