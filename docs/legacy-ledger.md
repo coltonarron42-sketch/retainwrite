@@ -18,7 +18,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/followup/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | REWRITTEN | Stubbed assignment reply route after confirm-reply gate removal. |
-| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route guarding papers.resume against lower-stage writes via resumeWriteAllowed. |
+| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route guarding papers.resume against lower-stage and loop-over-post-lock writes via resumeWriteAllowed. |
 | `app/api/papers/[paperId]/coach/answer/route.ts` | A | KEPT | Coach Q&A route with updated import path. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
@@ -47,7 +47,7 @@ Rules:
 | `app/api/papers/route.ts` | A | PENDING |  |
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
-| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal and later-stage props for stage 3+ papers. |
+| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal at stage 2+ and building later-step props via laterStepFor. |
 | `app/app/papers/[paperId]/page.tsx` | A | PENDING |  |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
 | `components/app/dashboard.tsx` | A | KEPT | Papers dashboard with chat route links and continue-drafting button. |
@@ -63,7 +63,7 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting DraftingStage and in-chat FlowChecksStage for stage 3+ papers. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting DraftingStage and in-chat FlowChecksStage whenever a paper has a later step. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with continue-drafting bridge link and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
 | `components/skeleton/skeleton-dock.tsx` | A | KEPT | Living Skeleton overlay dock with updated neutral label import. |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation inside /chat without pushing to /app. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
 | `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Restored in-chat Flow checks and Formatting until phase 9/10. |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell with early return blocking /app exits and stage-2 resume writes above stage 2 (debt remains). |
+| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell with early branches keeping later-step papers in chat without /app exits or stage-2 resume writes (debt remains). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
@@ -208,12 +208,12 @@ Rules:
 | `lib/papers/draft-resume.test.ts` | C test | PENDING |  |
 | `lib/papers/draft-resume.ts` | C | PENDING |  |
 | `lib/papers/draft-sections.ts` | A | KEPT | Draft section parser with updated neutral section-row import. |
-| `lib/papers/load.ts` | A | KEPT | Paper portal loader with updated neutral stage-row and draft imports. |
+| `lib/papers/load.ts` | A | KEPT | Paper portal loader exposing flow_checks progress raw text alongside neutral stage-row and draft fields. |
 | `lib/papers/local-draft.ts` | A | PENDING |  |
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |
 | `lib/papers/persist.ts` | A | REWRITTEN | Client field persistence helper with deleted paste-block gate removed. |
-| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with neutral resumeWriteAllowed guard against lower-stage writes. |
+| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with laterStepFor, resumeScreenRank, and resumeWriteAllowed integrity guards. |
 | `lib/papers/section-sentence-save.ts` | A | PENDING |  |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
