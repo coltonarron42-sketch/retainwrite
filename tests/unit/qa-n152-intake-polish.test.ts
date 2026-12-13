@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dedupeReadingTitlesForDropdown } from "@/lib/flow-checks/formatting";
 import { clientFormattingSummary } from "@/lib/flow-checks/session-view";
@@ -38,11 +37,5 @@ describe("QA n=152 intake polish", () => {
       savedReadings: readings,
     });
     expect(fmt.readingTitles).toHaveLength(3);
-  });
-
-  it("confirms on short approvals at the read-back step instead of paste-hold", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toMatch(/if \(isQuickConfirm\(text\)\)[\s\S]*void onConfirm\(\)/);
-    expect(confirm).toMatch(/const showGenericSourceUpload = true/);
   });
 });

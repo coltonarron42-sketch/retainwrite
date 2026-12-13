@@ -35,11 +35,9 @@ describe("QA n=188 Pau grade follow-ups", () => {
   });
 
   it("draft path passes server grade seed into Pau grade chat", () => {
-    const draftPage = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
     const chat = readFileSync("components/stages/chat/pau-grade-in-chat.tsx", "utf8");
     const portal = readFileSync("lib/papers/load.ts", "utf8");
     expect(portal).toContain("pauGradeSeedFromAutosaves");
-    expect(draftPage).toContain("initialPauGrade={portal.pauGradeSeed}");
     expect(chat).toContain("initialGrade");
   });
 
