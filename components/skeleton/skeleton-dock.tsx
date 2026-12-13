@@ -7,6 +7,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -136,7 +137,8 @@ export function SkeletonDock({
     [onOpenChange],
   );
   const isWorkspace = surface === "workspace";
-  const isDesktopWorkspace = useIsDesktopLayout(desktopOverride);
+  const desktopLayout = useDesktopLayoutState(desktopOverride);
+  const isDesktopWorkspace = desktopLayout.isDesktop;
   const [lastSeenSignature, setLastSeenSignature] = useState(() => readLastSeenSignature(paperId));
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [initialSectionId, setInitialSectionId] = useState<string | null>(null);
@@ -433,20 +435,24 @@ export function SkeletonDock({
   }
 
   if (isWorkspace) {
+    const resolvedPaperTitle = shared.document.title?.trim() || paperTitle?.trim() || null;
     return (
       <>
-        <FloatingSkeletonControl
-          state={controlState}
-          isOpen={open}
-          isDesktop={isDesktopWorkspace}
-          onOpen={show}
-          buttonRef={tabRef}
-        />
+        {desktopLayout.resolved ? (
+          <FloatingSkeletonControl
+            state={controlState}
+            isOpen={open}
+            isDesktop={isDesktopWorkspace}
+            onOpen={show}
+            buttonRef={tabRef}
+          />
+        ) : null}
         {open ? (
           <SkeletonWorkspacePanel
             mode={isDesktopWorkspace ? "desktop" : "phone"}
             paperId={paperId}
-            paperTitle={shared.document.title ?? paperTitle ?? null}
+            paperTitle={resolvedPaperTitle}
+            sharedDoc={shared.document}
             sections={workspaceSections}
             syncStatus={resolveSkeletonSyncStatus({
               saving: shared.saving,
@@ -458,10 +464,8 @@ export function SkeletonDock({
             onClose={close}
             onStudentEdit={(nextDoc) => {
               const nextSig = skeletonContentSignature(nextDoc);
-              if (nextSig) {
-                setLastSeenSignature(nextSig);
-                writeLastSeenSignature(paperId, nextSig);
-              }
+              setLastSeenSignature(nextSig);
+              writeLastSeenSignature(paperId, nextSig);
             }}
             returnFocus={() =>
               opening.current
@@ -589,21 +593,71 @@ function useScrollLock() {
   }, []);
 }
 
-function useIsDesktopLayout(override?: boolean): boolean {
-  const [matches, setMatches] = useState(Boolean(override));
-  useEffect(() => {
+const useLayoutEffectSafe = typeof document !== "undefined" ? useLayoutEffect : useEffect;
+
+function readDesktopViewportMatch(): boolean {
+  if (typeof globalThis.matchMedia === "function") {
+    return globalThis.matchMedia("(min-width: 1024px)").matches;
+  }
+  if (typeof globalThis.innerWidth === "number") {
+    return globalThis.innerWidth >= 1024;
+  }
+  return false;
+}
+
+function useDesktopLayoutState(override?: boolean): { isDesktop: boolean; resolved: boolean } {
+  const [layout, setLayout] = useState<{ isDesktop: boolean; resolved: boolean }>(() =>
+    override !== undefined
+      ? { isDesktop: override, resolved: true }
+      : { isDesktop: false, resolved: false },
+  );
+
+  useLayoutEffectSafe(() => {
     if (override !== undefined) {
-      setMatches(override);
+      setLayout({ isDesktop: override, resolved: true });
       return;
     }
-    if (typeof globalThis.matchMedia !== "function") return;
-    const mq = globalThis.matchMedia("(min-width: 1024px)");
-    setMatches(mq.matches);
-    const onChange = (ev: MediaQueryListEvent) => setMatches(ev.matches);
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
+    const syncFromViewport = () => {
+      const nextMatch = readDesktopViewportMatch();
+      setLayout((prev) =>
+        prev.resolved && prev.isDesktop === nextMatch
+          ? prev
+          : { isDesktop: nextMatch, resolved: true },
+      );
+    };
+    syncFromViewport();
+    const mq =
+      typeof globalThis.matchMedia === "function"
+        ? globalThis.matchMedia("(min-width: 1024px)")
+        : null;
+    const onMediaChange = (ev: MediaQueryListEvent) => {
+      setLayout({ isDesktop: ev.matches, resolved: true });
+    };
+    if (mq) {
+      if (typeof mq.addEventListener === "function") {
+        mq.addEventListener("change", onMediaChange);
+      } else if (typeof mq.addListener === "function") {
+        mq.addListener(onMediaChange);
+      }
+    }
+    globalThis.addEventListener?.("resize", syncFromViewport);
+    return () => {
+      if (mq) {
+        if (typeof mq.removeEventListener === "function") {
+          mq.removeEventListener("change", onMediaChange);
+        } else if (typeof mq.removeListener === "function") {
+          mq.removeListener(onMediaChange);
+        }
+      }
+      globalThis.removeEventListener?.("resize", syncFromViewport);
+    };
   }, [override]);
-  return override !== undefined ? override : matches;
+
+  return override !== undefined ? { isDesktop: override, resolved: true } : layout;
+}
+
+function useIsDesktopLayout(override?: boolean): boolean {
+  return useDesktopLayoutState(override).isDesktop;
 }
 
 function safeNavForModel(next: LivingSkeletonNav, sentenceCount: number): LivingSkeletonNav {
