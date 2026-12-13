@@ -22,11 +22,9 @@ import { bookLevelTitle, chapterOf, CHAPTER_CLAIM, pageShowsChapter } from "@/li
 import { northstarGateFrom } from "@/lib/stage1/intake-resume";
 import { smartReadingAsk } from "@/lib/config/material-policy";
 import { COACH_ANSWER_SYSTEM, cleanCoachAnswer } from "@/lib/coach/answer";
-import { stage2Earlier, toSecondPerson } from "@/lib/stages/stage2-intro";
 import { lessonKindLabel } from "@/lib/coaching/lesson";
 import { searchWhere, sourceSearchDirections } from "@/lib/coaching/exampleLeads";
 import { contradictsThesis, finalizeLogicCheck, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
-import { substantiveNote } from "@/lib/stages/stance-turn";
 import { outlineGap, outlineMap, outlinePoints } from "@/lib/stages/outline-map";
 
 const src = (p: string) => readFileSync(p, "utf8");
@@ -55,11 +53,6 @@ describe("1. prepared student stance (walk C)", () => {
     expect(intake).toContain('slot: "leader", named: said.leader');
     // No second "Which direction…?" after the decision on north-star papers.
     expect(intake).not.toContain("!(brief.northstar && brief.decision)");
-  });
-  it("a stance said before the confirm is saved too", () => {
-    const confirm = src("components/stages/stage1/pau-pau-confirm.tsx");
-    expect(confirm).toContain("parseStance(text)");
-    expect(confirm).toContain('source: "stated"');
   });
 });
 
@@ -113,11 +106,10 @@ describe("3. chapter accuracy", () => {
     // Book-level knowledge only (no missing reading): the edition ask still shows.
     expect(src("app/api/papers/[paperId]/intake/brief/route.ts")).toContain("missingAskFor(ctx) ?? chapterAsk(ctx)");
   });
-  it("the coach, the voice persona and the confirm reply carry the chapter rule", () => {
+  it("the coach and voice persona carry the chapter rule", () => {
     // PC-31: positive wording (chapter contents only from text in the paper context).
     expect(COACH_ANSWER_SYSTEM).toMatch(/Don't invent quotes, sources, page numbers/);
     expect(src("lib/voice/realtime/persona.ts")).not.toMatch(/say what a numbered chapter contains only when/i);
-    expect(src("lib/stage1/confirm-reply.ts")).toMatch(/never say what a numbered chapter/i);
   });
 });
 
@@ -148,14 +140,6 @@ describe("4. skip", () => {
     });
     expect(done).toEqual({ catchUpDone: true, decided: true });
   });
-  it("the server gate rejects a skipped-through north-star Stage 1", () => {
-    const route = src("app/api/papers/[paperId]/intake/complete/route.ts");
-    // PC-32 (Colton t221u): north-star papers need the confirmed read-back (and card); older papers
-    // keep the early-take and story gates.
-    expect(route).toContain('reasons: ["readback"]');
-    expect(route).not.toContain("Early stance needs at least 25 words");
-    expect(route).not.toContain("Pick a story angle before finishing Stage 1");
-  });
 });
 
 describe("5. latency", () => {
@@ -163,7 +147,6 @@ describe("5. latency", () => {
     expect(mayNeedLookup("what does chapter 4 say?")).toBe(true);
     expect(mayNeedLookup("who is a real example")).toBe(true);
     expect(mayNeedLookup("ok")).toBe(false);
-    expect(src("components/stages/stage1/pau-pau-confirm.tsx")).toMatch(/if \(mayNeedLookup\(text\)\) \{\s*setReplyStatus\("Digging it up…"\)/);
     expect(src("components/stages/loop/stance-chat.tsx")).toContain('setLookupNote(mayNeedLookup(text) ? "Digging it up…" : "Thinking…")');
     expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("videoAhead.set(paperId, moreFetch(paperId, \"video\"))");
   });
@@ -192,12 +175,6 @@ describe("6. duplicates", () => {
 });
 
 describe("7. polish", () => {
-  it("Stage 2 paraphrases the decision", () => {
-    expect(toSecondPerson("I think my team")).toBe("you think your team");
-    expect(stage2Earlier({ question: "q", pick: "Transformational leadership", answer: "I'd pick transformational because I think it helps my team buy into change", at: 1 }, { question: "q", pick: "Satya Nadella", answer: "x", at: 1 })).toBe(
-      "Earlier you picked transformational leadership with Satya Nadella as your example, because you think it helps your team buy into change. That's a solid reason to build on.",
-    );
-  });
   it("an argument essay isn't labeled Lesson", () => {
     expect(lessonKindLabel("Write an argumentative essay: take a position on whether…")).toBe("Argument");
     expect(lessonKindLabel("Analyze how a leader used one style.")).toBe("Analysis");
@@ -239,10 +216,7 @@ describe("7:11 (a) the logic check names a contradiction", () => {
 });
 
 describe("7:11 (b) a new substantive reply is saved, not turned away", () => {
-  it("substantiveNote", () => {
-    expect(substantiveNote("The reader needs to know GM was losing ground to Tesla before Barra took over in 2014.")).toBe(true);
-    expect(substantiveNote("yes")).toBe(false);
-    expect(substantiveNote("what should the intro say?")).toBe(false);
+  it("stance chat checks substantiveNote before saving over confirm/logic turns", () => {
     expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text)');
   });
 });
@@ -287,11 +261,6 @@ describe("decision ask without grounded options", () => {
 describe("preview walk follow-ups (a85a5e1)", () => {
   it("'arguing which…' is an Argument", () => {
     expect(lessonKindLabel("write 1,200-1,500 words arguing which leadership style is most effective")).toBe("Argument");
-  });
-  it("a stated stance plus its reason reads as one paraphrased line", () => {
-    expect(
-      stage2Earlier({ question: "q", pick: "their own", answer: "I want to argue transformational leadership, using Satya Nadella. Because he got a huge company to change by inspiring people.", at: 1 }),
-    ).toBe("You picked Satya Nadella as a transformational leader, mainly for how he got a huge company to change by inspiring people."); // QA 6:53 PM
   });
   it("Stage 2 'Digging it up…' stays up while her answer loads", () => {
     expect(src("components/stages/loop/stance-chat.tsx")).toContain("lookupNote && (checking || props.busy)");

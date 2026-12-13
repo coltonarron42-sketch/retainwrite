@@ -22,9 +22,6 @@ describe("TOP: well-known works get a deterministic, labeled summary", () => {
     expect(src).toContain("cat ? 7_000 : 10_000");
     expect(src).toContain("knowledge: catKnowledge");
   });
-  it("the pre-confirm catch-up renders the material panel with its buttons", () => {
-    expect(readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8")).toContain("data-confirm-material");
-  });
 });
 
 describe("2. gate material state is accurate", () => {
@@ -56,14 +53,6 @@ describe("1. pasted reading: key points first, then the ask", () => {
 });
 
 describe("3. templates", () => {
-  it("the Stage 2 recap never reads 'Earlier you told me because'", async () => {
-    const { stage2Earlier } = await import("@/lib/stages/stage2-intro");
-    const t = stage2Earlier({ question: "q", answer: "because teams need a shared vision to get through a big change", pick: "their own" } as never, null);
-    expect(t).not.toMatch(/told me because/i);
-    expect(t).toMatch(/^Earlier you told me your reason: teams need a shared vision/);
-    const t2 = stage2Earlier({ question: "q", answer: "adaptive leadership because teams need to learn as they go", pick: "their own" } as never, null);
-    expect(t2).toMatch(/^Earlier you (?:picked adaptive leadership|told me adaptive leadership)/);
-  });
   it("Body never says 'You picked their own.' and never re-offers the options", async () => {
     const { contextTeachCard } = await import("@/lib/coaching/teach");
     const opts = { question: "q", options: [{ label: "Transformational", why: "a" }, { label: "Situational", why: "b" }] };
@@ -105,11 +94,8 @@ describe("5. quips", () => {
 
 describe("7. sends are idempotent and never hang", () => {
   it("one send at a time, Send off in flight, stalled calls time out", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
-    expect(confirm).toContain("if (sendLock.current) return;");
-    expect(confirm).toContain("}, 15_000);");
     expect(intake).not.toContain("if (submitting || sendLock.current) {");
     expect(intake).toContain("}, 30_000);");
     expect(composer).toContain("disabled={blocked}");

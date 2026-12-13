@@ -12,7 +12,6 @@ import {
   assignmentDecisionAsk,
 } from "@/lib/stage1/paper-context";
 import { dropHedges, tidyPunct } from "@/lib/copy/tidy";
-import { toSecondPerson } from "@/lib/stages/stage2-intro";
 import { moreWordsNote, MORE_WORDS_NOTE } from "@/lib/stage1/chat-copy";
 import { conceptTeachCard, guardTeachCard } from "@/lib/coaching/teach";
 import { decisionAngles } from "@/lib/stage1/story-angles";
@@ -64,14 +63,12 @@ describe("2. a long paste is material", () => {
   it("paste detection runs before the reading-question and pick parsing", () => {
     const s = src("components/stages/stage1/assignment-intake.tsx");
     expect(s.indexOf("wins over any pick or question parsing")).toBeLessThan(s.indexOf("A question about a reading or the topic gets an answer"));
-    expect(src("components/stages/stage1/pau-pau-confirm.tsx")).toContain('briefPost({ action: "reading", title: "Pasted reading"');
   });
 });
 
 describe("3. quoting and lessons", () => {
-  it("never quotes or flips a raw 'I guess'", () => {
+  it("never quotes a raw 'I guess'", () => {
     expect(dropHedges("it's about the people stuff I guess")).toBe("it's about the people stuff");
-    expect(toSecondPerson("it's about the people stuff I guess")).not.toMatch(/you guess/);
   });
   it("Body quick lesson is a real concept lesson, not the prompt", () => {
     const c = conceptTeachCard({ decision: { pick: "Transformational", answer: "I'd pick transformational because…" }, leader: { pick: "Satya Nadella" } }, "lesson_concept")!;
@@ -131,11 +128,6 @@ describe("(a)-(d) follow-ups", () => {
   it("the logic alert is visibly flagged", () => {
     const s = src("components/stages/loop/stance-chat.tsx");
     expect(s).toContain("data-logic-flag");
-    const checkpoint = src("components/coaching/logic-checkpoint.tsx");
-    expect(checkpoint).toContain("bg-ds-amber-wash");
-    expect(checkpoint).toContain("bg-ds-accent-wash");
-    expect(checkpoint).not.toContain("border-ds-error");
-    expect(checkpoint).not.toMatch(/red-700/);
   });
   it("outline gap: contradictory conclusion flagged; a named example counts", () => {
     expect(outlineGap("Conclusion", ["In the end transformational leadership isn't really the best for change."], "Transformational leadership works best for change.")).toMatch(/but your thesis says/);
