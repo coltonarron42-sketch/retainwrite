@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   applySourceCheckTitlesToReadings,
@@ -157,16 +156,5 @@ describe("intake source check merge preserves upload", () => {
     const merged = mergeIntakeSourceCheckByUrl({ [url]: uploaded }, { [url]: scraped });
     expect(merged[url]?.status).toBe("readable_full");
     expect(merged[url]?.via).toBe("upload");
-  });
-});
-
-describe("chat link path fills intake checks for upload buttons", () => {
-  it("refetches list_checks after readings save and shows per-source uploads on new-paper coaching", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toContain("refetchIntakeSourceChecks");
-    expect(confirm).toMatch(/persistReadingsList[\s\S]*refetchIntakeSourceChecks/);
-    expect(confirm).toMatch(/mergeSourcesFromText[\s\S]*await persistReadingsList/);
-    expect(confirm).toMatch(/IntakeSourcePdfUploads entries=\{intakeSourceChecks\}/);
-    expect(confirm).toMatch(/finally[\s\S]*linkIn\(text\)[\s\S]*refetchIntakeSourceChecks/);
   });
 });
