@@ -42,9 +42,18 @@ async function readShapeBlock(paperId: string): Promise<string> {
 
 export async function loadPaperMemory(
   supabase: SupabaseClient,
-  input: { paperId: string; userId?: string | null; query?: string | null; sectionKey?: string | null },
+  input: {
+    paperId: string;
+    userId?: string | null;
+    query?: string | null;
+    sectionKey?: string | null;
+    flagId?: string | null;
+    maxChars?: number;
+    recentCap?: number;
+    skipShape?: boolean;
+  },
 ): Promise<{ snapshot: PaperMemorySnapshot; block: string; legacyCtx: PaperContext }> {
-  const { paperId, userId, query, sectionKey } = input;
+  const { paperId, userId, query, sectionKey, flagId, maxChars, recentCap, skipShape } = input;
   const [paperRes, assignmentRes, filesRes, intakeRes, savesRes, tableSentences, shapeBlock] = await Promise.all([
     supabase.from("papers").select("title, assignment_prompt, required_length, citation_style").eq("id", paperId).maybeSingle(),
     supabase.from("assignments").select("raw_text, requirements, story_angle").eq("paper_id", paperId).maybeSingle(),
@@ -52,7 +61,7 @@ export async function loadPaperMemory(
     supabase.from("intake_answers").select("question_text, answer_text, created_at").eq("paper_id", paperId),
     supabase.from("paper_autosaves").select("field_key, draft_text, updated_at").eq("paper_id", paperId),
     userId ? loadPaperDraftSentences(supabase, { paperId, userId }).catch(() => ({})) : Promise.resolve({}),
-    readShapeBlock(paperId),
+    skipShape ? Promise.resolve("") : readShapeBlock(paperId),
   ]);
 
   const rawRows = Array.isArray(savesRes.data) ? (savesRes.data as AutosaveRow[]) : [];
@@ -92,15 +101,32 @@ export async function loadPaperMemory(
     revisions,
     shapeBlock,
   });
-  return { snapshot, block: formatPaperMemoryBlock(snapshot, { query, sectionKey }), legacyCtx };
+  return { snapshot, block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap }), legacyCtx };
 }
 
 export async function loadPaperMemoryBlock(
   supabase: SupabaseClient,
   paperId: string,
-  opts?: { userId?: string | null; query?: string | null; sectionKey?: string | null },
+  opts?: {
+    userId?: string | null;
+    query?: string | null;
+    sectionKey?: string | null;
+    flagId?: string | null;
+    maxChars?: number;
+    recentCap?: number;
+    skipShape?: boolean;
+  },
 ): Promise<{ ctx: PaperContext; block: string; snapshot: PaperMemorySnapshot }> {
-  const { snapshot, block, legacyCtx } = await loadPaperMemory(supabase, { paperId, userId: opts?.userId, query: opts?.query, sectionKey: opts?.sectionKey });
+  const { snapshot, block, legacyCtx } = await loadPaperMemory(supabase, {
+    paperId,
+    userId: opts?.userId,
+    query: opts?.query,
+    sectionKey: opts?.sectionKey,
+    flagId: opts?.flagId,
+    maxChars: opts?.maxChars,
+    recentCap: opts?.recentCap,
+    skipShape: opts?.skipShape,
+  });
   return { ctx: legacyCtx, block, snapshot };
 }
 
