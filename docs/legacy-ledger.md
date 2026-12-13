@@ -66,8 +66,8 @@ Rules:
 | `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel; passes Pau grade seed and shows drafting when the loop ends. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving authoritative shared-document sentence records, slot-level sentence undo ops, and honest save-error toast status. |
-| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor reading stored sec.sentences, committing exact-character sentence ops, capturing priorSentences for undo, and showing honest save-error status. |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving authoritative shared-document sentence records including emptied sections, slot-level sentence undo ops, safe post-delete navigation, and honest save-error toast status. |
+| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor committing exact-character sentence ops including empty-to-delete, capturing priorSentences for undo, and showing Saved only after 2xx ok:true acknowledgement. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |

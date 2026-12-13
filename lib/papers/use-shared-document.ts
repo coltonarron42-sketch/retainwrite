@@ -29,6 +29,8 @@ type SharedDocSnapshot = {
   hydrated: boolean;
   saving: boolean;
   saveError: string | null;
+  queuedSeq: number;
+  ackedSeq: number;
 };
 
 type StoredEnvelope = {
@@ -130,17 +132,24 @@ function getOrCreateEntry(paperId: string, demoMode = false): SharedDocSnapshot 
     return existing;
   }
   const local = readLocalEnvelope(paperId);
+  const restoredPending = demoMode ? [] : (local?.pendingOps ?? []);
   const entry: SharedDocSnapshot = {
     document: local?.document ?? createEmptySharedDocument(paperId),
     revisions: local?.revisions ?? [],
-    pendingOps: demoMode ? [] : (local?.pendingOps ?? []),
+    pendingOps: restoredPending,
     demoMode,
     hydrated: demoMode,
     saving: false,
     saveError: null,
+    queuedSeq: restoredPending.length,
+    ackedSeq: 0,
   };
   entries.set(paperId, entry);
   return entry;
+}
+
+export function getSharedDocumentQueuedSeq(paperId: string): number {
+  return entries.get(paperId)?.queuedSeq ?? 0;
 }
 
 function isStructuralOp(op: SharedDocumentOp): boolean {
@@ -267,12 +276,16 @@ export function applySharedDocumentOps(
   }
 
   const nextPending = demoMode ? [] : [...entry.pendingOps, ...ops];
+  const nextQueuedSeq = entry.queuedSeq + ops.length;
+  const nextAckedSeq = demoMode ? nextQueuedSeq : entry.ackedSeq;
   const nextEntry: SharedDocSnapshot = {
     ...entry,
     document: applied.document,
     revisions: applied.revisions,
     pendingOps: nextPending,
     saveError: null,
+    queuedSeq: nextQueuedSeq,
+    ackedSeq: nextAckedSeq,
   };
   entries.set(paperId, nextEntry);
   writeLocalEnvelope(paperId, nextEntry);
@@ -372,6 +385,7 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
 
     const batch = current.pendingOps.slice(0, MAX_OPS_PER_PATCH);
     const remaining = current.pendingOps.slice(MAX_OPS_PER_PATCH);
+    const batchEndSeq = current.queuedSeq - remaining.length;
     const baseVersion = serverBaseVersion;
     const inProgress: SharedDocSnapshot = {
       ...current,
@@ -433,7 +447,7 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
       const latest = entries.get(paperId);
       if (!latest) return true;
 
-      if (data.ok === false) {
+      if (data?.ok !== true) {
         let reconciledDoc = data.document ?? latest.document;
         if (latest.pendingOps.length > 0) {
           const replayed = applyDocumentPatch({
@@ -488,6 +502,7 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
         saving: hasMore,
         saveError: null,
         hydrated: true,
+        ackedSeq: Math.max(latest.ackedSeq, batchEndSeq),
       };
       entries.set(paperId, done);
       writeLocalEnvelope(paperId, done);
@@ -621,6 +636,8 @@ function createEmptySnapshot(paperId: string, demoMode: boolean): SharedDocSnaps
       hydrated: demoMode,
       saving: false,
       saveError: null,
+      queuedSeq: 0,
+      ackedSeq: 0,
     };
     ssrCache.set(key, snap);
   }
