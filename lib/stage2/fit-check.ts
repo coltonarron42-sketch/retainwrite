@@ -15,7 +15,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { chosenStyles } from "@/lib/stage1/north-turns";
-import { leaderAcross } from "@/lib/stage1/lock-in";
+import { leaderAcross } from "@/lib/stage1/north-turns";
 import { isConfirmOnly } from "@/lib/stage1/starting-point";
 
 export type FitPair = { style: string; leader: string };
