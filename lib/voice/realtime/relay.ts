@@ -4,8 +4,7 @@ import WebSocket, { type RawData } from "ws";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isWelcomeLine, WELCOME_BACK_LINES } from "@/lib/coach/welcome-back";
 import { rulesStanceIntent } from "@/lib/stages/stance-intent";
-
-const SWAP_ASK = "Want me to swap that in?";
+import { SWAP_PROMPT as SWAP_ASK } from "@/lib/chat/loop-steps";
 import { buildFlowCheckInstructions, buildInstructions, buildStage1Instructions, buildStage3Instructions } from "./persona";
 import { FLOW_CHECK_FIRST_TURN_HINT } from "@/lib/voice/flow-check-voice";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";

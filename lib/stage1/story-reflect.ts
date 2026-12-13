@@ -5,7 +5,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { namedPerson, stylesIn } from "@/lib/stage1/north-turns";
-import { yesWithMore } from "@/lib/stage1/north-turns";
+import { parseAffirmationTail as yesWithMore } from "@/lib/stage1/north-turns";
 
 export type StoryReflect = { style: string; who: string; named: boolean; actions: string[]; tentative: boolean };
 

@@ -65,6 +65,6 @@ describe("AI checker QA #378", () => {
       },
       { field_key: "draft:intro", draft_text: "Intro sentence." },
     ]);
-    expect(redirect).toBe("/app/papers/paper-uuid");
+    expect(redirect).toBe("/app/papers/paper-uuid/chat?mode=coach");
   });
 });
