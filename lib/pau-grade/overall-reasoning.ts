@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { studentDraftText } from "@/lib/papers/student-paper";
 import type { PauGradeSectionResult } from "@/lib/pau-grade/types";
 
 export function pauGradeOverallReasoning(input: {
