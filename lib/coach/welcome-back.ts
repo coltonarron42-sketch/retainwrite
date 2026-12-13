@@ -54,6 +54,7 @@ export type WelcomeFill = {
   next: string;
   ready?: boolean;
   paperStage?: PaperWelcomeStage;
+  memoryRecap?: string | null;
 };
 
 /** A Ready paper has nothing left to open. Do not name a section as up next. */
@@ -144,6 +145,8 @@ export const WELCOME_BACK_LINES: readonly string[] = WELCOME_BACK_TEMPLATES.map(
 
 /** A random line for this return (index for tests). */
 export function welcomeBackLine(fill: WelcomeFill, index?: number): { line: string; index: number } {
+  const recap = fill.memoryRecap?.trim();
+  if (recap) return { ...welcomeBackLine({ done: null, next: "", ready: true }), line: recap };
   if (fill.ready) return { line: stageWelcomeLine(fill.paperStage ?? "ready"), index: 0 };
   const n = WELCOME_BACK_TEMPLATES.length;
   const i = index === undefined ? Math.floor(Math.random() * n) : ((index % n) + n) % n;
@@ -176,11 +179,12 @@ export function reviewWelcomeLine(stage: number, label: string | null | undefine
 const REVIEW_RE = /^Welcome back\. Stage \d+(, [^,]{1,40},)? is done, so this is a read-only look back at what you saved\.( Your work picks up in Stage \d+\.)?$/;
 
 const STAGE_WELCOME_SET = new Set<string>(Object.values(PAPER_STAGE_WELCOMES));
+const MEMORY_RECAP_RE = /^Welcome back\. Your paper on [^?]+\.$/;
 
 /** True for a filled welcome-back line (voice: the restore hold lets only this through). */
 export function isWelcomeLine(text: string): boolean {
   const t = text.trim();
-  return STAGE_WELCOME_SET.has(t) || TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t);
+  return STAGE_WELCOME_SET.has(t) || TEMPLATE_RES.some((re) => re.test(t)) || REVIEW_RE.test(t) || MEMORY_RECAP_RE.test(t);
 }
 
 /** The line after a section lock, before the next section's teach. The last lock does not use it. */
