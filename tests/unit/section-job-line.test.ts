@@ -2,15 +2,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
+import {
+  BODY_TEACH as MIDDLE_SECTION_TEACH,
+  CLOSING_TEACH as LAST_SECTION_TEACH,
+  formatSectionTeach as sectionTeachLine,
+  formatStepCounter as sectionStepLabel,
+  OPENING_TEACH as FIRST_SECTION_TEACH,
+  readStoredSectionJob as storedSectionJob,
+} from "@/lib/chat/loop-steps";
 import { acceptModelJob, capitalizeJobLead, finishJobSentence, reusedSectionJob, sectionJob, sectionPlace } from "@/lib/stage1/assignment-sections";
 import { probeLead, stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { probingQuestions } from "@/lib/stages/stance-intent";
 import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
 
 const TITLE = "Relief and the WPA";
-const FIRST_SECTION_TEACH = "The introduction hooks your reader and tells them what you'll argue.";
-const MIDDLE_SECTION_TEACH = "This part develops one piece of your argument and the example that shows it.";
-const LAST_SECTION_TEACH = "The conclusion pulls it together: why your point matters, without just repeating it.";
 
 describe("student-named section job", () => {
   it("uses a model job when it does not repeat the title, and a role line when the model is missing", () => {
@@ -25,6 +30,10 @@ describe("student-named section job", () => {
   });
 
   it("teaches the role, then asks, and does not lowercase a student title", () => {
+    expect(sectionStepLabel(1, 3, TITLE, "")).toBe(`Section 2 of 3 · ${TITLE}`);
+    const teach = sectionTeachLine(TITLE);
+    expect(teach.toLowerCase()).not.toContain("relief and the wpa");
+    expect(teach).not.toBe("Each section has one job in your paper; this is where you work out yours.");
     const paras = stanceTurnParas("probe", {
       section: { key: "relief", title: TITLE, needs: sectionJob({ title: TITLE }), mode: "lesson", ideas: [], concept: null } as never,
       card: null,
@@ -47,6 +56,9 @@ describe("student-named section job", () => {
     expect(middle[0]).toBe(MIDDLE_SECTION_TEACH);
     expect(middle[0]).not.toContain("examines WPA");
     expect(middle[1]).toBe(LESSON_PROBE_OPENER);
+    const footer = sectionStepLabel(1, 3, TITLE, job);
+    expect(footer).toContain(job);
+    expect(footer).not.toContain(MIDDLE_SECTION_TEACH);
     expect(stanceTurnParas("probe", {
       section: { key: "intro", title: "Introduction", needs: job, mode: "lesson", ideas: [], concept: null } as never,
       card: null,
@@ -63,6 +75,8 @@ describe("student-named section job", () => {
       index: 2,
       count: 3,
     })[0]).toBe(LAST_SECTION_TEACH);
+    expect(sectionTeachLine("The Hook", "first")).toBe(FIRST_SECTION_TEACH);
+    expect(sectionTeachLine("The Hook", "first")).not.toBe(MIDDLE_SECTION_TEACH);
     const renamedFirst = stanceTurnParas("probe", {
       section: { key: "intro", title: "The Hook", needs: "This section opens the paper by introducing the argument.", mode: "lesson", ideas: [], concept: null } as never,
       card: null,
@@ -73,6 +87,8 @@ describe("student-named section job", () => {
     });
     expect(renamedFirst[0]).toBe(FIRST_SECTION_TEACH);
     expect(renamedFirst[1]).toBe(LESSON_PROBE_OPENER);
+    expect(sectionTeachLine("Lasting Legacy", "last")).toBe(LAST_SECTION_TEACH);
+    expect(sectionTeachLine("Lasting Legacy", "last")).not.toBe(MIDDLE_SECTION_TEACH);
     const closingJob = "This section closes the paper by underscoring how the New Deal permanently expanded federal power.";
     const renamedLast = stanceTurnParas("probe", {
       section: { key: "end", title: "Lasting Legacy", needs: closingJob, mode: "lesson", ideas: [], concept: null } as never,
@@ -85,6 +101,7 @@ describe("student-named section job", () => {
     expect(renamedLast[0]).toBe(LAST_SECTION_TEACH);
     expect(renamedLast[0]).not.toContain("Lasting Legacy");
     expect(renamedLast[1]).toBe(LESSON_PROBE_OPENER);
+    expect(sectionStepLabel(2, 3, "Lasting Legacy", closingJob)).toContain("closes the paper");
     expect(renamedLast[0]).not.toContain("closes the paper");
     expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain("sectionPlace(active, sections.length)");
     expect(probeLead(1, TITLE)).toBe(`On to ${TITLE}.`);
@@ -114,6 +131,11 @@ describe("student-named section job", () => {
     });
     expect(stored.charAt(0)).toBe("C");
     expect(stored.toLowerCase()).not.toContain("lasting legacy");
+    expect(storedSectionJob({ needs: raw })).toBe("Closes by summarizing why the programs lasted.");
+    const footer = sectionStepLabel(2, 3, "Lasting Legacy", raw);
+    expect(footer).toContain("Lasting Legacy");
+    expect(footer).toContain("Closes by summarizing why the programs lasted");
+    expect(footer).not.toContain("closes by");
   });
 
   it("keeps a closer that names Conclusion, and does not fall back to a bare imperative", () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { linkIn, parseConfirmTurns } from "@/lib/stage1/source-capture";
+import { extractFirstUrl as linkIn, readConfirmTurns as parseConfirmTurns } from "@/lib/stage1/source-capture";
 import { restartDelayMs, callStatusText } from "@/lib/voice/call";
 import { chunkSentence, utteranceBudgetMs } from "@/lib/voice/speech";
 
@@ -27,6 +27,11 @@ describe("A: one Pau reply per turn", () => {
     // QA round 5 (3): intro + the first question stay one turn above her in-place replies.
     expect(src).not.toContain("asideQ && introAbove");
     expect(src).not.toContain("<PauPauGroup bubbles={INTRO_BUBBLES} />");
+  });
+  it("the hesitation offer, its choices and the answer are one reply", () => {
+    const src = read("components/stages/stage1/hesitation.tsx");
+    expect(src.match(/<PauPauGroup/g)).toHaveLength(1);
+    expect(src).not.toContain("PauPauBubble");
   });
 });
 
