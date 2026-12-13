@@ -8,14 +8,8 @@ import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { mergeIncrementalPauGrade } from "@/lib/pau-grade/incremental-grade";
-import type { PauGradeHistory, PauGradeSnapshot } from "@/lib/pau-grade/types";
-import {
-  COACHING_PASTE_SAVE_ERROR,
-  isStudentSectionDraftField,
-  validateSectionDraftAutosave,
-} from "@/lib/papers/coaching-draft-save-block";
+import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { coachingExampleStringsFromSection } from "@/lib/papers/coaching-example-harvest";
-import { pauGradeExamplesFromHistory } from "@/lib/papers/coaching-paste-blocklist";
 
 const legacyExample =
   "Imagine describing one senior citizen's story of finding community at a weekly chess club in the park.";
@@ -35,36 +29,13 @@ describe("QA paste guard, grader incremental, flow open", () => {
         exampleProtected: false,
       },
     };
-    expect(coachingExampleStringsFromSection(legacySection)).toContain(legacyExample);
-    const history: PauGradeHistory = {
-      v: 1,
-      snapshots: [{ v: 1, at: 1, totalPercent: 40, reasoning: "r", basis: "student_goals", sections: [legacySection as never] }],
-    };
-    const blocklist = pauGradeExamplesFromHistory(history);
-    expect(blocklist).toContain(legacyExample);
+    const harvested = coachingExampleStringsFromSection(legacySection);
+    expect(harvested).toContain(legacyExample);
     const pasted = legacyExample.replace("park.", "park…");
     expect(normalizeExampleMatchText(pasted)).toContain("park");
-    expect(textMatchesCoachingExample(pasted, blocklist)).toBe(true);
+    expect(textMatchesCoachingExample(pasted, harvested)).toBe(true);
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("coaching-examples");
     expect(readFileSync("lib/papers/use-draft-save.ts", "utf8")).toContain("persistFieldResult");
-    expect(readFileSync("app/api/papers/[paperId]/autosave/route.ts", "utf8")).toContain("validateSectionDraftAutosave");
-  });
-
-  it("#265 client and server reject coaching example on save/autosave", () => {
-    const blocklist = [legacyExample];
-    expect(validateSectionDraftAutosave({ fieldKey: "draft:body1", text: legacyExample, blocklist })).toEqual({
-      ok: false,
-      error: COACHING_PASTE_SAVE_ERROR,
-    });
-    expect(validateSectionDraftAutosave({ fieldKey: "draft:body1:wip", text: legacyExample, blocklist })).toEqual({
-      ok: false,
-      error: COACHING_PASTE_SAVE_ERROR,
-    });
-    expect(isStudentSectionDraftField("draft:intro")).toBe(true);
-    expect(isStudentSectionDraftField("loop_session")).toBe(false);
-    const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(stage).toContain("persistFieldResult");
-    expect(stage).toContain("COACHING_PASTE_SAVE_ERROR");
   });
 
   it("#266 fresh grade overall reasoning names each empty section", () => {

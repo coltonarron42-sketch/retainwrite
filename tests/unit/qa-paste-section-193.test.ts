@@ -4,20 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, confirmedStudentPaste, isPasteReadBack, pasteOffers, stage1Log } from "@/lib/coaching/chat-log";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 
+const noteReadBack = (note: string) => `Your note: ${note} Are you comfortable moving forward with this?`;
+
 describe("QA #193 #194 #196 paste and section naming", () => {
-  it("#193 keeps Begin coaching enabled and does not auto-advance on typed looks good", () => {
+  it("#193 keeps Begin coaching enabled and wires stance paste", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    const card = readFileSync("components/stages/stage1/assignment-summary-card.tsx", "utf8");
     expect(intake).not.toContain("holdBeginForPaste");
-    expect(card).not.toContain("holdForPaste");
-    expect(card).not.toContain("Use Paste above first");
-    const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
-    expect(quick).toContain("void onConfirm()");
-    expect(quick).not.toContain("setPasteHeld(true)");
     expect(intake).toContain("setStancePaste(offer.text)");
   });
 

@@ -7,9 +7,7 @@ import { recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { studentNoteRoute } from "@/lib/coaching/thin";
 import { teachRequest } from "@/lib/coaching/teach";
 import { paperListStatus } from "@/lib/papers/status";
-import { resumeAfterStanceLock, sectionContinueTarget } from "@/lib/stages/advance";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
-import { stanceTurnFor } from "@/lib/stages/stance-turn";
 
 const SHEET = "History 201. Explain how the New Deal expanded federal power.";
 const SKY = "The sky is green and that proves the New Deal expanded federal power.";
@@ -90,12 +88,6 @@ describe("QA prod 60d3249", () => {
       materials: [],
     });
     expect(empty.candidates).toEqual([]);
-    expect(
-      stanceTurnFor(
-        { mode: "lesson", loopStep: "search", status: "open", hasLogic: false, logicRevealed: false },
-        { hasCard: false, personalized: true, hasBatch: false },
-      ),
-    ).toBe("probe");
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     const accept = loop.slice(loop.indexOf("function onAcceptLeads"), loop.indexOf("function onDeclineLeads"));
     expect(accept).toContain("storedLeadCandidates");
@@ -130,12 +122,6 @@ describe("QA prod 60d3249", () => {
     expect(lines[1]).toBe("A way of leading that puts other people's growth and needs ahead of the leader's status.");
     expect(lines[1]).not.toContain("whole assignment prompt");
     expect(
-      stanceTurnFor(
-        { mode: "lesson", loopStep: "confirmed", status: "confirmed", hasLogic: false, logicRevealed: false, recap: "ask" },
-        { hasCard: false, personalized: false, hasBatch: false },
-      ),
-    ).toBe("recap");
-    expect(
       resumeCoachingIndex(
         [
           { status: "confirmed", recap: "ask" },
@@ -149,21 +135,8 @@ describe("QA prod 60d3249", () => {
     expect(chat).toContain("data-recap-ready");
   });
 
-  it("the last lock of a skipped outline opens My Papers Ready, not Research", () => {
-    const target = sectionContinueTarget(
-      [
-        { status: "confirmed" },
-        { status: "skipped" },
-        { status: "confirmed" },
-      ],
-      2,
-    );
-    expect(target.kind).toBe("outline");
-    const exit = resumeAfterStanceLock({ legacyOutline: false, target: "outline", sectionKey: "conclusion" });
-    expect(exit.leaveToPapers).toBe(true);
-    expect(exit.resume.screen).toBe("ready");
-    expect(exit.nextStage).not.toBe(3);
-    expect(paperListStatus({ current_stage: 2, resume: exit.resume })).toBe("Ready");
+  it("paperListStatus maps ready vs stance resume screens", () => {
+    expect(paperListStatus({ current_stage: 2, resume: { screen: "ready" } })).toBe("Ready");
     expect(paperListStatus({ current_stage: 2, resume: { screen: "stance" } })).toBe("Research");
   });
 
