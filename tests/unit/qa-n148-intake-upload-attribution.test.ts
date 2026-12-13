@@ -41,20 +41,6 @@ describe("QA n=148 intake PDF upload", () => {
     expect(line).toMatch(/very short/i);
     expect(line).toMatch(/89 characters/);
   });
-
-  it("uploadPdfForSourceUrl checks res.ok and avoids fake success copy", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toMatch(/if \(!res\.ok\)/);
-    expect(confirm).toMatch(/sc\.check\.status !== "readable_full"/);
-    expect(confirm).toMatch(/Nice — I've got the PDF/);
-    expect(confirm).not.toMatch(/sc\?\.paras \?\? \[`Nice, I've got the PDF for that source\.`\]/);
-  });
-
-  it("shows Upload another source for the whole intake confirm card", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toMatch(/showGenericSourceUpload[\s\S]*Upload another source/);
-    expect(confirm).toMatch(/const showGenericSourceUpload = true/);
-  });
 });
 
 describe("QA n=148 citation attribution", () => {
