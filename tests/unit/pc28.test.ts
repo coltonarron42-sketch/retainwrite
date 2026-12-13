@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import { fillWelcome, freshWelcomeIndex, isWelcomeLine, READY_PAPER_WELCOME, sectionLabel, welcomeBackLine, WELCOME_BACK_TEMPLATES } from "@/lib/coach/welcome-back";
 import { toneIssues } from "@/lib/coach/tone";
 import { bodyCountFor, outlineFromModel, projectSkeleton, ruleOutline, ruleShape, shapeFromModel, titleSafe, wordsTarget } from "@/lib/skeleton/shape";
-import { coachNameNow, parsePastLines } from "@/lib/chat/turn-recorder";
+import {
+  normalizePauLabel as coachNameNow,
+  intakeAnswersToPastLines as stage1PastLines,
+  prependEarlierLines as withEarlier,
+  combinePastLines as mergePast,
+  readPastLines as parsePastLines,
+} from "@/lib/chat/past-chat";
 import { shortDirection, wordsForBlock } from "@/lib/skeleton/sections";
 import { focusFill, pastLines } from "@/components/stages/loop/stance-chat";
 import { stage1Fill } from "@/components/stages/stage1/assignment-intake";
@@ -257,12 +263,18 @@ describe("QA 1:11 AM #4: filler is not an answer", () => {
 
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
-describe("QA 1:11 AM #5/#8", () => {
+describe("QA 1:11 AM #5/#6/#8", () => {
   it("the turn under the return opener holds its own question", () => {
     expect(withoutClosingQuestion(["Picked: Sam Walton.", "Ready to run with it?"])).toEqual(["Picked: Sam Walton."]);
     expect(withoutClosingQuestion(["Nice pick. Ready to run with it?"])).toEqual(["Nice pick."]);
     expect(withoutClosingQuestion(["Ready to run with it?"])).toEqual(["Ready to run with it?"]);
     expect(withoutClosingQuestion(["A statement."])).toEqual(["A statement."]);
+  });
+  it("Past chat starts with Stage 1, under its own heading", () => {
+    const s1 = stage1PastLines([{ questionText: "Where are you with it?", answerText: "I read both." }, { questionText: "Skipped", answerText: "" }]);
+    expect(s1).toEqual([{ who: "pau", text: "Where are you with it?", heading: "Stage 1 · Getting started" }, { who: "you", text: "I read both.", heading: null }]);
+    const all = withEarlier(s1, [{ who: "pau", text: "Intro time.", heading: "Introduction" }], "Stage 2 · Stance");
+    expect(all[2]!.heading).toBe("Stage 2 · Stance · Introduction");
   });
   it("a coaching question is never a Look up line", () => {
     expect(visibleSourceLead("You wrote “Walton listened” — what bigger stakes could your conclusion draw from your point?")).toBeNull();
@@ -324,14 +336,20 @@ describe("QA 3:26 AM #4: filler never stored", () => {
   });
 });
 
-describe("QA 3:26 AM #5: saved past lines parse safely", () => {
-  it("parses valid saved past lines and rejects malformed input", () => {
+describe("QA 3:26 AM #5: Stage 1 Past chat is what was shown", () => {
+  it("never labels the early take with an unasked question", () => {
+    const lines = stage1PastLines([{ questionId: "stance_early", questionText: "What's your early take?", answerText: "Servant leadership works best." }]);
+    expect(lines.map((l) => l.text)).toEqual(["Servant leadership works best."]);
+  });
+  it("a reload keeps the saved asides and re-asks, and adds new lines in order", () => {
     const saved = [
       { who: "pau" as const, text: "Q1" },
       { who: "you" as const, text: "first quick message" },
       { who: "pau" as const, text: "No rush." },
       { who: "you" as const, text: "A1" },
     ];
+    const live = [{ who: "pau" as const, text: "Q1" }, { who: "you" as const, text: "A1" }, { who: "pau" as const, text: "Next up is the change part. Which leader?" }];
+    expect(mergePast(saved, live).map((l) => l.text)).toEqual(["Q1", "first quick message", "No rush.", "A1", "Next up is the change part. Which leader?"]);
     expect(parsePastLines(JSON.stringify(saved))).toHaveLength(4);
     expect(parsePastLines("nope")).toEqual([]);
   });

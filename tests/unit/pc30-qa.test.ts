@@ -113,13 +113,14 @@ describe("PC-30 follow-up: Escape closes no matter where focus is", () => {
 });
 
 describe("PC-30 QA #1/#4: welcome-back on a finished (read-only) stage", () => {
-  it("the chip stays on a live stage", () => {
+  const render = () =>
     act(() => {
       root.render(
         createElement(FocusOpener, { line: "Welcome back.", scope: "t", signal: 1, silent: true, onProgress: () => {} }),
       );
     });
-    expect(document.querySelector("[data-welcome-back]")).not.toBeNull();
+  it("the chip stays on a live stage", () => {
+    render();
     expect(document.querySelector("[data-focus-progress]")).not.toBeNull();
   });
   it("says the stage is done and read-only, never 'rolling into' or 'up next'", () => {

@@ -6,7 +6,9 @@ import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
+import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
+import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
 
 const sections = [
   { key: "body1", title: "Body", kind: "body", status: "confirmed" },
