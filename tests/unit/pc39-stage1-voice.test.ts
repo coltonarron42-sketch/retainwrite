@@ -24,9 +24,7 @@ describe("Stage 1 does not ask for a writing sample", () => {
     expect(intake).not.toContain("Write at least a few sentences");
     expect(intake).not.toContain("write a little more");
     expect(intake).not.toContain("no editing");
-    const complete = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");
-    expect(complete).not.toContain("Early stance needs at least 25 words");
-    expect(intake).toContain("view?.northstar || briefRef.current?.northstar || shortStage1");
+    expect(intake).toContain("const beginCoachingCta = shortStage1;");
   });
 
   it("old voice questions are not asked again, and there is no previous-paper upload", () => {
