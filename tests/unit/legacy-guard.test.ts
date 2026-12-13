@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * Legacy guard (narrow strip, Dec 12, 2026). The old stage/gate model must not creep back.
  * Student-facing copy for the old confirm/lock buttons and imports of the old stage chrome
  * fail this test unless the path is on LEGACY_DEBT (still PENDING in docs/legacy-ledger.md,
- * waiting for its phase) or on KEPT_ALLOW (KEPT in the ledger, with a reason).
+ * waiting for its phase) or on KEPT_ALLOW (KEPT or KEPT-BRIDGE in the ledger, with a reason).
  */
 
 const ROOT = process.cwd();
@@ -27,7 +27,7 @@ const LEGACY_DEBT: Record<string, string[]> = {
   "lib/stage1/voice-turn.ts": ["Begin coaching"],
 };
 
-/** Paths the ledger marks KEPT that may keep a match, each with its reason. */
+/** Paths the ledger marks KEPT or KEPT-BRIDGE that may keep a match, each with its reason. */
 const KEPT_ALLOW: Record<string, string> = {};
 
 function stripComments(src: string): string {
@@ -82,7 +82,7 @@ function ledgerStatus(): Map<string, string> {
   const rows = new Map<string, string>();
   const text = readFileSync(join(ROOT, "docs/legacy-ledger.md"), "utf8");
   for (const line of text.split("\n")) {
-    const m = /^\|\s*`([^`]+)`\s*\|\s*[^|]*\|\s*([A-Z]+)\s*\|/.exec(line);
+    const m = /^\|\s*`([^`]+)`\s*\|\s*[^|]*\|\s*([A-Z-]+)\s*\|/.exec(line);
     if (m) rows.set(m[1], m[2]);
   }
   return rows;
@@ -122,10 +122,22 @@ describe("legacy guard", () => {
     }
   });
 
-  it("kept allowances are KEPT in the ledger with a reason", () => {
+  it("kept allowances are KEPT or KEPT-BRIDGE in the ledger with a reason", () => {
+    expect(ledger.get("lib/chat/loop-steps.ts")).toBe("KEPT-BRIDGE");
     for (const [path, reason] of Object.entries(KEPT_ALLOW)) {
-      expect(ledger.get(path)).toBe("KEPT");
+      expect(["KEPT", "KEPT-BRIDGE"]).toContain(ledger.get(path));
       expect(reason.trim().length).toBeGreaterThan(10);
     }
+  });
+
+  it("flags any new legacy phrase or chrome offence outside the debt list", () => {
+    const sample = legacyHits(["new-file.tsx", "chrome-file.tsx"], (p) =>
+      ({
+        "new-file.tsx": '<button>Yes, lock it in</button>',
+        "chrome-file.tsx": 'import { StageRail } from "./rail";',
+      })[p] ?? "",
+    );
+    expect(sample["new-file.tsx"]).toContain("Yes, lock it in");
+    expect(sample["chrome-file.tsx"]).toContain("StageRail");
   });
 });

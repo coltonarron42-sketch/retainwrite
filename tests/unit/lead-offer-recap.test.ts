@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { chatEntry, persistedCoachingLog, parseChatLog, serializeChatLog, logicCardText, settleLogicCards, stampLogicAlert, transcriptAnchorId } from "@/lib/coaching/chat-log";
+import { chatEntry, entriesFromTranscript, persistedCoachingLog, parseChatLog, serializeChatLog, logicCardText, settleLogicCards, stampLogicAlert, transcriptAnchorId } from "@/lib/coaching/chat-log";
 import { LEAD_OFFER, confusionSign, explicitLeadAsk, leadOfferReply, leadTrigger } from "@/lib/coaching/leadOffer";
 import { RECAP_ASK, lockAdvance, lockSave, recapChoice, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { withoutAlertReadBack } from "@/lib/coaching/probeLogic";
+import {
+  formatNoteReadBack as noteReadBack,
+  stampLineIds as assignLineIds,
+  combineTranscript as mergeTranscript,
+} from "@/lib/chat/loop-steps";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 
 describe("research leads on demand", () => {
@@ -38,6 +43,7 @@ describe("research leads on demand", () => {
   it("clears stale logic buttons once an unsure reply is on screen", () => {
     const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
     expect(chat).toContain('kind === "logic_result" && r && !asideHere');
+    expect(chat).toContain("{r.reason}");
   });
 
   it("reads a yes as accept and a no or a real idea as leaving the offer", () => {
@@ -295,14 +301,14 @@ describe("red card log leftovers", () => {
     expect(strong).toContain(LOGIC_ALERT_LABEL);
     expect(strong).toContain(LOGIC_STRONG_HEADLINE);
     expect(strong).toContain(LOGIC_STRONG_DETAIL);
-    const firstTranscript = [{ id: "l:intro:1", who: "you" as const, text: sky, k: "intro" }];
+    const firstTranscript = assignLineIds([{ who: "you", text: sky, k: "intro" }]);
     const anchor = transcriptAnchorId(firstTranscript, "intro");
     const alert = stampLogicAlert(null, { tier: "strong", reason: strongReason }, anchor);
     expect(alert?.anchorId).toBe(firstTranscript[0]?.id);
     expect(alert?.anchorId).not.toMatch(/^t:intro:\d+$/);
     const kept = stampLogicAlert(alert, { tier: "moderate", reason: moderateReason }, "t:intro:2");
     expect(kept).toEqual(alert);
-    const readBack = `Your note: ${nextClaim}`;
+    const readBack = noteReadBack(nextClaim);
     const written = withoutAlertReadBack(
       [
         { who: "pau", text: readBack },
@@ -311,11 +317,10 @@ describe("red card log leftovers", () => {
       true,
     );
     expect(written.map((line) => line.text)).toEqual([nextClaim]);
-    const transcript = [
-      ...firstTranscript,
-      { id: "l:intro:2", who: "pick" as const, text: "Continue anyway", k: "intro" },
-      { id: "l:intro:3", who: "you" as const, text: nextClaim, k: "intro" },
-    ];
+    const transcript = mergeTranscript(firstTranscript, [
+      { who: "pick", text: "Continue anyway", k: "intro" },
+      { who: "you", text: nextClaim, k: "intro" },
+    ]);
     expect(transcript.find((line) => line.text === sky)?.id).toBe(anchor);
     const cards = [
       { sectionKey: "intro", text: strong, anchorId: alert!.anchorId },
@@ -347,6 +352,26 @@ describe("red card log leftovers", () => {
     expect(loop).toContain("const loopStep = step.loopStep");
     expect(loop).not.toContain("keepRedAlert");
     expect(loop).not.toContain("keepAlert");
+  });
+
+  it("keeps the alert anchor after the transcript is trimmed to the last 80 lines", () => {
+    const sky = "The sky is green and that proves the New Deal expanded federal power.";
+    const strong = logicCardText({ tier: "strong", reason: "The sky is green doesn't prove the New Deal expanded federal power." })!;
+    const head = Array.from({ length: 70 }, (_, i) => ({ k: "intro", who: "pau" as const, text: `Earlier coaching line ${i} for this section.` }));
+    const opened = mergeTranscript(head, [{ k: "intro", who: "you", text: sky }]);
+    const anchor = transcriptAnchorId(opened, "intro");
+    expect(anchor).toBeTruthy();
+    const more = Array.from({ length: 50 }, (_, i) => ({ k: "intro", who: "you" as const, text: `Later claim ${i} about federal programs and why they mattered.` }));
+    const trimmed = mergeTranscript(opened, more);
+    expect(trimmed.length).toBe(80);
+    expect(trimmed.length).toBeLessThan(opened.length + more.length);
+    expect(trimmed.find((line) => line.text === sky)?.id).toBe(anchor);
+    const entries = entriesFromTranscript(trimmed);
+    expect(entries.some((entry) => entry.id === anchor)).toBe(true);
+    const shown = settleLogicCards(entries, [{ sectionKey: "intro", text: strong, anchorId: anchor }]);
+    const again = settleLogicCards(parseChatLog(serializeChatLog(shown)), [{ sectionKey: "intro", text: strong, anchorId: anchor }]);
+    expect(shown.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(shown.findIndex((entry) => entry.id === anchor) + 1);
+    expect(again.findIndex((entry) => entry.text.includes(LOGIC_STRONG_HEADLINE))).toBe(again.findIndex((entry) => entry.id === anchor) + 1);
   });
 });
 

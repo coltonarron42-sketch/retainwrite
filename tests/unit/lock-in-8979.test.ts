@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { asOnSheet } from "@/lib/stage1/reading-label";
-import { chosenStyles, informedAffirm, leaderAcross, requirementLines, saidReadIt, studentTurns, studentWordTotal, stylesIn, yesWithMore } from "@/lib/stage1/north-turns";
+import {
+  chosenStyles,
+  informedAffirm,
+  extractNamedLeader as leaderAcross,
+  requirementLines,
+  saidReadIt,
+  uniqueStudentTexts as studentTurns,
+  countStudentWords as studentWordTotal,
+  stylesIn,
+  parseAffirmationTail as yesWithMore,
+} from "@/lib/stage1/north-turns";
 import { parseStance } from "@/lib/stage1/paper-context";
 import { proposalReply, reflectStory } from "@/lib/stage1/story-reflect";
 import { northstarChecklist } from "@/lib/stage1/intake-resume";
