@@ -5,13 +5,17 @@ import Link from "next/link";
 import { ExportActions } from "@/components/papers/export-actions";
 import { skeletonHandSectionHref } from "@/lib/skeleton/pau-handoff";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
 import { sectionDisplayText, sectionSavedBlank, type DraftSectionRow } from "@/lib/papers/student-paper";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
+import {
+  continueDraftTarget as continueDraftingHref,
+  continueDraftLabel as continueDraftingLabel,
+  canShowContinueDraft as showContinueDrafting,
+} from "@/lib/drafting/resume-beat";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { PaperSection } from "@/lib/skeleton/sections";
-
-const NEEDS_ATTENTION = "needs attention";
 
 type LiveProps = {
   mode: "live";
@@ -102,8 +106,19 @@ function SkeletonPage({
   const unfinished = rows.some((row) => !row.completed || emptied(row));
   const coachingHref = continueCoachingHref(paperId, stage, rows);
   const coachingLabel = stage <= 1 ? "Continue your assignment" : "Continue coaching";
-  void resume;
-  void draftSections;
+  const draftHref =
+    live && draftSections.length
+      ? continueDraftingHref(paperId, { sections: draftSections, drafts, resume })
+      : null;
+  const showDraft =
+    live &&
+    draftSections.length > 0 &&
+    showContinueDrafting({
+      sections: draftSections,
+      drafts,
+      resume,
+      listStatus: status,
+    });
 
   return (
     <main className="px-6 py-12 font-ds-sans md:px-16">
@@ -211,15 +226,16 @@ function SkeletonPage({
                 )}
               </ol>
             )}
+            {showDraft && draftHref ? (
+              <Link href={draftHref} className="ds-btn-primary mt-8 inline-flex" data-continue-drafting>
+                {continueDraftingLabel({ resume, sections: draftSections, drafts, hasDraftFlag: Object.keys(drafts).length > 0 })}
+              </Link>
+            ) : null}
             {stage <= 1 || unfinished || !rows.length ? (
               <Link href={coachingHref} className="ds-btn-secondary mt-8 inline-flex">
                 {coachingLabel}
               </Link>
-            ) : (
-              <Link href={coachingHref} className="ds-btn-secondary mt-8 inline-flex">
-                Open chat with Pau
-              </Link>
-            )}
+            ) : null}
           </>
         )}
       </div>

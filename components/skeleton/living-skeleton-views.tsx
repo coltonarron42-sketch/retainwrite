@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
 import {
   compareIdeasDisplay,
   LABEL_EDIT,
@@ -38,7 +39,7 @@ export function CheckBadge() {
   );
 }
 
-export function AttentionLabel({ label = "needs attention" }: { label?: string }) {
+export function AttentionLabel({ label = NEEDS_ATTENTION }: { label?: string }) {
   return (
     <span
       className="mt-1.5 inline-flex items-center gap-1.5 font-sans text-[14px] font-medium text-[#FEC100]"
