@@ -159,7 +159,7 @@ export function FocusOpener({
   return (
     <div data-welcome-back data-focus-opener>
       <PauPauGroup bubbles={[line]}>
-        <div className="flex flex-wrap gap-2 pt-1">
+        <div className="pt-1 flex flex-wrap gap-2">
           <DsButton type="button" size="sm" variant="secondary" data-focus-progress onClick={onProgress}>
             See skeleton
           </DsButton>
