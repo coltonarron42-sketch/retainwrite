@@ -71,6 +71,15 @@ describe("hesitation spark", () => {
     expect(SPARK_OFFER).toBe("If you're stuck, I can ask a couple of questions that might spark something.");
     expect(SPARK_OFFER).not.toContain("?");
   });
+  it("intake offers once per question, with Yes / No thanks / Don't offer again, and never for background", () => {
+    const s = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
+    expect(s).toContain("if (sparksRef.current[key] || chatPrefs.sparkOff) return;");
+    expect(s).toContain('coachingPlan[qIndex].kind !== "background"');
+    const h = readFileSync("components/stages/stage1/hesitation.tsx", "utf8");
+    expect(h).toContain("No thanks");
+    expect(h).toContain("Don&apos;t offer again");
+    expect(s).not.toContain('setChatPref("sparkOff", true)');
+  });
   it("mic stops speech", () => {
     expect(readFileSync("components/stages/stage1/chat-composer.tsx", "utf8")).toContain("stopSpeech();");
   });
@@ -145,6 +154,7 @@ describe("QA retest fixes", () => {
   it("spark exchange never invents student bubbles", () => {
     const s = intake();
     expect(s).not.toMatch(/EchoBubble[\s\S]{0,200}"No thanks"/);
+    expect(readFileSync("components/stages/stage1/hesitation.tsx", "utf8")).not.toContain("EchoBubble");
   });
   it("edit mode re-asks aloud (fresh read-aloud key per edit)", () => {
     expect(intake()).not.toContain("edit:${editSeq}:${q.id}");
