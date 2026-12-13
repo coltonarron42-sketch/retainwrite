@@ -17,8 +17,8 @@ Rules:
 | `app/api/papers/[paperId]/assignment/confirm/route.ts` | bridge | KEPT-BRIDGE | Server save for confirmed assignment requirements with gate logic removed. |
 | `app/api/papers/[paperId]/assignment/followup/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/assignment/reply/route.ts` | C | REWRITTEN | Stubbed assignment reply route after confirm-reply gate removal. |
-| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route guarding papers.resume against lower-stage and loop-over-post-lock writes via resumeWriteAllowed. |
+| `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
+| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared-document keys, mirroring submitted saves, and keeping hotfix resume guards. |
 | `app/api/papers/[paperId]/coach/answer/route.ts` | A | KEPT | Coach Q&A route with updated import path. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
@@ -47,10 +47,10 @@ Rules:
 | `app/api/papers/route.ts` | A | PENDING |  |
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
-| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal at stage 2+ and building later-step props via laterStepFor. |
+| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal at stage 2+ and passing allSectionsDone into laterStepFor. |
 | `app/app/papers/[paperId]/page.tsx` | A | PENDING |  |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
-| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard with chat route links and continue-drafting button. |
+| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels via paperListLaterStatus. |
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
 | `components/billing/checkout-options.tsx` | A | KEPT | Checkout return link updated to /app/papers/[paperId]/chat. |
 | `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer and section-tools bar kept for chat bridge. |
@@ -63,11 +63,11 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting only FlowChecksStage for flow, formatting, or export steps and DraftingStage otherwise. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel; passes Pau grade seed and shows drafting when the loop ends. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with continue-drafting bridge link and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | KEPT | Living Skeleton overlay dock with updated neutral label import. |
-| `components/skeleton/skeleton-hand-edit.tsx` | A | PENDING |  |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock reading and writing the shared paper document across live and demo modes. |
+| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Continuous auto-saving Skeleton editor with Save button and discard confirm removed. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
@@ -76,8 +76,8 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | In-chat Flow checks, Formatting, and Export panel advancing only on explicit student replies with no mount auto-advance. |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell with early branches keeping later-step papers in chat without /app exits or stage-2 resume writes (debt remains). |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel with plain chat reply, Pau grade entry on ask, and fast provisional Export view. |
+| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber; stage-2 loop end continues in chat without /app push (debt remains). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
@@ -144,7 +144,7 @@ Rules:
 | `lib/coaching/thin.test.ts` | C test | PENDING |  |
 | `lib/coaching/thin.ts` | C | PENDING |  |
 | `lib/config.ts` | A | KEPT-BRIDGE | Core app constants plus neutral PAU_DISPLAY_NAME label. |
-| `lib/demo/store.ts` | A | KEPT-BRIDGE | Demo paper store plus neutral stage-row types and default rows. |
+| `lib/demo/store.ts` | A | KEPT-BRIDGE | Demo paper store plus scoped shared-document local persistence for reload recovery. |
 | `lib/drafting/anchors.test.ts` | C test | PENDING |  |
 | `lib/drafting/anchors.ts` | C | PENDING |  |
 | `lib/drafting/citation-coach-nudge.ts` | C | PENDING |  |
@@ -208,16 +208,16 @@ Rules:
 | `lib/papers/draft-resume.test.ts` | C test | PENDING |  |
 | `lib/papers/draft-resume.ts` | C | PENDING |  |
 | `lib/papers/draft-sections.ts` | A | KEPT | Draft section parser with updated neutral section-row import. |
-| `lib/papers/load.ts` | A | KEPT | Paper portal loader exposing flow_checks progress raw text alongside neutral stage-row and draft fields. |
+| `lib/papers/load.ts` | A | REWRITTEN | Portal reads canonical shared paper document; list loads flow progress for the real later step. |
 | `lib/papers/local-draft.ts` | A | PENDING |  |
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |
 | `lib/papers/persist.ts` | A | REWRITTEN | Client field persistence helper with deleted paste-block gate removed. |
-| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with laterStepFor, resumeScreenRank, and resumeWriteAllowed integrity guards. |
+| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with laterStepFor (including optional allSectionsDone), resumeScreenRank, and resumeWriteAllowed. |
 | `lib/papers/section-sentence-save.ts` | A | PENDING |  |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
-| `lib/papers/status.ts` | C | KEPT | Paper list status and continue-coaching link targeting /chat. |
+| `lib/papers/status.ts` | C | KEPT | My Papers later-step label from laterStepFor via paperListLaterStatus plus legacy paperListStatus. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |
@@ -267,7 +267,7 @@ Rules:
 | `lib/server/skeleton/ghost.ts` | A | PENDING |  |
 | `lib/session-events.ts` | A | PENDING |  |
 | `lib/skeleton/build.ts` | A | PENDING |  |
-| `lib/skeleton/live.ts` | A | PENDING |  |
+| `lib/skeleton/live.ts` | A | REWRITTEN | Skeleton live-event store bridged to the shared paper document store. |
 | `lib/skeleton/living-model.ts` | A | PENDING |  |
 | `lib/skeleton/living-nav.ts` | A | PENDING |  |
 | `lib/skeleton/pau-handoff-coach.ts` | C | PENDING |  |
@@ -385,13 +385,13 @@ Rules:
 | `tests/unit/label-qa84.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/label-stable.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/later-stage-exit.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/lead-offer-recap.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/lead-offer-recap.test.ts` | C test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/leads-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/length-not-sections.test.ts` | C test | PENDING |  |
 | `tests/unit/lesson-header.test.ts` | C test | PENDING |  |
 | `tests/unit/living-skeleton-sibling-trust.test.ts` | A test | PENDING |  |
 | `tests/unit/living-skeleton-storage.test.ts` | A test | PENDING |  |
-| `tests/unit/living-skeleton-ui.test.ts` | A test | PENDING |  |
+| `tests/unit/living-skeleton-ui.test.ts` | A test | REWRITTEN | Living Skeleton UI tests updated for continuous auto-save without a Save button. |
 | `tests/unit/loading-feedback.test.ts` | C test | PENDING |  |
 | `tests/unit/local-draft.test.ts` | A test | PENDING |  |
 | `tests/unit/lock-in-8979.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -402,7 +402,7 @@ Rules:
 | `tests/unit/narrow-reason.test.ts` | C test | PENDING |  |
 | `tests/unit/northstar-stage1.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/notsure-neutral.test.ts` | C test | PENDING |  |
-| `tests/unit/open-papers.test.ts` | C test | PENDING |  |
+| `tests/unit/open-papers.test.ts` | C test | PENDING | Updated assertion for end-of-loop chat continuation without /app push. |
 | `tests/unit/outline-voice.test.ts` | A test | PENDING |  |
 | `tests/unit/owner-dashboard.test.ts` | C test | PENDING |  |
 | `tests/unit/paper-a-readback-n132.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -450,10 +450,10 @@ Rules:
 | `tests/unit/pc38-qa94-95.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc38-stage1-intake.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-chunk3.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc39-qa-followup.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/pc39-qa-followup.test.ts` | A test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/pc39-qa110.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-qa112.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc39-qa114.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/pc39-qa114.test.ts` | C test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/pc39-research-loop.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-stage1-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -489,7 +489,7 @@ Rules:
 | `tests/unit/qa-1921.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-2008.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-2045.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-92a-minor.test.ts` | C test | PENDING |  |
+| `tests/unit/qa-92a-minor.test.ts` | C test | PENDING | Updated assertion for end-of-loop chat continuation without /app push. |
 | `tests/unit/qa-api-contracts.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-followups-0901.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-n130-fixes.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -539,7 +539,7 @@ Rules:
 | `tests/unit/signup-existing-account.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/single-reply.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/skeleton-fix.test.ts` | A test | PENDING |  |
-| `tests/unit/skeleton-hand-edit.test.ts` | A test | PENDING |  |
+| `tests/unit/skeleton-hand-edit.test.ts` | A test | REWRITTEN | Continuous auto-save assertions with zero Save buttons and zero discard confirm dialogs. |
 | `tests/unit/skeleton-pau-handoff.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/source-hints.test.ts` | A test | PENDING |  |
 | `tests/unit/source-tiers.test.ts` | C test | PENDING |  |
@@ -553,6 +553,6 @@ Rules:
 | `tests/unit/topic-phrase.test.ts` | C test | PENDING |  |
 | `tests/unit/transcript.test.ts` | C test | PENDING |  |
 | `tests/unit/unlimited-access.test.ts` | C test | PENDING |  |
-| `tests/unit/unsure-teach-ask.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/unsure-teach-ask.test.ts` | A test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/voice-spark.test.ts` | A test | PENDING |  |
 | `tests/unit/welcome-back-stage.test.ts` | C test | PENDING |  |

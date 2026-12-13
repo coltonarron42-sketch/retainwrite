@@ -91,6 +91,11 @@ import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { draftPointer } from "@/lib/papers/draft-resume";
 import { persistField } from "@/lib/papers/persist";
 import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
+import {
+  draftsRecordFromSharedDocument,
+  sentenceRecordsFromSharedDocument,
+} from "@/lib/papers/shared-document";
+import { seedSharedDocument, useSharedDocument } from "@/lib/papers/use-shared-document";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { flowProgressRawFromAutosavePayload, sentenceRecordsFromAutosavePayload } from "@/lib/skeleton/living-model";
@@ -359,6 +364,12 @@ export function CoachingLoop({
     }
     router.refresh();
   }
+  function enterDraftingInChat() {
+    // Show drafting right away, then refresh so the server rebuilds the
+    // drafting props (thesis, paragraphs) from the saved loop session.
+    onEnterLaterStep?.("drafting");
+    router.refresh();
+  }
   const [session, setSession] = useState<Session | null>(null);
   // Keep the latest session synchronously, so a lock-in click right after a
   // second Body note is saved doesn't close over the first-note snapshot.
@@ -379,6 +390,16 @@ export function CoachingLoop({
   const [liveSentenceRecords, setLiveSentenceRecords] = useState<Record<string, DraftSentenceRecord[]>>({});
   const [liveResumeScreen, setLiveResumeScreen] = useState<string | null>(null);
   const [liveFlowProgress, setLiveFlowProgress] = useState<string | null>(null);
+  // Silent shared-document subscription: Skeleton edits update live state without chat turns.
+  const sharedDocState = useSharedDocument(paperId, { demoMode: !persist, skipFetch: !persist });
+  const mergedLiveDrafts = useMemo(
+    () => ({ ...liveDrafts, ...draftsRecordFromSharedDocument(sharedDocState.document) }),
+    [liveDrafts, sharedDocState.document],
+  );
+  const mergedLiveSentenceRecords = useMemo(
+    () => ({ ...liveSentenceRecords, ...sentenceRecordsFromSharedDocument(sharedDocState.document) }),
+    [liveSentenceRecords, sharedDocState.document],
+  );
   const [paperWelcomeStage, setPaperWelcomeStage] = useState<PaperWelcomeStage>("ready");
   const [entryRoadmap, setEntryRoadmap] = useState(true);
   const [roadmapJobsPending, setRoadmapJobsPending] = useState(false);
@@ -446,6 +467,19 @@ export function CoachingLoop({
         : null,
   });
   const skeleton = { view: skeletonView, words: skelWords, direction: pctx?.decision?.answer ?? null };
+  useEffect(() => {
+    if (!sessionLoaded || !skelSections.length) return;
+    seedSharedDocument(paperId, {
+      demoMode: !persist,
+      sections: skelSections.map((item) => ({
+        id: item.key,
+        title: item.skeletonTitle || item.title,
+        status: item.status,
+        prose: mergedLiveDrafts[item.key] ?? "",
+        notes: item.lockedNotes?.length ? item.lockedNotes : keptIdeas(item.ideas),
+      })),
+    });
+  }, [sessionLoaded, paperId, persist, skelSections, mergedLiveDrafts]);
   // PC-30: The Skeleton (one per page, outside the chat) shows exactly this.
   usePublishSkeleton(
     paperId,
@@ -456,8 +490,8 @@ export function CoachingLoop({
           direction: skeleton.direction,
           sessionKeys: skelSections.map((item) => item.key),
           rows: paperSectionsFromLoop(skelSections),
-          drafts: liveDrafts,
-          sentenceRecords: liveSentenceRecords,
+          drafts: mergedLiveDrafts,
+          sentenceRecords: mergedLiveSentenceRecords,
           resumeScreen: liveResumeScreen,
           flowProgressRaw: liveFlowProgress,
           waiting: skelSections.length ? null : "The assignment didn't name sections yet.",
@@ -493,7 +527,6 @@ export function CoachingLoop({
   const [thinState, setThinState] = useState<{ text: string; turn: string } | null>(null);
   const [active, setActive] = useState(0);
   const [moving, setMoving] = useState(false);
-  const [openingPapers, setOpeningPapers] = useState(false);
   const [outlineSaving, setOutlineSaving] = useState(false);
   const unsentFor = (sectionKey: string | null | undefined): string => {
     const draftKey = stanceDraftKey(sectionKey);
@@ -1054,9 +1087,10 @@ export function CoachingLoop({
     }
     if (save.openPapers || targetRole === "outline") {
       const readyResume = save.resume ?? resumeObj;
+      // Stay in chat after last lock (no "Opening My Papers" banner or /app redirect).
       openMyPapers({
-        opening: () => setOpeningPapers(true),
-        push: () => router.push("/app"),
+        opening: () => {},
+        push: () => enterDraftingInChat(),
         beforePush:
           persist && readyResume
             ? async () => {
@@ -1638,7 +1672,7 @@ export function CoachingLoop({
         resume: { stage: 2, sectionKey: section.key, screen: "ready" },
       });
     }
-    router.push("/app");
+    enterDraftingInChat();
   }
 
   async function onNamedSections(text: string): Promise<{ ok: true } | { ok: false }> {
@@ -2082,11 +2116,6 @@ export function CoachingLoop({
         <SkeletonPauHandoffChat paperId={paperId} stage={stage} handoff={pauHandoff} />
       ) : (
         <>
-      {openingPapers ? (
-        <p className="mb-4 text-sm font-medium text-rw-ink" role="status" data-opening-papers>
-          Opening My Papers
-        </p>
-      ) : null}
       {moving ? (
         <p className="mb-4 text-sm font-medium text-rw-ink" role="status">
           Opening the next stage…
@@ -2305,7 +2334,22 @@ export function CoachingLoop({
                   stayInChatForLaterStep();
                   return;
                 }
-                router.push("/app");
+                const targetKey = section?.key ?? base.sections[active]?.key ?? null;
+                if (persist) {
+                  void (async () => {
+                    await syncChain.current;
+                    await persistField(paperId, {
+                      fieldKey: "loop_session",
+                      text: JSON.stringify(base),
+                      submitted: true,
+                      session: base,
+                      resume: { stage: 2, sectionKey: targetKey, screen: "ready" },
+                    });
+                    enterDraftingInChat();
+                  })();
+                } else {
+                  enterDraftingInChat();
+                }
                 return;
               }
               const next = {
