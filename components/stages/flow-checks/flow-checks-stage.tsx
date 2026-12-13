@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
+import { COMPOSER_DOCK_HEIGHT_VAR } from "@/lib/chat/composer-dock-metrics";
 import { isConversationalReply } from "@/lib/drafting/chat-reply";
 import { isGradeRequest } from "@/lib/drafting/grade-request";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
@@ -409,6 +410,19 @@ export function FlowChecksStage({
 
   const activeSession: SessionView | null =
     session ?? (laterStep === "export" ? provisionalExportSession(paperId) : null);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (document.querySelector("[data-composer-dock]")) return;
+    const root = document.documentElement;
+    const prev = root.style.getPropertyValue(COMPOSER_DOCK_HEIGHT_VAR);
+    root.style.setProperty(COMPOSER_DOCK_HEIGHT_VAR, "0px");
+    return () => {
+      if (document.querySelector("[data-composer-dock]")) return;
+      if (prev) root.style.setProperty(COMPOSER_DOCK_HEIGHT_VAR, prev);
+      else root.style.removeProperty(COMPOSER_DOCK_HEIGHT_VAR);
+    };
+  }, []);
 
   useEffect(() => {
     const hd = session?.formatting?.headingDetails;
