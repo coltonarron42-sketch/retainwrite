@@ -1,6 +1,6 @@
 import { resolvePaperWelcomeStage, type PaperWelcomeStage } from "@/lib/coach/welcome-back";
 
-export type LaterStep = Exclude<PaperWelcomeStage, "ready">;
+export type LaterStep = Exclude<PaperWelcomeStage, "ready" | "research">;
 
 export type ResumePointer = {
   stage: number;
@@ -73,8 +73,9 @@ export function laterStepFor(input: {
     flowProgressRaw: input.flowProgressRaw,
     hasDraft: hasDrafts,
     emptySection: input.emptySection,
+    allSectionsDone: input.allSectionsDone,
   });
-  if (resolved !== "ready") return resolved;
+  if (resolved !== "ready" && resolved !== "research") return resolved;
   return hasFlow ? "flow_checks" : "drafting";
 }
 

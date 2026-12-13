@@ -48,9 +48,9 @@ Rules:
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
 | `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal at stage 2+ and passing allSectionsDone into laterStepFor. |
-| `app/app/papers/[paperId]/page.tsx` | A | PENDING |  |
+| `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus. |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
-| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels via paperListLaterStatus. |
+| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels and action copy via paperLaterStep and paperListLaterStatus. |
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
 | `components/billing/checkout-options.tsx` | A | KEPT | Checkout return link updated to /app/papers/[paperId]/chat. |
 | `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer and section-tools bar kept for chat bridge. |
@@ -64,10 +64,10 @@ Rules:
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
 | `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel; passes Pau grade seed and shows drafting when the loop ends. |
-| `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with continue-drafting bridge link and inline section view. |
+| `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
 | `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock reading and writing the shared paper document across live and demo modes. |
-| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Continuous auto-saving Skeleton editor with Save button and discard confirm removed. |
+| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor normalizing edited sentences before prose round-trips. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
@@ -76,8 +76,8 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel with plain chat reply, Pau grade entry on ask, and fast provisional Export view. |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber; stage-2 loop end continues in chat without /app push (debt remains). |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel with widened Pau grade asks, flag Ask Pau box, plain chat replies, and fast provisional Export view. |
+| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber passing allSectionsDone into welcome and later-step resolvers (debt remains). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
@@ -105,7 +105,7 @@ Rules:
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
 | `lib/coach/effort.ts` | A | PENDING |  |
 | `lib/coach/pau-prompt.ts` | A | PENDING |  |
-| `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back stage copy pointing flow checks, formatting, and export to chat. |
+| `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back stage resolver handling reopened flow checks, allSectionsDone, and chat-first post-lock copy. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
 | `lib/coaching/citation-coaching.ts` | A | PENDING |  |
 | `lib/coaching/connectors.ts` | C | PENDING |  |
@@ -144,7 +144,7 @@ Rules:
 | `lib/coaching/thin.test.ts` | C test | PENDING |  |
 | `lib/coaching/thin.ts` | C | PENDING |  |
 | `lib/config.ts` | A | KEPT-BRIDGE | Core app constants plus neutral PAU_DISPLAY_NAME label. |
-| `lib/demo/store.ts` | A | KEPT-BRIDGE | Demo paper store plus scoped shared-document local persistence for reload recovery. |
+| `lib/demo/store.ts` | A | KEPT-BRIDGE | Demo paper store plus scoped shared-document write persistence with unused reader removed. |
 | `lib/drafting/anchors.test.ts` | C test | PENDING |  |
 | `lib/drafting/anchors.ts` | C | PENDING |  |
 | `lib/drafting/citation-coach-nudge.ts` | C | PENDING |  |
@@ -165,7 +165,7 @@ Rules:
 | `lib/drafting/locked-notes-preserve.ts` | C | KEPT | Note preservation helper with updated neutral section-row import. |
 | `lib/drafting/locked-plan.ts` | C | PENDING |  |
 | `lib/drafting/readback.ts` | C | PENDING |  |
-| `lib/drafting/resume-beat.ts` | bridge | KEPT-BRIDGE | Neutral drafting resume-beat, view-step, and continue-drafting helpers. |
+| `lib/drafting/resume-beat.ts` | bridge | KEPT-BRIDGE | Neutral drafting resume-beat, view-step, and later-step-aware continue-drafting helpers. |
 | `lib/drafting/section-flow-check.ts` | C | PENDING |  |
 | `lib/drafting/section-intents.ts` | C | KEPT | Section drafting intent helper with updated neutral section-row import. |
 | `lib/drafting/section-kind.ts` | C | PENDING |  |
@@ -208,16 +208,16 @@ Rules:
 | `lib/papers/draft-resume.test.ts` | C test | PENDING |  |
 | `lib/papers/draft-resume.ts` | C | PENDING |  |
 | `lib/papers/draft-sections.ts` | A | KEPT | Draft section parser with updated neutral section-row import. |
-| `lib/papers/load.ts` | A | REWRITTEN | Portal reads canonical shared paper document; list loads flow progress for the real later step. |
+| `lib/papers/load.ts` | A | REWRITTEN | Portal reads canonical shared paper document; list loads flow progress and all_sections_done for the real later step. |
 | `lib/papers/local-draft.ts` | A | PENDING |  |
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |
 | `lib/papers/persist.ts` | A | REWRITTEN | Client field persistence helper with deleted paste-block gate removed. |
-| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with laterStepFor (including optional allSectionsDone), resumeScreenRank, and resumeWriteAllowed. |
+| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers forwarding allSectionsDone from laterStepFor into resolvePaperWelcomeStage. |
 | `lib/papers/section-sentence-save.ts` | A | PENDING |  |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
-| `lib/papers/status.ts` | C | KEPT | My Papers later-step label from laterStepFor via paperListLaterStatus plus legacy paperListStatus. |
+| `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |

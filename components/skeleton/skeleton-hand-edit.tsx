@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { insertSectionSentence, replaceSectionSentence, sectionSentenceList } from "@/lib/flow-checks/fix";
+import { normalizeEditedSentence } from "@/lib/papers/shared-document";
 import { savedSectionText } from "@/lib/papers/student-paper";
 import {
   applySharedDocumentOps,
@@ -140,7 +141,7 @@ export function SkeletonHandEditPane({
       : sentences[editSlot + 1] ?? null;
 
   function commitDraft(rawValue: string, immediate = false) {
-    const text = rawValue.replace(/\s+/g, " ").trim();
+    const text = normalizeEditedSentence(rawValue);
     if (!text) return;
     if (text === lastCommittedRef.current && !immediate) return;
     const prior = priorProseRef.current;

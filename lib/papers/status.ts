@@ -1,4 +1,4 @@
-import { laterStepFor, type ResumePointer } from "@/lib/papers/resume";
+import { laterStepFor, type LaterStep, type ResumePointer } from "@/lib/papers/resume";
 
 /**
  * Eyebrow on Edit this section. A Ready paper keeps the Ready label.
@@ -14,13 +14,22 @@ export function editPageLabel(
 /** A plain status for My Papers. "Ready" is only set when the student finishes. */
 export function paperListStatus(
   paper: { current_stage: number; resume?: Pick<ResumePointer, "screen"> | null },
-  opts?: { hasDraft?: boolean; emptySection?: boolean },
+  opts?: { hasDraft?: boolean; emptySection?: boolean; allSectionsDone?: boolean },
 ): string {
   const screen = paper.resume?.screen ?? "";
   if (opts?.emptySection) return "Drafting";
   if (screen === "flow_checks") return "Flow checks";
   if (screen === "pau_grade") return "Pau's grade";
-  if (screen === "ready") return "Ready";
+  if (screen === "ready") {
+    if (opts?.allSectionsDone === true) return "Drafting";
+    if (opts?.allSectionsDone === false) {
+      if (opts?.hasDraft) return "Drafting";
+      if (paper.current_stage <= 1) return "Assignment";
+      if (paper.current_stage === 2) return "Research";
+      return "Drafting";
+    }
+    return "Ready";
+  }
   if (
     opts?.hasDraft ||
     screen === "drafting" ||
@@ -35,29 +44,50 @@ export function paperListStatus(
   return "Drafting";
 }
 
-/** My Papers status label that resolves post-lock steps from the flow_checks row. */
-export function paperListLaterStatus(paper: {
+type PaperStatusInput = {
   current_stage: number;
   resume?: Pick<ResumePointer, "screen"> | null;
   has_draft?: boolean;
+  hasDraft?: boolean;
   empty_titles?: string[];
+  emptySection?: boolean;
   flow_progress_raw?: string | null;
-}): string {
-  const hasDraft = Boolean(paper.has_draft);
-  const emptySection = Boolean(paper.empty_titles?.length);
-  const step = laterStepFor({
+  all_sections_done?: boolean;
+};
+
+const LATER_STEP_LABELS: Record<LaterStep, string> = {
+  drafting: "Drafting",
+  flow_checks: "Flow checks",
+  formatting: "Formatting",
+  export: "Export",
+  pau_grade: "Pau's grade",
+};
+
+/** Single later-step resolver shared by My Papers, PaperHome, and action buttons. */
+export function paperLaterStep(paper: PaperStatusInput): LaterStep | null {
+  const hasDraft = Boolean(paper.has_draft ?? paper.hasDraft);
+  const emptySection = Boolean(paper.emptySection ?? paper.empty_titles?.length);
+  return laterStepFor({
     currentStage: paper.current_stage,
     resumeScreen: paper.resume?.screen ?? null,
     flowProgressRaw: paper.flow_progress_raw ?? null,
     hasDrafts: hasDraft,
     emptySection,
+    allSectionsDone: paper.all_sections_done,
   });
-  if (step === "export") return "Export";
-  if (step === "formatting") return "Formatting";
-  if (step === "flow_checks") return "Flow checks";
-  if (step === "pau_grade") return "Pau's grade";
-  if (step === "drafting") return "Drafting";
-  return paperListStatus(paper, { hasDraft, emptySection });
+}
+
+/** My Papers status label that resolves post-lock steps from the flow_checks row. */
+export function paperListLaterStatus(paper: PaperStatusInput): string {
+  const hasDraft = Boolean(paper.has_draft ?? paper.hasDraft);
+  const emptySection = Boolean(paper.emptySection ?? paper.empty_titles?.length);
+  const step = paperLaterStep(paper);
+  if (step) return LATER_STEP_LABELS[step];
+  return paperListStatus(paper, {
+    hasDraft,
+    emptySection,
+    allSectionsDone: paper.all_sections_done,
+  });
 }
 
 export function fundingLabel(paper: { is_free_paper?: boolean; funded_by?: string | null }): string {

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { DemoPaperHome, PaperHome } from "@/components/papers/paper-home";
 import { requireUser } from "@/lib/auth/require-user";
 import { loadPaperPortal } from "@/lib/papers/load";
-import { paperListStatus } from "@/lib/papers/status";
+import { paperLaterStep, paperListLaterStatus } from "@/lib/papers/status";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 
@@ -40,15 +40,26 @@ export default async function PaperIndexPage({ params }: Props) {
       ideas: s.ideas,
     }));
 
+  const confirmed = portal.sections.filter((s) => s.status === "confirmed");
+  const allSectionsDone = portal.sections.length > 0 && confirmed.length === portal.sections.length;
+  const statusInput = {
+    current_stage: portal.paper.current_stage,
+    resume: portal.paper.resume,
+    hasDraft: Object.keys(portal.drafts).length > 0,
+    emptySection: emptyConfirmedTitles(portal.sections, portal.drafts).length > 0,
+    flow_progress_raw: portal.flowProgressRaw,
+    all_sections_done: allSectionsDone,
+  };
+  const laterStep = paperLaterStep(statusInput);
+  const status = paperListLaterStatus(statusInput);
+
   return (
     <PaperHome
       mode="live"
       paperId={paperId}
       title={portal.paper.title || "Untitled paper"}
-      status={paperListStatus(portal.paper, {
-        hasDraft: Object.keys(portal.drafts).length > 0,
-        emptySection: emptyConfirmedTitles(portal.sections, portal.drafts).length > 0,
-      })}
+      status={status}
+      laterStep={laterStep}
       stage={portal.paper.current_stage}
       rows={rows}
       drafts={portal.drafts}

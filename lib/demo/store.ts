@@ -1,6 +1,6 @@
 import { localUser, readScoped, writeScoped } from "@/lib/local/user-scope";
 import type { ResumePointer } from "@/lib/papers/resume";
-import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shared-document";
+import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 import type { StyleMetrics } from "@/lib/style/metrics";
 
 export type StageStatus =
@@ -170,21 +170,6 @@ export function addDemoPurchase(purchase: DemoPurchase) {
 
 function demoSharedDocKey(paperId: string): string {
   return `shared-doc:${paperId}`;
-}
-
-export function readDemoSharedDocument(paperId: string): SharedPaperDocument | null {
-  if (!canUseStorage()) return null;
-  const raw = readScoped(demoSharedDocKey(paperId));
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as { document?: unknown } | SharedPaperDocument;
-    if (parsed && typeof parsed === "object" && "document" in parsed && parsed.document) {
-      return parseSharedDocument(JSON.stringify(parsed.document));
-    }
-    return parseSharedDocument(raw);
-  } catch {
-    return null;
-  }
 }
 
 export function writeDemoSharedDocument(paperId: string, doc: SharedPaperDocument): void {

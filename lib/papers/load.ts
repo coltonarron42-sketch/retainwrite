@@ -25,7 +25,19 @@ export type ListedPaper = DemoPaper & {
   draft_sections: DraftSectionRow[];
   latest_grade_percent: number | null;
   flow_progress_raw: string | null;
+  all_sections_done: boolean;
 };
+
+function allLoopSectionsDone(session: unknown): boolean {
+  if (!session || typeof session !== "object") return false;
+  const sections = (session as { sections?: unknown }).sections;
+  if (!Array.isArray(sections) || sections.length === 0) return false;
+  return sections.every(
+    (item) =>
+      Boolean(item && typeof item === "object") &&
+      (item as { status?: unknown }).status === "confirmed",
+  );
+}
 
 export async function listAccountPapers(userId: string): Promise<ListedPaper[]> {
   const supabase = await createClient();
@@ -137,6 +149,7 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     draft_sections: draftSectionsFromSession(sessionByPaper.get(row.id) ?? null),
     latest_grade_percent: gradeByPaper.get(row.id) ?? null,
     flow_progress_raw: flowByPaper.get(row.id) ?? null,
+    all_sections_done: allLoopSectionsDone(sessionByPaper.get(row.id) ?? null),
   }));
 }
 

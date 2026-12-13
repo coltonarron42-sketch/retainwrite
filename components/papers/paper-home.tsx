@@ -14,7 +14,7 @@ import {
   continueDraftLabel as continueDraftingLabel,
   canShowContinueDraft as showContinueDrafting,
 } from "@/lib/drafting/resume-beat";
-import type { ResumePointer } from "@/lib/papers/resume";
+import type { LaterStep, ResumePointer } from "@/lib/papers/resume";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 type LiveProps = {
@@ -22,6 +22,7 @@ type LiveProps = {
   paperId: string;
   title: string;
   status: string;
+  laterStep?: LaterStep | null;
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
@@ -35,6 +36,7 @@ export function PaperHome(props: LiveProps) {
       paperId={props.paperId}
       title={props.title}
       status={props.status}
+      laterStep={props.laterStep ?? null}
       stage={props.stage}
       rows={props.rows}
       drafts={props.drafts}
@@ -80,6 +82,7 @@ function SkeletonPage({
   paperId,
   title,
   status,
+  laterStep = null,
   stage,
   rows,
   drafts,
@@ -90,6 +93,7 @@ function SkeletonPage({
   paperId: string;
   title: string;
   status: string;
+  laterStep?: LaterStep | null;
   stage: number;
   rows: PaperSection[];
   drafts: Record<string, string>;
@@ -228,7 +232,13 @@ function SkeletonPage({
             )}
             {showDraft && draftHref ? (
               <Link href={draftHref} className="ds-btn-primary mt-8 inline-flex" data-continue-drafting>
-                {continueDraftingLabel({ resume, sections: draftSections, drafts, hasDraftFlag: Object.keys(drafts).length > 0 })}
+                {continueDraftingLabel({
+                  resume,
+                  sections: draftSections,
+                  drafts,
+                  hasDraftFlag: Object.keys(drafts).length > 0,
+                  laterStep,
+                })}
               </Link>
             ) : null}
             {stage <= 1 || unfinished || !rows.length ? (
