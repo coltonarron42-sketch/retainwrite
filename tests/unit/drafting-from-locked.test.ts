@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  continueDraftTarget as continueDraftingHref,
+  canShowContinueDraft as showContinueDrafting,
+  pickDefaultSectionKey as defaultDraftSectionKey,
+  orderConfirmedSections as draftingSectionOrder,
+} from "@/lib/drafting/resume-beat";
 import { clientSafeDraftPayload, ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
-import { draftingSectionOrder } from "@/lib/flow-checks/paper-sentences";
 
 const sections = [
   { key: "intro", title: "Introduction", kind: "intro", status: "confirmed" as const, ideas: ["Thesis line."] },
@@ -10,10 +15,47 @@ const sections = [
   { key: "end", title: "Conclusion", kind: "conclusion", status: "confirmed" as const, ideas: ["Wrap it up."] },
 ];
 
+describe("A1 Continue drafting on My Papers", () => {
+  it("shows a return path for Ready or Drafting papers with locked sections", () => {
+    expect(
+      showContinueDrafting({
+        sections,
+        drafts: {},
+        listStatus: "Ready",
+      }),
+    ).toBe(true);
+    expect(
+      showContinueDrafting({
+        sections,
+        drafts: { body1: "A sentence." },
+        hasDraftFlag: true,
+        listStatus: "Drafting",
+      }),
+    ).toBe(true);
+    const href = continueDraftingHref("pid", {
+      sections,
+      drafts: { body1: "Done." },
+      resume: { stage: 2, sectionKey: "body2", screen: "drafting" },
+    });
+    expect(href).toBe("/app/papers/pid/chat?mode=coach&section=body2");
+    expect(
+      continueDraftingHref("pid", {
+        sections,
+        drafts: {},
+        resume: { stage: 5, sectionKey: "end" },
+      }),
+    ).toBe("/app/papers/pid/chat?mode=coach&section=body1");
+    const dash = readFileSync("components/app/dashboard.tsx", "utf8");
+    expect(dash).toContain("data-continue-drafting");
+  });
+});
+
 describe("A2 drafting order", () => {
   it("opens body first, intro after bodies, conclusion last", () => {
     const order = draftingSectionOrder(sections).map((s) => s.key);
     expect(order).toEqual(["body1", "body2", "intro", "end"]);
+    expect(defaultDraftSectionKey({ sections, drafts: {} })).toBe("body1");
+    expect(defaultDraftSectionKey({ sections, drafts: { body1: "x", body2: "y" } })).toBe("intro");
   });
 
   it("does not treat a single conclusion sentence as fully drafted", () => {

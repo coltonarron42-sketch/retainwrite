@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { continueDraftTarget as continueDraftingHref } from "@/lib/drafting/resume-beat";
 import { ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import { paperListStatus } from "@/lib/papers/status";
@@ -14,8 +15,19 @@ const sections = [
   { key: "end", title: "Conclusion", kind: "conclusion", status: "confirmed" as const, ideas: ["Only one locked."] },
 ];
 
+describe("QA #252 Start drafting opens first body", () => {
+  it("ignores a stale conclusion resume before drafting has started", () => {
+    const href = continueDraftingHref("pid", {
+      sections,
+      drafts: {},
+      resume: { stage: 5, sectionKey: "end" },
+    });
+    expect(href).toBe("/app/papers/pid/chat?mode=coach&section=body1");
+  });
+});
+
 describe("QA #249 Ready dashboard CTA", () => {
-  it("builds draft sections from loop session", () => {
+  it("builds draft sections from loop session for Start drafting", () => {
     const session = {
       sections: [
         { key: "body1", title: "Body", kind: "body", status: "confirmed", ideas: ["Idea"], lockedNotes: ["Idea"] },
@@ -24,6 +36,7 @@ describe("QA #249 Ready dashboard CTA", () => {
     expect(draftSectionsFromSession(session)).toHaveLength(1);
     expect(draftSectionsFromSession(session)[0]?.key).toBe("body1");
     const dash = readFileSync("components/app/dashboard.tsx", "utf8");
+    expect(dash).toContain("continueDraftingHref");
     expect(dash).toContain("draft_sections");
     expect(
       paperListStatus(
@@ -58,7 +71,7 @@ describe("QA #251 section tabs and progress", () => {
   it("links section tabs in focus mode", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toContain("data-draft-section-tab");
-    expect(stage).toContain("/chat?section=");
+    expect(stage).toContain("/chat?mode=coach&section=");
     expect(stage).toContain("aria-current");
   });
 });

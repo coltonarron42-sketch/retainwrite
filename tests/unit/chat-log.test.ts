@@ -20,11 +20,9 @@ import {
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
 import { RECAP_ASK } from "@/lib/coaching/sectionRecap";
+import { combineTranscript as mergeTranscript, formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { readFileSync } from "node:fs";
-
-const noteReadBack = (text: string) =>
-  `Your note: ${text} Are you comfortable moving forward with this?`;
 
 const PROMPT = "How did the New Deal expand federal power?";
 
@@ -127,6 +125,18 @@ describe("conversation log", () => {
     });
     expect(again.filter((entry) => entry.text === "idk")).toHaveLength(3);
     expect(again.filter((entry) => entry.text === aside)).toHaveLength(1);
+    const kept = mergeTranscript(
+      [{ k: "body", who: "you", text: "idk" }, { k: "body", who: "pau", text: teach }],
+      [
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "pau", text: teach },
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "you", text: "idk" },
+        { k: "body", who: "pau", text: teach },
+      ],
+    );
+    expect(kept.filter((line) => line.who === "you" && line.text === "idk")).toHaveLength(3);
+    expect(kept.filter((line) => line.text === teach)).toHaveLength(1);
   });
 
   it("offers a copyable, scrollable thread", () => {
@@ -434,7 +444,7 @@ describe("confirm Paste on the real Stage 2 screen", () => {
       { k: "intro", who: "pau", text: noteReadBack(note) },
     ]);
     expect(first).toContain('data-paste-section="intro"');
-    expect(first).toContain("data-paste-insert");
+    expect(first).not.toContain("Yes, lock it in");
     expect(first.slice(first.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
     const introOffer = sectionConfirmPaste("intro", note);
     expect(introOffer?.text).toBe(note);
@@ -452,7 +462,7 @@ describe("confirm Paste on the real Stage 2 screen", () => {
     ]);
     expect(second).toContain('data-paste-section="body"');
     expect(second).not.toContain('data-paste-section="intro"');
-    expect(second).toContain("data-paste-insert");
+    expect(second.indexOf("data-paste-insert")).toBeLessThan(second.indexOf("Yes, lock it in"));
     expect(second.slice(second.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
     expect(replyBoxAfterPaste(sectionConfirmPaste("body", other)!, "body")).toBe(other);
     expect(readFileSync("components/stages/loop/coaching-loop.tsx", "utf8")).toContain("replyBoxAfterPaste(offer, section?.key)");
@@ -542,7 +552,7 @@ describe("a live strong card is one log line", () => {
   it("keeps Back to your introduction after the resume line is written into the transcript", () => {
     const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
     expect(chat).toContain('line.startsWith("Back to ")');
-    expect(chat).toContain('onVoiceLineRef.current?.("pau", resumeShown)');
+    expect(chat).toContain('tell?.("pau", resumeShown)');
     const back = "Back to your introduction. Your call is below.";
     const strong = logicCardText({ tier: "strong", reason: "The sky is green doesn't prove the New Deal expanded federal power." })!;
     const moderate = logicCardText({ tier: "moderate", reason: "Claims about everyone are hard to back up." })!;
