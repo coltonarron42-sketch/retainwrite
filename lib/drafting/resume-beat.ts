@@ -1,7 +1,7 @@
 // Neutral drafting resume and section ordering helpers (no write-order locks).
 
 import { sectionKindOf } from "@/lib/drafting/section-kind";
-import type { ResumePointer } from "@/lib/papers/resume";
+import type { LaterStep, ResumePointer } from "@/lib/papers/resume";
 import {
   FLOW_CHECKS_TARGET,
   savedDraftProse,
@@ -170,8 +170,13 @@ export function continueDraftLabel(input: {
   sections: DraftSectionRow[];
   drafts: DraftMap;
   hasDraftFlag?: boolean;
+  laterStep?: LaterStep | null;
 }): string {
-  if (input.resume?.screen === FLOW_CHECKS_TARGET) return "Continue flow checks";
+  if (input.laterStep === "flow_checks") return "Continue flow checks";
+  if (input.laterStep === "formatting") return "Continue formatting";
+  if (input.laterStep === "export") return "Continue to export";
+  if (input.laterStep === "pau_grade") return "Continue to Pau's grade";
+  if (!input.laterStep && input.resume?.screen === FLOW_CHECKS_TARGET) return "Continue flow checks";
   const onDraftScreen = input.resume?.screen === "drafting";
   const active =
     Boolean(input.hasDraftFlag) ||
@@ -191,7 +196,9 @@ export function canShowContinueDraft(input: {
   return (
     input.listStatus === "Ready" ||
     input.listStatus === "Drafting" ||
-    input.listStatus === "Flow checks"
+    input.listStatus === "Flow checks" ||
+    input.listStatus === "Formatting" ||
+    input.listStatus === "Export"
   );
 }
 
