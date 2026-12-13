@@ -13,10 +13,12 @@ import { questionOf } from "@/lib/copy/sentences";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import type { FrameworkParagraph } from "@/lib/drafting/framework";
 import type { PortalSection } from "@/lib/papers/load";
+import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type LaterStageChatProps = {
+  laterStep?: LaterStep | null;
   promptType: "lesson" | "personal_experience" | "mixed";
   storyAngle: string;
   thesis: string;
@@ -41,6 +43,7 @@ type Props = {
   initialRawText?: string;
   storyAnswer?: string | null;
   later?: LaterStageChatProps | null;
+  laterStep?: LaterStep | null;
 };
 
 const EMPTY_FACTS: { key: string; status?: string | null; ideas?: string[] | null }[] = [];
@@ -57,6 +60,7 @@ export function PaperChatBridge({
   initialRawText = "",
   storyAnswer = null,
   later = null,
+  laterStep = null,
 }: Props) {
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(undefined);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
@@ -84,15 +88,32 @@ export function PaperChatBridge({
     );
   }
 
-  const isLaterStage = paper.current_stage >= 3;
-  const showCoach = !isLaterStage && (openCoach || paper.current_stage >= 2);
-  const activeStage = isLaterStage ? paper.current_stage : showCoach ? 2 : 1;
   const resumeScreen = paper.resume?.screen ?? null;
+  const effectiveLaterStep: LaterStep | null =
+    laterStep ??
+    later?.laterStep ??
+    laterStepFor({
+      currentStage: paper.current_stage,
+      resumeScreen,
+      hasDrafts: Boolean(
+        later?.savedDrafts &&
+          Object.values(later.savedDrafts).some((val) => Boolean(val?.trim())),
+      ),
+    });
+  const isLaterStage = Boolean(later) || paper.current_stage >= 3 || effectiveLaterStep !== null;
+  const effectivePaperStage = isLaterStage ? Math.max(paper.current_stage, 5) : paper.current_stage;
+  const showCoach = !isLaterStage && (openCoach || paper.current_stage >= 2);
+  const activeStage = isLaterStage ? effectivePaperStage : showCoach ? 2 : 1;
+  const flowByStep =
+    effectiveLaterStep === "flow_checks" ||
+    effectiveLaterStep === "formatting" ||
+    effectiveLaterStep === "export";
   const flowByScreen =
     resumeScreen === "flow_checks" ||
     resumeScreen === "formatting" ||
     resumeScreen === "export";
-  const showFlowChecks = isLaterStage && Boolean(later?.flowChecksOpen || flowChecksRevealed || flowByScreen);
+  const showFlowChecks =
+    isLaterStage && Boolean(later?.flowChecksOpen || flowChecksRevealed || flowByStep || flowByScreen);
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col">
@@ -136,7 +157,8 @@ export function PaperChatBridge({
           <CoachingLoop
             paperId={paperId}
             stage={2}
-            paperStage={paper.current_stage}
+            paperStage={effectivePaperStage}
+            laterStep={effectiveLaterStep}
             assignmentPrompt={paper.assignment_prompt}
             confirmedTopic={initialRequirements?.topic.value ?? null}
             confirmedPrompt={questionOf(initialRequirements?.promptQuestion.value) || null}
@@ -163,7 +185,7 @@ export function PaperChatBridge({
       <SkeletonDock
         paperId={paperId}
         stage={activeStage}
-        paperStage={paper.current_stage}
+        paperStage={effectivePaperStage}
         demoMode={demoMode}
         titlePage={needsTitlePage({
           formattingRules: initialRequirements?.formattingRules.value ?? null,

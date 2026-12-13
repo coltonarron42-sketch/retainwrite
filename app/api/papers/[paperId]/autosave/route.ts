@@ -5,7 +5,7 @@ import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
-import { resumeWriteAllowed } from "@/lib/papers/resume";
+import { resumeWriteAllowed, type ResumePointer } from "@/lib/papers/resume";
 import {
   isSentenceStorageFieldKey,
   sectionSentencesKey,
@@ -228,7 +228,16 @@ export async function POST(request: Request, ctx: Ctx) {
       )
       .then(({ error }) => ({ label: row.fieldKey, error })),
   );
-  if (body.resume && resumeWriteAllowed(body.resume.stage, auth.currentStage)) {
+  const storedResume = auth.resume as ResumePointer | null;
+  if (
+    body.resume &&
+    resumeWriteAllowed(
+      body.resume.stage,
+      auth.currentStage,
+      storedResume?.screen ?? null,
+      body.resume.screen ?? null,
+    )
+  ) {
     writes.push(
       auth.supabase
         .from("papers")

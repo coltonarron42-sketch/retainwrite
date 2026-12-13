@@ -6,6 +6,7 @@ import type { DemoPaper } from "@/lib/demo/store";
 import { defaultStageRows as initialStageProgress } from "@/lib/demo/store";
 import { createClient } from "@/lib/supabase/server";
 
+import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
@@ -240,6 +241,7 @@ export type PaperPortal = {
   storyAngle: string;
   thesis: string;
   pauGradeSeed: PauGradeSeed | null;
+  flowProgressRaw: string | null;
 };
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
@@ -291,8 +293,14 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
       .eq("user_id", userId),
   ]);
   let session: unknown = null;
+  let flowProgressRaw: string | null = null;
   for (const row of saves ?? []) {
     const key = String(row.field_key ?? "");
+    if (key === FLOW_CHECKS_PROGRESS_KEY) {
+      const raw = String(row.draft_text ?? "").trim();
+      flowProgressRaw = raw || null;
+      continue;
+    }
     if (key !== "loop_session") continue;
     try {
       session = row.draft_text ? JSON.parse(row.draft_text) : null;
@@ -318,5 +326,6 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
     storyAngle: loaded.storyAnswer ?? "",
     thesis,
     pauGradeSeed,
+    flowProgressRaw,
   };
 }

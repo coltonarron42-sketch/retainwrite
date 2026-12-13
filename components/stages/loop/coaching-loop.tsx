@@ -90,6 +90,7 @@ import { applyOutlineDrafts } from "@/lib/papers/outline";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { draftPointer } from "@/lib/papers/draft-resume";
 import { persistField } from "@/lib/papers/persist";
+import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { flowProgressRawFromAutosavePayload, sentenceRecordsFromAutosavePayload } from "@/lib/skeleton/living-model";
@@ -228,6 +229,10 @@ type Props = {
   stage: number;
   /** The paper's real stage (server). The URL stage never decides a gate. */
   paperStage?: number;
+  /** Real post-lock step when the paper already has later work. */
+  laterStep?: LaterStep | null;
+  /** Stay in chat for a later-step paper instead of leaving for /app. */
+  onEnterLaterStep?: (step: LaterStep) => void;
   assignmentPrompt: string | null;
   confirmedTopic?: string | null;
   confirmedPrompt?: string | null;
@@ -331,6 +336,8 @@ export function CoachingLoop({
   paperId,
   stage,
   paperStage,
+  laterStep = null,
+  onEnterLaterStep,
   assignmentPrompt,
   confirmedTopic = null,
   confirmedPrompt = null,
@@ -342,7 +349,16 @@ export function CoachingLoop({
   onNorthstar,
 }: Props) {
   const router = useRouter();
-  const pastStage2 = (paperStage ?? stage) > 2;
+  const [detectedLaterStep, setDetectedLaterStep] = useState<LaterStep | null>(null);
+  const effectiveLaterStep: LaterStep | null = laterStep ?? detectedLaterStep;
+  const pastStage2 = (paperStage ?? stage) > 2 || effectiveLaterStep !== null;
+  function stayInChatForLaterStep() {
+    if (effectiveLaterStep && onEnterLaterStep) {
+      onEnterLaterStep(effectiveLaterStep);
+      return;
+    }
+    router.refresh();
+  }
   const [session, setSession] = useState<Session | null>(null);
   // Keep the latest session synchronously, so a lock-in click right after a
   // second Body note is saved doesn't close over the first-note snapshot.
@@ -465,7 +481,7 @@ export function CoachingLoop({
       delete rest[key];
       unsentDrafts.current = rest;
       clearLocalDraft(paperId, key);
-      if (persist) void persistField(paperId, { fieldKey: key, text: "", submitted: false, resume: draftPointer({ stage: 2, sectionKey: sessionRef.current?.sections[active]?.key ?? null }) });
+      if (persist) void persistField(paperId, { fieldKey: key, text: "", submitted: false, resume: pastStage2 ? undefined : draftPointer({ stage: 2, sectionKey: sessionRef.current?.sections[active]?.key ?? null }) });
     }
     setIdea((cur) => (cur.trim() === sent.trim() ? "" : cur));
   };
@@ -489,7 +505,8 @@ export function CoachingLoop({
     text: idea,
     enabled: persist && stage === 2 && Boolean(session),
     localCopy: true,
-    resume: draftPointer({ stage: 2, sectionKey: session?.sections[active]?.key ?? null }),
+    allowPersist: () => !pastStage2,
+    resume: pastStage2 ? undefined : draftPointer({ stage: 2, sectionKey: session?.sections[active]?.key ?? null }),
   });
   // Moving to another section brings back that section's unsent note (if the box is empty).
   const activeKey = session?.sections[active]?.key ?? null;
@@ -575,12 +592,31 @@ export function CoachingLoop({
       setLiveSentenceRecords(recordsMap);
       setLiveResumeScreen(screen);
       setLiveFlowProgress(flowRaw);
+      const confirmedKeys = new Set(
+        (base?.sections ?? []).filter((item) => item.status === "confirmed").map((item) => item.key),
+      );
+      const hasDrafts = Object.entries(draftMap).some(
+        ([key, val]) => Boolean(val?.trim()) && (confirmedKeys.size === 0 || confirmedKeys.has(key)),
+      );
+      const emptySection =
+        Object.keys(draftMap).length > 0 && base?.sections
+          ? emptyConfirmedTitles(base.sections, draftMap).length > 0
+          : false;
+      setDetectedLaterStep(
+        laterStepFor({
+          currentStage: paperStage ?? stage,
+          resumeScreen: screen,
+          flowProgressRaw: flowRaw,
+          hasDrafts,
+          emptySection,
+        }),
+      );
       setPaperWelcomeStage(
         resolvePaperWelcomeStage({
           resumeScreen: screen,
           flowProgressRaw: flowRaw,
           hasDraft: Object.keys(draftMap).length > 0,
-          emptySection: base?.sections ? emptyConfirmedTitles(base.sections, draftMap).length > 0 : false,
+          emptySection,
         }),
       );
       setSessionLoaded(true);
@@ -832,6 +868,7 @@ export function CoachingLoop({
   // saves the session too, in order, so the server copy is never older.
   function syncSession(next: Session, sectionKey: string) {
     if (!persist || stage !== 2) return;
+    if (pastStage2) return;
     syncChain.current = syncChain.current.then(() =>
       persistField(paperId, {
         fieldKey: "stance:step",
@@ -928,7 +965,10 @@ export function CoachingLoop({
   }
 
   async function continueAfterLogic(choice: "pass" | "keep" | "continued", more: LoopLine[] = []) {
-    if (pastStage2) return;
+    if (pastStage2) {
+      stayInChatForLaterStep();
+      return;
+    }
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     let transcript = appendLines(base.transcript, more);
@@ -1546,6 +1586,10 @@ export function CoachingLoop({
   async function onRecapChoice(choice: "next" | "deeper" | "teach", more: LoopLine[] = []) {
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
+    if (pastStage2 && nextOpenSectionPos(base.sections, active) === null) {
+      stayInChatForLaterStep();
+      return;
+    }
     if (choice === "deeper" || choice === "teach") {
       const hadLesson = Boolean(section.concept) || Boolean(section.taught?.concept);
       const taught = recapTeachFor({
@@ -1580,7 +1624,10 @@ export function CoachingLoop({
     const done = { ...base, sections, transcript, events: [...base.events, "section_recap_next"] };
     commit(done);
     log("section_recap_next");
-    if (pastStage2) return;
+    if (pastStage2) {
+      stayInChatForLaterStep();
+      return;
+    }
     if (persist) {
       await syncChain.current;
       await persistField(paperId, {
@@ -2202,7 +2249,7 @@ export function CoachingLoop({
               delete rest[key];
               unsentDrafts.current = rest;
               clearLocalDraft(paperId, key);
-              if (persist) void persistField(paperId, { fieldKey: key, text: "", submitted: false, resume: draftPointer({ stage: 2, sectionKey: section?.key ?? null }) });
+              if (persist) void persistField(paperId, { fieldKey: key, text: "", submitted: false, resume: pastStage2 ? undefined : draftPointer({ stage: 2, sectionKey: section?.key ?? null }) });
             }
             setIdea(value);
           }}
@@ -2254,7 +2301,10 @@ export function CoachingLoop({
               const base = sessionRef.current ?? session;
               if (!base) return;
               if (index < 0) {
-                if (pastStage2) return;
+                if (pastStage2) {
+                  stayInChatForLaterStep();
+                  return;
+                }
                 router.push("/app");
                 return;
               }
