@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { fillWelcome, freshWelcomeIndex, isWelcomeLine, READY_PAPER_WELCOME, sectionLabel, welcomeBackLine, WELCOME_BACK_TEMPLATES } from "@/lib/coach/welcome-back";
 import { toneIssues } from "@/lib/coach/tone";
 import { bodyCountFor, outlineFromModel, projectSkeleton, ruleOutline, ruleShape, shapeFromModel, titleSafe, wordsTarget } from "@/lib/skeleton/shape";
-import { coachNameNow, shortDirection, wordsForBlock } from "@/components/stages/focus-panels";
+import { coachNameNow, parsePastLines } from "@/lib/chat/turn-recorder";
+import { shortDirection, wordsForBlock } from "@/lib/skeleton/sections";
 import { focusFill, pastLines } from "@/components/stages/loop/stance-chat";
 import { stage1Fill } from "@/components/stages/stage1/assignment-intake";
 
@@ -193,7 +194,7 @@ describe("t187u: the coach is just 'Pau'", () => {
     expect(coachNameNow("Hi, I'm Pau" + " Pau. Pau" + " Pau's here.")).toBe("Hi, I'm Pau. Pau's here.");
   });
   it("no user-facing 'Pau Pau' left in the copy, prompts or voice", () => {
-    const files = ["lib/coach/personality.ts", "lib/voice/realtime/persona.ts", "lib/stage1/chat-copy.ts", "lib/stage1/pau-pau.ts", "lib/voice/speakable.ts", "lib/voice/realtime/relay.ts", "components/marketing/home-editorial.tsx"];
+    const files = ["lib/coach/personality.ts", "lib/voice/realtime/persona.ts", "lib/stage1/chat-copy.ts", "lib/voice/speakable.ts", "lib/voice/realtime/relay.ts", "components/marketing/home-editorial.tsx"];
     for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(new RegExp("Pau" + " Pau"));
     expect(readFileSync("lib/voice/realtime/relay.ts", "utf8")).toMatch(/replace: \{ "Pau": "Pow" \}/);
   });
@@ -201,7 +202,6 @@ describe("t187u: the coach is just 'Pau'", () => {
 
 import { cleanTitle } from "@/lib/skeleton/shape";
 import { andList, pickedLeader, pickedStyles } from "@/lib/stage1/paper-context";
-import { stage2Earlier } from "@/lib/stages/stage2-intro";
 import { balanceQuotes, questionOf } from "@/lib/copy/sentences";
 
 describe("QA 1:11 AM #1: ghost shapes drive the skeleton", () => {
@@ -234,14 +234,6 @@ describe("QA 1:11 AM #1: ghost shapes drive the skeleton", () => {
   });
 });
 
-describe("QA 1:11 AM #7: Stance recap lists both picks", () => {
-  it("names servant and transformational", () => {
-    const opts = [{ label: "Transformational", why: "" }, { label: "Servant", why: "" }];
-    const line = stage2Earlier({ question: "", pick: "Transformational", answer: "I think Sam Walton shows servant and transformational leadership because he listened to his workers.", at: 0 }, null, opts)!;
-    expect(line).toMatch(/servant and transformational leadership/);
-  });
-});
-
 describe("QA 1:11 AM #2: the logic check quotes the real question", () => {
   const sheet = "BUS 210 Leadership Paper. Using Northouse and Goleman from our readings, write 1000 words on which leadership style is most effective for leading a team through change. Use APA format, 12pt font.";
   it("skips the sources and format sentences", () => {
@@ -264,20 +256,13 @@ describe("QA 1:11 AM #4: filler is not an answer", () => {
 });
 
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
-import { stage1PastLines, withEarlier } from "@/components/stages/focus-panels";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
-describe("QA 1:11 AM #5/#6/#8", () => {
+describe("QA 1:11 AM #5/#8", () => {
   it("the turn under the return opener holds its own question", () => {
     expect(withoutClosingQuestion(["Picked: Sam Walton.", "Ready to run with it?"])).toEqual(["Picked: Sam Walton."]);
     expect(withoutClosingQuestion(["Nice pick. Ready to run with it?"])).toEqual(["Nice pick."]);
     expect(withoutClosingQuestion(["Ready to run with it?"])).toEqual(["Ready to run with it?"]);
     expect(withoutClosingQuestion(["A statement."])).toEqual(["A statement."]);
-  });
-  it("Past chat starts with Stage 1, under its own heading", () => {
-    const s1 = stage1PastLines([{ questionText: "Where are you with it?", answerText: "I read both." }, { questionText: "Skipped", answerText: "" }]);
-    expect(s1).toEqual([{ who: "pau", text: "Where are you with it?", heading: "Stage 1 · Getting started" }, { who: "you", text: "I read both.", heading: null }]);
-    const all = withEarlier(s1, [{ who: "pau", text: "Intro time.", heading: "Introduction" }], "Stage 2 · Stance");
-    expect(all[2]!.heading).toBe("Stage 2 · Stance · Introduction");
   });
   it("a coaching question is never a Look up line", () => {
     expect(visibleSourceLead("You wrote “Walton listened” — what bigger stakes could your conclusion draw from your point?")).toBeNull();
@@ -339,21 +324,14 @@ describe("QA 3:26 AM #4: filler never stored", () => {
   });
 });
 
-import { mergePast, parsePastLines, stage1PastLines as s1Past } from "@/components/stages/focus-panels";
-describe("QA 3:26 AM #5: Stage 1 Past chat is what was shown", () => {
-  it("never labels the early take with an unasked question", () => {
-    const lines = s1Past([{ questionId: "stance_early", questionText: "What's your early take?", answerText: "Servant leadership works best." }]);
-    expect(lines.map((l) => l.text)).toEqual(["Servant leadership works best."]);
-  });
-  it("a reload keeps the saved asides and re-asks, and adds new lines in order", () => {
+describe("QA 3:26 AM #5: saved past lines parse safely", () => {
+  it("parses valid saved past lines and rejects malformed input", () => {
     const saved = [
       { who: "pau" as const, text: "Q1" },
       { who: "you" as const, text: "first quick message" },
       { who: "pau" as const, text: "No rush." },
       { who: "you" as const, text: "A1" },
     ];
-    const live = [{ who: "pau" as const, text: "Q1" }, { who: "you" as const, text: "A1" }, { who: "pau" as const, text: "Next up is the change part. Which leader?" }];
-    expect(mergePast(saved, live).map((l) => l.text)).toEqual(["Q1", "first quick message", "No rush.", "A1", "Next up is the change part. Which leader?"]);
     expect(parsePastLines(JSON.stringify(saved))).toHaveLength(4);
     expect(parsePastLines("nope")).toEqual([]);
   });

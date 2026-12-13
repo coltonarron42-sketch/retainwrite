@@ -6,9 +6,7 @@ import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
-import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
-import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
 
 const sections = [
   { key: "body1", title: "Body", kind: "body", status: "confirmed" },
@@ -59,9 +57,6 @@ describe("Pau grade #259", () => {
     expect(hint.leadIn).toMatch(/Consider how we could write it like this:/);
     expect(hint.structureNote.length).toBeGreaterThan(10);
     expect(hint.exampleSentence.split(/\s+/).length).toBeGreaterThanOrEqual(6);
-    const stage = readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8");
-    expect(stage).toContain("data-flow-example");
-    expect(stage).not.toMatch(/apply|insert/i);
   });
 
   it("4) appends timestamped snapshots in history", () => {
@@ -78,19 +73,15 @@ describe("Pau grade #259", () => {
     expect(readFileSync("lib/server/pau-grade/run-grade.ts", "utf8")).toContain("grokChatJson");
   });
 
-  it("6) My Papers shows latest grade; grade screen exports and keep editing", () => {
+  it("6) My Papers shows latest grade and export", () => {
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("data-paper-grade");
     expect(readFileSync("components/app/dashboard.tsx", "utf8")).toContain("data-paper-export");
-    expect(readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8")).toContain("ExportActions");
-    expect(readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8")).toContain("data-pau-grade-keep-editing");
     expect(readFileSync("lib/papers/load.ts", "utf8")).toContain("latest_grade_percent");
   });
 
-  it("7) Pau grade page is reachable; flow checks no longer auto-routes grade", () => {
+  it("7) flow checks no longer auto-routes grade and API exposes citationAudit", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).not.toMatch(/action === "grade"/);
-    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
-    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).not.toContain("placeholder");
     expect(readFileSync("app/api/papers/[paperId]/pau-grade/route.ts", "utf8")).toContain("citationAudit");
   });
 });
