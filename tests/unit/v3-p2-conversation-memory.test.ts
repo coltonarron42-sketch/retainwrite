@@ -15,7 +15,7 @@ import { INTAKE_PAST_KEY } from "@/lib/chat/past-chat";
 import { isWelcomeLine, welcomeBackLine } from "@/lib/coach/welcome-back";
 import { focusFill } from "@/components/stages/loop/stance-chat";
 import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
-import { SkeletonOverlay } from "@/components/skeleton/skeleton-dock";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = function () {};
@@ -484,21 +484,45 @@ describe("Optional ride-alongs (a), (b), and (d)", () => {
     expect(json.paras.join(" ")).toContain("citation flag");
   });
 
-  it("(d) SkeletonOverlay stays on the edited section after save even when sections refresh ids", async () => {
-    const initialSections = [{ id: "body-1", kicker: "Body 1", title: "Flexible Schedules", group: "body" as const, sectionKey: "body1", completed: true, preview: ["Flexible schedules cut turnover."], notes: ["Flexible schedules cut turnover."] }];
-    const refreshedSections = [{ ...initialSections[0]!, id: "body1" }];
-    const drafts = { body1: "Flexible schedules lowered departures. Managers tracked retention." };
+  it("(d) SkeletonWorkspacePanel keeps inline sentence edit intact when sections refresh", async () => {
+    const initialSections = [
+      {
+        id: "body1",
+        title: "Flexible Schedules",
+        role: "body" as const,
+        status: "confirmed" as const,
+        prose: "Flexible schedules lowered departures. Managers tracked retention.",
+        sentences: [
+          { id: "s1", text: "Flexible schedules lowered departures.", order: 0 },
+          { id: "s2", text: "Managers tracked retention.", order: 1 },
+        ],
+        notes: [],
+      },
+    ];
+    const refreshedSections = [
+      {
+        ...initialSections[0]!,
+        prose: "Flexible schedules sharply lowered departures. Managers tracked retention.",
+        sentences: [
+          { id: "s1", text: "Flexible schedules sharply lowered departures.", order: 0 },
+          { id: "s2", text: "Managers tracked retention.", order: 1 },
+        ],
+      },
+    ];
+    const syncStatus = { label: "All changes saved" as const, tone: "calm" as const };
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    await act(async () => { root!.render(createElement(SkeletonOverlay, { paperId: PAPER_ID, sections: initialSections, drafts, waiting: null, direction: null, interactive: () => true, canEdit: true, onOpen: () => {}, onClose: () => {}, onSaved: () => {}, returnFocus: () => null })); });
-    act(() => { document.querySelector<HTMLButtonElement>('[data-skeleton-block="body-1"]')!.click(); });
-    act(() => { document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!.click(); });
-    act(() => { document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click(); });
-    expect(document.querySelector("[data-skeleton-hand-edit]")).not.toBeNull();
+    await act(async () => {
+      root!.render(createElement(SkeletonWorkspacePanel, { mode: "desktop", paperId: PAPER_ID, sections: initialSections, syncStatus, onClose: () => {} }));
+    });
+    act(() => { document.querySelector<HTMLButtonElement>('[data-skeleton-section="body1"] [data-skeleton-sentence="0"]')!.click(); });
+    expect(document.querySelector("[data-skeleton-inline-input]")).not.toBeNull();
 
-    await act(async () => { root!.render(createElement(SkeletonOverlay, { paperId: PAPER_ID, sections: refreshedSections, drafts: { body1: "Flexible schedules sharply lowered departures. Managers tracked retention." }, waiting: null, direction: null, interactive: () => true, canEdit: true, onOpen: () => {}, onClose: () => {}, onSaved: () => {}, returnFocus: () => null })); });
-    expect(document.querySelector("[data-skeleton-hand-edit]")).not.toBeNull();
-    expect(document.querySelector("[data-skeleton-overlay]")?.getAttribute("data-skeleton-screen")).toBe("edit");
+    await act(async () => {
+      root!.render(createElement(SkeletonWorkspacePanel, { mode: "desktop", paperId: PAPER_ID, sections: refreshedSections, syncStatus, onClose: () => {} }));
+    });
+    expect(document.querySelector("[data-skeleton-inline-input]")).not.toBeNull();
+    expect(document.querySelector("[data-skeleton-panel]")).not.toBeNull();
   });
 });

@@ -459,20 +459,14 @@ describe("hotfix #401 bug 3: sentence-level inverse undo never duplicates or dro
 
     // Open Skeleton -> Body -> slot 2 -> Edit -> type trailing citation -> blur -> click Undo
     await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-skeleton-open]")!.click();
+      host!.querySelector<HTMLButtonElement>("[data-skeleton-floating-control]")!.click();
     });
     await flushUi();
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-block="body"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="2"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="2"]')!.click();
     });
 
-    const editBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const editBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       editBox.focus();
       setTextareaValue(editBox, "Sentence three tests fluoxetine. (Smith, 2020).");
@@ -499,16 +493,10 @@ describe("hotfix #401 bug 3: sentence-level inverse undo never duplicates or dro
 
     // Now test Add-mode insert + Undo via delete_sentence
     await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>(`[data-skeleton-add-sentence="${BODY_SENTENCES.length}"]`)!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-add-sentence="body"]')!.click();
     });
 
-    const addBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const addBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-add-input]")!;
     await act(async () => {
       addBox.focus();
       setTextareaValue(addBox, "Brand new inserted sentence.");

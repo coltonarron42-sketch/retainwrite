@@ -240,19 +240,13 @@ describe("shared document client sync, continuous auto-save, and silent Skeleton
     });
     await flush();
 
-    // Open Skeleton -> expand Intro -> tap sentence 0 -> open hand edit
+    // Open Skeleton -> tap Intro sentence 0 -> edit inline
     await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-skeleton-open]")!.click();
+      host!.querySelector<HTMLButtonElement>("[data-skeleton-floating-control]")!.click();
     });
     await flush();
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-block="intro"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="intro"] [data-skeleton-sentence="0"]')!.click();
     });
 
     // Zero Save buttons anywhere in Skeleton edit view
@@ -263,7 +257,7 @@ describe("shared document client sync, continuous auto-save, and silent Skeleton
     expect(saveButtons).toHaveLength(0);
 
     // Type an edit and blur -> auto-saves and updates chat subscriber silently!
-    const box = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const box = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       box.focus();
       setTextareaValue(box, "Revised intro sentence from Skeleton.");
@@ -283,9 +277,9 @@ describe("shared document client sync, continuous auto-save, and silent Skeleton
     expect(chatModelCalls).toEqual([]);
     expect(patchCalls.length).toBeGreaterThanOrEqual(1);
 
-    // Back / close never invokes confirm()
+    // Close never invokes confirm()
     await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
+      document.querySelector<HTMLButtonElement>("[data-skeleton-close], [data-skeleton-back-to-chat]")!.click();
     });
     expect(confirmSpy).not.toHaveBeenCalled();
     confirmSpy.mockRestore();

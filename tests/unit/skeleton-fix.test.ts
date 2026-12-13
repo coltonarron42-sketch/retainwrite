@@ -112,11 +112,6 @@ describe("QA (after #82) a: the top line is a synthesized summary", () => {
     expect(reasonClause("because I want to show the change")).toBeNull();
     expect(reasonClause("no reason given")).toBeNull();
   });
-  it("the dock shows the summary, never the raw Stage 1 answer", () => {
-    const dock = readFileSync("components/skeleton/skeleton-dock.tsx", "utf8");
-    expect(dock).toContain("direction={view?.summary ?? null}");
-    expect(dock).not.toContain("shortDirection(live?.direction)");
-  });
 });
 
 describe("QA (after #82) walk: titles match their paragraph", () => {

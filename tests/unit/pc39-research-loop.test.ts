@@ -140,8 +140,6 @@ describe("Pattern 2 skeleton rows", () => {
     expect(rows[1]?.needsAttention).toBe(true);
     expect(rows[1]?.completed).toBe(false);
     expect(NEEDS_ATTENTION).toMatch(/needs attention/i);
-    expect(read("components/skeleton/skeleton-dock.tsx")).toContain("s.completed");
-    expect(read("components/skeleton/skeleton-dock.tsx")).toContain("NEEDS_ATTENTION");
   });
 });
 

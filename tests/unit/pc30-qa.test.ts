@@ -2,12 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SkeletonOverlay } from "@/components/skeleton/skeleton-dock";
 import { FocusOpener } from "@/components/stages/stage1/welcome-back";
 import { isWelcomeLine, reviewWelcomeLine } from "@/lib/coach/welcome-back";
 import { pickPhrase } from "@/lib/stage1/paper-context";
 import { outlineGap } from "@/lib/stages/outline-map";
-import type { PaperSection } from "@/lib/skeleton/sections";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,90 +24,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = "";
-});
-
-const sections: PaperSection[] = [
-  { id: "intro", kicker: null, title: "Introduction", group: "intro", sectionKey: "intro", completed: true, preview: ["my hook"] },
-  { id: "body-1", kicker: null, title: "Body Paragraph 1", group: "body", sectionKey: "body", completed: false, preview: [] },
-];
-
-function overlay(onOpen = vi.fn(), onClose = vi.fn()) {
-  act(() => {
-    root.render(createElement(SkeletonOverlay, { sections, waiting: null, direction: null, interactive: () => true, onOpen, onClose, returnFocus: () => null }));
-  });
-  return { onOpen, onClose };
-}
-
-describe("PC-30 QA #2: the page behind the open Skeleton is out of reach", () => {
-  it("dialog is aria-modal, rendered outside the app root, and the app root is inert until it closes", () => {
-    overlay();
-    const dlg = document.querySelector<HTMLElement>("[data-skeleton-overlay]")!;
-    expect(dlg.getAttribute("role")).toBe("dialog");
-    expect(dlg.getAttribute("aria-modal")).toBe("true");
-    expect(app.contains(dlg)).toBe(false);
-    expect(app.inert).toBe(true);
-    expect(app.hasAttribute("data-skeleton-inert")).toBe(true);
-    act(() => root.render(null));
-    expect(app.inert).toBe(false);
-    expect(app.hasAttribute("data-skeleton-inert")).toBe(false);
-  });
-  it("leaves something that was already inert as it was", () => {
-    const other = document.createElement("div");
-    other.inert = true;
-    document.body.appendChild(other);
-    overlay();
-    act(() => root.render(null));
-    expect(other.inert).toBe(true);
-  });
-});
-
-describe("PC-30 QA #6: Space opens a focused section, same as Enter", () => {
-  for (const key of [" ", "Enter"]) {
-    it(`key ${JSON.stringify(key)} opens once`, () => {
-      const { onOpen } = overlay();
-      const btn = document.querySelector<HTMLButtonElement>('[data-skeleton-block="intro"]')!;
-      btn.focus();
-      act(() => {
-        btn.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-      });
-      expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onOpen.mock.calls[0]![0].id).toBe("intro");
-    });
-  }
-  it("a held key (repeat) doesn't open again", () => {
-    const { onOpen } = overlay();
-    const btn = document.querySelector<HTMLButtonElement>('[data-skeleton-block="intro"]')!;
-    act(() => {
-      btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat: true, bubbles: true, cancelable: true }));
-    });
-    expect(onOpen).not.toHaveBeenCalled();
-  });
-});
-
-describe("Pattern 2: unfinished rows are not clickable", () => {
-  it("an unfinished section shows needs attention and is not a button", () => {
-    overlay();
-    expect(document.querySelector('[data-skeleton-block="body-1"]')).toBeNull();
-    expect(document.querySelector('[data-skeleton-attention]')?.textContent).toMatch(/needs attention/i);
-    expect(document.querySelector('[data-skeleton-block="intro"]')).toBeTruthy();
-    expect(document.querySelector('[data-skeleton-check]')).toBeTruthy();
-  });
-});
-
-describe("PC-30 follow-up: Escape closes no matter where focus is", () => {
-  it("closes after clicking a non-interactive title (focus is not in the dialog)", () => {
-    const onClose = vi.fn();
-    act(() => {
-      root.render(createElement(SkeletonOverlay, { sections, waiting: null, direction: null, interactive: () => false, onOpen: vi.fn(), onClose, returnFocus: () => null }));
-    });
-    const title = document.querySelector<HTMLElement>("[data-skeleton-title]")!;
-    act(() => {
-      title.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      (document.activeElement as HTMLElement | null)?.blur?.();
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("PC-30 QA #1/#4: welcome-back on a finished (read-only) stage", () => {
