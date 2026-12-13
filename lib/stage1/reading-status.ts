@@ -4,7 +4,7 @@
  * Questions come after.") belongs only to reading the assignment; after a chat send it read as
  * internal wording, so a reply wait shows one short, friendly line and nothing else.
  */
-import { COACH_NAME } from "@/lib/stage1/pau-pau";
+import { PAU_DISPLAY_NAME as COACH_NAME } from "@/lib/config";
 
 /** Reading (or extracting) the assignment itself, the only wait that gets the reading footer. */
 export function isAssignmentRead(status: string): boolean {

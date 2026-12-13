@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { __resetSpeech, armSpeech, beginSpeakScope, currentTurn, noteInteraction, speechArmed, takeNew, textMark } from "@/lib/voice/speech";
 import { welcomeBackLine, WELCOME_BACK_LINES } from "@/lib/coach/welcome-back";
 import { setLocalUser } from "@/lib/local/user-scope";
-import { citationComfortQuestion } from "@/lib/stage1/comfort";
 
 const data = new Map<string, string>();
 const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k) };
@@ -57,14 +56,6 @@ describe("3:46 PM: exactly one welcome-back on a return", () => {
     const { line } = welcomeBackLine({ done: null, next: "the body" }, 0);
     expect(line).toMatch(/the body/);
     expect(line).not.toMatch(/\{|null|undefined/);
-  });
-});
-
-describe("citation comfort question names the style", () => {
-  it.each(["MLA 9", "APA 7", "Chicago", "ASA"])('%s is said by name', (style) => {
-    const q = citationComfortQuestion(style === "ASA" ? { citationStyle: { value: "other" }, citationStyleOther: "ASA" } : { citationStyle: { value: style } });
-    expect(q).toContain(`${style} citations`);
-    expect(q).not.toMatch(/other citations/);
   });
 });
 

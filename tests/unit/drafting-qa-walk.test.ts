@@ -1,11 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reloadDraftBox } from "@/lib/papers/draft-box";
-import { continueDraftingLabel, showContinueDrafting } from "@/lib/drafting/continue-draft";
-import { showConclusionClosingOffer } from "@/lib/drafting/closing-offer";
+import { continueDraftLabel as continueDraftingLabel, canShowContinueDraft as showContinueDrafting } from "@/lib/drafting/resume-beat";
 import { ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
-import { bodySectionOrientation } from "@/lib/drafting/section-orientation";
 
 const sections = [
   { key: "body1", title: "Body one", kind: "body", status: "confirmed" as const, ideas: ["Body locked idea."] },
@@ -30,29 +28,12 @@ describe("drafting QA #242 per-section isolation", () => {
     expect(reloadDraftBox({ sectionKey: "body1", notesPrefill: "Body locked idea.", rows })).toBe("Body-only sentence here.");
   });
 
-  it("does not count another section's sentences toward the conclusion closing offer", () => {
+  it("does not count another section's sentences toward conclusion intent coverage", () => {
     const structure = ghostDraftFromLocked(sections);
     const bodyOnly = "Body-only sentence here.";
     expect(sectionIntentsCovered(structure, "end", bodyOnly)).toBe(false);
-    expect(
-      showConclusionClosingOffer({
-        sectionKey: "end",
-        kind: "conclusion",
-        structure,
-        sectionText: bodyOnly,
-        suppressPrompts: false,
-      }),
-    ).toBe(false);
     const conclusionOnly = "First closing thought here. Second closing thought lands the point.";
-    expect(
-      showConclusionClosingOffer({
-        sectionKey: "end",
-        kind: "conclusion",
-        structure,
-        sectionText: conclusionOnly,
-        suppressPrompts: false,
-      }),
-    ).toBe(true);
+    expect(sectionIntentsCovered(structure, "end", conclusionOnly)).toBe(true);
   });
 
   it("keeps the focus-section composer on saved draft, not notes prefill", () => {
@@ -85,23 +66,5 @@ describe("drafting QA #245 review section wording", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toContain("readyForNextSectionLabel");
     expect(stage).toContain("whitespace-pre-wrap");
-  });
-});
-
-describe("drafting QA #243 orientation copy", () => {
-  it("does not show a raw Teach: label or splice the locked idea into coaching lines", () => {
-    const lines = bodySectionOrientation({
-      sectionTitle: "Body one",
-      sectionIndex: 0,
-      totalSections: 3,
-      lockedIdea: "Teenagers need more sleep because school starts too early every morning.",
-      suggestionCore: "Teenagers need more sleep",
-      tone: "full",
-    });
-    const joined = lines.join("\n");
-    expect(joined).not.toMatch(/Teach:/i);
-    expect(joined).not.toContain("Teenagers need more sleep because school starts too early");
-    expect(joined).toMatch(/your own words/i);
-    expect(joined).not.toMatch(/^Example \(Example of/m);
   });
 });

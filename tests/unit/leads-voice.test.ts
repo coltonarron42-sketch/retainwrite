@@ -27,21 +27,11 @@ describe("F: Pau introduces leads in her own voice, then links", () => {
 });
 
 import { exampleLeadWhy, practitionerSearchTerms } from "@/lib/stage1/leads";
-import { SUMMARY_OPENERS } from "@/lib/stage1/pau-pau";
 
 describe("QA 9:53 Stage 1 follow-ups", () => {
   const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-  it("voice skips link labels and lead cards and reads only her intro", () => {
-    const items = src.slice(src.indexOf("const threadSpeak: SpeakItem[] = ["), src.indexOf("].filter((i, idx, all)", src.indexOf("const threadSpeak")));
-    expect(items).not.toContain('{ key: "leads:intro", text: LEADS_INTRO }');
-    expect(items).not.toMatch(/leadLinks|link\.label|lead\.name|whyAssignment|Google Scholar|YouTube/);
-    // The intro is spoken before the question it rides with.
-    expect(items).not.toContain("leads:intro");
+  it("leads intro skips link labels and raw URLs", () => {
     expect(LEADS_INTRO).not.toMatch(/Scholar|YouTube|News stories|http/);
-  });
-  it("no 'Thanks, that helps.' opener after an upload (or anywhere in the read-back)", () => {
-    expect(SUMMARY_OPENERS).not.toContain("Thanks, that helps.");
-    for (const o of SUMMARY_OPENERS) expect(o).not.toMatch(/^Thanks/);
   });
   it("the practitioner lead has its own search, distinct from the base topic search", () => {
     const topic = "Did the printing press change European politics?";

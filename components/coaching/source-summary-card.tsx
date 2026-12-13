@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 import { DsButton } from "@/components/ui/ds-button";
-import { HOW_I_WILL_USE, LEAD_DROPPED, LISTEN_SUMMARY, SHOW_MORE_LEADS } from "@/lib/coaching/researchCopy";
+import {
+  USE_PLAN_LABEL as HOW_I_WILL_USE,
+  DROPPED_LEAD_MSG as LEAD_DROPPED,
+  LISTEN_BTN_LABEL as LISTEN_SUMMARY,
+  MORE_LEADS_BTN as SHOW_MORE_LEADS,
+} from "@/lib/chat/loop-steps";
 import { canPlaySummaryAudio, SUMMARY_AUDIO_PATH } from "@/lib/coaching/summaryAudio";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { studentUseOk } from "@/lib/coaching/sourceSummary";

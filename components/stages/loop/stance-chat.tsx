@@ -5,10 +5,10 @@ import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
 import { DsButton } from "@/components/ui/ds-button";
-import { SaveStatus } from "@/components/stages/save-status";
 import { ComposerDock, PauPauGroup, PickedChip, ScrollToNewest, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import { FocusBar, PastChatPanel, withEarlier, type PastLine, type SkeletonWords } from "@/components/stages/focus-panels";
+import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel, type SkeletonWords } from "@/components/chat/history-drawer";
+import { prependEarlierLines as withEarlier, type PastLine } from "@/lib/chat/past-chat";
 import { openSkeleton } from "@/lib/skeleton/live";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
@@ -17,11 +17,27 @@ import { asHeading } from "@/lib/copy/topic-phrase";
 import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import { LeadBatchView } from "@/components/coaching/lead-batch";
-import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
 import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
-import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, noteReadBack, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
+import {
+  formatMoveForwardAsk as confirmMovingForwardPrompt,
+  formatNoteReadBack as noteReadBack,
+  ASK_LEADS_BTN as REQUEST_LEADS,
+  MORE_LEADS_BTN as SHOW_MORE_LEADS,
+  formatStepCounter as sectionStepLabel,
+  formatSectionTeach as sectionTeachLine,
+  readStoredSectionJob as storedSectionJob,
+  formatDiscussionReply as discussionLine,
+  isBriefYes as isPlainYes,
+  isSpokenAffirmation as isSpokenYes,
+  isSwapDecline as isSwapNo,
+  isSwapAccept as isSwapYes,
+  extractReplacementClause as replacementText,
+  hasSubstantiveNote as substantiveNote,
+  SWAP_PROMPT as SWAP_ASK,
+  type LoopLine,
+  type LoopTurnMode as StanceTurnKind,
+} from "@/lib/chat/loop-steps";
 import { sectionPlace } from "@/lib/stage1/assignment-sections";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
@@ -48,7 +64,6 @@ import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } from "@/lib/coaching/memoryTriggers";
 import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, teachRequest, type TeachCard } from "@/lib/coaching/teach";
-import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
@@ -449,7 +464,9 @@ export function StanceChat(props: Props) {
   const [checking, setChecking] = useState(false);
   // The box as it is right now (updated every render), so a reply that lands later never clobbers new typing.
   const ideaRef = useRef(idea);
-  ideaRef.current = idea;
+  useEffect(() => {
+    ideaRef.current = idea;
+  });
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   /** QA 6:44 PM: what they just sent, on screen the moment it's sent (until it's in the stored turns). */
   const [echo, setEcho] = useState<string | null>(null);
@@ -526,6 +543,44 @@ export function StanceChat(props: Props) {
     rt.sayTurn(screenRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- per turn
   }, [rtTurnKey, rt.on]);
+  const resumeShown = (() => {
+    if (!section) return undefined;
+    const note0 = [...transcript].reverse().filter((l) => l.who === "you" && l.k === section.key)[0]?.text;
+    const place0 = sectionPlace(active, sections.length);
+    const purp0 = sectionTeachLine(section.title, place0);
+    let firstPurp = -1;
+    for (let pos = 0; pos < sections.length; pos++) {
+      if (sectionPurpose(sections[pos]!.title) === purp0) {
+        firstPurp = pos;
+        break;
+      }
+    }
+    const purpOnce0 = firstPurp === active ? purp0 : undefined;
+    const tp0 = stanceTurnParas(kind, { section, card, mirrorAsk: props.mirrorAsk, activeTrigger: props.activeTrigger, seed: paperId, index: active, count: sections.length, lastNote: note0, purpose: purpOnce0 });
+    const aside0 = Boolean(props.aside && props.aside.k === section.key && props.aside.at === transcript.length);
+    const free0 = kind === "probe" || kind === "teach_card" || kind === "mirror";
+    const endQ0 = lastLineAsks(transcript, section.key);
+    const p0 = aside0 && free0 ? (endQ0 ? [] : [asideFollowUp(props.aside?.intent, section.title)]) : tp0;
+    const said0 = alreadyAnswered(transcript, section.key, p0.join(" "));
+    const ps0 = said0 ? (endQ0 ? [] : sectionResume(transcript, section.key, section.title, free0)) : p0;
+    const r0 = section.logic?.result;
+    const onCard0 = r0?.tier === "strong" || r0?.tier === "moderate";
+    const rc0 = onCard0 && !ps0.some((line) => line.startsWith("Back to "))
+      ? sectionResume(transcript, section.key, section.title, false)
+      : [];
+    const lines0 = [...ps0, ...rc0];
+    const dropRed0 = (line: string) => r0?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
+    return lines0.filter((line) => !dropRed0(line)).filter((line) => line.startsWith("Back to "))[0];
+  })();
+  const tell = props.onVoiceLine;
+  useEffect(() => {
+    if (!section || !resumeShown) return;
+    const mark = `${section.key}:${resumeShown}`;
+    if (savedResume.current !== mark) {
+      savedResume.current = mark;
+      tell?.("pau", resumeShown);
+    }
+  }, [resumeShown, section, tell]);
   if (!section) return null;
   const lastNote = [...transcript].reverse().find((l) => l.who === "you" && l.k === section.key)?.text;
   const place = sectionPlace(active, sections.length);
@@ -569,15 +624,6 @@ export function StanceChat(props: Props) {
   // A reload then keeps it with the cards instead of dropping it.
   const dropRedConfirm = (line: string) => r?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
   const spokenLines = turnLines.filter((line) => !dropRedConfirm(line));
-  const resumeShown = spokenLines.find((line) => line.startsWith("Back to "));
-  if (resumeShown) {
-    const mark = `${section.key}:${resumeShown}`;
-    if (savedResume.current !== mark) {
-      savedResume.current = mark;
-      const tell = props.onVoiceLine;
-      queueMicrotask(() => tell?.("pau", resumeShown));
-    }
-  }
 
   async function send() {
     const text = idea.trim();
@@ -843,7 +889,7 @@ export function StanceChat(props: Props) {
   const introControls = (
     <div key="intro-controls" className="space-y-3">
           <p className="text-[13px] leading-[1.6] text-ds-muted">
-            <a href={`/app/papers/${paperId}/stage/1`} className={dsLink}>
+            <a href={`/app/papers/${paperId}`} className={dsLink}>
               Edit assignment
             </a>
           </p>
@@ -1031,7 +1077,7 @@ export function StanceChat(props: Props) {
                 Go deeper
               </DsButton>
               <DsButton type="button" size="sm" variant="secondary" data-recap-ready onClick={() => h.recapChoice?.("next", [])}>
-                I'm ready
+                {"I'm ready"}
               </DsButton>
             </Choices>
           ) : null}
@@ -1159,16 +1205,7 @@ export function StanceChat(props: Props) {
             <>
               {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r && !asideHere ? (
                 <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined} data-logic-settled="">
-                  <LogicCheckpoint
-                    phase={r.tier === "strong" ? "strong" : "moderate"}
-                    reason={r.reason}
-                    claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
-                    assignmentQuote={r.citedTerm?.quote}
-                    questions={r.alternativeAngles.map((a) => a.question)}
-                    settled
-                    onContinue={() => undefined}
-                    onChoice={() => undefined}
-                  />
+                  <p className="rounded-[8px] border border-ds-border bg-ds-page px-4 py-3 text-[15px] text-ds-ink">{r.reason}</p>
                 </div>
               ) : null}
               {section.mode !== "memory" ? (
@@ -1191,12 +1228,12 @@ export function StanceChat(props: Props) {
                   })()}
                 </dl>
               ) : null}
-              <Choices label="Lock it in">
-                {(() => {
-                  const note = [...(section.ideas ?? [])].reverse().find((item) => item.trim());
-                  const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
-                  if (!offer || !props.onPasteOffer) return null;
-                  return (
+              {(() => {
+                const note = [...(section.ideas ?? [])].reverse().filter((item) => item.trim())[0];
+                const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
+                if (!offer || !props.onPasteOffer) return null;
+                return (
+                  <Choices label="Use note">
                     <DsButton
                       type="button"
                       size="sm"
@@ -1207,17 +1244,9 @@ export function StanceChat(props: Props) {
                     >
                       Paste into this section
                     </DsButton>
-                  );
-                })()}
-                <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
-                  {CONFIRM_LOCK}
-                </DsButton>
-                {h.notYet ? (
-                  <DsButton type="button" size="sm" variant="secondary" onClick={() => h.notYet!([pau(paras[0] ?? ""), pick(CONFIRM_NOT_YET)])}>
-                    {CONFIRM_NOT_YET}
-                  </DsButton>
-                ) : null}
-              </Choices>
+                  </Choices>
+                );
+              })()}
             </>
           ) : null}
 
@@ -1234,28 +1263,7 @@ export function StanceChat(props: Props) {
 
           {kind === "logic_result" && r && !asideHere ? (
             <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined}>
-              <LogicCheckpoint
-                phase={r.tier}
-                reason={r.reason}
-                claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
-                assignmentQuote={r.citedTerm?.quote}
-                questions={r.alternativeAngles.map((a) => a.question)}
-                onContinue={() => h.logicResult("pass", [pau(logicPassText(paperId, active)), pick(LOGIC_CONTINUE)])}
-                onChoice={(choice) => {
-                  const label =
-                    choice === "keep" ? "Keep my angle"
-                    : choice === "adjust" ? "Adjust it"
-                    : choice === "new_angle" ? "Pick a new angle"
-                    : choice === "revise" ? "Revise my claim"
-                    : choice === "reframe" ? "Reframe it"
-                    : choice === "continued" ? LOGIC_CONTINUE
-                    : "Continue";
-                  h.logicResult(
-                    choice === "yes" || choice === "tweak" ? "pass" : choice,
-                    choice === "continued" ? [pick(LOGIC_CONTINUE)] : [pau(paras.join(" ")), pick(label)],
-                  );
-                }}
-              />
+              <p className="rounded-[8px] border border-ds-border bg-ds-page px-4 py-3 text-[15px] text-ds-ink">{r.reason}</p>
             </div>
           ) : null}
           {backOnCard.map((line) => (
@@ -1332,7 +1340,6 @@ export function StanceChat(props: Props) {
           onSend={() => void send()}
           realtimeSlot={rtMode ? <RealtimeControls call={rt} /> : undefined}
         />
-        <SaveStatus status={props.noteStatus} />
       </ComposerDock>
     </div>
   );

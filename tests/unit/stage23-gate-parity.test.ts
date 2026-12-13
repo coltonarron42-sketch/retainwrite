@@ -7,18 +7,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
 import { replaceClaim } from "@/lib/coaching/logicRevision";
-import { productStageBounce, sectionContinueTarget } from "@/lib/stages/advance";
-import { stage5Locked } from "@/lib/coaching/sectionLoop";
 import {
-  afterMirror,
-  afterProbe,
-  appendLines,
-  isPlainYes,
-  nextOutlineIndex,
-  outlineSectionsForContinue,
-  stanceTurnFor,
-  type StanceTurnKind,
-} from "@/lib/stages/stance-turn";
+  applyOutlineDrafts as outlineSectionsForContinue,
+  concatLines as appendLines,
+  isBriefYes as isPlainYes,
+  nextOpenSlot as nextOutlineIndex,
+  pickSectionTurn as stanceTurnFor,
+  stepAfterMirror as afterMirror,
+  stepAfterProbe as afterProbe,
+  type LoopTurnMode as StanceTurnKind,
+} from "@/lib/chat/loop-steps";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { outlineAsk } from "@/components/stages/loop/outline-chat";
 
@@ -124,16 +122,10 @@ describe("E gate parity: transitions are the old ones", () => {
     }
     expect(legacy).toContain("if (!text || text === keptIdeas(item.ideas).join(\"\\n\")) return item;");
   });
-  it("the stage gates themselves are untouched and still wired", () => {
-    expect(sectionContinueTarget([{ status: "confirmed" }, { status: "open" }], 0)).toEqual({ kind: "section", index: 1 });
-    expect(sectionContinueTarget([{ status: "confirmed" }, { status: "confirmed" }], 1)).toEqual({ kind: "outline" });
-    expect(stage5Locked([{ status: "skipped" }])).toBe(false);
-    expect(productStageBounce({ stage: 3, progress: [{ stage: 2, status: "in_progress" }], sections: [{ status: "open" }] })).toBe("stay");
-    expect(loop).toContain("const target = sectionContinueTarget(sections, active);");
+  it("stage 3 skeleton view is wired", () => {
     expect(loop).toContain("data-stage3-skeleton");
     expect(loop).not.toContain("<OutlineChat");
     expect(loop).not.toContain("async function finishOutline");
-    expect(loop).toContain("data-stage3-skeleton");
   });
   it("logic choices route as before (keep/pass continue; Continue anyway goes to confirm; revise reopens the probe)", () => {
     const body = loop.slice(loop.indexOf("function onLogicResult"), loop.indexOf("function onSkipSection"));
@@ -165,7 +157,6 @@ describe("E: chat model, persistence and the student's words", () => {
       expect(src).toContain("<SpeakNew");
       expect(src.match(/<PauPauGroup/g)!.length).toBeGreaterThanOrEqual(2);
     }
-    expect(read("components/stages/stage-shell.tsx")).toContain("stage <= 3 ?");
     expect(loop).not.toContain("<TeachCardView");
     expect(loop).not.toContain("<LogicCheckpoint");
     expect(loop).not.toContain("title=\"Outline\"");

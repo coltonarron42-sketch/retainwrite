@@ -9,6 +9,31 @@ import { needsTitlePage } from "@/lib/skeleton/sections";
 
 export type StudentSection = { title: string; text: string; key?: string };
 
+export interface DraftSectionRow {
+  key: string;
+  title: string;
+  kind: string;
+  ideas?: string[] | null;
+  lockedNotes?: null | string[];
+  status?: string | null;
+}
+
+export const FLOW_CHECKS_TARGET = "flow_checks";
+
+/** Saved prose for a section key from the autosave map. */
+export function savedDraftProse(
+  draftMap: Record<string, string | null | undefined>,
+  key: string,
+): string {
+  return Object.hasOwn(draftMap, key) ? savedSectionText(draftMap[key]) : "";
+}
+
+/** Idea lines carried into drafting for a section row. */
+export function sectionIdeaLines(row: DraftSectionRow): string[] {
+  const locked = (row.lockedNotes ?? []).map((entry) => entry.trim()).filter(Boolean);
+  return locked.length > 0 ? locked : confirmedNotes(row.ideas);
+}
+
 /** Plain text for clipboard export: section bodies then references. */
 export function studentPlainTextExport(paper: StudentPaper): string {
   const lines: string[] = [];

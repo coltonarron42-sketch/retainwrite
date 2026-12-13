@@ -6,9 +6,7 @@ import { isQuip, STAGE2_QUIPS } from "@/lib/coach/quips";
 import { LESSON_PROBE_OPENER, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 
 import { toneIssues } from "@/lib/coach/tone";
-import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
 import { exampleLeadBatch } from "@/lib/coaching/exampleLeads";
-import { pauPauSummaryBubbles, SUMMARY_OPENERS } from "@/lib/stage1/pau-pau";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const sentences = (t: string) => t.match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
@@ -94,21 +92,7 @@ describe("QA 4:42 #2: no stock line repeats verbatim within a paper", () => {
   });
 });
 
-describe("QA 4:42 #2: the read-back has exactly one quip", () => {
-  const req = emptyRequirements();
-  req.course = extractedField("ENG 10", 0.9, "ENG 10");
-  req.topic = extractedField("school start times", 0.9, "school start times");
-  it("for every opener, the read-back carries at most one quip", () => {
-    for (let i = 0; i < SUMMARY_OPENERS.length; i++) {
-      const out = pauPauSummaryBubbles(req, { seed: i }).flatMap(sentences);
-      expect(out.filter(isQuip).length, SUMMARY_OPENERS[i]).toBeLessThanOrEqual(1);
-    }
-  });
-  it("retired stock lines never appear in the read-back (QA 9:37 AM)", () => {
-    const out = pauPauSummaryBubbles(req, { seed: 0 }).join(" ");
-    expect(out).not.toContain("Let's get into it.");
-    expect(out).not.toContain("This is totally doable.");
-  });
+describe("QA 4:42 #2: retired stage 2 quips", () => {
   it("'Future-self approved.' is gone", () => {
     expect(STAGE2_QUIPS as readonly string[]).not.toContain("Future-self approved.");
   });

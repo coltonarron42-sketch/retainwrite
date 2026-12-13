@@ -2,8 +2,10 @@
 // stay on the paper. Paste only inserts words the student spoke and confirmed.
 
 import { LOGIC_ALERT_LABEL, LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
-import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
-import { isPlainYes } from "@/lib/stages/stance-turn";
+import {
+  isBriefYes as isQuickConfirm,
+  isBriefYes as isPlainYes,
+} from "@/lib/chat/loop-steps";
 
 export type ChatWho = "pau" | "you";
 

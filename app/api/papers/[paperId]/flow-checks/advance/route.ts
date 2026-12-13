@@ -23,7 +23,10 @@ import {
 import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
-import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/drafting/write-order";
+import {
+  FLOW_CHECKS_TARGET as FLOW_CHECKS_SCREEN,
+  savedDraftProse as studentDraftText,
+} from "@/lib/papers/student-paper";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
@@ -35,8 +38,6 @@ import {
   resolveExistingSectionStoreRaw,
   syncSectionDraftSentences,
 } from "@/lib/server/papers/draft-sentences-store";
-import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
-import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { formattingChoicesReplay } from "@/lib/flow-checks/formatting";
 import { sourceTextCacheKey } from "@/lib/flow-checks/source-text";
@@ -227,25 +228,8 @@ export async function POST(request: Request, ctx: Ctx) {
       const replacement = body.text?.trim();
       if (!replacement) return NextResponse.json({ error: "Missing text" }, { status: 400 });
       const fieldKey = sectionContentKey(flag.sectionKey);
-      const coachingBlocklist = await loadCoachingPasteBlocklist(paperId, user.id);
-      const replacementGuard = validateSectionDraftAutosave({
-        fieldKey,
-        text: replacement,
-        blocklist: coachingBlocklist,
-      });
-      if (!replacementGuard.ok) {
-        return NextResponse.json({ error: replacementGuard.error }, { status: 400 });
-      }
       const sectionText = studentDraftText(drafts, flag.sectionKey);
       const updated = replaceSectionSentence(sectionText, flag.sentenceIndex, replacement);
-      const updatedGuard = validateSectionDraftAutosave({
-        fieldKey,
-        text: updated,
-        blocklist: coachingBlocklist,
-      });
-      if (!updatedGuard.ok) {
-        return NextResponse.json({ error: updatedGuard.error }, { status: 400 });
-      }
       const nowFix = new Date().toISOString();
       await supabase.from("paper_autosaves").upsert(
         {

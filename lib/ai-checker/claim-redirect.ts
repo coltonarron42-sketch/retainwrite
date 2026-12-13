@@ -1,29 +1,12 @@
-import { defaultDraftSectionKey, type DraftSectionRow } from "@/lib/drafting/write-order";
-import { paperDraftsFromRows } from "@/lib/papers/draft-box";
-import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
-export function draftRedirectForClaim(sections: DraftSectionRow[], drafts: Record<string, string>): string {
-  const key = defaultDraftSectionKey({ sections, drafts });
-  return key
-    ? `/app/papers/{paperId}/draft?section=${encodeURIComponent(key)}`
-    : `/app/papers/{paperId}/draft`;
+export function draftRedirectForClaim(_sections: DraftSectionRow[], _drafts: Record<string, string>): string {
+  return `/app/papers/{paperId}/chat?mode=coach`;
 }
 
 type ClaimAutosaveRow = { field_key: string; draft_text: string | null };
 
-/** Build the in-app draft URL for an already-claimed checker paper. */
-export function claimRedirectFromAutosaves(paperId: string, rows: ClaimAutosaveRow[]): string {
-  const drafts = paperDraftsFromRows(rows);
-  const loopRaw = rows.find((row) => row.field_key === "loop_session")?.draft_text ?? null;
-  let session: unknown = null;
-  if (loopRaw) {
-    try {
-      session = JSON.parse(loopRaw);
-    } catch {
-      session = null;
-    }
-  }
-  const sections = draftSectionsFromSession(session);
-  if (!sections.length) return `/app/papers/${paperId}/draft`;
-  return draftRedirectForClaim(sections, drafts).replace("{paperId}", paperId);
+/** Build the in-app paper URL for an already-claimed checker paper. */
+export function claimRedirectFromAutosaves(paperId: string, _rows: ClaimAutosaveRow[]): string {
+  return `/app/papers/${paperId}/chat?mode=coach`;
 }

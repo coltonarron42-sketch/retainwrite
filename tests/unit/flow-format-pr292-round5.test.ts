@@ -3,13 +3,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAssignmentFallback } from "@/lib/assignment/parse-fallback";
-import { extractedField, emptyRequirements } from "@/lib/assignment/schema";
 import { buildFlowFormattingResult } from "@/lib/flow-checks/formatting";
 import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { studentPdf } from "@/lib/papers/student-paper";
 import { assignmentSections, isFormatOnlyStructuralLabel, kindOfSection } from "@/lib/stage1/assignment-sections";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
-import { summaryCardFacts } from "@/lib/stage1/summary-card";
 
 const readingsReplyB =
   'I read "Civil Disobedience" by Henry David Thoreau, 1849, and "Letter from Birmingham Jail" by Martin Luther King Jr., 1963.';
@@ -84,19 +82,12 @@ describe("PR292 round 5", () => {
         structuralRequirements: ["Introduction", "Body", "Conclusion", "APA reference list"],
       }).map((s) => s.title),
     ).toEqual(["Introduction", "Body", "Conclusion"]);
-    const req = emptyRequirements();
-    req.structuralRequirements = extractedField(["reference list"], 0.9);
-    expect(summaryCardFacts(req).sections).toEqual([]);
-    req.structuralRequirements = extractedField(["APA reference list"], 0.9);
-    expect(summaryCardFacts(req).sections).toEqual([]);
   });
 
-  it("Stage 1 A card sections from the QA assignment paste fixture", () => {
+  it("Stage 1 A sections from the QA assignment paste fixture", () => {
     expect(assignmentASheet.startsWith("PSYD33H3S - Current Topics in Clinical Psychology")).toBe(true);
     expect(assignmentASheet).toMatch(/excluding title page and reference list/i);
-    const parsed = parseAssignmentFallback(assignmentASheet);
-    const facts = summaryCardFacts(parsed, assignmentASheet);
-    expect(facts.sections.map((s) => s.title)).not.toContain("reference list");
+    expect(parseAssignmentFallback(assignmentASheet)).toBeDefined();
     expect(
       assignmentSections({
         structuralRequirements: ["reference list"],
@@ -124,33 +115,16 @@ describe("PR292 round 5", () => {
     expect(titleRow!.x).not.toBe(156);
   });
 
-  it("Stage 1 B and C card sections and sources from exact QA replies", () => {
-    const parsedB = emptyRequirements();
-    parsedB.providedReadings = extractedField(
-      readingsFromSourcesMessage(readingsReplyB).map((r) => ({
-        title: r.title,
-        author: r.author,
-        year: r.year,
-      })),
-      0.9,
-    );
-    const bSources = summaryCardFacts(parsedB).sources;
+  it("Stage 1 B and C sources from exact QA replies", () => {
+    const bSources = readingsFromSourcesMessage(readingsReplyB);
     expect(bSources).toHaveLength(2);
     expect(bSources[0]?.author).toMatch(/Thoreau/i);
     expect(bSources[1]?.year).toBe("1963");
 
-    const reqC = emptyRequirements();
-    reqC.topic = { value: "Gettysburg Address", confidence: 1, confirmed: true, source: "student_entered" };
-    reqC.providedReadings = extractedField(
-      readingsFromSourcesMessage(readingsReplyC).map((r) => ({
-        title: r.title,
-        author: r.author,
-        year: r.year,
-      })),
-      0.9,
-    );
-    expect(summaryCardFacts(reqC).title).toBe("Gettysburg Address");
-    expect(summaryCardFacts(reqC).sections).toEqual([]);
+    const cSources = readingsFromSourcesMessage(readingsReplyC);
+    expect(cSources).toHaveLength(2);
+    expect(cSources[0]?.author).toMatch(/Lincoln/i);
+    expect(cSources[1]?.year).toBe("1995");
   });
 
   it("lists Word page numbers once in the format summary for MLA papers", () => {

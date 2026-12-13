@@ -3,19 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExportActions } from "@/components/papers/export-actions";
-import { SectionRead } from "@/components/papers/section-read";
 import { skeletonHandSectionHref } from "@/lib/skeleton/pau-handoff";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
-import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
-import { sectionDisplayText, sectionSavedBlank } from "@/lib/papers/student-paper";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
+import { sectionDisplayText, sectionSavedBlank, type DraftSectionRow } from "@/lib/papers/student-paper";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import { continueCoachingHref, paperListStatus } from "@/lib/papers/status";
 import {
-  continueDraftingHref,
-  continueDraftingLabel,
-  showContinueDrafting,
-} from "@/lib/drafting/continue-draft";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+  continueDraftTarget as continueDraftingHref,
+  continueDraftLabel as continueDraftingLabel,
+  canShowContinueDraft as showContinueDrafting,
+} from "@/lib/drafting/resume-beat";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
@@ -144,16 +142,22 @@ function SkeletonPage({
         </div>
 
         {open ? (
-          <div className="mt-10">
-            <SectionRead
-              title={open.title}
-              text={openText}
-              onEditSection={() => {
-                const key = open.sectionKey ?? open.id;
-                window.location.href = skeletonHandSectionHref(paperId, key, stage);
-              }}
-              onBack={() => setOpenId(null)}
-            />
+          <div className="mt-10 rounded-[10px] border border-ds-border bg-ds-surface p-6 shadow-ds-card">
+            <h2 className="font-display text-[24px] font-semibold leading-[1.2] text-ds-ink">{open.title}</h2>
+            <p className="mt-4 whitespace-pre-wrap text-[16px] leading-[1.6] text-ds-ink">
+              {openText || "No saved text yet."}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href={skeletonHandSectionHref(paperId, open.sectionKey ?? open.id, stage)}
+                className="ds-btn-primary"
+              >
+                Open in chat
+              </Link>
+              <button type="button" onClick={() => setOpenId(null)} className="ds-btn-secondary">
+                Back to skeleton
+              </button>
+            </div>
           </div>
         ) : (
           <>

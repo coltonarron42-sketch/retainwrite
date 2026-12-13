@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
 import {
   compareIdeasDisplay,
   LABEL_EDIT,

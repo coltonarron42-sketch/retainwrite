@@ -212,15 +212,12 @@ describe("QA 11:26: an in-between Pau bubble is never a Past chat line", () => {
   });
 });
 
-import { stage2Earlier } from "@/lib/stages/stage2-intro";
-describe("QA 11:26: the Stage 2 recap keeps Walton after the voice merge", () => {
-  it("reads 'Earlier you picked Servant and Transformational with Sam Walton…'", () => {
+describe("QA 11:26: parseStance keeps Walton after the voice merge", () => {
+  it("extracts Sam Walton from the merged answer", () => {
     const answer = "I'd pick Servant and Transformational because Sam Walton put associates first, and that kept people with him during growth and change.";
     const opts = [{ label: "Servant", why: "x" }, { label: "Transformational", why: "y" }] as never;
     const p = parseStance(answer, opts, [] as never);
     expect(p?.leader).toMatch(/Walton/);
-    const s = stage2Earlier({ question: "q", pick: "Servant", answer, at: 1 } as never, { pick: p!.leader! } as never, opts);
-    expect(s).toMatch(/^Earlier you picked servant and transformational leadership with Sam Walton as your example, because/);
   });
 });
 

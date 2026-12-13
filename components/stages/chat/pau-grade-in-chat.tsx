@@ -3,26 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { PauGradeReportCard } from "@/components/stages/chat/pau-grade-report-card";
-import { ExportActions } from "@/components/papers/export-actions";
 import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
-import {
-  PauGradeImproveEndPrompt,
-  PauGradeImproveOffer,
-  PauGradeImproveStopPanel,
-} from "@/components/stages/chat/pau-grade-improve-walk";
 import { composerDockClearanceStyle } from "@/lib/chat/composer-dock-metrics";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
-import {
-  buildImproveWalkStops,
-  improveWalkExampleSentences,
-  type PauGradeImproveStop,
-} from "@/lib/pau-grade/improve-walk-stops";
-import {
-  progressMatchesSnapshot,
-  readImproveWalkProgress,
-  writeImproveWalkProgress,
-  type PauGradeImproveWalkProgress,
-} from "@/lib/pau-grade/improve-walk-storage";
 import {
   PAU_GRADE_CHECKER_GRADE_INTRO,
   PAU_GRADE_ESTIMATED_DISCLAIMER_CHECKER,
@@ -59,7 +42,6 @@ export function PauGradeInChat({
   enabled,
   initialGrade,
   draftRevision,
-  improveBridge,
 }: {
   paperId: string;
   enabled: boolean;
@@ -71,12 +53,8 @@ export function PauGradeInChat({
   const [outOfDate, setOutOfDate] = useState(() => Boolean(initialGrade?.outOfDate));
   const [grading, setGrading] = useState(false);
   const [unchangedOffer, setUnchangedOffer] = useState(false);
-  const [walkStops, setWalkStops] = useState<PauGradeImproveStop[]>([]);
-  const [walkProgress, setWalkProgress] = useState<PauGradeImproveWalkProgress | null>(null);
-  const [showExportOffer, setShowExportOffer] = useState(false);
   const storedCardRef = useRef<HTMLDivElement>(null);
   const unchangedOfferRef = useRef<HTMLDivElement>(null);
-  const improveOfferRef = useRef<HTMLDivElement>(null);
 
   const fromAiChecker = snapshot?.snapshotSource === "ai_checker";
 
@@ -111,43 +89,6 @@ export function PauGradeInChat({
   }, [draftRevision, enabled, loadLatest]);
 
   useEffect(() => {
-    if (!snapshot || !improveBridge) {
-      setWalkStops([]);
-      return;
-    }
-    setWalkStops(
-      buildImproveWalkStops({
-        snapshot,
-        sections: improveBridge.sections,
-        thesis: improveBridge.thesis,
-        sentences: improveBridge.sentences,
-      }),
-    );
-  }, [improveBridge, snapshot]);
-
-  useEffect(() => {
-    if (!snapshot || !improveBridge || !walkStops.length) {
-      setWalkProgress(null);
-      improveBridge?.onWalkExamples([]);
-      return;
-    }
-    const stored = readImproveWalkProgress(paperId);
-    if (!progressMatchesSnapshot(stored, snapshot.at)) {
-      writeImproveWalkProgress(paperId, null);
-      setWalkProgress(null);
-      improveBridge.onWalkExamples([]);
-      return;
-    }
-    setWalkProgress(stored);
-    if (stored?.phase === "walking" && walkStops[stored.stopIndex]) {
-      improveBridge.onWalkExamples(improveWalkExampleSentences(walkStops));
-      improveBridge.onFocusSection(walkStops[stored.stopIndex]!.sectionKey);
-    } else if (stored?.phase === "complete_prompt") {
-      improveBridge.onWalkExamples(improveWalkExampleSentences(walkStops));
-    }
-  }, [improveBridge, paperId, snapshot, walkStops]);
-
-  useEffect(() => {
     if (!snapshot) return;
     const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(storedCardRef.current));
     return () => window.cancelAnimationFrame(id);
@@ -158,47 +99,6 @@ export function PauGradeInChat({
     const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(unchangedOfferRef.current));
     return () => window.cancelAnimationFrame(id);
   }, [unchangedOffer]);
-
-  const persistWalk = useCallback(
-    (next: PauGradeImproveWalkProgress | null) => {
-      setWalkProgress(next);
-      writeImproveWalkProgress(paperId, next);
-    },
-    [paperId],
-  );
-
-  const startImproveWalk = useCallback(() => {
-    if (!snapshot || !improveBridge || !walkStops.length) return;
-    const next: PauGradeImproveWalkProgress = {
-      v: 1,
-      snapshotAt: snapshot.at,
-      stopIndex: 0,
-      phase: "walking",
-    };
-    persistWalk(next);
-    improveBridge.onWalkExamples(improveWalkExampleSentences(walkStops));
-    improveBridge.onFocusSection(walkStops[0]!.sectionKey);
-    setShowExportOffer(false);
-  }, [improveBridge, persistWalk, snapshot, walkStops]);
-
-  const advanceStop = useCallback(
-    (nextIndex: number) => {
-      if (!snapshot || !improveBridge || !walkStops.length) return;
-      if (nextIndex >= walkStops.length) {
-        persistWalk({ v: 1, snapshotAt: snapshot.at, stopIndex: walkStops.length, phase: "complete_prompt" });
-        return;
-      }
-      persistWalk({ v: 1, snapshotAt: snapshot.at, stopIndex: nextIndex, phase: "walking" });
-      improveBridge.onFocusSection(walkStops[nextIndex]!.sectionKey);
-    },
-    [improveBridge, persistWalk, snapshot, walkStops],
-  );
-
-  const stopWalk = useCallback(() => {
-    persistWalk(null);
-    improveBridge?.onWalkExamples([]);
-    setShowExportOffer(true);
-  }, [improveBridge, persistWalk]);
 
   async function runGrade(force?: boolean) {
     setGrading(true);
@@ -227,33 +127,9 @@ export function PauGradeInChat({
     }
   }
 
-  async function finishWalkWithRegrade() {
-    persistWalk(null);
-    improveBridge?.onWalkExamples([]);
-    await runGrade();
-  }
-
-  function dismissEndPrompt() {
-    persistWalk(null);
-    improveBridge?.onWalkExamples([]);
-    void loadLatest();
-  }
-
-  useEffect(() => {
-    if (!snapshot || !improveBridge || !walkStops.length) return;
-    if (walkProgress?.phase === "walking" || walkProgress?.phase === "complete_prompt" || showExportOffer) return;
-    const id = window.requestAnimationFrame(() => scrollPauGradeBlockIntoView(improveOfferRef.current));
-    return () => window.cancelAnimationFrame(id);
-  }, [snapshot, improveBridge, walkStops.length, walkProgress?.phase, showExportOffer]);
-
   if (!enabled) return null;
 
   const hasGrade = Boolean(snapshot);
-  const walking = walkProgress?.phase === "walking" && walkStops.length > 0;
-  const endPrompt = walkProgress?.phase === "complete_prompt";
-  const currentStop =
-    walking && walkProgress ? walkStops[walkProgress.stopIndex] ?? null : null;
-  const emptyTitles = improveBridge?.emptySectionTitles ?? [];
 
   return (
     <div data-pau-grade-in-chat>
@@ -300,39 +176,6 @@ export function PauGradeInChat({
           <div className="mt-3" data-pau-grade-hand-export style={composerDockClearanceStyle()}>
             <HandGradedExportActions paperId={paperId} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
           </div>
-          {!walking && !endPrompt && !showExportOffer && improveBridge && walkStops.length ? (
-            <div ref={improveOfferRef} style={composerDockClearanceStyle()}>
-              <PauGradeImproveOffer
-                paperId={paperId}
-                emptyTitles={emptyTitles}
-                onYes={startImproveWalk}
-                onExport={() => setShowExportOffer(true)}
-              />
-            </div>
-          ) : null}
-          {showExportOffer && !walking && !endPrompt ? (
-            <div className="mt-3" data-pau-grade-export-only style={composerDockClearanceStyle()}>
-              <ExportActions paperId={paperId} emptyTitles={emptyTitles} labels={{ docx: "Word", pdf: "PDF" }} />
-            </div>
-          ) : null}
-          {walking && currentStop && walkProgress ? (
-            <PauGradeImproveStopPanel
-              stop={currentStop}
-              stopIndex={walkProgress.stopIndex}
-              stopTotal={walkStops.length}
-              paperId={paperId}
-              emptyTitles={emptyTitles}
-              onSkip={() => advanceStop(walkProgress.stopIndex + 1)}
-              onNext={() => advanceStop(walkProgress.stopIndex + 1)}
-              onStopExport={stopWalk}
-            />
-          ) : null}
-          {endPrompt ? (
-            <PauGradeImproveEndPrompt
-              onYesRegrade={() => void finishWalkWithRegrade()}
-              onNo={dismissEndPrompt}
-            />
-          ) : null}
         </div>
       ) : null}
     </div>

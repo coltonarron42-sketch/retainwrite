@@ -20,9 +20,8 @@ import {
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
 import { RECAP_ASK } from "@/lib/coaching/sectionRecap";
-import { mergeTranscript } from "@/lib/stages/stance-turn";
+import { combineTranscript as mergeTranscript, formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { readFileSync } from "node:fs";
 
 const PROMPT = "How did the New Deal expand federal power?";
@@ -343,10 +342,6 @@ describe("paste only the student's confirmed words", () => {
     const stored = parseChatLog(serializeChatLog([{ ...card, id: "logic:sec-1:logic:strong", sectionKey: "sec-1" }]));
     expect(stored[0]?.text).toContain("Hold up. This needs a fix before you move on.");
     expect(stored[0]?.sectionKey).toBe("sec-1");
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    const quick = confirm.slice(confirm.indexOf("if (isQuickConfirm(text))"), confirm.indexOf("The sheet named no sections"));
-    expect(quick).toContain("void onConfirm()");
-    expect(quick).not.toContain("setPasteHeld(true)");
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
@@ -449,7 +444,7 @@ describe("confirm Paste on the real Stage 2 screen", () => {
       { k: "intro", who: "pau", text: noteReadBack(note) },
     ]);
     expect(first).toContain('data-paste-section="intro"');
-    expect(first.indexOf("data-paste-insert")).toBeLessThan(first.indexOf("Yes, lock it in"));
+    expect(first).not.toContain("Yes, lock it in");
     expect(first.slice(first.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
     const introOffer = sectionConfirmPaste("intro", note);
     expect(introOffer?.text).toBe(note);

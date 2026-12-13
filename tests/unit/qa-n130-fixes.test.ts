@@ -17,11 +17,6 @@ import {
 } from "@/lib/papers/section-sentence-save";
 import { encodeSectionSentenceStore, sentenceStoreFromLegacyPlainText } from "@/lib/papers/sentence-records";
 import { studentDocx, studentPdf } from "@/lib/papers/student-paper";
-import {
-  nonSectionMustInclude,
-  readBackParas,
-  readbackMustIncludeItem,
-} from "@/lib/stage1/pau-pau";
 
 const paperCAssignment = `Research one of the following famous persuasive moments and describe the circumstances - the historical situation, the issues at stake, the purpose of the argument - that make it so memorable.
 1. Abraham Lincoln's Gettysburg Address (1863)`;
@@ -30,20 +25,6 @@ const paperBPrompt = `Write about Dr. Martin Luther King's protests and Henry Da
 
 const intro1 = "The Gettysburg Address is one of the most famous speeches in American history.";
 const intro2 = "It was short, but it explained what the Civil War was really about.";
-
-const qaAMustInclude = [
-  "Are placebo-controlled studies ethical in psychiatric research?",
-  "Cruel and unusual treatment",
-  "A Comment on La Vaque and Rossiter",
-  "title page with the paper number and title",
-];
-
-const qaBMustInclude = [
-  "Letter from Birmingham Jail",
-  "Civil Disobedience",
-  "s protests and Henry David Thoreau",
-  "Explain how Thoreau's essay was an early influence on the tactics of Dr. King and other renowned protesters",
-];
 
 describe("QA n=130 review fixes", () => {
   it("sentenceCommit merge appends when client sends only the new sentence", () => {
@@ -178,38 +159,6 @@ describe("QA n=130 review fixes", () => {
     expect(paperTitleFromAssignmentSheet("1. Essay length is restricted to 750 words.", "")).not.toBe(
       "Essay Length Is Restricted To 750 Words",
     );
-  });
-
-  it("filters QA A/B mustInclude for plain read-back", () => {
-    for (const item of qaAMustInclude) {
-      if (/title page/i.test(item)) expect(readbackMustIncludeItem(item)).toBe(false);
-    }
-    const aStrong = nonSectionMustInclude(qaAMustInclude, []);
-    expect(aStrong.some((x) => /title page/i.test(x))).toBe(false);
-    expect(aStrong.some((x) => /La Vaque/i.test(x))).toBe(true);
-
-    const bStrong = nonSectionMustInclude(qaBMustInclude, []);
-    expect(bStrong).toEqual(expect.arrayContaining(["Letter from Birmingham Jail", "Civil Disobedience"]));
-    expect(bStrong.some((x) => /^s protests/i.test(x))).toBe(false);
-    expect(bStrong.some((x) => /^Explain how/i.test(x))).toBe(false);
-  });
-
-  it("plain read-back uses stored due Feb. 11, not Feb.", () => {
-    const req = emptyRequirements();
-    req.course = {
-      value: "PSYD33H3S - Current Topics in Clinical Psychology",
-      confidence: 1,
-      confirmed: true,
-      source: "extracted",
-    };
-    req.dueDate = { value: "Feb. 11", confidence: 1, confirmed: true, source: "extracted" };
-    const paras = readBackParas(req, {
-      plain: { ask: "Write about placebo ethics.", mustInclude: qaAMustInclude, graded: [] },
-      sheetText: "PSYD33H3S - Current Topics in Clinical Psychology. Due Feb. 11.",
-    });
-    const tail = paras.at(-1) ?? "";
-    expect(tail).toMatch(/Feb\. 11/);
-    expect(tail).not.toMatch(/It's due Feb\.\s+You/);
   });
 
   it("writes proof exports when WRITE_PROOF_ARTIFACTS=1", () => {

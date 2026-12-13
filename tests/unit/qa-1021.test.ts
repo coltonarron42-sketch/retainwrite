@@ -33,11 +33,10 @@ describe("BLOCKER walk C", () => {
     const g = northstarGateFrom({ answers: [{ questionId: "stance_early", answerText: "I think it works because people believe in it and want the change badly." }] });
     expect(g.decided).toBe(false);
   });
-  it("the current question is tracked by id when the plan shrinks, and a dead gate re-asks", () => {
+  it("the current question is tracked by id when the plan shrinks", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).toContain("curQId.current");
     expect(src).not.toContain("One thing before the stance interview: I still need the reason behind your pick.");
-    expect(src).toContain('setForceRecover(data.reask ?? "decision_why")');
   });
   it("the server restores a pick from the answers and says what to re-ask", () => {
     const src = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");

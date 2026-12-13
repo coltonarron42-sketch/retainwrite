@@ -6,9 +6,12 @@ import { RECAP_ASK, lockAdvance, lockSave, recapChoice, recapDeeperLines, recapT
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { withoutAlertReadBack } from "@/lib/coaching/probeLogic";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
+import {
+  formatNoteReadBack as noteReadBack,
+  stampLineIds as assignLineIds,
+  combineTranscript as mergeTranscript,
+} from "@/lib/chat/loop-steps";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
-import { assignLineIds, mergeTranscript } from "@/lib/stages/stance-turn";
 
 describe("research leads on demand", () => {
   it("does not treat a usable idea as a trigger", () => {
@@ -40,7 +43,7 @@ describe("research leads on demand", () => {
   it("clears stale logic buttons once an unsure reply is on screen", () => {
     const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
     expect(chat).toContain('kind === "logic_result" && r && !asideHere');
-    expect(chat).toContain("Keep my angle");
+    expect(chat).toContain("{r.reason}");
   });
 
   it("reads a yes as accept and a no or a real idea as leaving the offer", () => {
@@ -148,7 +151,7 @@ describe("section recap placement", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(body).toContain("save.openPapers");
-    expect(body).toContain("save.resume ?? exit.resume");
+    expect(body).toContain("save.resume ?? resumeObj");
     expect(body).toContain('router.push("/app")');
     expect(loop).toContain("Opening My Papers");
     expect(body).toContain("openMyPapers");

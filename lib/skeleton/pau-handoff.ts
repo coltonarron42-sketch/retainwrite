@@ -51,7 +51,6 @@ export function useSkeletonPauHandoff(paperId: string): SkeletonPauHandoff | nul
   return useSyncExternalStore(subscribe, () => store.get(paperId) ?? null, () => null);
 }
 
-export function skeletonHandSectionHref(paperId: string, sectionKey: string, paperStage: number): string {
-  const stage = Math.max(2, Math.min(6, paperStage || 2));
-  return `/app/papers/${paperId}/stage/${stage}?skeletonSection=${encodeURIComponent(sectionKey)}`;
+export function skeletonHandSectionHref(paperId: string, sectionKey: string, _paperStage: number): string {
+  return `/app/papers/${paperId}/chat?skeletonSection=${encodeURIComponent(sectionKey)}`;
 }

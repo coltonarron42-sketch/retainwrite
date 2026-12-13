@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text.
 
 import { wordCount } from "@/lib/utils";
-import { OUTSIDE_THE_BOX } from "@/lib/coaching/researchCopy";
+import { OUTSIDE_BOX_TAG as OUTSIDE_THE_BOX } from "@/lib/chat/loop-steps";
 
 /** Code-built skeleton titles and ≤12-word decision summaries (spec §9). */
 

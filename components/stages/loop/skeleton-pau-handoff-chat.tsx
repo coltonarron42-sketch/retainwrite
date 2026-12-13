@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ManuscriptSlip } from "@/components/skeleton/manuscript-slip";
 import { ComposerDock, PauPauGroup, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { DsButton } from "@/components/ui/ds-button";
@@ -130,7 +129,6 @@ export function SkeletonPauHandoffChat({
         ) : null}
       </div>
       <ComposerDock>
-        <ManuscriptSlip handoff={handoff} onDismiss={() => clearSkeletonPauHandoff(paperId)} />
         <div data-skeleton-pau-composer>
           <ChatComposer
             paperId={paperId}

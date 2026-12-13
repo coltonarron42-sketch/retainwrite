@@ -4,7 +4,6 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isQuickConfirm, rulesClassify } from "@/lib/stage1/confirm-reply";
 import {
   cleanPoints,
   currentSummaries,
@@ -24,9 +23,7 @@ import {
   type PaperContext,
 } from "@/lib/stage1/paper-context";
 import { namedWorksFrom, readingsLine, titlesInText } from "@/lib/stage1/readings";
-import { readBackParas } from "@/lib/stage1/pau-pau";
 import { northstarChecklist, northstarGateFrom, shortNoteNudge, stanceStartBlockers } from "@/lib/stage1/intake-resume";
-import { optionsAgain, stage2Earlier, stage2IntroText } from "@/lib/stages/stage2-intro";
 import { intentReply, isWriteRequest, rulesStanceIntent } from "@/lib/stages/stance-intent";
 import { cleanCoachAnswer, COACH_ANSWER_SYSTEM } from "@/lib/coach/answer";
 import { cleanTopic } from "@/lib/copy/topic-phrase";
@@ -43,18 +40,10 @@ const OPTIONS = [
 const sum = (kind: MaterialSummary["kind"], title: string, points: string[], at = 1): MaterialSummary => ({ kind, title, points, sources: [], at });
 
 describe("1. read-back confirm", () => {
-  it("natural confirms are accepted", () => {
-    expect(isQuickConfirm("looks good, I have the readings")).toBe(true);
-    expect(isQuickConfirm("yep that's right")).toBe(true);
-    expect(isQuickConfirm("looks good but it's 2,000 words")).toBe(false);
-  });
   it("pre-confirm questions are routed and answered in place", () => {
     expect(preConfirmRoute("idk what this even means")).toBe("explain");
     expect(preConfirmRoute("what is Goleman saying?")).toBe("material");
     expect(preConfirmRoute("just tell me what the options are")).toBe("options");
-    const r = rulesClassify("what is Goleman saying?", null);
-    expect(r.route).toBe("material");
-    expect(r.reply).not.toMatch(/can'?t summari|doing the reading/i);
   });
   it("every reading refusal line is stripped", () => {
     expect(stripReadingRefusal("I can't summarize Goleman for you, that'd be doing the reading. Here's the idea: EI matters.")).toBe("Here's the idea: EI matters.");
@@ -62,12 +51,6 @@ describe("1. read-back confirm", () => {
     // PC-31: phrased as what she does (answer with what you know; label general background).
     expect(COACH_ANSWER_SYSTEM).toMatch(/Teach, then ask/);
     expect(readFileSync("lib/voice/realtime/persona.ts", "utf8")).not.toMatch(/Answer with what you know/);
-  });
-  it("the confirm card has a visible Confirm button", () => {
-    const src = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(src).toContain("noGist");
-    expect(src).toContain("Looks right, let's start");
-    expect(src).toContain("answerInPlace");
   });
 });
 
@@ -80,11 +63,7 @@ describe("2. material for every named reading", () => {
     expect(works).toHaveLength(2);
     expect(readingsLine(works, "Write about family meals.")).toMatch(/Readings to cover: .*Notes on the Quiet Kitchen.*Long Table/);
   });
-  it("the BUS 210 read-back lists Northouse and Goleman and has no ',200' typo", () => {
-    const text = readBackParas(req, { sheetText: "" }).join(" ");
-    expect(text).toMatch(/Goleman/);
-    expect(text).toMatch(/Northouse/);
-    expect(text).not.toMatch(/(^|\s),200/);
+  it("cleanPoints strips bullets without dropping digits", () => {
     expect(cleanPoints(["1,200-1,500 words", "• Goleman's five EI parts"])).toEqual(["1,200-1,500 words", "Goleman's five EI parts"]);
   });
   it("a reading question is a question, never an answer", () => {
@@ -120,11 +99,8 @@ describe("2. material for every named reading", () => {
     const route = readFileSync("app/api/papers/[paperId]/intake/brief/route.ts", "utf8");
     expect(route).toMatch(/groups/);
   });
-  it("the dark web line is said at most once", () => {
+  it("the dark web line is stripped cleanly", () => {
     expect(withoutDarkWeb("I can't find it free online, and I'm not going to the dark web! Got a copy?")).toBe("I can't find it free online. Got a copy?");
-    const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    expect(intake).toContain("darkWebOk={false}");
-    expect(readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8")).toContain("withoutDarkWeb(v.missingAsk)");
   });
   it("prefetch starts at the read-back; the catch-up shows 'Digging it up' right away", () => {
     const route = readFileSync("app/api/papers/[paperId]/intake/brief/route.ts", "utf8");
@@ -160,17 +136,8 @@ describe("3. decision", () => {
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief)))");
     expect(intake).toContain("BEGIN_COACHING");
   });
-  it("Stage 2 carries the actual decision and reason, never idk", () => {
-    expect(stage2Earlier({ question: "q", pick: "Transformational leadership", answer: "I'd pick transformational because it helps a team buy into change", at: 1 })).toBe("Earlier you picked transformational leadership, because it helps a team buy into change. That's a solid reason to build on.");
-    expect(stage2Earlier({ question: "q", pick: "their own", answer: "idk", at: 1 })).toBeNull();
-    expect(stage2Earlier({ question: "q", pick: "their own", answer: "I read both", at: 1 })).toBeNull();
-    expect(stage2Earlier({ question: "q", pick: "their own", answer: "Transformational, because Nadella got Microsoft to change how it works", at: 1 })).toBe("You picked Nadella as a transformational leader, mainly because Nadella got Microsoft to change how it works."); // QA 6:53 PM: synthesized
-  });
-  it("Stage 2 'just tell me some options' reuses the Stage 1 options as chips", () => {
+  it("Stage 2 'just tell me some options' is recognized and chips stay wired", () => {
     expect(isOptionsRequest("just tell me some options")).toBe(true);
-    const again = optionsAgain(OPTIONS);
-    expect(again?.chips).toEqual(OPTIONS.map((o) => o.label));
-    expect(again?.paras[0]).toMatch(/options from earlier: Transformational leadership/);
     expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain("data-option-chip");
   });
 });
@@ -204,23 +171,18 @@ describe("4. gate and checklist", () => {
     expect(shortNoteNudge("stance", 30)).toBeNull();
     expect(readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8")).not.toMatch(/so far\)/);
   });
-  it("prepared students skip the hobby and APA-comfort detour; server gates stay", () => {
+  it("prepared students skip the hobby and APA-comfort detour", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).toContain("buildStage1CoachingPlan(answers)");
     expect(intake).not.toMatch(/!skippedInterest && !prepared/);
-    expect(readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8")).toMatch(/25/);
   });
 });
 
 describe("5. template bugs", () => {
-  it("the Stage 2 header uses the read-back, never 'How <title> shows up'", () => {
+  it("the Stage 2 header never says 'How <title> shows up'", () => {
     expect(isTitleLike("BUS 210 Leadership essay for Prof")).toBe(true);
     expect(stageLessonHeader("BUS 210 Leadership essay for Prof", "")).toBe("What this assignment is asking you to learn");
     expect(assignmentPurposeLine("BUS 210 Leadership essay for Prof")).not.toMatch(/teaches BUS/);
-    const intro = stage2IntroText({ ask: "Argue which leadership style works best for leading change.", mustInclude: ["one real leader", "Northouse Ch. 4"], graded: [] }, { heading: "x", body: "y" });
-    expect(intro.heading).toBe("Your assignment, in plain words");
-    // QA #84: readings first, with the pinned label.
-    expect(intro.body).toMatch(/It has to include: The assigned chapter: Chapter 4 of Northouse; one real leader\./);
   });
   it("the topic phrase drops the instruction words", () => {
     expect(cleanTopic(req.topic.value)).toBe("which leadership style is most effective for leading a team through change");
@@ -250,6 +212,5 @@ describe("preview walk follow-ups", () => {
     const grid = [{ label: "Team Management (9,9)", why: "" }, { label: "Authority-Compliance (9,1)", why: "" }];
     expect(pickFrom("I'd pick transformational because it helps a team get through change", grid)).toBe("their own");
     expect(pickFrom("Team management, because it balances task and people", grid)).toBe("Team Management (9,9)");
-    expect(stage2Earlier({ question: "q", pick: "Team Management (9,9)", answer: "I'd pick transformational because it helps a team get through change", at: 1 })).toBe("Earlier you told me you'd pick transformational, because it helps a team get through change.");
   });
 });

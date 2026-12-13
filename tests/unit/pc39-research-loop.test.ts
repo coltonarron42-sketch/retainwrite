@@ -4,13 +4,10 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
-import { applyConfirmUpdates, rulesClassify } from "@/lib/stage1/confirm-reply";
 import { assignmentSections, displaySectionLabel } from "@/lib/stage1/assignment-sections";
-import { readBackParas, reconfirmParas } from "@/lib/stage1/pau-pau";
-import { summaryCardFacts } from "@/lib/stage1/summary-card";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import {
+  namedSectionsAck,
   plansFromStudentSections,
   preferSessionOnReload,
   UNNAMED_SECTIONS_ASK,
@@ -19,18 +16,16 @@ import {
 import { offersLeadsByDefault } from "@/lib/coaching/leadPolicy";
 import { assembleLeadBatch } from "@/lib/coaching/leadBatch";
 import { RESEARCH_LEADS_MAX_PER_PAPER } from "@/lib/config";
-import { buildConfirmSnapshot } from "@/lib/coaching/confirmSnapshot";
-import { skeletonSummaryWordCountOk } from "@/lib/coaching/skeletonRow";
-import { afterProbe, stanceTurnFor } from "@/lib/stages/stance-turn";
-import { showStage2Roadmap } from "@/lib/stages/stage2-roadmap";
+import { decisionLineFromNotes, skeletonDecisionSummary, skeletonDecisionTitle, skeletonSummaryWordCountOk } from "@/lib/coaching/skeletonRow";
+import {
+  ATTENTION_TAG as NEEDS_ATTENTION,
+  formatSectionTeach as sectionTeachLine,
+  pickSectionTurn as stanceTurnFor,
+  stepAfterProbe as afterProbe,
+} from "@/lib/chat/loop-steps";
 import { afterContinueAnyway, probeSubmitTransition } from "@/lib/coaching/probeLogic";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { paperSectionsFromLoop, resolveSkeletonRows } from "@/lib/skeleton/sections";
-import { NEEDS_ATTENTION, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { stage2IntroText } from "@/lib/stages/stage2-intro";
-import { namedSectionsAck } from "@/lib/coaching/namedSections";
-import { decisionLineFromNotes, skeletonDecisionSummary, skeletonDecisionTitle } from "@/lib/coaching/skeletonRow";
-import { sourcesPhrase } from "@/lib/stage1/pau-pau";
 import { SIGNATURE_QUIP, quipFor } from "@/lib/coach/quips";
 import { finalizeLogicCheck, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 
@@ -42,75 +37,6 @@ Rubric: Thesis (25 pts), Evidence and sources (30 pts), Counterargument (20 pts)
 Sections: Introduction with thesis; Body paragraphs with evidence; Counterargument and rebuttal; Conclusion.
 Due: December 5.`;
 
-function qaCard() {
-  const req = emptyRequirements();
-  req.course = extractedField("English 101", 0.9);
-  req.paperType = extractedField("argumentative essay", 0.9);
-  req.topic = extractedField("Should high schools start later in the morning?", 0.9);
-  req.promptQuestion = extractedField("Should high schools start later in the morning?", 0.9);
-  req.length = extractedField({ pagesMin: 3, pagesMax: 3, raw: "3-page" }, 0.9);
-  req.citationStyle = extractedField("MLA 9" as const, 0.9);
-  req.dueDate = extractedField("December 5", 0.9);
-  req.structuralRequirements = extractedField(
-    ["Introduction with thesis", "Body paragraphs with evidence", "Counterargument and rebuttal", "Conclusion"],
-    0.9,
-  );
-  req.requiredSources = extractedField(
-    { countMin: 3, types: "at least three credible sources, including one peer-reviewed study", scholarlyRequired: true },
-    0.9,
-  );
-  req.rubricCriteria = extractedField(
-    [
-      { name: "Thesis", weight: 25 },
-      { name: "Evidence and sources", weight: 30 },
-      { name: "Counterargument", weight: 20 },
-      { name: "Organization", weight: 15 },
-      { name: "Grammar and MLA format", weight: 10 },
-    ],
-    0.9,
-  );
-  return req;
-}
-
-describe("QA #98 acceptance: a correction that changes a stored fact", () => {
-  it("it's 5 pages updates the card and the read-back, and everything else stays", () => {
-    const classified = rulesClassify("it's 5 pages", null);
-    expect(classified.intent).toBe("correction");
-    expect(classified.updates.pagesMin).toBe(5);
-    const next = applyConfirmUpdates(qaCard(), classified.updates);
-    const facts = summaryCardFacts(next, QA_TXT);
-    expect(facts.length).toBe("5 pages");
-    expect(facts.citation).toBe("MLA 9");
-    expect(facts.due).toBe("December 5");
-    expect(facts.sections.map((s) => s.title)).toEqual([
-      "Introduction with thesis",
-      "Body paragraphs with evidence",
-      "Counterargument and rebuttal",
-      "Conclusion",
-    ]);
-    const paras = reconfirmParas(next, null, {
-      plain: {
-        ask: "Write a 3-page argumentative essay that takes a clear position on whether high schools should start later in the morning.",
-        mustInclude: ["one peer-reviewed study", "Introduction with thesis", "Body paragraphs with evidence", "Counterargument and rebuttal"],
-        graded: ["thesis (25 pts)", "evidence and sources (30 pts)", "counterargument (20 pts)", "organization (15 pts)", "Grammar and MLA format (10 pts)"],
-      },
-      sheetText: QA_TXT,
-      ack: "Got it, 5 pages.",
-      updates: classified.updates,
-    });
-    const text = paras.join(" ");
-    expect(text).toMatch(/5-page|5 pages/);
-    expect(text).not.toMatch(/\b3-page\b|\b3 pages\b/);
-    expect(text).toMatch(/[Gg]rammar and MLA format \(10 pts\)/);
-    expect(text).toMatch(/The paper's sections are .*Introduction with thesis.*Counterargument and rebuttal.*Conclusion/);
-    expect(text).toMatch(/credible sources/i);
-    expect(text).toMatch(/one peer-reviewed study/i);
-    expect(text).not.toMatch(/Look right now/i);
-    expect(text).toMatch(/MLA 9/);
-    expect(text).toMatch(/December 5/);
-  });
-});
-
 describe("empty sections: student names the list, never a hard stop", () => {
   const HISTORY = "History 201. Write a 2-page response paper in APA. Due December 8.";
 
@@ -120,9 +46,6 @@ describe("empty sections: student names the list, never a hard stop", () => {
     expect(UNNAMED_SECTIONS_ASK).toMatch(/simple roadmap/i);
     expect(UNNAMED_SECTIONS_ASK).not.toMatch(/which sections do you want/i);
     expect(UNNAMED_SECTIONS_ASK).not.toMatch(/\bIntroduction, Body, and Conclusion\b/);
-    expect(read("components/stages/loop/unnamed-sections-chat.tsx")).toContain("UNNAMED_SECTIONS_TEACH");
-    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("showStage2Roadmap");
-    expect(showStage2Roadmap({ roadmapConfirmed: false, sectionCount: 0, roadmapOpen: false, entry: false })).toBe(true);
   });
 
   it("parses the student's own words into the section list and does not invent a trio", () => {
@@ -203,26 +126,6 @@ describe("Stage 2 locked loop", () => {
     expect(cap.ranked).toEqual([]);
     expect(cap.capReached).toBe(true);
   });
-
-  it("lock-in writes a confirm_snapshot with a short skeleton summary", () => {
-    const snap = buildConfirmSnapshot({
-      sectionTitle: "Body 1",
-      ideas: ["John Legere put the team first at T-Mobile"],
-      leaderName: "John Legere",
-      leaderTier: "safe",
-      style: "servant leadership",
-      verifiedSources: 1,
-    });
-    expect(snap.version).toBe(1);
-    expect(snap.leaders[0]?.name).toBe("John Legere");
-    expect(snap.style).toBe("servant leadership");
-    expect(snap.ideas[0]?.text).toMatch(/John Legere/);
-    expect(skeletonSummaryWordCountOk(snap.skeletonSummary)).toBe(true);
-    expect(snap.skeletonTitle).toBe("Body 1");
-    expect(snap.skeletonTitle).not.toMatch(/–/);
-    expect(snap.skeletonSummary).toMatch(/John Legere/);
-    expect(snap.skeletonSummary).toMatch(/1 verified source/);
-  });
 });
 
 describe("Pattern 2 skeleton rows", () => {
@@ -239,41 +142,6 @@ describe("Pattern 2 skeleton rows", () => {
     expect(NEEDS_ATTENTION).toMatch(/needs attention/i);
     expect(read("components/skeleton/skeleton-dock.tsx")).toContain("s.completed");
     expect(read("components/skeleton/skeleton-dock.tsx")).toContain("NEEDS_ATTENTION");
-  });
-});
-
-describe("initial 3-page read-back is unchanged when no correction lands", () => {
-  it("still lists 3 pages before a correction", () => {
-    expect(summaryCardFacts(qaCard(), QA_TXT).length).toBe("3 pages");
-    const text = readBackParas(qaCard(), { sheetText: QA_TXT, plain: { ask: "Write a 3-page essay.", mustInclude: [], graded: [] }, seed: "x" }).join(" ");
-    expect(text).toMatch(/3-page|3 pages/);
-  });
-});
-
-describe("QA #101: Stage 2 restatement uses confirmed stored facts", () => {
-  it("after it's 5 pages, Stage 2 says 5-page and keeps sources, rubric, and due date", () => {
-    const classified = rulesClassify("it's 5 pages", null);
-    const next = applyConfirmUpdates(qaCard(), classified.updates);
-    const intro = stage2IntroText(
-      {
-        ask: "Write a 3-page argumentative essay that takes a clear position on whether high schools should start later in the morning.",
-        mustInclude: ["one peer-reviewed study", "Introduction with thesis", "Body paragraphs with evidence"],
-        graded: [],
-        sections: ["Introduction with thesis", "Body paragraphs with evidence", "Counterargument and rebuttal", "Conclusion"],
-      },
-      { heading: "h", body: "b" },
-      { requirements: next, sheetText: QA_TXT },
-    );
-    expect(intro.body).toMatch(/5-page|5 pages/);
-    expect(intro.body).not.toMatch(/\b3-page\b|\b3 pages\b/);
-    expect(intro.body).toMatch(/Counterargument and rebuttal/);
-    expect(intro.body).toMatch(/credible sources/i);
-    expect(intro.body).toMatch(/one peer-reviewed study/i);
-    expect(intro.body).not.toMatch(/at least three peer-reviewed sources/i);
-    expect(intro.body).toMatch(/[Gg]rammar and MLA format \(10 pts\)/);
-    expect(intro.body).toMatch(/Thesis \(25 pts\)/);
-    expect(intro.body).toMatch(/December 5/);
-    expect(sourcesPhrase(next)).toMatch(/credible sources/i);
   });
 });
 
@@ -336,28 +204,7 @@ describe("QA #104: skeleton row is the section title plus a short decision in th
 });
 
 describe("QA #105: unnamed sections stay not stated, not length and citation", () => {
-  it("History 201 read-back does not call 2-page length and APA format the sections", () => {
-    const req = emptyRequirements();
-    req.course = extractedField("History 201", 0.9);
-    req.paperType = extractedField("response paper", 0.9);
-    req.length = extractedField({ pagesMin: 2, pagesMax: 2, raw: "2-page" }, 0.9);
-    req.citationStyle = extractedField("APA 7" as const, 0.9);
-    req.dueDate = extractedField("December 8", 0.9);
-    req.promptQuestion = extractedField("Write a response to the assigned chapter on the New Deal.", 0.9);
-    const text = readBackParas(req, {
-      plain: {
-        ask: "Write a 2-page response paper in APA.",
-        mustInclude: ["2-page length", "APA format"],
-        graded: [],
-      },
-      sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.",
-      seed: "h",
-    }).join(" ");
-    expect(text).toMatch(/The paper's sections are not stated in your assignment/);
-    expect(text).not.toMatch(/sections are 2-page length and APA format/);
-    expect(text).not.toMatch(/A strong answer needs [^.]*(2-page|APA format)/i);
-    expect(text).not.toMatch(/You'll also need [^.]*(2-page|APA format)/i);
-    expect(summaryCardFacts(req, "History 201. Write a 2-page response paper in APA. Due December 8.").sections).toEqual([]);
+  it("History 201 does not treat 2-page length and APA format as sections", () => {
     expect(assignmentSections({ sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.", mustInclude: ["2-page length", "APA format"] })).toEqual([]);
   });
 });
@@ -391,30 +238,6 @@ describe("QA #107: after naming sections, copy does not say locked", () => {
   });
 });
 
-describe("QA #105 residual: unnamed sections are not a strong-answer stand-in for length or citation", () => {
-  it("does not say a strong answer needs 2-page response paper and APA format", () => {
-    const req = emptyRequirements();
-    req.course = extractedField("History 201", 0.9);
-    req.paperType = extractedField("response paper", 0.9);
-    req.length = extractedField({ pagesMin: 2, pagesMax: 2, raw: "2-page" }, 0.9);
-    req.citationStyle = extractedField("APA 7" as const, 0.9);
-    req.dueDate = extractedField("December 8", 0.9);
-    req.promptQuestion = extractedField("Write a response to the assigned chapter on the New Deal.", 0.9);
-    const text = readBackParas(req, {
-      plain: {
-        ask: "You are to write a 2-page response paper in APA format for History 201, due December 8.",
-        mustInclude: ["2-page response paper", "APA format"],
-        graded: [],
-      },
-      sheetText: "History 201. Write a 2-page response paper in APA. Due December 8.",
-      seed: "h2",
-    }).join(" ");
-    expect(text).toMatch(/The paper's sections are not stated in your assignment/);
-    expect(text).not.toMatch(/A strong answer needs/);
-    expect(text).not.toMatch(/You'll also need/);
-  });
-});
-
 describe("QA #107: the named-section ack is on section 1 so it shows before the teach", () => {
   it("writes the ack on the first section key, not only into Past chat", () => {
     const src = read("components/stages/loop/coaching-loop.tsx");
@@ -437,21 +260,6 @@ describe("QA #108: confirm choices stay above the composer dock", () => {
     expect(dock).toContain("[data-choice-row]");
     expect(read("components/stages/loop/stance-chat.tsx")).toContain("data-choice-row");
     expect(read("components/coaching/lead-batch.tsx")).toContain("data-choice-row");
-    expect(read("components/coaching/logic-checkpoint.tsx")).toContain("data-choice-row");
-  });
-});
-
-describe("QA #109: Begin coaching stays on Starting… until Stage 2 opens", () => {
-  it("does not clear confirming after a successful completeStage1, and the pending flag survives a remount", () => {
-    const intake = read("components/stages/stage1/assignment-intake.tsx");
-    expect(intake).toContain("markPendingStage2(paperId)");
-    expect(intake).toContain("isPendingStage2(paperId)");
-    expect(intake).toMatch(/const left = await completeStage1\(\)/);
-    expect(intake).not.toMatch(/await completeStage1\(\);\s*setConfirming\(false\)/);
-    expect(intake).toContain("if (!left && !isStage2Leaving(paperId))");
-    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
-    expect(read("lib/stage1/pendingStage2.ts")).toContain("rw:pending-stage2:");
-    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
   });
 });
 
@@ -523,31 +331,12 @@ describe("QA #103: the probe-submit path shows the warning on that turn", () => 
   });
 });
 
-describe("QA #109: pending is marked before the confirm fetch and resumes after a remount", () => {
-  it("marks pending at the start of Begin coaching and does not clear the flag before Stage 2 mounts", () => {
-    const intake = read("components/stages/stage1/assignment-intake.tsx");
-    const markAt = intake.indexOf("markPendingStage2(paperId)");
-    const confirmAt = intake.indexOf("/api/papers/${paperId}/assignment/confirm");
-    expect(markAt).toBeGreaterThan(-1);
-    expect(confirmAt).toBeGreaterThan(-1);
-    expect(markAt).toBeLessThan(confirmAt);
-    expect(intake).toContain("A remount during Begin coaching");
-    expect(intake).toContain("setConfirming(isPendingStage2(paperId))");
-    expect(intake.indexOf("This effect must live above")).toBeGreaterThan(-1);
-    expect(intake.indexOf("This effect must live above")).toBeLessThan(
-      intake.indexOf("if (!paper || resumePending || !confirmReady)"),
-    );
-    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("clearPendingStage2(paperId)");
-  });
-});
-
 describe("QA #110: named sections persist before the loop advances, and a reload keeps them", () => {
   it("awaits the loop_session write before the ack and Section 1, and keeps exact student names", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     expect(loop).toContain("async function onNamedSections");
     expect(loop).toContain('await saveLoop(next, "loop_session"');
     expect(loop).toContain("if (!(await saveLoop(next, \"loop_session\"");
-    expect(read("components/stages/loop/unnamed-sections-chat.tsx")).toContain("Saving…");
     const plans = plansFromStudentSections("Introduction, and a response to the chapter's main argument.");
     expect(plans.map((p) => p.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
     expect(namedSectionsAck(plans.map((p) => p.title))).toBe(

@@ -4,7 +4,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SkeletonOverlay } from "@/components/skeleton/skeleton-dock";
 import { FocusOpener } from "@/components/stages/stage1/welcome-back";
-import { StageViewContext } from "@/lib/stages/stage-view-context";
 import { isWelcomeLine, reviewWelcomeLine } from "@/lib/coach/welcome-back";
 import { pickPhrase } from "@/lib/stage1/paper-context";
 import { outlineGap } from "@/lib/stages/outline-map";
@@ -114,24 +113,14 @@ describe("PC-30 follow-up: Escape closes no matter where focus is", () => {
 });
 
 describe("PC-30 QA #1/#4: welcome-back on a finished (read-only) stage", () => {
-  const render = (review: boolean) =>
+  const render = () =>
     act(() => {
       root.render(
-        createElement(
-          StageViewContext.Provider,
-          { value: { review, stage: 2, paperStage: 3 } },
-          createElement(FocusOpener, { line: "Welcome back.", scope: "t", signal: 1, silent: true, onProgress: () => {} }),
-        ),
+        createElement(FocusOpener, { line: "Welcome back.", scope: "t", signal: 1, silent: true, onProgress: () => {} }),
       );
     });
-  it("no 'See skeleton' chip on a read-only stage", () => {
-    render(true);
-    expect(document.querySelector("[data-welcome-back]")).not.toBeNull();
-    expect(document.querySelector("[data-focus-progress]")).toBeNull();
-    expect(document.body.textContent).not.toContain("See skeleton");
-  });
   it("the chip stays on a live stage", () => {
-    render(false);
+    render();
     expect(document.querySelector("[data-focus-progress]")).not.toBeNull();
   });
   it("says the stage is done and read-only, never 'rolling into' or 'up next'", () => {

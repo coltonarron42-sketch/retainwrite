@@ -12,7 +12,7 @@ import { ANECDOTE_NUDGE, finalizeLogicCheck, logicCheckFromNotes, notesOnPrompt,
 import { parseRelevance } from "@/lib/coaching/relevance";
 import { exampleLeadWhy } from "@/lib/stage1/leads";
 import { ASIDE_FOLLOW_UP, intentReply } from "@/lib/stages/stance-intent";
-import type { LoopLine } from "@/lib/stages/stance-turn";
+import type { LoopLine } from "@/lib/chat/turn-recorder";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const prompt = "Should high schools start later in the morning?";

@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 
 export function allConfirmedSectionsHaveSavedText(
   sections: { key: string; status?: string | null }[],

@@ -6,13 +6,10 @@ import { editPageLabel, paperListStatus } from "@/lib/papers/status";
 const research = { current_stage: 2, resume: { screen: "stance" } };
 
 describe("opening the draft page", () => {
-  it("does not write a drafting resume just because the page was viewed", () => {
+  it("does not write a drafting resume just because the stage was viewed", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).not.toContain('fieldKey: "draft_status"');
     expect(stage).not.toContain('text: "drafting"');
-    const page = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
-    expect(page).toContain("persistProgress={false}");
-    expect(page).toContain('exitHref="/app"');
   });
 
   it("does not flush a prefilled box that the student has not changed", () => {
@@ -32,12 +29,9 @@ describe("opening the draft page", () => {
     expect(paperListStatus(ready, { hasDraft: true })).toBe("Ready");
 
     const paperPage = readFileSync("app/app/papers/[paperId]/page.tsx", "utf8");
-    const draftPage = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
     const mine = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(paperPage).toContain("hasDraft: Object.keys(portal.drafts).length > 0");
     expect(paperPage).toContain("emptySection: emptyConfirmedTitles(portal.sections, portal.drafts).length > 0");
-    expect(draftPage).toContain('stageLabel="Drafting"');
-    expect(draftPage).toContain("keepReady={false}");
     expect(mine).toContain("emptySection: Boolean(paper.empty_titles?.length)");
     const load = readFileSync("lib/papers/load.ts", "utf8");
     expect(load).toContain('key.endsWith(":wip")');

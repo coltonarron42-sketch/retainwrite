@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { createHash } from "node:crypto";
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 
 /** Stable fingerprint of the student's saved section text (autosave row only). */
 export function hashSectionSavedText(text: string): string {

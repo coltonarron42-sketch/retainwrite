@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 
 export const PAU_GRADE_MODEL_SYSTEM =
   "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.";

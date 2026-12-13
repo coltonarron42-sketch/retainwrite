@@ -6,13 +6,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/coach/answer";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
+import { formatNoteReadBack as noteReadBack, stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
 import { directionAsk, intentReply, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
 import { idkFollowUp } from "@/lib/coaching/leadOffer";
 import { RECAP_ASK, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
-import { afterProbe } from "@/lib/stages/stance-turn";
 import { stanceTurnParas, VAGUE_CONFIRM } from "@/components/stages/loop/stance-chat";
 
 const read = (p: string) => readFileSync(p, "utf8");

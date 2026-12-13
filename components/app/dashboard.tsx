@@ -11,8 +11,12 @@ import {
 import { ExportActions } from "@/components/papers/export-actions";
 import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
-import { continueDraftingHref, continueDraftingLabel, showContinueDrafting } from "@/lib/drafting/continue-draft";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import {
+  continueDraftTarget as continueDraftingHref,
+  continueDraftLabel as continueDraftingLabel,
+  canShowContinueDraft as showContinueDrafting,
+} from "@/lib/drafting/resume-beat";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
 type Listed = DemoPaper & {
   has_draft?: boolean;
@@ -138,7 +142,7 @@ export function Dashboard({
                   ) : null}
                   {paper.latest_grade_percent != null ? (
                     <Link
-                      href={`/app/papers/${paper.id}/pau-grade`}
+                      href={`/app/papers/${paper.id}`}
                       className="ds-btn-secondary"
                       data-paper-grade-link={paper.id}
                     >

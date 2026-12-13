@@ -1,4 +1,4 @@
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 import { wordCount } from "@/lib/utils";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";

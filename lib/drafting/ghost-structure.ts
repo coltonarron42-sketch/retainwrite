@@ -3,7 +3,7 @@
 
 import { splitSentences } from "@/lib/text/sentences";
 import { intentTextsForGhost } from "@/lib/drafting/section-intents";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
 export type GhostSentenceIntent = {
   id: string;

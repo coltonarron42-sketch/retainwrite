@@ -24,8 +24,8 @@ import {
 import { formattingItemPlan } from "@/lib/flow-checks/formatting-stage";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import type { FlowFlag } from "@/lib/flow-checks/types";
-import { COACHING_CONCEPT_LEAD_IN, OFF_TOPIC_COACHING_EXAMPLES } from "@/lib/flow-checks/coaching-pattern";
-import { showContinueDrafting } from "@/lib/drafting/continue-draft";
+import { COACHING_CONCEPT_LEAD_IN } from "@/lib/flow-checks/coaching-pattern";
+import { canShowContinueDraft as showContinueDrafting } from "@/lib/drafting/resume-beat";
 import { formattingOptionsFromRules, studentDocx, studentPaperFromSaved } from "@/lib/papers/student-paper";
 
 describe("short type-matched coaching", () => {
@@ -120,10 +120,6 @@ describe("auto-advance to formatting after flags", () => {
       },
     });
     expect(view.phase).toBe("formatting_style_pick");
-    const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
-    expect(ui).toContain("data-flow-final-pass-done");
-    expect(ui).toContain("data-flow-formatting-confirm");
-    expect(ui).toContain("data-flow-formatting-style-pick");
   });
 });
 

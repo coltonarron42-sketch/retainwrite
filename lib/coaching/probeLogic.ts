@@ -4,7 +4,7 @@
 // straight to "search" for body sections, so a logic warning that only ran on
 // Yes, lock it in never appeared. These helpers are what that handler calls.
 
-import { afterProbe } from "@/lib/stages/stance-turn";
+import { stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 
 export type ProbeLogicResult = { result: { tier: "pass" | "moderate" | "strong" } };
 

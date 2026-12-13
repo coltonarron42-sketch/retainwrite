@@ -7,9 +7,8 @@ import { recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
 import { studentNoteRoute } from "@/lib/coaching/thin";
 import { teachRequest } from "@/lib/coaching/teach";
 import { paperListStatus } from "@/lib/papers/status";
-import { resumeAfterStanceLock, sectionContinueTarget } from "@/lib/stages/advance";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
-import { stanceTurnFor } from "@/lib/stages/stance-turn";
+import { pickSectionTurn as stanceTurnFor } from "@/lib/chat/loop-steps";
 
 const SHEET = "History 201. Explain how the New Deal expanded federal power.";
 const SKY = "The sky is green and that proves the New Deal expanded federal power.";
@@ -149,21 +148,8 @@ describe("QA prod 60d3249", () => {
     expect(chat).toContain("data-recap-ready");
   });
 
-  it("the last lock of a skipped outline opens My Papers Ready, not Research", () => {
-    const target = sectionContinueTarget(
-      [
-        { status: "confirmed" },
-        { status: "skipped" },
-        { status: "confirmed" },
-      ],
-      2,
-    );
-    expect(target.kind).toBe("outline");
-    const exit = resumeAfterStanceLock({ legacyOutline: false, target: "outline", sectionKey: "conclusion" });
-    expect(exit.leaveToPapers).toBe(true);
-    expect(exit.resume.screen).toBe("ready");
-    expect(exit.nextStage).not.toBe(3);
-    expect(paperListStatus({ current_stage: 2, resume: exit.resume })).toBe("Ready");
+  it("paperListStatus maps ready vs stance resume screens", () => {
+    expect(paperListStatus({ current_stage: 2, resume: { screen: "ready" } })).toBe("Ready");
     expect(paperListStatus({ current_stage: 2, resume: { screen: "stance" } })).toBe("Research");
   });
 

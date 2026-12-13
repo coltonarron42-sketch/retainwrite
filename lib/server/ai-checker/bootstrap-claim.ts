@@ -2,7 +2,7 @@ import "server-only";
 
 import { draftRedirectForClaim } from "@/lib/ai-checker/claim-redirect";
 import { paperTitleForClaim } from "@/lib/ai-checker/claim-paper-title";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { splitAiCheckerDraft } from "@/lib/ai-checker/split-draft";
 import { PAU_GRADE_HISTORY_KEY, type PauGradeHistory, type PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { snapshotWithSectionFingerprints } from "@/lib/pau-grade/section-texts";

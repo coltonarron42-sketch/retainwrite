@@ -13,7 +13,10 @@ import {
   reviewItems,
 } from "@/lib/flow-checks/progress";
 import { formattingSourceDropdownTitles, type BibliographyEntry, type FlowFormattingResult } from "@/lib/flow-checks/formatting";
-import { FLOW_EXPORT_PLAIN_URL, flowExportChoiceViews } from "@/lib/flow-checks/export-stage";
+import {
+  plainExportEndpoint as FLOW_EXPORT_PLAIN_URL,
+  buildExportOptionViews as flowExportChoiceViews,
+} from "@/lib/flow-checks/flow-formatting-context";
 import { isFormattingExportReady } from "@/lib/flow-checks/formatting-stage";
 import type { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import type { FormattingStageItem } from "@/lib/flow-checks/formatting-stage";

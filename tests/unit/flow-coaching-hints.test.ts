@@ -102,12 +102,8 @@ describe("#254 flow coaching hints", () => {
     expect(onTopic?.exampleOnTopic).toBe(true);
     const client = clientFlagView(onTopic!, sentences);
     expect(client.exampleProtected).toBe(true);
-    const stage = [
-      readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8"),
-      readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8"),
-    ].join("\n");
+    const stage = readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8");
     expect(stage).toContain("select-none");
-    expect(stage).toContain("textMatchesCoachingExample");
     expect(
       textMatchesCoachingExample("Teenagers need more sleep because schools start too early every morning.", [
         onTopic!.conceptExample!,
@@ -117,10 +113,7 @@ describe("#254 flow coaching hints", () => {
   });
 
   it("5) keeps Fix and Skip without apply/insert controls", () => {
-    const ui = [
-      readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8"),
-      readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8"),
-    ].join("\n");
+    const ui = readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8");
     expect(ui).toContain("data-flow-fix");
     expect(ui).toContain("data-flow-skip");
     expect(ui).not.toMatch(/auto-replace|apply suggestion|insert example/i);

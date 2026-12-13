@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PastLine } from "@/components/stages/focus-panels";
+import type { LoopLine, PastLine } from "@/lib/chat/past-chat";
+export type { LoopLine, PastLine };
 
 /**
  * Round 4 #3: Past chat is a recording of the turns as they render, never a reconstruction.

@@ -2,11 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseAssignmentFallback } from "@/lib/assignment/parse-fallback";
 import { coerceRequirements } from "@/lib/assignment/coerce";
-import { checklistLabel, readingFields } from "@/lib/stage1/lock-in";
-import { inlineLabel, isReadingItem, stripLead } from "@/lib/stage1/reading-label";
+import { checklistLabel, inlineLabel, isReadingItem, readingFields, stripLead } from "@/lib/stage1/reading-label";
 import { displayWork, mustWithReadings, namedWorksFrom, readingsLineWorks } from "@/lib/stage1/readings";
 import { informedAffirm, requirementLines } from "@/lib/stage1/north-turns";
-import { stage2IntroText } from "@/lib/stages/stage2-intro";
 
 // QA #84's exact sheets (prod e1dd9fff and b3d40615).
 const E1 = "BUS 210 Leadership essay for Prof. Kim. Readings: Northouse, Leadership: Theory and Practice (Chapter 4) and Goleman, What Makes a Leader? (HBR). Write 1,200-1,500 words arguing which leadership style is most effective for leading a team through change, using one real leader as your example. APA 7. Due Dec 10.";
@@ -58,10 +56,10 @@ describe("QA #84 2: ch./chap./chapter and page ranges anywhere", () => {
   });
 });
 
-describe("QA #84 end to end: sheet → parse → read-back → checklist → Stage 2 recap", () => {
-  for (const [name, sheet, provided, modelMust, ask] of [
-    ["e1dd9fff", E1, E1_PROVIDED, E1_MODEL_MUST, E1_ASK],
-    ["b3d40615", B3, B3_PROVIDED, B3_MODEL_MUST, B3_ASK],
+describe("QA #84 end to end: sheet → parse → read-back → checklist", () => {
+  for (const [name, sheet, provided, modelMust] of [
+    ["e1dd9fff", E1, E1_PROVIDED, E1_MODEL_MUST],
+    ["b3d40615", B3, B3_PROVIDED, B3_MODEL_MUST],
   ] as const) {
     const expected = name === "e1dd9fff" ? [NORTH, GOLE] : [NORTH_PP, GOLE];
     it(`${name}: the parse names both readings (model parse, and the fallback parse from the "Readings:" line)`, () => {
@@ -83,11 +81,6 @@ describe("QA #84 end to end: sheet → parse → read-back → checklist → Sta
       // Even raw items straight into the checklist builder come out pinned.
       const raw = requirementLines("Satya Nadella", { leader: "Satya Nadella", styles: [], mustInclude: [...modelMust], needsPerson: true });
       for (const label of expected) expect(raw.some((l) => l.includes(label)), label).toBe(true);
-      // Stage 2 recap lists the readings, labeled the same way.
-      const recap = stage2IntroText({ ask, mustInclude: must, graded: [] }, { heading: "", body: "" }).body;
-      for (const label of expected) expect(recap).toContain(label);
-      // The prod read-back as it was stored (before this fix) also lists them.
-      expect(stage2IntroText({ ask, mustInclude: [...modelMust], graded: [] }, { heading: "", body: "" }).body).toContain(GOLE);
     });
   }
   it("Stage 1 read-back prose uses the same labels", () => {
@@ -95,9 +88,7 @@ describe("QA #84 end to end: sheet → parse → read-back → checklist → Sta
     expect(inlineLabel("APA 7 format")).toBe("APA 7 format");
     expect(isReadingItem("1,200-1,500 words")).toBe(false);
   });
-  it("wiring: the read-back adds the parse's works; recap and confirm label readings", () => {
+  it("wiring: the read-back adds the parse's works", () => {
     expect(readFileSync("lib/server/paper-context/brief.ts", "utf8")).toContain("o.mustInclude = mustWithReadings(cleanPoints(o.mustInclude, 4), a.namedWorks);");
-    expect(readFileSync("lib/stages/stage2-intro.ts", "utf8")).toContain("items.filter(isReadingItem).map((x) => checklistLabel(x, \"\"))");
-    expect(readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8")).toContain("p.mustInclude.map(inlineLabel)");
   });
 });

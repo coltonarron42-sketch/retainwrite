@@ -1,7 +1,7 @@
 // SOP: coaching only, never generate submission text
 
 import { lockedIntentTexts } from "@/lib/drafting/section-intents";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { splitSentences } from "@/lib/text/sentences";
 
 function priorSentenceCount(proseBeforeCommit: string): number {

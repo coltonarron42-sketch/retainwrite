@@ -1,9 +1,12 @@
 import { after, NextResponse } from "next/server";
 import { kickShape } from "@/lib/server/skeleton/ghost";
 import { z } from "zod";
-import { assertAssignmentConfirmGate } from "@/lib/assignment/confirm";
 import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
-import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
+import {
+  assignmentRequirementsSchema,
+  type AssignmentRequirements,
+  type Field,
+} from "@/lib/assignment/schema";
 import { resolveReaderMode } from "@/lib/auth/reader-mode";
 import { clearDemoSession, getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
@@ -24,6 +27,53 @@ const bodySchema = z.object({
 
 type Ctx = { params: Promise<{ paperId: string }> };
 
+function confirmAllFields(
+  requirements: AssignmentRequirements,
+): AssignmentRequirements {
+  const keys = [
+    "course",
+    "instructor",
+    "paperType",
+    "topic",
+    "promptQuestion",
+    "length",
+    "citationStyle",
+    "formattingRules",
+    "requiredSources",
+    "providedReadings",
+    "providedSources",
+    "structuralRequirements",
+    "dueDate",
+    "rubricCriteria",
+    "otherInstructions",
+    "aiPolicy",
+    "language",
+  ] as const;
+
+  const next: AssignmentRequirements = { ...requirements };
+  for (const key of keys) {
+    const field = next[key];
+    if (!field || typeof field !== "object" || !("confirmed" in field)) continue;
+    const f = field as Field<unknown>;
+    if (f.confirmed) continue;
+    const empty =
+      f.value == null ||
+      (typeof f.value === "string" && !f.value.trim()) ||
+      (Array.isArray(f.value) && f.value.length === 0);
+    if (empty || f.source === "missing") {
+      (next as Record<string, unknown>)[key] = {
+        value: null,
+        confidence: 0,
+        source: "student_entered",
+        confirmed: true,
+      };
+    } else {
+      (next as Record<string, unknown>)[key] = { ...f, confirmed: true };
+    }
+  }
+  return next;
+}
+
 export async function POST(request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
   if (!z.string().uuid().safeParse(paperId).success) {
@@ -37,28 +87,9 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
-  const gate = assertAssignmentConfirmGate(body.requirements);
-  if (!gate.ok) {
-    return NextResponse.json(
-      { error: "Confirm gate failed", reasons: gate.reasons },
-      { status: 400 },
-    );
-  }
-
+  const confirmedRequirements = confirmAllFields(body.requirements);
+  const policy = confirmedRequirements.aiPolicy.value;
   let assignmentSheetText = "";
-  const policy = gate.requirements.aiPolicy.value;
-  if (
-    (policy === "forbidden" || policy === "restricted") &&
-    !body.aiPolicyAck
-  ) {
-    return NextResponse.json(
-      {
-        error: "AI policy acknowledgement required",
-        needsAiPolicyAck: true,
-      },
-      { status: 400 },
-    );
-  }
 
   if (hasSupabaseConfig()) {
     const supabaseForSheet = await createClient();
@@ -76,9 +107,14 @@ export async function POST(request: Request, ctx: Ctx) {
     }
   }
 
-  const requirements = requirementsWithTrustedInstructor(gate.requirements, assignmentSheetText);
-  const topicRaw = requirements.topic.value || requirements.promptQuestion.value || "";
-  const derivedTitle = paperTitleFromAssignmentSheet(assignmentSheetText, topicRaw) || null;
+  const requirements = requirementsWithTrustedInstructor(
+    confirmedRequirements,
+    assignmentSheetText,
+  );
+  const topicRaw =
+    requirements.topic.value || requirements.promptQuestion.value || "";
+  const derivedTitle =
+    paperTitleFromAssignmentSheet(assignmentSheetText, topicRaw) || null;
   const paperPatch = {
     title: derivedTitle,
     course: requirements.course.value,
@@ -110,24 +146,33 @@ export async function POST(request: Request, ctx: Ctx) {
     authenticated = Boolean(user);
     if (user) await clearDemoSession();
 
-    if (resolveReaderMode({ authenticated, demoSession: Boolean(demo) }) === "live" && user) {
+    if (
+      resolveReaderMode({ authenticated, demoSession: Boolean(demo) }) ===
+        "live" &&
+      user
+    ) {
       const ensured = await ensureUserPaper(supabase, user.id, paperId);
       if (!ensured.ok) {
-        return NextResponse.json({ error: ensured.error }, { status: ensured.status });
+        return NextResponse.json(
+          { error: ensured.error },
+          { status: ensured.status },
+        );
       }
 
       const now = new Date().toISOString();
-      const { error: assignmentError } = await supabase.from("assignments").upsert(
-        {
-          paper_id: paperId,
-          user_id: user.id,
-          requirements,
-          confirmed_at: now,
-          ai_policy_ack_at: body.aiPolicyAck ? now : null,
-          field_confirmations: {},
-        },
-        { onConflict: "paper_id" },
-      );
+      const { error: assignmentError } = await supabase
+        .from("assignments")
+        .upsert(
+          {
+            paper_id: paperId,
+            user_id: user.id,
+            requirements,
+            confirmed_at: now,
+            ai_policy_ack_at: body.aiPolicyAck ? now : null,
+            field_confirmations: {},
+          },
+          { onConflict: "paper_id" },
+        );
 
       if (assignmentError) {
         console.error("[assignment/confirm] save failed", {
@@ -157,12 +202,16 @@ export async function POST(request: Request, ctx: Ctx) {
         .eq("id", paperId)
         .eq("user_id", user.id);
 
-      // QA 3:26 AM #3: ghost paper #1 starts the moment the assignment is confirmed (same input as the skeleton GET).
       const userId = user.id;
       after(async () => {
-        const { data: asg } = await supabase.from("assignments").select("raw_text").eq("paper_id", paperId).maybeSingle();
+        const { data: asg } = await supabase
+          .from("assignments")
+          .select("raw_text")
+          .eq("paper_id", paperId)
+          .maybeSingle();
         await kickShape(paperId, userId, asg?.raw_text ?? "", requirements);
       });
+
       return NextResponse.json({
         ok: true,
         paperPatch,
@@ -172,7 +221,11 @@ export async function POST(request: Request, ctx: Ctx) {
     }
   }
 
-  if (resolveReaderMode({ authenticated, demoSession: Boolean(demo) }) !== "demo" && hasSupabaseConfig()) {
+  if (
+    resolveReaderMode({ authenticated, demoSession: Boolean(demo) }) !==
+      "demo" &&
+    hasSupabaseConfig()
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

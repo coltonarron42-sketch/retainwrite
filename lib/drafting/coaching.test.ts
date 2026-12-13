@@ -5,7 +5,7 @@ import { CONNECTORS, connectorWordCount } from "@/lib/coaching/connectors";
 import { assertNoHiddenDraftLeak } from "@/lib/drafting/leak";
 import { hiddenSignalsFromIdeas } from "@/lib/drafting/hiddenSignals";
 import { shapeReadback } from "@/lib/drafting/readback";
-import { draftBeatFromProgress, nextDraftScreen } from "@/lib/drafting/screen";
+import { parseDraftResumeBeat as draftBeatFromProgress, advanceDraftView as nextDraftScreen } from "@/lib/drafting/resume-beat";
 import { buildSkeleton, skeletonHasOnlyStudentText } from "@/lib/skeleton/build";
 import { variantForGenre, variantFromPromptType } from "@/lib/drafting/variants";
 

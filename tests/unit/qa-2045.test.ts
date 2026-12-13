@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { resumeLine, sectionResume } from "@/components/stages/loop/stance-chat";
-import { appendLines } from "@/lib/stages/stance-turn";
+import { concatLines as appendLines } from "@/lib/chat/loop-steps";
 import { setLocalUser } from "@/lib/local/user-scope";
 import { __resetSpeech, currentTurn, takeNew, takeVisitOpener } from "@/lib/voice/speech";
 import { callStatusText } from "@/lib/voice/call";

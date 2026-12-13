@@ -4,7 +4,7 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StanceChat, type StanceHandlers } from "@/components/stages/loop/stance-chat";
 import { applyPaste, replyBoxAfterPaste, type PasteOffer } from "@/lib/coaching/chat-log";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
+import { formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

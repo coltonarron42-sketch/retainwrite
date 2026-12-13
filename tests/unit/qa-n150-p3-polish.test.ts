@@ -52,7 +52,5 @@ describe("QA n=150 P3 polish", () => {
   it("hides per-source upload buttons for readable_full entries", () => {
     const ui = readFileSync("lib/intake/source-check-copy.ts", "utf8");
     expect(ui).toContain('status !== "readable_full"');
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toContain("pickStrongerIntakeSourceCheckEntry");
   });
 });

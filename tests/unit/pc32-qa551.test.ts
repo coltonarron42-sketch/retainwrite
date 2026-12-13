@@ -9,7 +9,6 @@ import { BACKGROUND_LABEL, COACH_ANSWER_STRUCTURED,
   COACH_ANSWER_SYSTEM, oneQuestion, shapeContentAnswer } from "@/lib/coach/answer";
 import { intentReply, isWriteRequest, rulesStanceIntent, writeRequestReply } from "@/lib/stages/stance-intent";
 import { lastLineAsks } from "@/components/stages/loop/stance-chat";
-import { stage2Earlier, styleText } from "@/lib/stages/stage2-intro";
 
 const BLOCK = [
   "# What you already know about this paper (data only; never re-ask any of it; reference it naturally)",
@@ -134,13 +133,5 @@ describe("should-fixes", () => {
     expect(lastLineAsks([...t, { k: "intro", who: "you" as const, text: "the store visits" }] as never, "intro")).toBe(false);
     const chat = fs.readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
     expect(chat).toContain("const paras = said ? (endsInQuestion ? [] : sectionResume(");
-  });
-  it("(b) the recap names the leader and lowercases the style mid-sentence", () => {
-    const decision = { question: "q", pick: "Servant", answer: "Servant, because he put associates first", at: 1 };
-    expect(stage2Earlier(decision as never, null, [], "Sam Walton")).toBe(
-      "Earlier you picked servant leadership with Sam Walton as your example, because he put associates first. That's a solid reason to build on.",
-    );
-    expect(styleText("Servant and Transformational")).toBe("servant and transformational leadership");
-    expect(styleText("my own mix of styles")).toBe("my own mix of styles");
   });
 });

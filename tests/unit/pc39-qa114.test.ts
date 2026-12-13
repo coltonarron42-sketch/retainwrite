@@ -4,7 +4,6 @@ import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { unsupportedProof } from "@/lib/coaching/logicCheck";
 import { alertClaimQuote, completeClause, decisionLineFromNotes, skeletonDecisionSummary } from "@/lib/coaching/skeletonRow";
 import { sectionLockTransition } from "@/lib/coach/welcome-back";
-import { healStuckOutlineSession, resumeAfterStanceLock, sectionContinueTarget } from "@/lib/stages/advance";
 import { nextOpenSection } from "@/lib/stages/resume-section";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -15,69 +14,18 @@ const BODY_LOCK = "My body idea is that tired students focus worse in first peri
 const EARLIER_LEAD = "Teen sleep studies show students who start later get more sleep.";
 
 describe("QA #114: north-star last lock stays off Outline", () => {
-  it("does not open stage 3, keeps current stage, and marks Ready", () => {
-    const sections = [{ status: "confirmed" }, { status: "confirmed" }, { status: "confirmed" }, { status: "confirmed" }];
-    expect(sectionContinueTarget(sections, 3).kind).toBe("outline");
-    const exit = resumeAfterStanceLock({ legacyOutline: false, target: "outline", sectionKey: "conclusion" });
-    expect(exit.nextStage).toBe(2);
-    expect(exit.resume).toEqual({ stage: 2, sectionKey: "conclusion", screen: "ready" });
-    expect(exit.leaveToPapers).toBe(true);
-    expect(exit.resume.screen).not.toBe("outline");
-    const legacy = resumeAfterStanceLock({ legacyOutline: true, target: "outline", sectionKey: "conclusion" });
-    expect(legacy.nextStage).toBe(3);
-    expect(legacy.resume.screen).toBe("outline");
-    expect(legacy.leaveToPapers).toBe(false);
+  it("does not open stage 3 and routes back to My Papers", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(body).toContain('router.push("/app")');
     expect(body.indexOf("await persistField")).toBeLessThan(body.indexOf('router.push("/app")'));
-    expect(body.indexOf('router.push("/app")')).toBeLessThan(body.indexOf("requestHiddenDraftMilestone"));
     expect(body).toContain("sectionLockTransition(next.title)");
     expect(body).not.toContain("Start writing");
     expect(body).not.toContain("On to revision");
     expect(body).not.toContain("/stage/3");
-    const moving = sectionContinueTarget(
-      [{ status: "confirmed" }, { status: "open" }, { status: "open" }],
-      0,
-    );
-    expect(moving.kind).toBe("section");
-    if (moving.kind === "section") {
-      const line = sectionLockTransition("Relief and the WPA");
-      expect(line).toBe("Next stop: Relief and the WPA.");
-      expect(line).not.toContain("the Relief");
-    }
-    const last = sectionContinueTarget(
-      [{ status: "confirmed" }, { status: "confirmed" }, { status: "confirmed" }],
-      2,
-    );
-    expect(last.kind).toBe("outline");
-    const lastExit = resumeAfterStanceLock({ legacyOutline: false, target: "outline", sectionKey: "end" });
-    expect(lastExit.leaveToPapers).toBe(true);
-    expect(lastExit.resume.screen).toBe("ready");
-    expect(body.indexOf('if (target.kind === "section")')).toBeLessThan(body.indexOf('router.push("/app")'));
-  });
-
-  it("does not repair a north-star or Ready paper into Outline", () => {
-    const sections = [
-      { status: "confirmed", loopStep: "confirmed" },
-      { status: "open", loopStep: "probe" },
-    ];
-    const stayed = healStuckOutlineSession({
-      currentStage: 2,
-      progress: [{ stage: 2, status: "complete" }],
-      sections,
-      resume: { stage: 2, screen: "ready" },
-      stayInStance: true,
-    });
-    expect(stayed.healed).toBe(false);
-    expect(stayed.sections[1]?.status).toBe("open");
-    const ready = healStuckOutlineSession({
-      currentStage: 2,
-      progress: [{ stage: 2, status: "complete" }],
-      sections,
-      resume: { stage: 2, screen: "ready" },
-    });
-    expect(ready.healed).toBe(false);
+    const line = sectionLockTransition("Relief and the WPA");
+    expect(line).toBe("Next stop: Relief and the WPA.");
+    expect(line).not.toContain("the Relief");
   });
 });
 

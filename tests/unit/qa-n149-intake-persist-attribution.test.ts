@@ -85,12 +85,6 @@ describe("QA n=149 upload persistence and UI", () => {
     expect(fromUntitled).toBe("real-source");
   });
 
-  it("shows generic upload for the whole intake confirm card", () => {
-    const confirm = readFileSync("components/stages/stage1/pau-pau-confirm.tsx", "utf8");
-    expect(confirm).toMatch(/showGenericSourceUpload/);
-    expect(confirm).toMatch(/const showGenericSourceUpload = true/);
-  });
-
   it("filters per-source upload buttons to sources that still need a PDF", () => {
     const ui = readFileSync("components/stages/stage1/intake-source-pdf-uploads.tsx", "utf8");
     expect(ui).toContain("intakeSourceChecksNeedingPdf(entries)");

@@ -1,6 +1,7 @@
 // SOP: coaching only, never generate submission text
 
-import { draftingSectionOrder, studentDraftText, type DraftSectionRow } from "@/lib/drafting/write-order";
+import { orderConfirmedSections as draftingSectionOrder } from "@/lib/drafting/resume-beat";
+import { savedDraftProse as studentDraftText, type DraftSectionRow } from "@/lib/papers/student-paper";
 import { splitSentences } from "@/lib/text/sentences";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
 

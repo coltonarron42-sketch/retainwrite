@@ -2,18 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyRequirements } from "@/lib/assignment/schema";
 import { showDraftingFlowRecheck, flowChecksPortalOpen, allConfirmedSectionsHaveSavedText } from "@/lib/drafting/flow-recheck";
-import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { gradePaperHeuristic } from "@/lib/pau-grade/grade-heuristic";
 import { improvementHintForSection } from "@/lib/pau-grade/improvement-hint";
 import { pauGradeOverallReasoning } from "@/lib/pau-grade/overall-reasoning";
 import { studentPaperWithPauGrade } from "@/lib/pau-grade/grade-export";
-import type { PauGradeHistory, PauGradeSnapshot } from "@/lib/pau-grade/types";
-import {
-  coachingPasteBlocklist,
-  flowCheckExamplesFromAnalysis,
-  pauGradeExamplesFromHistory,
-} from "@/lib/papers/coaching-paste-blocklist";
+import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { studentPaperFromSaved } from "@/lib/papers/student-paper";
 
 const sections = [
@@ -43,82 +37,7 @@ describe("QA production fixes #261 #265 #266 #267", () => {
         sectionHasText: true,
       }),
     ).toBe(true);
-    expect(readFileSync("app/app/papers/[paperId]/flow-checks/page.tsx", "utf8")).toContain("flowChecksPortalOpen");
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("data-check-flow-recheck");
-  });
-
-  it("#265 blocks paste from older grade snapshots and flow hints", () => {
-    const older = "Because the river flooded the lower trail, hikers could see why the ranger closed that loop for the season.";
-    const newer = "After the seedlings took root in the first bed, the next plot needed compost before we planted the beans.";
-    const history: PauGradeHistory = {
-      v: 1,
-      snapshots: [
-        {
-          v: 1,
-          at: 1,
-          totalPercent: 50,
-          reasoning: "r",
-          basis: "student_goals",
-          sections: [
-            {
-              sectionKey: "body1",
-              title: "Body",
-              scorePercent: 50,
-              note: "n",
-              meetsBar: false,
-              improvementHint: {
-                structureNote: "s",
-                leadIn: "l",
-                exampleSentence: older,
-                exampleProtected: false,
-              },
-            },
-          ],
-        },
-        {
-          v: 1,
-          at: 2,
-          totalPercent: 60,
-          reasoning: "r2",
-          basis: "student_goals",
-          sections: [
-            {
-              sectionKey: "body1",
-              title: "Body",
-              scorePercent: 60,
-              note: "n2",
-              meetsBar: false,
-              improvementHint: {
-                structureNote: "s",
-                leadIn: "l",
-                exampleSentence: newer,
-                exampleProtected: false,
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const blocklist = coachingPasteBlocklist([
-      pauGradeExamplesFromHistory(history),
-      flowCheckExamplesFromAnalysis({
-        v: 1,
-        at: 1,
-        flags: [
-          {
-            id: "f1",
-            type: "transition",
-            sectionKey: "intro",
-            sentenceIndex: 0,
-            reason: "r",
-            transitionHint: "Bridge line for the next paragraph on garden planning.",
-          },
-        ],
-      }),
-    ]);
-    expect(blocklist).toContain(older);
-    expect(textMatchesCoachingExample(older, blocklist)).toBe(true);
-    expect(readFileSync("lib/papers/load-coaching-paste-blocklist.ts", "utf8")).toContain("pauGradeExamplesFromHistory");
   });
 
   it("#265 rotates distinct off-topic examples per section", () => {

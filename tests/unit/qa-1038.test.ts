@@ -13,7 +13,7 @@ import { keptIdeas, probeForThinNote, THIN_NOTE } from "@/lib/coaching/thin";
 import { applyOutlineDrafts } from "@/lib/papers/outline";
 import { interestDisplay, practitionerReason } from "@/lib/stage1/leads";
 import { ASIDE_FOLLOW_UP, finalStanceIntent, intentReply, needsModel, rulesStanceIntent } from "@/lib/stages/stance-intent";
-import type { LoopLine } from "@/lib/stages/stance-turn";
+import type { LoopLine } from "@/lib/chat/loop-steps";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const loop = read("components/stages/loop/coaching-loop.tsx");
@@ -191,7 +191,7 @@ describe("#4 the logic check checks relevance to the prompt first", () => {
 describe("#5 Continue anyway is acknowledged and stays flagged in Stage 3", () => {
   it("her next turn acknowledges it and names the flag", () => {
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
-    expect(body).toContain('choice === "continued" && target.kind === "section"');
+    expect(body).toContain('choice === "continued" && targetRole === "section"');
     expect(body).toContain("I flagged your ${section.title.toLowerCase()} so you can come back to it before you draft.");
   });
   it("Stage 3 shows the flag on that section", () => {

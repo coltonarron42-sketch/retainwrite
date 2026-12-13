@@ -4,24 +4,13 @@ import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { sessionForNamedTitles } from "@/lib/coaching/named-session";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 import { portalSections } from "@/lib/papers/load";
-import { beginCoachingBusy } from "@/lib/stage1/pendingStage2";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { continueCoachingHref } from "@/lib/papers/status";
-import { resolveRoadmapEdit, showStage2Roadmap, type RoadmapRow } from "@/lib/stages/stage2-roadmap";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const SAID = "Introduction, and a response to the chapter's main argument.";
-
-function rowsFrom(titles: string[]): RoadmapRow[] {
-  return titles.map((title, index) => ({
-    key: index === 0 ? "intro" : `section-${index + 1}`,
-    title,
-    job: title,
-    estimate: null,
-  }));
-}
 
 describe("QA #113: editing a locked section continues from that sentence", () => {
   it("keeps only the locked sentence, not an earlier rejected one", () => {
@@ -36,26 +25,8 @@ describe("QA #113: editing a locked section continues from that sentence", () =>
   });
 });
 
-describe("QA #110: the three roadmap saves keep the student's titles", () => {
-  const named = rowsFrom(["Introduction", "a response to the chapter's main argument"]);
-
-  it("This looks right, Update, and an empty rename keep those titles and do not invent a default list", () => {
-    expect(resolveRoadmapEdit(named, "")?.map((row) => row.title)).toEqual([
-      "Introduction",
-      "a response to the chapter's main argument",
-    ]);
-    expect(resolveRoadmapEdit([], "")).toBeNull();
-    expect(resolveRoadmapEdit([], "I don't know")).toBeNull();
-    expect(resolveRoadmapEdit(named, "I don't know")?.map((row) => row.title)).toEqual([
-      "Introduction",
-      "a response to the chapter's main argument",
-    ]);
-    const updated = resolveRoadmapEdit(named, SAID);
-    expect(updated?.map((row) => row.title)).toEqual([
-      "Introduction",
-      "a response to the chapter's main argument",
-    ]);
-    expect(updated?.map((row) => row.title).join(" ")).not.toMatch(/Body 1|Conclusion/);
+describe("QA #110: named section saves keep the student's titles", () => {
+  it("parses and reloads the student's exact section titles", () => {
     const plans = plansFromStudentSections(SAID);
     const session = sessionForNamedTitles({
       assignmentText: "History 201. Write a 2-page response paper in APA. Due December 8.",
@@ -87,14 +58,12 @@ describe("QA #110: the three roadmap saves keep the student's titles", () => {
 });
 
 describe("Continue coaching and the paper-page sentence", () => {
-  it("a confirmed roadmap resumes the unfinished section, and the intro line keeps the student's words", () => {
-    expect(showStage2Roadmap({ roadmapConfirmed: true, sectionCount: 2, roadmapOpen: false, entry: true })).toBe(false);
-    expect(showStage2Roadmap({ roadmapConfirmed: false, sectionCount: 2, roadmapOpen: false, entry: true })).toBe(true);
+  it("resumes the unfinished section, and the intro line keeps the student's words", () => {
     const href = continueCoachingHref("paper-1", 2, [
       { completed: false, sectionKey: "intro" },
       { completed: false, sectionKey: "response" },
     ]);
-    expect(href).toBe("/app/papers/paper-1/stage/2?section=intro");
+    expect(href).toBe("/app/papers/paper-1/chat?section=intro");
     const said = "I think later bells help tired students learn.";
     expect(decisionLineFromNotes([said])).toBe(said);
     const rows = paperSectionsFromLoop([
@@ -115,15 +84,7 @@ describe("Continue coaching and the paper-page sentence", () => {
 });
 
 describe("QA #109 and the outline skip", () => {
-  it("Begin coaching stays in a starting state until Stage 2, and Skip for now is not a student control", () => {
-    expect(beginCoachingBusy("paper", false)).toBe(false);
-    expect(beginCoachingBusy("paper", true)).toBe(true);
-    const intake = read("components/stages/stage1/assignment-intake.tsx");
-    expect(intake).toContain("beginCoachingBusy(paperId, confirming || startingStance)");
-    expect(intake).toContain("markStage2Leaving(paperId)");
-    const pushAt = intake.indexOf("router.push(`/app/papers/${paperId}/stage/2`)");
-    expect(intake.lastIndexOf("markStage2Leaving(paperId)", pushAt)).toBeGreaterThan(-1);
-    expect(intake.lastIndexOf("markStage2Leaving(paperId)", pushAt)).toBeLessThan(pushAt);
+  it("Skip for now is not a student control and outline chat is bypassed", () => {
     expect(read("components/stages/loop/outline-chat.tsx")).not.toContain("Skip for now");
     expect(read("components/stages/loop/stance-chat.tsx")).not.toContain("Skip for now");
     expect(read("components/stages/loop/coaching-loop.tsx")).toContain('router.push("/app")');
@@ -131,18 +92,7 @@ describe("QA #109 and the outline skip", () => {
   });
 });
 
-describe("roadmap update, one edit sentence, and a short paper note", () => {
-  it("Update the roadmap saves titles and This looks right is the only confirm", () => {
-    const ui = read("components/stages/loop/stage2-roadmap.tsx");
-    expect(ui).toContain("applyEdit(resolveRoadmapEdit(list, draft), false)");
-    expect(ui).toContain('applyEdit(resolveRoadmapEdit(list, ""), true)');
-    const loop = read("components/stages/loop/coaching-loop.tsx");
-    const revise = loop.slice(loop.indexOf("function onRoadmapRevise"), loop.indexOf("async function onRoadmapConfirm"));
-    const confirm = loop.slice(loop.indexOf("async function onRoadmapConfirm"), loop.indexOf("function fetchRelevance"));
-    expect(revise).toContain("roadmapConfirmed: false");
-    expect(confirm).toContain("roadmapConfirmed: true");
-    expect(showStage2Roadmap({ roadmapConfirmed: true, sectionCount: 3, roadmapOpen: false, entry: true })).toBe(false);
-  });
+describe("one edit sentence and a short paper note", () => {
 
   it("a locked edit shows the sentence in the box and not as extra labels", () => {
     const src = read("components/stages/drafting/drafting-stage.tsx");

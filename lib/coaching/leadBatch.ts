@@ -8,7 +8,7 @@ import {
   SEARCH_PROMPT_MAX_WORDS,
 } from "@/lib/config";
 import { wordCount } from "@/lib/utils";
-import { WILDCARD_SKIPPED_CAP } from "@/lib/coaching/researchCopy";
+import { WILDCARD_CAP_CODE as WILDCARD_SKIPPED_CAP } from "@/lib/chat/loop-steps";
 
 export const CONTROVERSY_NOTES = [
   "although controversial",

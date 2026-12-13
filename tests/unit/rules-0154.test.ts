@@ -2,7 +2,6 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lostOffer, requirementLines } from "@/lib/stage1/north-turns";
-import { PAU_PAU_ASK_TEXT, SOURCES_MARKER, askWasMade, sourcesAskText } from "@/lib/stage1/pau-pau";
 import { summaryParas } from "@/lib/stage1/paper-context";
 import { materialGateLabel } from "@/lib/stage1/intake-resume";
 
@@ -28,12 +27,6 @@ describe("Colton 1:54 R1: lost gets an offer, then a direction", () => {
 });
 
 describe("Colton 1:54 R2: named material is asked for first; fallback is labeled general background", () => {
-  it("names the chapter and asks for photos, a PDF or the pages", () => {
-    const t = sourcesAskText(["Chapter 4 of Northouse, Leadership: Theory and Practice"]);
-    expect(t).toMatch(/^It mentions .*Northouse.*\. Can you upload photos, a PDF, or the relevant pages\? Best summaries come from the exact material your professor is using\.$/);
-    expect(askWasMade(t, "sources")).toBe(true);
-    expect(PAU_PAU_ASK_TEXT.sources.endsWith(SOURCES_MARKER)).toBe(true);
-  });
   it("a summary without their copy says so plainly and is labeled general background", () => {
     const [lead] = summaryParas({ kind: "knowledge", title: "Memory Under Pressure", points: ["x"] } as never);
     expect(lead).toMatch(/^I don't have your copy of Memory Under Pressure, so this is general background/);
@@ -50,12 +43,6 @@ describe("Colton 1:54 R4: no proven learning claims anywhere in the app copy", (
   it("app, components and lib never say a banned phrase", () => {
     const hits = ["app", "components", "lib"].flatMap(walk).filter((p) => BANNED.test(readFileSync(p, "utf8")));
     expect(hits).toEqual([]);
-  });
-});
-
-describe("Colton 1:54 R2: a reading named only on the sheet is asked for", () => {
-  it("course-packet article by an initial-only author reads cleanly", () => {
-    expect(sourcesAskText(["Memory Under Pressure by L"])).toMatch(/^It mentions “Memory Under Pressure”\. Can you upload photos/);
   });
 });
 

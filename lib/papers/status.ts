@@ -56,9 +56,9 @@ export function continueCoachingHref(
   stage: number,
   rows: { completed: boolean; sectionKey: string | null }[],
 ): string {
-  if (stage <= 1) return `/app/papers/${paperId}/stage/1`;
+  if (stage <= 1) return `/app/papers/${paperId}/chat`;
   if (stage >= 3) return `/app/papers/${paperId}`;
   const next = rows.find((row) => !row.completed && row.sectionKey);
-  const base = `/app/papers/${paperId}/stage/${stage}`;
+  const base = `/app/papers/${paperId}/chat`;
   return next?.sectionKey ? `${base}?section=${encodeURIComponent(next.sectionKey)}` : base;
 }

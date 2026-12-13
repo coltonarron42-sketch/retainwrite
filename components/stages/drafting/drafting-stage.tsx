@@ -21,28 +21,23 @@ import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheck
 import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
-import {
-  CLOSING_OFFER_MESSAGE,
-  CLOSING_SECONDARY_LABEL,
-  addSomethingChoice,
-  showConclusionClosingOffer,
-  showFlowChecksLink,
-  CLOSING_PRIMARY_LABEL,
-} from "@/lib/drafting/closing-offer";
 import { sourceIdeaIdsForCoachingCommit } from "@/lib/drafting/coaching-sentence-meta";
 import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
 import { showDraftingFlowRecheck } from "@/lib/drafting/flow-recheck";
 import {
-  draftingSectionAllowed,
-  FLOW_CHECKS_SCREEN,
-  ideaIntentsForSection,
-  resumeAfterDraftSave,
-  studentDraftText,
+  FLOW_CHECKS_TARGET as FLOW_CHECKS_SCREEN,
+  sectionIdeaLines as ideaIntentsForSection,
+  savedDraftProse as studentDraftText,
   type DraftSectionRow,
-} from "@/lib/drafting/write-order";
+} from "@/lib/papers/student-paper";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
-import { draftBeatFromProgress, nextDraftScreen, type DraftScreen } from "@/lib/drafting/screen";
+import {
+  parseDraftResumeBeat as draftBeatFromProgress,
+  advanceDraftView as nextDraftScreen,
+  formatDraftProgress as draftProgressLabel,
+  type DraftScreen,
+} from "@/lib/drafting/resume-beat";
 import { splitCitationCoachHelpOffer } from "@/lib/drafting/citation-coach-nudge";
 import { fetchDraftCitationCoach } from "@/lib/drafting/draft-citation-coach-fetch";
 import {
@@ -51,14 +46,10 @@ import {
 } from "@/lib/drafting/serial-section-sentence-save";
 import { sentencesFromStoredProse } from "@/lib/drafting/sentences";
 import { variantFromPromptType } from "@/lib/drafting/variants";
-import { requestHiddenDraftMilestone } from "@/lib/drafting/requestMilestone";
-import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 import { isCoachingPastePersistError, persistField, persistFieldResult } from "@/lib/papers/persist";
 import { draftBoxText, draftWipKey, sectionContentKey } from "@/lib/papers/draft-box";
 import { resumeScreenAfterEdit, savedSectionText } from "@/lib/papers/student-paper";
-import { draftProgressLabel } from "@/lib/drafting/progress-label";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
-import { SaveStatus } from "@/components/stages/save-status";
 import { DraftingMainChat } from "@/components/stages/chat/drafting-main-chat";
 import { useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import {
@@ -68,13 +59,14 @@ import {
 } from "@/lib/voice/drafting-voice-transcript";
 import { showSectionFlowCheckButton } from "@/lib/drafting/section-flow-check";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
-import { paperHasSavedStudentSentence } from "@/lib/pau-grade/grade-eligibility";
 import type { PauGradeImproveBridge } from "@/components/stages/chat/pau-grade-in-chat";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { buildSkeleton } from "@/lib/skeleton/build";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
 import { wordCount } from "@/lib/utils";
+
+const PASTE_BLOCK_MSG = "Write this in your own words instead of pasting a coaching example.";
 
 type Props = {
   paperId: string;
@@ -268,11 +260,13 @@ export function DraftingStage({
     enabled: persist,
     resume: { stage: paperStage, sectionKey: plan[index]?.key ?? null, screen: showReady ? "ready" : "drafting" },
     allowPersist: (text) => !coachingPasteBlocked(text),
-    onPersistBlocked: () => setCoachingPasteError(COACHING_PASTE_SAVE_ERROR),
+    onPersistBlocked: () => setCoachingPasteError(PASTE_BLOCK_MSG),
   });
   const [saved, setSaved] = useState<Saved>({});
   const savedRef = useRef<Saved>({});
-  savedRef.current = saved;
+  useEffect(() => {
+    savedRef.current = saved;
+  });
   const [sentenceCommitPending, setSentenceCommitPending] = useState(0);
   type SentencePersistCtx = {
     paperId: string;
@@ -479,8 +473,9 @@ export function DraftingStage({
     });
   }
 
-  if (!sentenceSaveQueueRef.current) {
-    sentenceSaveQueueRef.current = createSerialSentenceSaveQueue({
+  function getSentenceSaveQueue() {
+    if (!sentenceSaveQueueRef.current) {
+      sentenceSaveQueueRef.current = createSerialSentenceSaveQueue({
       getSentences: (sectionKey) => {
         const ctx = sentencePersistCtx.current;
         if (ctx.focusSection === sectionKey) {
@@ -510,37 +505,16 @@ export function DraftingStage({
         const editingFocus = ctx.focusSection === request.sectionKey;
         const sectionText = editingFocus ? request.nextSentences.join(" ") : request.committed;
         if (ctx.coachingPasteBlocked(sectionText) || ctx.coachingPasteBlocked(request.sentence)) {
-          ctx.setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+          ctx.setCoachingPasteError(PASTE_BLOCK_MSG);
           return false;
-        }
-        if (!editingFocus) {
-          const editingLocked = Boolean(ctx.paragraphs?.length);
-          const statuses = ctx.plan.map((row) => ({
-            key: row.key,
-            sectionKey: row.sectionKey,
-            status: (savedRef.current[row.key]?.length ? "saved" : row.key === request.sectionKey ? "open" : "locked") as
-              | "locked"
-              | "open"
-              | "saved",
-            confirmed: editingLocked ? true : undefined,
-          }));
-          const writeRes = await fetch(`/api/papers/${ctx.paperId}/draft/write`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ paragraphs: statuses, targetKey: request.sectionKey, text: request.sentence }),
-          });
-          if (!writeRes.ok) {
-            ctx.setError("Couldn't save this sentence. It is still in the box.");
-            return false;
-          }
         }
         if (!ctx.persist) return true;
         const screenAfter = editingFocus
-          ? resumeAfterDraftSave({
-              sections: rows,
-              drafts: { ...ctx.localSectionDrafts, [request.sectionKey]: sectionText },
-              editing: { key: request.sectionKey, text: sectionText },
-            })
+          ? resumeScreenAfterEdit(
+              rows,
+              { ...ctx.localSectionDrafts, [request.sectionKey]: sectionText },
+              { key: request.sectionKey, text: sectionText },
+            )
           : null;
         const savedResult = await persistFieldResult(ctx.paperId, {
           fieldKey: editingFocus ? sectionContentKey(request.sectionKey) : `draft:${request.sectionKey}`,
@@ -555,7 +529,7 @@ export function DraftingStage({
         });
         if (!savedResult.ok) {
           if (isCoachingPastePersistError(savedResult.error)) {
-            ctx.setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+            ctx.setCoachingPasteError(PASTE_BLOCK_MSG);
             return false;
           }
           ctx.setError(
@@ -573,21 +547,6 @@ export function DraftingStage({
             screen: editingFocus ? (screenAfter === "ready" ? "ready" : "drafting") : ctx.keepReady ? "ready" : "drafting",
           },
         });
-        if (editingFocus) {
-          const structure = ghostDraftFromLocked(rows);
-          const kind = ctx.plan.find((row) => row.key === request.sectionKey)?.kind ?? ctx.currentKind;
-          if (
-            showConclusionClosingOffer({
-              sectionKey: request.sectionKey,
-              kind,
-              structure,
-              sectionText,
-              suppressPrompts: ctx.suppressPrompts,
-            })
-          ) {
-            ctx.setClosingOffer(true);
-          }
-        }
         if (ctx.persist) {
           const commitSentence = request.sentence.replace(/\s+/g, " ").trim();
           if (sentenceHasParentheticalCitation(commitSentence)) {
@@ -608,33 +567,36 @@ export function DraftingStage({
         return true;
       },
     });
+    }
+    return sentenceSaveQueueRef.current;
   }
-  sentencePersistCtx.current = {
-    paperId,
-    persist,
-    paperStage,
-    focusSection,
-    keepReady,
-    plan,
-    paragraphs,
-    coachingPasteBlocked,
-    draftRowsFromFacts,
-    localSectionDrafts,
-    setCoachingPasteError,
-    setError,
-    setLocalSectionDrafts,
-    setCitationNudge,
-    setCitationCoachTarget,
-    setCitationArticleResults,
-    setCitationArticleMessage,
-    currentKind: plan[index]?.kind ?? "",
-    suppressPrompts,
-    setClosingOffer,
-  };
+  useEffect(() => {
+    sentencePersistCtx.current = {
+      paperId,
+      persist,
+      paperStage,
+      focusSection,
+      keepReady,
+      plan,
+      paragraphs,
+      coachingPasteBlocked,
+      draftRowsFromFacts,
+      localSectionDrafts,
+      setCoachingPasteError,
+      setError,
+      setLocalSectionDrafts,
+      setCitationNudge,
+      setCitationCoachTarget,
+      setCitationArticleResults,
+      setCitationArticleMessage,
+      currentKind: plan[index]?.kind ?? "",
+      suppressPrompts,
+      setClosingOffer,
+    };
+  });
 
   useEffect(() => {
-    const queue = sentenceSaveQueueRef.current;
-    if (!queue) return;
+    const queue = getSentenceSaveQueue();
     return queue.subscribePending(setSentenceCommitPending);
   }, []);
 
@@ -669,33 +631,8 @@ export function DraftingStage({
     const rows = draftRowsFromFacts();
     const structure = ghostDraftFromLocked(rows);
     const sectionText = sectionProse(beatSection.key);
-    const intentIndex = promptIntentIndex(structure, beatSection.key, sectionText);
-    const planIndex = plan.findIndex((row) => row.key === beatSection.key);
-    void fetch(`/api/papers/${paperId}/draft/orientation`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sectionKey: beatSection.key,
-        sectionTitle: beatSection.title,
-        kind: beatSection.kind,
-        sectionIndex: planIndex >= 0 ? planIndex : index,
-        totalSections: confirmedSectionCount || plan.length,
-        lockedIdea: intents[intentIndex] ?? intents[0] ?? "",
-        intentIndex,
-        sections: draftRowsFromFacts().map((row) => ({
-          key: row.key,
-          title: row.title,
-          kind: row.kind,
-          status: row.status ?? "confirmed",
-          ideas: row.ideas ?? [],
-        })),
-      }),
-    })
-      .then(async (res) => (res.ok ? res.json() : null))
-      .then((data: { lines?: string[] } | null) => {
-        if (data?.lines?.length) setOrientation(data.lines);
-      })
-      .catch(() => undefined);
+    void promptIntentIndex(structure, beatSection.key, sectionText);
+    setOrientation([]);
   }, [
     focusSection,
     paperId,
@@ -722,21 +659,11 @@ export function DraftingStage({
         resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
       });
     }
-    router.push(`/app/papers/${paperId}/flow-checks`);
+    router.push(`/app/papers/${paperId}`);
   }
 
   const current = plan[index];
-  const flowChecksLinkVisible = useMemo(() => {
-    if (!focusSection || !current || !suppressPrompts) return false;
-    const structure = ghostDraftFromLocked(draftRowsFromFacts());
-    return showFlowChecksLink({
-      sectionKey: focusSection,
-      kind: current.kind,
-      structure,
-      sectionText: sectionProse(focusSection),
-      suppressPrompts,
-    });
-  }, [focusSection, current, suppressPrompts, committedSectionText, draft, localSectionDrafts, sectionFacts, sections]);
+  const flowChecksLinkVisible = false;
   const flowRecheckVisible = useMemo(() => {
     if (!focusSection) return false;
     const rows = draftRowsFromFacts();
@@ -823,9 +750,8 @@ export function DraftingStage({
     }),
   );
 
-  function sectionTabAllowed(sectionKey: string, kind: string): boolean {
-    const rows: DraftSectionRow[] = draftRowsFromFacts();
-    return draftingSectionAllowed({ key: sectionKey, kind }, rows, localSectionDrafts);
+  function sectionTabAllowed(_sectionKey: string, _role: string): boolean {
+    return true;
   }
 
   const draftRef = useRef(draft);
@@ -948,7 +874,7 @@ export function DraftingStage({
       emptySectionTitles: improveEmptyTitles,
       onFocusSection: (sectionKey: string) => {
         if (sectionKey === focusSection) return;
-        router.push(`/app/papers/${paperId}/draft?section=${encodeURIComponent(sectionKey)}`);
+        router.push(`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(sectionKey)}`);
       },
       onWalkExamples: (examples: string[]) => setWalkPasteExamples(examples),
     };
@@ -975,8 +901,14 @@ export function DraftingStage({
       sectionFacts.length > 0
         ? sectionFacts.map((row) => ({ key: row.key, status: row.status }))
         : sections.map((row) => ({ key: row.key, status: "confirmed" as const }));
-    return paperHasSavedStudentSentence(rows, mergedDrafts);
+    return rows.some((row) => studentDraftText(mergedDrafts, row.key).trim().length > 0);
   }, [savedDrafts, localSectionDrafts, focusSection, committedSectionText, sectionFacts, sections]);
+
+  useEffect(() => {
+    saveSentenceRef.current = async () => {
+      await saveSentence();
+    };
+  });
 
   if (!current) return null;
 
@@ -1028,12 +960,11 @@ export function DraftingStage({
       : (savedRef.current[sectionKey] ?? []).join("\n");
     const mergedPreview = focusSection ? (priorPreview ? `${priorPreview} ${sentence}` : sentence) : null;
     if (coachingPasteBlocked(sentence) || (mergedPreview && coachingPasteBlocked(mergedPreview))) {
-      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+      setCoachingPasteError(PASTE_BLOCK_MSG);
       return;
     }
     setDecline(false);
-    const queue = sentenceSaveQueueRef.current;
-    if (!queue) return;
+    const queue = getSentenceSaveQueue();
     const result = await queue.enqueue(sectionKey, sentence, []);
     setDraft((current) =>
       draftTextAfterSentenceCommit({
@@ -1052,9 +983,6 @@ export function DraftingStage({
     }
     setError(null);
   }
-  saveSentenceRef.current = async () => {
-    await saveSentence();
-  };
 
   async function finishParagraph() {
     const text = focusSection ? draft : (saved[current.key] ?? []).join(" ");
@@ -1076,7 +1004,7 @@ export function DraftingStage({
     const last = index >= plan.length - 1;
     const sectionText = focusSection ? draft : (saved[current.key] ?? []).join("\n");
     if (coachingPasteBlocked(sectionText)) {
-      setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+      setCoachingPasteError(PASTE_BLOCK_MSG);
       return;
     }
     if (persist) {
@@ -1092,7 +1020,7 @@ export function DraftingStage({
       });
       if (!savedResult.ok) {
         if (isCoachingPastePersistError(savedResult.error)) {
-          setCoachingPasteError(COACHING_PASTE_SAVE_ERROR);
+          setCoachingPasteError(PASTE_BLOCK_MSG);
           return;
         }
         setError("Couldn't save this section. It is still here.");
@@ -1104,21 +1032,6 @@ export function DraftingStage({
       return;
     }
     setScreen(nextDraftScreen("zoomed_in", "section_saved"));
-    requestHiddenDraftMilestone(paperId, {
-      trigger: "draft_section_done",
-      draftingComplete: last,
-      stage: 5,
-      promptType,
-      storyAngle,
-      thesis,
-      lessonConcept,
-      sections: sections.map((section) => ({
-        key: section.key,
-        title: section.title,
-        kind: section.kind,
-        ideas: section.ideas,
-      })),
-    });
   }
 
   function openNext() {
@@ -1205,7 +1118,7 @@ export function DraftingStage({
               return (
                 <Link
                   key={block.key}
-                  href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(block.key)}`}
+                  href={`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(block.key)}`}
                   aria-label={block.label}
                   aria-current={block.key === activeSectionKey ? "step" : undefined}
                   className={className}
@@ -1310,28 +1223,6 @@ export function DraftingStage({
               {committedSectionText}
             </p>
           ) : null}
-          {closingOffer && focusSection ? (
-            <div className="space-y-3 rounded-xl bg-white p-4 text-sm" data-draft-closing-offer>
-              <p>{CLOSING_OFFER_MESSAGE}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" data-check-flow onClick={() => void goToFlowChecks(focusSection)}>
-                  {CLOSING_PRIMARY_LABEL}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-add-something
-                  onClick={() => {
-                    const next = addSomethingChoice();
-                    setSuppressPrompts(next.suppressPrompts);
-                    setClosingOffer(false);
-                  }}
-                >
-                  {CLOSING_SECONDARY_LABEL}
-                </Button>
-              </div>
-            </div>
-          ) : null}
           {mainChatV3 ? (
             <DraftingMainChat
               paperId={paperId}
@@ -1372,7 +1263,6 @@ export function DraftingStage({
                       {coachingPasteError}
                     </p>
                   ) : null}
-                  <SaveStatus status={draftStatus} />
                 </>
               }
             />
@@ -1453,7 +1343,6 @@ export function DraftingStage({
                   {coachingPasteError}
                 </p>
               ) : null}
-              <SaveStatus status={draftStatus} />
               {flowRecheckVisible && focusSection && !closingOffer ? (
                 <Button
                   type="button"
@@ -1461,7 +1350,7 @@ export function DraftingStage({
                   data-check-flow-recheck
                   onClick={() => void goToFlowChecks(focusSection)}
                 >
-                  {CLOSING_PRIMARY_LABEL}
+                  Check paper flow
                 </Button>
               ) : null}
               {flowChecksLinkVisible && focusSection ? (
@@ -1471,7 +1360,7 @@ export function DraftingStage({
                   data-flow-checks-link
                   onClick={() => void goToFlowChecks(focusSection)}
                 >
-                  {CLOSING_PRIMARY_LABEL}
+                  Check paper flow
                 </button>
               ) : null}
               <p className="text-xs text-rw-ink/75">
@@ -1614,7 +1503,7 @@ export function DraftingStage({
                 {drafted ? (
                   focusSection ? (
                     <a
-                      href={`/app/papers/${paperId}/draft?section=${encodeURIComponent(row.key)}`}
+                      href={`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(row.key)}`}
                       className="mt-2 block whitespace-pre-wrap text-left text-rw-teal"
                       data-review-section={row.key}
                     >

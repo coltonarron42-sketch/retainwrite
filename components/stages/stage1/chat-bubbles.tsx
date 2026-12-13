@@ -2,7 +2,7 @@
 
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { COACH_NAME } from "@/lib/stage1/pau-pau";
+import { PAU_DISPLAY_NAME as COACH_NAME } from "@/lib/config";
 import { friendlyStatus, isAssignmentRead } from "@/lib/stage1/reading-status";
 import { composerDockHeightCSSValue, COMPOSER_DOCK_HEIGHT_VAR } from "@/lib/chat/composer-dock-metrics";
 import { cn } from "@/lib/utils";

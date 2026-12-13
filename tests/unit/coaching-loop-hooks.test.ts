@@ -93,7 +93,6 @@ describe("CoachingLoop hooks order", () => {
       await Promise.resolve();
     });
     expect(document.querySelector("[data-skeleton-pau-handoff-chat]")).toBeTruthy();
-    expect(document.querySelector("[data-manuscript-slip]")).toBeTruthy();
   });
 
   it("keeps stable hooks when skeletonSection query is present on stage 2", async () => {

@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { discussionLine, isSwapNo, isSwapYes, replacementText, SWAP_ASK } from "@/lib/stages/stance-turn";
+import {
+  formatDiscussionReply as discussionLine,
+  isSwapDecline as isSwapNo,
+  isSwapAccept as isSwapYes,
+  extractReplacementClause as replacementText,
+  SWAP_PROMPT as SWAP_ASK,
+} from "@/lib/chat/loop-steps";
 import { buildInstructions } from "@/lib/voice/realtime/persona";
 
 const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");

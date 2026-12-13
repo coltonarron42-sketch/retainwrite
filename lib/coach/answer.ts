@@ -426,7 +426,7 @@ export function shapeStructuredAnswer(input: { raw: StructuredAnswer; readings: 
   const byId = new Map(readings.map((r) => [r.id, r]));
   const readingOut = new Map<string, string[]>();
   const addReading = (r: ReadingRef, text: string) => {
-    let t = cleanItem(text).replace(/^from (?:your|the) [^:]{2,80}:\s*/i, "");
+    const t = cleanItem(text).replace(/^from (?:your|the) [^:]{2,80}:\s*/i, "");
     const sents = sentencesOf(t).filter((x) => !isQuestion(x) && !THESIS_FOR_THEM.test(x));
     // Never the leader tied to a reading that doesn't discuss them; chapter contents only with chapter text.
     const ok = sents.filter((x) => !(leader && namesLeader(x) && !namesLeader(r.points)) && !(/\bchapter\s+\d+/i.test(x) && !/\bchapter\s+\d+/i.test(r.points)));

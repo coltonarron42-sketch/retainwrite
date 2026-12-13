@@ -121,7 +121,6 @@ describe("#3 logout stops autosave", () => {
     expect(src.indexOf("markSignedOut()")).toBeGreaterThan(-1);
     expect(src.indexOf("markSignedOut()")).toBeLessThan(src.indexOf("stopSpeech()"));
     expect(read("lib/papers/use-draft-save.ts")).toMatch(/onSignedOut\(\(\) => window\.clearTimeout\(timer\)\)/);
-    expect(read("lib/drafting/requestMilestone.ts")).toMatch(/if \(signedOut\(\)\) return;/);
   });
 });
 

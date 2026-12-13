@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectSkeleton, ruleShape, type SkeletonView } from "@/lib/skeleton/shape";
 import { needsTitlePage, paperSections, previewText, sectionHref, sectionTarget, skeletonWordsFromSession } from "@/lib/skeleton/sections";
-import { HOLD_MS, IDLE, pressReduce, type PressEvent, type PressState } from "@/lib/skeleton/long-press";
 
 const viewFor = (words: number): SkeletonView => projectSkeleton(ruleShape({ text: "Explain which leadership style works best.", words }), null);
 const session = (over: Partial<Record<"intro" | "body" | "conclusion", { status?: string; ideas?: string[] }>> = {}) =>
@@ -99,46 +98,7 @@ describe("PC-30 open a section: where it's worked on now", () => {
     expect(sectionTarget(3, body)).toEqual({ stage: 3, section: "body" });
     expect(sectionTarget(5, body)).toEqual({ stage: 3, section: "body" });
     expect(sectionTarget(3, { sectionKey: null })).toBeNull();
-    expect(sectionHref("p1", { stage: 2, section: "body" })).toBe("/app/papers/p1/stage/2?section=body");
-  });
-});
-
-describe("PC-30 long press", () => {
-  const run = (events: PressEvent[]) => {
-    let s: PressState = IDLE;
-    const opened: string[] = [];
-    const phases: string[] = [];
-    for (const e of events) {
-      const r = pressReduce(s, e);
-      s = r.state;
-      phases.push(s.phase);
-      if (r.open) opened.push(r.open);
-    }
-    return { s, opened, phases };
-  };
-  it("a quick tap does not open", () => {
-    expect(run([{ type: "down", id: "b1", x: 10, y: 10, t: 0 }, { type: "up", t: 120 }]).opened).toEqual([]);
-  });
-  it("hold lifts, release opens", () => {
-    const r = run([{ type: "down", id: "b1", x: 10, y: 10, t: 0 }, { type: "tick", t: HOLD_MS }, { type: "up", t: HOLD_MS + 200 }]);
-    expect(r.phases).toEqual(["pressing", "lifted", "idle"]);
-    expect(r.opened).toEqual(["b1"]);
-  });
-  it("an early tick does not lift", () => {
-    expect(run([{ type: "down", id: "b1", x: 0, y: 0, t: 0 }, { type: "tick", t: HOLD_MS - 50 }]).s.phase).toBe("pressing");
-  });
-  it("moving past the threshold (a scroll) cancels, even after the lift", () => {
-    expect(run([{ type: "down", id: "b1", x: 0, y: 0, t: 0 }, { type: "move", x: 0, y: 30 }, { type: "tick", t: 500 }, { type: "up", t: 600 }]).opened).toEqual([]);
-    expect(run([{ type: "down", id: "b1", x: 0, y: 0, t: 0 }, { type: "tick", t: 400 }, { type: "move", x: 15, y: 0 }, { type: "up", t: 600 }]).opened).toEqual([]);
-  });
-  it("small jitter stays a press", () => {
-    expect(run([{ type: "down", id: "b1", x: 0, y: 0, t: 0 }, { type: "move", x: 3, y: 4 }, { type: "tick", t: 400 }, { type: "up", t: 500 }]).opened).toEqual(["b1"]);
-  });
-  it("pointercancel cancels", () => {
-    expect(run([{ type: "down", id: "b1", x: 0, y: 0, t: 0 }, { type: "tick", t: 400 }, { type: "cancel" }, { type: "up", t: 500 }]).opened).toEqual([]);
-  });
-  it("a late timer still counts the hold on release", () => {
-    expect(run([{ type: "down", id: "b2", x: 0, y: 0, t: 0 }, { type: "up", t: HOLD_MS + 10 }]).opened).toEqual(["b2"]);
+    expect(sectionHref("p1", { stage: 2, section: "body" })).toBe("/app/papers/p1/chat?section=body");
   });
 });
 

@@ -1,7 +1,73 @@
-import type { ProvidedReading } from "@/lib/assignment/schema";
+import type { Field, ProvidedReading } from "@/lib/assignment/schema";
 import { cleanCapturedAuthor, cleanCapturedTitle } from "@/lib/stage1/author-cleanup";
-import { linkIn } from "@/lib/stage1/confirm-reply";
 import { isRejectedIntakeSourceLabel } from "@/lib/intake/source-check-label";
+
+export function confirmRequirementField<T>(
+  field: Field<T>,
+  patch?: Partial<Field<T>>,
+): Field<T> {
+  const nextSource =
+    patch?.value !== undefined && patch.value !== field.value
+      ? "student_edited"
+      : field.source === "missing"
+        ? "student_entered"
+        : field.source;
+  return { ...field, ...patch, confirmed: true, source: nextSource };
+}
+
+export function clearRequirementField<T>(_field: Field<T>): Field<T> {
+  return { value: null, confidence: 0, source: "student_entered", confirmed: true };
+}
+
+export type ConfirmTurn =
+  | { text: string; role: "student" }
+  | {
+      role: "pau";
+      paras: string[];
+      apply?: { updates?: Record<string, unknown>; note?: string };
+      skip?: string;
+      material?: boolean;
+    };
+
+export const INTAKE_CHAT_KEY = "intake:confirm-chat";
+
+const HTTP_LINK_RE = /https?:\/\/[^\s<>"']+\.[^\s<>"']+/i;
+
+export function extractFirstUrl(text: string): string | null {
+  const hit = text.match(HTTP_LINK_RE);
+  return hit ? hit[0].replace(/[).,;!?]+$/, "") : null;
+}
+
+export function readConfirmTurns(raw: string | null | undefined): ConfirmTurn[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const turns: ConfirmTurn[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      if (rec.role === "student" && typeof rec.text === "string") {
+        turns.push(item as ConfirmTurn);
+      } else if (rec.role === "pau" && Array.isArray(rec.paras)) {
+        turns.push(item as ConfirmTurn);
+      }
+    }
+    return turns;
+  } catch {
+    return [];
+  }
+}
+
+export function capConfirmTurns(turns: ConfirmTurn[]): ConfirmTurn[] {
+  return turns.slice(-30).map((entry) => {
+    if (entry.role === "student") {
+      return { ...entry, text: entry.text.slice(0, 2000) };
+    }
+    return { ...entry, paras: entry.paras.slice(0, 12).map((p) => p.slice(0, 2000)) };
+  });
+}
+
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
 
@@ -225,8 +291,8 @@ export function readingsFromSourcesMessage(text: string): ProvidedReading[] {
     const row = parseOneSourceLine(chunk);
     if (row) out.push(row);
   }
-  if (!out.length && linkIn(text)) {
-    const u = linkIn(text)!;
+  if (!out.length && extractFirstUrl(text)) {
+    const u = extractFirstUrl(text)!;
     const rest = text.replace(u, "").trim();
     if (chunkLooksLikeSource(rest) || /by\s+[A-Z]/i.test(rest)) {
       const title = rest.slice(0, 160);

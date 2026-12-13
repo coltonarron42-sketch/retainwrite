@@ -29,7 +29,7 @@ import {
   SkeletonUndoToast,
   type SkeletonUndoSnapshot,
 } from "@/components/skeleton/skeleton-hand-edit";
-import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
 import {
   AttentionLabel,
   CheckBadge,

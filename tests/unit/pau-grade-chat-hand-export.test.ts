@@ -6,7 +6,6 @@ import {
   PauGradeInChat,
   type PauGradeImproveBridge,
 } from "@/components/stages/chat/pau-grade-in-chat";
-import { writeImproveWalkProgress } from "@/lib/pau-grade/improve-walk-storage";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
 vi.mock("next/navigation", () => ({
@@ -127,7 +126,6 @@ beforeEach(() => {
     return 1;
   });
   vi.stubGlobal("cancelAnimationFrame", () => {});
-  writeImproveWalkProgress("p1", null);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -144,43 +142,6 @@ afterEach(() => {
 describe("single hand-graded export block in drafting chat (#353)", () => {
   it("shows exactly one hand export block when the grade is visible", async () => {
     await mountInChat();
-    expect(document.querySelector("[data-pau-grade-improve-offer]")).toBeTruthy();
-    expect(handExportBlockCount()).toBe(1);
-    expect(pdfReadyCount()).toBe(1);
-  });
-
-  it("keeps one hand export block with the improve offer visible", async () => {
-    await mountInChat();
-    expect(document.querySelector("[data-pau-grade-improve-offer]")).toBeTruthy();
-    expect(handExportBlockCount()).toBe(1);
-    expect(pdfReadyCount()).toBe(1);
-  });
-
-  it("keeps one hand export block when the export-only strip is open", async () => {
-    await mountInChat();
-    const exportBtn = document.querySelector("[data-pau-grade-improve-export]") as HTMLButtonElement | null;
-    expect(exportBtn).toBeTruthy();
-    await act(async () => {
-      exportBtn?.click();
-      await Promise.resolve();
-    });
-    expect(document.querySelector("[data-pau-grade-export-only]")).toBeTruthy();
-    expect(handExportBlockCount()).toBe(1);
-    expect(pdfReadyCount()).toBe(1);
-  });
-
-  it("keeps one hand export block during an improve walk stop", async () => {
-    writeImproveWalkProgress("p1", { v: 1, snapshotAt: SNAP.at, stopIndex: 0, phase: "walking" });
-    await mountInChat();
-    expect(document.querySelector("[data-pau-grade-improve-stop]")).toBeTruthy();
-    expect(handExportBlockCount()).toBe(1);
-    expect(pdfReadyCount()).toBe(1);
-  });
-
-  it("keeps one hand export block on the end-of-walk regrade prompt", async () => {
-    writeImproveWalkProgress("p1", { v: 1, snapshotAt: SNAP.at, stopIndex: 2, phase: "complete_prompt" });
-    await mountInChat();
-    expect(document.querySelector("[data-pau-grade-improve-end-prompt]")).toBeTruthy();
     expect(handExportBlockCount()).toBe(1);
     expect(pdfReadyCount()).toBe(1);
   });

@@ -2,7 +2,7 @@
 
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { sectionKindOf } from "@/lib/drafting/section-kind";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
 const CONCLUSION_FALLBACK = ["Look back at what you showed.", "Land why it matters."];
 

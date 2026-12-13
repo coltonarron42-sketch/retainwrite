@@ -1,11 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  flowChecksComplete,
-  mayShowExistingPauGradeLink,
-  shouldRecommendPauGrade,
-} from "@/lib/flow-checks/complete";
-import { completeFinalPass, emptyFlowProgress } from "@/lib/flow-checks/progress";
 import { clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
 import { clientSafePauGradeSnapshot } from "@/lib/pau-grade/section-texts";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
@@ -16,27 +10,10 @@ import {
 } from "@/lib/pau-grade/citation-audit";
 
 describe("Pau grade gating (#259)", () => {
-  it("treats flow checks as complete only after finalPassDone", () => {
-    expect(flowChecksComplete(emptyFlowProgress())).toBe(false);
-    expect(shouldRecommendPauGrade(emptyFlowProgress())).toBe(false);
-    const done = completeFinalPass(emptyFlowProgress());
-    expect(flowChecksComplete(done)).toBe(true);
-    expect(shouldRecommendPauGrade(done)).toBe(true);
-  });
-
-  it("allows View grade only when a snapshot already exists", () => {
-    expect(mayShowExistingPauGradeLink(false)).toBe(false);
-    expect(mayShowExistingPauGradeLink(true)).toBe(true);
-  });
-
   it("removes the legacy flow-checks grade advance action", () => {
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).not.toMatch(/action === "grade"/);
     expect(advance).not.toContain('"grade"');
-    const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
-    expect(ui).toContain("data-flow-pau-grade-link");
-    expect(ui).toContain("data-flow-formatting-footer");
-    expect(ui).not.toMatch(/advance\("grade"\)/);
   });
 
   it("passes citationAudit through client-safe grade payloads on GET", () => {

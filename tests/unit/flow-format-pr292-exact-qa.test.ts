@@ -16,10 +16,7 @@ import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { backfillReadingsFromContext, isAssignmentPromptReading } from "@/lib/flow-checks/reading-backfill";
 import { pdfCenteredX } from "@/lib/papers/pdf-times-metrics";
 import { studentDocx, studentPdf } from "@/lib/papers/student-paper";
-import { stripSummaryListMarker, summaryCardFacts } from "@/lib/stage1/summary-card";
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
-import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { emptyRequirements } from "@/lib/assignment/schema";
 
 const fixtureRoot = join(process.cwd(), "tests/fixtures/qa-prod-cit128/sources");
 const load = (name: string) => readFileSync(join(fixtureRoot, name), "utf8");
@@ -91,17 +88,6 @@ describe("PR292 exact QA inputs", () => {
       }).map((s) => s.title),
     ).toEqual(["Introduction", "Body", "Conclusion"]);
     expect(plansFromStudentSections(readingsReplyB)).toEqual([]);
-    const req: AssignmentRequirements = {
-      ...emptyRequirements(),
-      topic: { value: "Gettysburg Address", confidence: 1, confirmed: true, source: "student_entered" },
-      promptQuestion: {
-        value: "- The historical context: What was the historical occasion for the speech?",
-        confidence: 1,
-        confirmed: true,
-        source: "extracted",
-      },
-    };
-    expect(summaryCardFacts(req).title).toBe("Gettysburg Address");
   });
 
   it("La Vaque APA reference uses only the journal after the full title", () => {
@@ -152,21 +138,6 @@ A) "Abraham Lincoln's Gettysburg Address" by Abraham Lincoln's Gettysburg Addres
     expect(drafts.body).toMatch(/\(Lincoln\)/);
     expect(drafts.body).not.toMatch(/\(Address\)/);
     expect(inserted[0]?.readingTitle).toBe("Gettysburg Address");
-  });
-
-  it("Stage 1 summary title strips list marker and prefers topic", () => {
-    expect(stripSummaryListMarker("- The historical context: occasion")).toMatch(/^The historical context/);
-    const req: AssignmentRequirements = {
-      ...emptyRequirements(),
-      topic: { value: "Lincoln's Gettysburg Address", confidence: 1, confirmed: true, source: "student_entered" },
-      promptQuestion: {
-        value: "- The historical context: What was the historical occasion for the speech?",
-        confidence: 1,
-        confirmed: true,
-        source: "extracted",
-      },
-    };
-    expect(summaryCardFacts(req).title).toBe("Lincoln's Gettysburg Address");
   });
 
   it("full A/B/C formatting with exact section keys intro, body, conclusion", () => {

@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { unzipSync } from "fflate";
-import { SectionRead } from "@/components/papers/section-read";
 import { SkeletonOverlay } from "@/components/skeleton/skeleton-dock";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { fundingLabel, paperHomeHref, paperListStatus } from "@/lib/papers/status";
@@ -36,9 +35,6 @@ describe("My Papers status and open target", () => {
     expect(exports).toContain("export?format=docx");
     expect(exports).toContain("export?format=pdf");
     expect(exports).toContain("Continue anyway");
-    expect(exports).toContain("export/flow-offer");
-    expect(exports).toContain("Run a flow check");
-    expect(exports).toContain("Skip and export");
     expect(dash).not.toContain("continueHref");
     expect(dash).toContain("Start a new paper");
     const page = read("app/app/papers/[paperId]/page.tsx");
@@ -68,11 +64,6 @@ describe("locked-section drafting plan", () => {
     expect(src).toContain("resumeScreenAfterEdit");
     expect(src).toContain("router.push(exitHref)");
     expect(src).toContain("Back to your papers");
-    const route = read("app/app/papers/[paperId]/draft/page.tsx");
-    expect(route).toContain("persistProgress={false}");
-    expect(route).toContain('exitHref="/app"');
-    expect(route).toContain("planForDrafting");
-    expect(route).not.toContain("StageShell");
   });
 });
 
@@ -206,58 +197,6 @@ describe("read-only section", () => {
   afterEach(() => {
     act(() => root.unmount());
     document.body.innerHTML = "";
-  });
-
-  it("shows the student's sentence and Edit this section, without inventing the empty one", () => {
-    act(() => {
-      root.render(
-        createElement(SectionRead, {
-          title: "introduction with thesis",
-          text: "Schools should start later because students are tired.",
-          editHref: "/app/papers/p/draft?section=intro",
-          onBack: () => undefined,
-        }),
-      );
-    });
-    expect(document.querySelector("[data-skeleton-title]")?.textContent).toBe("introduction with thesis");
-    expect(document.querySelector("[data-section-written]")?.textContent).toContain("Schools should start later");
-    expect(document.querySelector("[data-edit-section]")?.getAttribute("href")).toBe("/app/papers/p/draft?section=intro");
-    expect(document.body.textContent).not.toContain("Your notes");
-    expect(document.body.textContent).not.toContain("On to revision");
-  });
-
-  it("a locked section shows that sentence as the section, not a second notes list", () => {
-    act(() => {
-      root.render(
-        createElement(SectionRead, {
-          title: "Body",
-          text: "Tired students learn less in the first hour.",
-          editHref: "/app/papers/p/draft?section=body",
-          onBack: () => undefined,
-        }),
-      );
-    });
-    expect(document.querySelector("[data-section-unwritten]")).toBeNull();
-    expect(document.querySelector("[data-section-written]")?.textContent).toContain("Tired students learn less");
-    expect(document.body.textContent).not.toContain("You haven't written this section yet.");
-    expect(document.body.textContent).not.toContain("Your notes");
-  });
-
-  it("Back to the skeleton runs on the first click", () => {
-    const onBack = vi.fn();
-    act(() => {
-      root.render(
-        createElement(SectionRead, {
-          title: "Lasting Legacy",
-          text: "",
-          editHref: "/app/papers/p/draft?section=lasting",
-          onBack,
-        }),
-      );
-    });
-    const back = document.querySelector<HTMLButtonElement>("[data-section-back]");
-    back?.click();
-    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it("an unfinished skeleton row is not a button", () => {

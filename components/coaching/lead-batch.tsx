@@ -4,13 +4,13 @@ import { DsButton } from "@/components/ui/ds-button";
 import { leadTierLabel } from "@/lib/coaching/exampleLeads";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import {
-  LEAD_GRADE_NOTE,
-  OUTSIDE_THE_BOX,
-  PICK_ANYWAY,
-  PICK_THIS_LEAD,
-  SHOW_MORE_LEADS,
-  TO_VERIFY,
-} from "@/lib/coaching/researchCopy";
+  LEAD_CHECK_NOTE as LEAD_GRADE_NOTE,
+  OUTSIDE_BOX_TAG as OUTSIDE_THE_BOX,
+  PICK_ANYWAY_BTN as PICK_ANYWAY,
+  PICK_LEAD_BTN as PICK_THIS_LEAD,
+  MORE_LEADS_BTN as SHOW_MORE_LEADS,
+  VERIFY_TAG as TO_VERIFY,
+} from "@/lib/chat/loop-steps";
 import { leadSearchLinks, leadSearchQuery } from "@/lib/coaching/searchLinks";
 
 type PersonalExample = { id?: string; text: string };

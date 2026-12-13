@@ -47,7 +47,7 @@ describe("formatting stage — Colton acceptance", () => {
     });
     const style = assignmentCitationStyle(requirements, "");
     expect(style).toBe("MLA 9");
-    let progress = completeFinalPass(emptyFlowProgress());
+    const progress = completeFinalPass(emptyFlowProgress());
     const ctx = flowFormattingContext({
       progress,
       requirements,
@@ -79,7 +79,7 @@ describe("formatting stage — Colton acceptance", () => {
   });
 
   it("(c) chosen style persists on progress reload parse", () => {
-    let progress = setFormattingStyleOnProgress(completeFinalPass(emptyFlowProgress()), "chicago");
+    const progress = setFormattingStyleOnProgress(completeFinalPass(emptyFlowProgress()), "chicago");
     const raw = JSON.stringify(progress);
     const parsed = JSON.parse(raw) as typeof progress;
     expect(parsed.formattingStage?.style).toBe("Chicago 17 Notes");

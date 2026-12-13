@@ -6,45 +6,12 @@ import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
 import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { labeledExample, wantsLabeledExample, wantsPaperWritten } from "@/lib/drafting/example-language";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
-import { assertWriteInOrder } from "@/lib/drafting/order";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { sectionLookAhead } from "@/lib/stages/section-lookahead";
-import { buildStage2Roadmap } from "@/lib/stages/stage2-roadmap";
-import { afterProbe } from "@/lib/stages/stance-turn";
+import { stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 import { buildStage1CoachingPlan } from "@/lib/stage1/coaching-plan";
 
 const read = (path: string) => readFileSync(path, "utf8");
-
-describe("t294 Stage 2 roadmap", () => {
-  it("is its own first frame and proposes sections when the assignment names none", () => {
-    const named = buildStage2Roadmap({
-      assignmentText: "Write 1,200-1,500 words. Sections: Introduction; Body paragraphs; Conclusion.",
-      structural: ["Introduction", "Body paragraphs", "Conclusion"],
-      wordsMin: 1200,
-      wordsMax: 1500,
-    });
-    expect(named.proposed).toBe(false);
-    expect(named.rows.filter((row) => row.key.startsWith("body") || row.title.startsWith("Body")).length).toBeGreaterThan(1);
-    expect(named.lines.join(" ")).toMatch(/an estimate/);
-    expect(named.lines.join(" ")).not.toMatch(/Which sections do you want/i);
-    const open = buildStage2Roadmap({
-      assignmentText: "History 201. Write a 2-page response paper in APA. Due December 8.",
-    });
-    expect(open.proposed).toBe(true);
-    expect(open.rows).toEqual([]);
-    expect(open.lines.join(" ")).toMatch(/name them in the order you want/i);
-    expect(open.lines.join(" ")).not.toMatch(/Introduction|Body 1|Conclusion|proposal/i);
-    expect(open.lines.join(" ")).not.toMatch(/Which sections do you want/i);
-  });
-
-  it("keeps names the student already typed", () => {
-    const plan = buildStage2Roadmap({
-      assignmentText: "Write a response.",
-      alreadyNamed: ["Opening", "The case", "Close"],
-    });
-    expect(plan.rows.map((row) => row.title)).toEqual(["Opening", "The case", "Close"]);
-  });
-});
 
 describe("t295 look-ahead", () => {
   const sections = [{ status: "open" }, { status: "open" }, { status: "open" }];
@@ -82,13 +49,6 @@ describe("drafting examples and locked ideas", () => {
     expect(plan[0]?.notes).toEqual(["Later bells help tired students learn."]);
     expect(plan[1]?.kind).toBe("counter");
     expect(plan[1]?.notes).toEqual(["A fair objection is buses."]);
-  });
-
-  it("lets any section save, even when an earlier section has no draft", () => {
-    expect(assertWriteInOrder([
-      { key: "intro", sectionKey: "intro", status: "open" },
-      { key: "body", sectionKey: "body", status: "locked" },
-    ], "body").ok).toBe(true);
   });
 });
 

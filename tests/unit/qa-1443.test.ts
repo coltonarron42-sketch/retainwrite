@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PAU_PERSONALITY, SAMPLE_QUIPS } from "@/lib/coach/personality";
-import { CONFIRM_REPLY_SYSTEM } from "@/lib/stage1/confirm-reply";
 import { SPARK_SYSTEM } from "@/lib/stage1/spark";
 import { callStatusText } from "@/lib/voice/call";
 
@@ -50,7 +49,7 @@ describe("2:43 #2 cleaner chat: no bubble boxes", () => {
 
 describe("2:43 #4 personality", () => {
   it("every Pau-voiced prompt carries the personality and the coaching-only rule", () => {
-    for (const sys of [CONFIRM_REPLY_SYSTEM, SPARK_SYSTEM]) {
+    for (const sys of [SPARK_SYSTEM]) {
       expect(sys).toContain(PAU_PERSONALITY);
       expect(sys).toMatch(/never write any part of (the student's|their) paper/i);
     }

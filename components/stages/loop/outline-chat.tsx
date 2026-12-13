@@ -6,10 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { DsButton } from "@/components/ui/ds-button";
-import { SaveStatus } from "@/components/stages/save-status";
 import { ComposerDock, EchoBubble, PauPauGroup, PickedChip, ScrollToNewest, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import { FocusBar, PastChatPanel, withEarlier, type PastLine, type SkeletonWords } from "@/components/stages/focus-panels";
+import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel, type SkeletonWords } from "@/components/chat/history-drawer";
+import { prependEarlierLines as withEarlier, type PastLine } from "@/lib/chat/past-chat";
 import { openSkeleton } from "@/lib/skeleton/live";
 import { pastLines } from "@/components/stages/loop/stance-chat";
 import type { SkeletonView } from "@/lib/skeleton/shape";
@@ -20,14 +20,13 @@ import { keptIdeas } from "@/lib/coaching/thin";
 import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import { draftPointer } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
-import { nextOutlineIndex, type LoopLine } from "@/lib/stages/stance-turn";
+import { nextOpenSlot as nextOutlineIndex, isBriefYes as isQuickConfirm, type LoopLine } from "@/lib/chat/loop-steps";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { OUTLINE_FOLLOW_UP, type StanceIntent } from "@/lib/stages/stance-intent";
 import { sectionPurpose } from "@/lib/stage1/paper-context";
 import { RealtimeControls, useRealtimeCall, useRealtimeEnabled } from "@/components/stages/loop/realtime-voice";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { sectionLabel } from "@/lib/coach/welcome-back";
-import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
 import { isControlPhrase, isSaidToCoach } from "@/lib/stage1/voice-turn";
 import { addSpokenLine, outlineChoiceSaid, splitOutlineControl } from "@/lib/stages/outline-voice";
 import { outlineGap, outlineMap, outlinePoints } from "@/lib/stages/outline-map";
@@ -505,7 +504,6 @@ export function OutlineChat(props: Props) {
             onSend={() => void submit(text, false)}
             realtimeSlot={rtMode ? <RealtimeControls call={rt} /> : undefined}
           />
-          <SaveStatus status={status} />
         </ComposerDock>
       ) : null}
     </div>

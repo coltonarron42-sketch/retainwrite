@@ -7,7 +7,7 @@
  */
 import { leadingName } from "@/lib/copy/names";
 import { chosenStyles } from "@/lib/stage1/north-turns";
-import { leaderAcross } from "@/lib/stage1/lock-in";
+import { extractNamedLeader as leaderAcross } from "@/lib/stage1/north-turns";
 
 export const IDEAS_CHECK_ID = "ideas_check";
 export const IDEAS_FOLLOW_ID = "ideas_follow";

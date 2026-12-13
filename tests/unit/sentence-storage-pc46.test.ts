@@ -18,7 +18,7 @@ import {
   sectionKeyFromContentFieldKey,
   sentenceStoreAfterSectionProseUpdate,
 } from "@/lib/papers/section-sentence-save";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
 const sections: DraftSectionRow[] = [
   {

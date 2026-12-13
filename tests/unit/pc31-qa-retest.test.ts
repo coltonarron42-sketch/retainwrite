@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reflectsSetAside, setAsideStyles } from "@/lib/stage1/style-negation";
 import { chosenStyles, stylesIn } from "@/lib/stage1/north-turns";
-import { asOnSheet } from "@/lib/stage1/lock-in";
+import { asOnSheet } from "@/lib/stage1/reading-label";
 import { noGoodSourcesParas, offTopicPages, topicTerms } from "@/lib/coach/source-quality";
 import { publisherName, sourcesLine } from "@/lib/coach/sources-line";
 

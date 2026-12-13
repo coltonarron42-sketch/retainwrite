@@ -3,11 +3,11 @@ import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { DemoPaper } from "@/lib/demo/store";
-import { initialStageProgress } from "@/lib/stages/assert";
+import { defaultStageRows as initialStageProgress } from "@/lib/demo/store";
 import { createClient } from "@/lib/supabase/server";
 
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { pauGradeSeedFromAutosaves, type PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";

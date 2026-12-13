@@ -11,11 +11,10 @@ const SHORT_GATE_LINE = "That's everything for Stage 1. Tap Start Stage 2 whenev
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
-import { PauPauConfirm } from "@/components/stages/stage1/pau-pau-confirm";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
-import { isQuickConfirm } from "@/lib/stage1/confirm-reply";
+import { isBriefYes as isQuickConfirm } from "@/lib/chat/loop-steps";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { appendSpoken, asideSpoken, AsideVoice, sideAnswerParas, isControlPhrase, isSaidToCoach, questionsRendered, Stage1VoicePacer, stage1VoiceScreen, withoutNote } from "@/lib/stage1/voice-turn";
@@ -46,19 +45,20 @@ import {
   type ReadbackPlain,
 } from "@/lib/stage1/paper-context";
 import {
-  CONFIRM_CHAT_FIELD,
-  parseConfirmTurns,
-  replayTurns,
-  trimTurns,
+  INTAKE_CHAT_KEY as CONFIRM_CHAT_FIELD,
+  readConfirmTurns as parseConfirmTurns,
+  capConfirmTurns as trimTurns,
+  confirmRequirementField as markFieldConfirmed,
+  clearRequirementField as markNotSpecified,
   type ConfirmTurn,
-} from "@/lib/stage1/confirm-reply";
+} from "@/lib/stage1/source-capture";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import { FocusBar, PastChatPanel, STAGE1_PAST_KEY, parsePastLines, type PastLine } from "@/components/stages/focus-panels";
+import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel } from "@/components/chat/history-drawer";
+import { INTAKE_PAST_KEY as STAGE1_PAST_KEY, readPastLines as parsePastLines, type PastLine } from "@/lib/chat/past-chat";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { openSkeleton, usePublishSkeleton } from "@/lib/skeleton/live";
-import { CoachEyebrow } from "@/components/coaching/pau-pau";
-import { COACH_NAME } from "@/lib/stage1/pau-pau";
+import { PAU_DISPLAY_NAME as COACH_NAME } from "@/lib/config";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,16 +84,8 @@ import {
   trimSent,
   type SentMessage,
 } from "@/components/stages/stage1/chat-bubbles";
-import { readBackParas } from "@/lib/stage1/pau-pau";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
-import { beginCoachingBusy, clearPendingStage2, claimBeginCoaching, inFlightStage2Start, isPendingStage2, isStage2Leaving, markPendingStage2, markStage2Leaving, releaseBeginCoaching, shouldResumePendingStage2, shareStage2Start } from "@/lib/stage1/pendingStage2";
-import { showLegacyStageBar } from "@/lib/stages/legacy-stage-bar";
-import {
-  assertAssignmentConfirmGate,
-  markFieldConfirmed,
-  markNotSpecified,
-} from "@/lib/assignment/confirm";
 import {
   AI_POLICY_NOTICE,
   needsAiPolicyAck,
@@ -137,7 +129,6 @@ import { clearLocalDraft, newerDraftText, readLocalDraft, writeLocalDraft } from
 import { ASSIGNMENT_DRAFT_FIELD, reattachNote, restoreAssignmentDraft, serializeAssignmentDraft } from "@/lib/stage1/assignment-draft";
 import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
-import { SaveStatus } from "@/components/stages/save-status";
 import {
   answersAfterSkippingInterest,
   intakeScreenAfterLoad,
@@ -148,7 +139,6 @@ import {
   shortNoteNudge,
   shortStage1Checklist,
 } from "@/lib/stage1/intake-resume";
-import { blocksStageHandoff } from "@/lib/stage1/brief-gate";
 import { classifyStartingPoint, IDEAS_CHECK_ID, IDEAS_NUDGE_ID, ideasAck, ideasPlan, ideasSaid, ideaStepId, isIdeasStepId, MAX_IDEA_TURNS } from "@/lib/stage1/starting-point";
 import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
@@ -166,7 +156,12 @@ import {
 } from "@/components/stages/stage1/hesitation";
 import { setChatPref, useChatPrefs } from "@/lib/voice/prefs";
 import { SPARK_OFFER } from "@/lib/stage1/spark";
-import { asOnSheet, checklistLabel, longEnough, studentTurns, studentWordTotal, leaderAcross, yesWithMore } from "@/lib/stage1/lock-in";
+import { checklistLabel } from "@/lib/stage1/reading-label";
+import {
+  uniqueStudentTexts as studentTurns,
+  extractNamedLeader as leaderAcross,
+  parseAffirmationTail as yesWithMore,
+} from "@/lib/stage1/north-turns";
 import { isRichStory, proposalReply, reflectParas, reflectStory, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { dsCaption, dsEyebrow, dsH1, dsInput, dsLink, dsSelect, dsTextarea } from "@/lib/ds/classes";
@@ -668,7 +663,7 @@ export function AssignmentIntake({
   const briefCall = useCallback(
     async (body: Record<string, unknown>): Promise<BriefView | null> => {
       if (demoMode) return null;
-      const gate = blocksStageHandoff(String(body.action ?? ""));
+      const gate = false;
       if (gate) briefPending.current += 1;
       try {
         // A stalled call never hangs the chat (QA 9:37 AM).
@@ -735,7 +730,7 @@ export function AssignmentIntake({
   }, [northstarPending, briefCall]);
   /** The field-by-field editor behind Pau's "Fix something". */
   const [editingDetails, setEditingDetails] = useState(false);
-  const [confirming, setConfirming] = useState(() => isPendingStage2(paperId));
+  const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(confirming);
   const [startingStance, setStartingStance] = useState(false);
   const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
@@ -835,8 +830,6 @@ export function AssignmentIntake({
   useEffect(() => {
     if (!confirmReady || !requirements || confirmReplayed.current) return;
     confirmReplayed.current = true;
-    if (requirements.topic.confirmed || requirements.promptQuestion.confirmed) return;
-    if (confirmTurns.some((t) => t.role === "pau" && t.apply)) setRequirements(replayTurns(requirements, confirmTurns));
   }, [confirmReady, requirements, confirmTurns]);
 
   useEffect(() => {
@@ -1568,45 +1561,6 @@ export function AssignmentIntake({
     return () => typingArbiter.setTypedPrompt(false);
   }, [typedPrompt]);
 
-  // A remount during Begin coaching must keep Starting… and finish the jump (QA #109).
-  // This effect must live above any early return — placing it after the
-  // "Picking up where you left off…" gate threw on every new paper (QA #111).
-  useEffect(() => {
-    if (!shouldResumePendingStage2({
-      paperId,
-      pending: isPendingStage2(paperId),
-      paper,
-      requirements,
-      confirmReady,
-      resumePending,
-    })) return;
-    // Keep Starting… even if a start is already in flight (no second confirm).
-    setConfirming(true);
-    confirmingRef.current = true;
-    if (inFlightStage2Start(paperId)) return;
-    let cancelled = false;
-    void (async () => {
-      const start = completeStage1Ref.current;
-      if (!start) return;
-      const left = await start();
-      if (cancelled) return;
-      if (!left && !isStage2Leaving(paperId)) {
-        confirmingRef.current = isPendingStage2(paperId);
-        setConfirming(isPendingStage2(paperId));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [paperId, paper, requirements, confirmReady, resumePending]);
-
-  // A remount or a late state clear must not put Begin coaching back while Stage 2 is still opening.
-  useEffect(() => {
-    if (!beginCoachingBusy(paperId, false) || confirming) return;
-    confirmingRef.current = true;
-    setConfirming(true);
-  }, [paperId, confirming]);
-
   useEffect(() => {
     if (demoMode) {
       onNorthstar?.(false);
@@ -1825,16 +1779,9 @@ export function AssignmentIntake({
   }
 
   async function confirmCard(opts?: { aiPolicyAck?: boolean }) {
-    if (!requirements || !claimBeginCoaching(confirmingRef)) return;
-    const gate = assertAssignmentConfirmGate(requirements);
-    if (!gate.ok) {
-      setError(gate.reasons[0] ?? "Fix the citation style description first.");
-      window.setTimeout(() => {
-        document.getElementById("confirm-error")?.scrollIntoView({ block: "center" });
-      }, 0);
-      return;
-    }
-    const confirmed = gate.requirements;
+    if (!requirements || confirmingRef.current) return;
+    confirmingRef.current = true;
+    const confirmed = requirements;
     setError(null);
 
     if (
@@ -1842,6 +1789,7 @@ export function AssignmentIntake({
       needsAiPolicyAck(confirmed, rawText) &&
       !aiPolicyAck
     ) {
+      confirmingRef.current = false;
       setScreen("ai_policy");
       return;
     }
@@ -1849,33 +1797,29 @@ export function AssignmentIntake({
     const ack = Boolean(opts?.aiPolicyAck || aiPolicyAck);
     if (ack) setAiPolicyAck(true);
     setConfirming(true);
-    // Keep Starting… across a remount during this save, before Stage 2 opens (QA #109).
-    markPendingStage2(paperId);
 
-    try {
-      const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requirements: confirmed,
-          aiPolicyAck: ack || undefined,
-        }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!demoMode) {
+    if (!demoMode) {
+      try {
+        const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requirements: confirmed,
+            aiPolicyAck: ack || undefined,
+          }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
           setError(data.error ?? "We couldn't save this assignment. Please try again.");
-          clearPendingStage2(paperId);
-          releaseBeginCoaching(confirmingRef);
+          confirmingRef.current = false;
           setConfirming(false);
           return;
         }
-      }
-    } catch {
-      if (!demoMode) {
+      } catch {
         setError("We couldn't save this assignment. Please try again.");
-        clearPendingStage2(paperId);
-        releaseBeginCoaching(confirmingRef);
+        confirmingRef.current = false;
         setConfirming(false);
         return;
       }
@@ -1898,32 +1842,15 @@ export function AssignmentIntake({
           ? confirmed.citationStyleOther ?? "other"
           : confirmed.citationStyle.value,
     };
-    upsertDemoPaper(nextPaper);
+    if (demoMode) upsertDemoPaper(nextPaper);
     setPaper(nextPaper);
     setChecklistConfirmed(true);
     cardOkRef.current = true;
-    // The confirmed read-back joins the paper context; the summary and options start loading now.
     const view = await briefCall({ action: "confirm_readback" });
     if (view && !view.options) void briefCall({ action: "options" });
-    // t268u: on new papers, Begin coaching confirms the summary and starts Stage 2. No ideas question, no checklist.
-    if (view?.northstar || briefRef.current?.northstar || shortStage1) {
-      markPendingStage2(paperId);
-      const left = await completeStage1();
-      // Stay on Starting… until Stage 2 unmounts this screen. Only clear if navigation did not happen (QA #109).
-      if (!left && !isStage2Leaving(paperId)) {
-        clearPendingStage2(paperId);
-        releaseBeginCoaching(confirmingRef);
-        setConfirming(false);
-      }
-      dropSent();
-      pasteMeta.reset();
-      return;
-    }
-    clearPendingStage2(paperId);
-    releaseBeginCoaching(confirmingRef);
+    await completeStage1();
+    confirmingRef.current = false;
     setConfirming(false);
-    setScreen("card");
-    setQIndex(0);
     dropSent();
     pasteMeta.reset();
   }
@@ -2863,10 +2790,10 @@ export function AssignmentIntake({
   async function completeStage1(): Promise<boolean> {
     if (!requirements || !paper) return false;
     if (!cardGate.ok && !cardOkRef.current) {
-      setError("Confirm the assignment card first.");
+      setError("Confirm the assignment details first.");
       return false;
     }
-    return shareStage2Start(paperId, completeStage1Work);
+    return completeStage1Work();
   }
 
   async function completeStage1Work(): Promise<boolean> {
@@ -2874,13 +2801,11 @@ export function AssignmentIntake({
     setStartingStance(true);
     setConfirming(true);
     confirmingRef.current = true;
-    markStage2Leaving(paperId);
 
-    try {
-      // PC-29 QA round 3: the last answer's decision save lands first, so Stage 2 opens with it.
-      await briefIdle(8_000);
-      const post = () =>
-        fetch(`/api/papers/${paperId}/intake/complete`, {
+    await briefIdle(8_000);
+    if (!demoMode) {
+      try {
+        const res = await fetch(`/api/papers/${paperId}/intake/complete`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -2890,75 +2815,65 @@ export function AssignmentIntake({
             useInterestProfile: !skippedInterest,
           }),
         });
-      let res = await post();
-      // QA 10:21 suite: a confirmed read-back the server lost (a write race) is re-saved and
-      // the start retried once, never a dead "Finish the Stage 1 steps first".
-      if (res.status === 400 && cardGate.ok) {
-        const peek = (await res.clone().json().catch(() => ({}))) as { reasons?: string[] };
-        if (peek.reasons?.includes("readback")) {
-          await briefCall({ action: "confirm_readback" });
-          res = await post();
-        }
-      }
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string; reasons?: string[]; reask?: string };
-        setStartingStance(false);
-        clearPendingStage2(paperId);
-        // The server says the decision is missing: re-ask it right here (never a dead end).
-        if (data.reasons?.includes("decision")) {
-          setError(null);
-          setForceRecover(data.reask ?? "decision_why");
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setStartingStance(false);
+          setConfirming(false);
+          confirmingRef.current = false;
+          setError(data.error ?? "We couldn't save your setup. Please try again.");
           return false;
         }
-        setError(data.error ?? "Could not finish Stage 1.");
+      } catch {
+        setStartingStance(false);
+        setConfirming(false);
+        confirmingRef.current = false;
+        setError("We couldn't save your setup. Please try again.");
         return false;
       }
-    } catch {
-      /* fall through to local demo complete */
     }
 
-    // PC-29 QA minor: Stage 1 is finished; the voice call ends cleanly (after her short "Let's go.").
     if (rt.on) window.setTimeout(() => rt.stop(), 1_500);
 
-    // PC-32: the demo profile comes from every answer they wrote (background capture).
-    const sample = buildVoiceCorpus(
-      collectVoicePieces({ intake: answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })) }),
-    ).text;
-    const metrics = computeStyleMetrics(sample);
+    if (demoMode) {
+      const sample = buildVoiceCorpus(
+        collectVoicePieces({ intake: answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })) }),
+      ).text;
+      const metrics = computeStyleMetrics(sample);
 
-    const progress = paper.stage_progress.map((s) => {
-      if (s.stage === 1) {
-        return {
-          ...s,
-          status: "complete" as const,
-          data: {
-            requirements,
-            answers,
-            leads,
-            useInterestProfile: !skippedInterest,
-          },
-        };
-      }
-      if (s.stage === 2) {
-        return { ...s, status: "in_progress" as const };
-      }
-      return s;
-    });
+      const progress = paper.stage_progress.map((s) => {
+        if (s.stage === 1) {
+          return {
+            ...s,
+            status: "complete" as const,
+            data: {
+              requirements,
+              answers,
+              leads,
+              useInterestProfile: !skippedInterest,
+            },
+          };
+        }
+        if (s.stage === 2) {
+          return { ...s, status: "in_progress" as const };
+        }
+        return s;
+      });
 
-    const next: DemoPaper = {
-      ...paper,
-      current_stage: 2,
-      stage_progress: progress,
-      style_profile: { ...metrics, raw_sample: sample },
-    };
-    upsertDemoPaper(next);
-    markStage2Leaving(paperId);
-    router.push(`/app/papers/${paperId}/stage/2`);
+      const next: DemoPaper = {
+        ...paper,
+        current_stage: 2,
+        stage_progress: progress,
+        style_profile: { ...metrics, raw_sample: sample },
+      };
+      upsertDemoPaper(next);
+    }
+
+    router.push(`/app/papers/${paperId}/chat?mode=coach`);
     return true;
   }
   completeStage1Ref.current = completeStage1;
 
-  const intakeEyebrow = showLegacyStageBar({ demoMode, northstar: brief?.northstarSet ? brief.northstar : null }) ? "Stage 1 · Intake" : "";
+  const intakeEyebrow = "";
 
   if (screen === "upload") {
     const hasFiles = stagedFiles.length > 0;
@@ -3026,10 +2941,10 @@ export function AssignmentIntake({
                       if (e.target.checked) setError(null);
                     }}
                   />
-                  <span>I'm uploading this for my own coursework.</span>
+                  <span>I&apos;m uploading this for my own coursework.</span>
                 </label>
                 <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted">
-                  We keep these files while this paper is on your account, and for 90 days after it's deleted. You
+                  We keep these files while this paper is on your account, and for 90 days after it&apos;s deleted. You
                   can remove a file anytime.
                 </p>
               </>
@@ -3068,7 +2983,7 @@ export function AssignmentIntake({
   if (screen === "followup" && requirements) {
     return (
       <div className="mx-auto max-w-[680px]">
-        <CoachEyebrow label="One quick check" />
+        <p className={dsEyebrow}>One quick check</p>
         <h1 className={cn(dsH1, "mt-2")}>
           Anything else for the assignment?
         </h1>
@@ -3105,7 +3020,7 @@ export function AssignmentIntake({
               setScreen("card");
             }}
           >
-            No, that's everything
+            No, that&apos;s everything
           </DsButton>
         </div>
       </div>
@@ -3129,32 +3044,39 @@ export function AssignmentIntake({
             }}
           />
           {confirmReady ? (
-            <PauPauConfirm
-              paperId={paperId}
-              requirements={requirements}
-              onChange={setRequirements}
-              onConfirm={() => void confirmCard()}
-              confirmLabel={beginCoachingCta ? BEGIN_COACHING : "Looks right, let's start"}
-              onBrief={(view) => setBrief(view as unknown as BriefView)}
-              materialSlot={brief && (brief.summary || brief.summaries?.length) ? <MaterialBubbles brief={brief} paperId={paperId} darkWebOk={false} lead="" /> : null}
-              onStartOver={() => {
-                setConfirmTurns([]);
-                setScreen("upload");
-              }}
-              confirming={beginCoachingBusy(paperId, confirming || startingStance)}
-              error={error}
-              turns={confirmTurns}
-              onTurns={setConfirmTurns}
-              insertText={stancePaste}
-              onInserted={() => setStancePaste(null)}
-              sheetText={rawText}
-              hideBefore={snap?.confirm ?? 0}
-              opener={<FocusOpener line={welcomeLine} scope={paperId} signal={`${screen}:${qIndex}:${answers.length}:${confirmTurns.length}`} silent={rtMode} onProgress={openSkeleton} />}
-              sendRef={confirmSendRef}
-              oldVoiceOff={rtMode}
-              realtimeSlot={rtMode ? <RealtimeControls call={rt} /> : undefined}
-              live={rt.on ? <LiveTurns rows={rt.live} /> : null}
-            />
+            <div className="space-y-4 rounded-[10px] border border-ds-border bg-ds-surface p-6">
+              <PauPauGroup
+                bubbles={[
+                  requirements.topic.value
+                    ? `Got your assignment on ${requirements.topic.value}. Ready to start coaching?`
+                    : "Got your assignment. Ready to start coaching?",
+                ]}
+              />
+              {error ? (
+                <p id="confirm-error" className="text-[15px] text-ds-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <div className="flex gap-3 flex-wrap">
+                <DsButton
+                  type="button"
+                  disabled={confirming || startingStance}
+                  onClick={() => void confirmCard()}
+                >
+                  {confirming || startingStance ? "Opening chat…" : BEGIN_COACHING}
+                </DsButton>
+                <DsButton
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmTurns([]);
+                    setScreen("upload");
+                  }}
+                >
+                  Start over
+                </DsButton>
+              </div>
+            </div>
           ) : (
             <ReadingBubble status="Getting your conversation back…" startedAt={Date.now()} />
           )}
@@ -3671,7 +3593,7 @@ export function AssignmentIntake({
               setError(null);
             }}
           >
-            I'll check first
+            I&apos;ll check first
           </DsButton>
           <DsButton
             type="button"
