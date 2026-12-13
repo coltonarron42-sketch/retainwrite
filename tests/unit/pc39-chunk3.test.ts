@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { describe, expect, it } from "vitest";
 import { unzipSync } from "fflate";
-import { SkeletonOverlay } from "@/components/skeleton/skeleton-dock";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { fundingLabel, paperHomeHref, paperListStatus } from "@/lib/papers/status";
 import { exportFilename, studentDocx, studentPaperFromSaved, studentPdf } from "@/lib/papers/student-paper";
 import { withPriorVoice, priorVoiceLine } from "@/lib/style/voice-capture";
-import type { PaperSection } from "@/lib/skeleton/sections";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -177,46 +173,5 @@ describe("nav", () => {
     expect(read("components/marketing/site-header.tsx")).toContain('href="/"');
     expect(read("app/auth/actions.ts")).toContain('redirect("/")');
     expect(read("components/auth/login-form.tsx")).toContain('nextPath = "/app"');
-  });
-});
-
-const rows: PaperSection[] = [
-  { id: "intro", kicker: null, title: "introduction with thesis", group: "intro", sectionKey: "intro", completed: true, preview: ["later start"], notes: ["schools should start later"] },
-  { id: "body", kicker: null, title: "body paragraphs with evidence", group: "body", sectionKey: "body", completed: false, preview: [] },
-];
-
-describe("read-only section", () => {
-  let host: HTMLDivElement;
-  let root: Root;
-  beforeEach(() => {
-    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
-    host = document.createElement("div");
-    document.body.appendChild(host);
-    root = createRoot(host);
-  });
-  afterEach(() => {
-    act(() => root.unmount());
-    document.body.innerHTML = "";
-  });
-
-  it("an unfinished skeleton row is not a button", () => {
-    act(() => {
-      root.render(
-        createElement(SkeletonOverlay, {
-          sections: rows,
-          waiting: null,
-          direction: null,
-          interactive: (row: PaperSection) => Boolean(row.completed),
-          onOpen: () => undefined,
-          onClose: () => undefined,
-          returnFocus: () => null,
-        }),
-      );
-    });
-    const dialog = document.querySelector("[data-skeleton-overlay]")!;
-    expect(dialog.querySelector('[data-skeleton-block="body"]')).toBeNull();
-    expect(dialog.querySelector("[data-skeleton-attention]")?.textContent).toMatch(/needs attention/i);
-    expect(dialog.querySelector("[data-skeleton-check]")).toBeTruthy();
-    expect(dialog.querySelector("[data-skeleton-title]")?.textContent).toContain("introduction with thesis");
   });
 });

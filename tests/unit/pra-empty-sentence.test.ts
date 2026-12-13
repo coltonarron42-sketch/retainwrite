@@ -704,22 +704,16 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     await flushUi();
 
     await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-skeleton-open]")!.click();
+      host!.querySelector<HTMLButtonElement>("[data-skeleton-floating-control]")!.click();
     });
     await flushUi();
 
     // 1. Delete middle slot (slot 1 of body) then Undo -> restores exact text at exact slot
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-block="body"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="1"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
     });
 
-    const midBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const midBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       midBox.focus();
       setTextareaValue(midBox, "");
@@ -740,20 +734,11 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     ]);
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual(BODY_SENTENCES);
 
-    // 2. Delete last slot (slot 2 of body) and step Back -> lands cleanly on section screen with + Add visible
+    // 2. Delete last slot (slot 2 of body) -> panel stays open with 2 sentences and + Add visible
     await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="2"]')!.click();
     });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="2"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click();
-    });
-    const lastBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const lastBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       lastBox.focus();
       setTextareaValue(lastBox, "");
@@ -764,12 +749,9 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     await flushUi();
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual([BODY_SENTENCES[0], BODY_SENTENCES[1]]);
 
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
-    });
-    expect(document.querySelector("[data-skeleton-overlay]")?.getAttribute("data-skeleton-screen")).toBe("section");
-    expect(document.querySelectorAll('[data-skeleton-expanded="body"] [data-skeleton-sentence]')).toHaveLength(2);
-    expect(document.querySelector('[data-skeleton-add-sentence="2"]')).toBeTruthy();
+    expect(document.querySelector("[data-skeleton-panel]")).not.toBeNull();
+    expect(document.querySelectorAll('[data-skeleton-section="body"] [data-skeleton-sentence]')).toHaveLength(2);
+    expect(document.querySelector('[data-skeleton-section="body"] [data-skeleton-add-sentence="body"]')).toBeTruthy();
 
     // Undo restores last slot
     await act(async () => {
@@ -778,21 +760,12 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     await flushUi();
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual(BODY_SENTENCES);
 
-    // 3. Delete the ONLY sentence of intro (opened via compare screen) -> Back lands on section, shows empty, Undo restores
+    // 3. Delete the ONLY sentence of intro -> panel stays open, shows empty, Undo restores
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-block="intro"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-skeleton-sentence="0"]')!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-view-ideas]")!.click();
-    });
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-sentence]")!.click();
+      document.querySelector<HTMLButtonElement>('[data-skeleton-section="intro"] [data-skeleton-sentence="0"]')!.click();
     });
 
-    const onlyBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const onlyBox = document.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       onlyBox.focus();
       setTextareaValue(onlyBox, "   ");
@@ -805,17 +778,11 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     expect(sectionTexts(mock.getServerDoc(), "intro")).toEqual([]);
     expect(mock.getServerDoc().sections.filter((s) => s.id === "intro")[0]?.prose).toBe("");
 
-    // Step Back from deleted only-sentence (came from compare) -> must NOT render blank compare screen
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-back]")!.click();
-    });
-    expect(document.querySelector("[data-skeleton-overlay]")?.getAttribute("data-skeleton-screen")).toBe("section");
-    expect(document.querySelector("[data-skeleton-compare]")).toBeNull();
-    expect(document.querySelector('[data-skeleton-row="intro"]')?.getAttribute("data-skeleton-progress")).toBe("empty");
-    expect(document.querySelectorAll('[data-skeleton-expanded="intro"] [data-skeleton-sentence]')).toHaveLength(0);
-    expect(document.querySelector('[data-skeleton-add-sentence="0"]')).toBeTruthy();
+    expect(document.querySelector("[data-skeleton-panel]")).not.toBeNull();
+    expect(document.querySelectorAll('[data-skeleton-section="intro"] [data-skeleton-sentence]')).toHaveLength(0);
+    expect(document.querySelector('[data-skeleton-section="intro"] [data-skeleton-add-sentence="intro"]')).toBeTruthy();
 
-    // Undo restores the only sentence at slot 0 and marks intro drafted again
+    // Undo restores the only sentence at slot 0
     const beforeOnlyUndo = mock.sentPatches.length;
     await act(async () => {
       document.querySelector<HTMLButtonElement>("[data-skeleton-undo]")!.click();
@@ -826,6 +793,6 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
       { type: "insert_sentence", sectionId: "intro", insertAt: 0, text: INTRO_ONLY[0] },
     ]);
     expect(sectionTexts(mock.getServerDoc(), "intro")).toEqual(INTRO_ONLY);
-    expect(document.querySelector('[data-skeleton-row="intro"]')?.getAttribute("data-skeleton-progress")).toBe("drafted");
+    expect(document.querySelectorAll('[data-skeleton-section="intro"] [data-skeleton-sentence]')).toHaveLength(1);
   });
 });
