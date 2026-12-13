@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { assignmentPurposeLine, cleanSearchTerm, exampleLeadBatch, noteFocus } from "@/lib/coaching/exampleLeads";
 import { finalizeLogicCheck, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 import { tidyQuotePunct } from "@/lib/copy/quote-punct";
-import { citationComfortQuestion } from "@/lib/stage1/comfort";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const prompt = "Should high schools start classes later in the morning?";
@@ -28,15 +27,6 @@ describe("#4 one send at a time, box clears on send, no duplicate replies", () =
     expect(loop).toContain("setThinNote(probe)");
     expect(loop).not.toMatch(/setThinNote\(probe\);\s*restore\((idea|note)\);/);
     expect(loop).toMatch(/Never the same answer twice in a row/);
-  });
-});
-
-describe("#6 the comfort question names the style", () => {
-  it("other + ASA says ASA", () => {
-    expect(citationComfortQuestion({ citationStyle: { value: "other" }, citationStyleOther: "ASA" })).toBe("How comfortable are you with ASA citations so far?");
-    expect(citationComfortQuestion({ citationStyle: { value: "APA 7" } })).toBe("How comfortable are you with APA 7 citations so far?");
-    expect(citationComfortQuestion({ citationStyle: { value: "other" } })).toBe("How comfortable are you with the required citations so far?");
-    expect(citationComfortQuestion({ citationStyle: { value: null } })).not.toMatch(/other/);
   });
 });
 

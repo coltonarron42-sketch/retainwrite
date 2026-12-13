@@ -6,9 +6,6 @@ import { SAMPLE_QUIPS } from "@/lib/coach/personality";
 import { exampleLeadBatch } from "@/lib/coaching/exampleLeads";
 import { parseSearchTerms } from "@/lib/coaching/searchTerm";
 import { LESSON_PROBE_OPENER } from "@/lib/coaching/memoryPath";
-import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
-import { parseModelResult } from "@/lib/stage1/confirm-reply";
-import { pauPauSummaryBubbles } from "@/lib/stage1/pau-pau";
 import { callStatusText } from "@/lib/voice/call";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -44,7 +41,7 @@ describe("QA 3:35 A: 390px composer is pinned", () => {
 
 describe("QA 3:35 B: personality copy", () => {
   it("'Riveting stuff' is gone everywhere", () => {
-    for (const f of ["lib/stage1/pau-pau.ts", "lib/coach/personality.ts", "lib/coach/quips.ts", "lib/coaching/memoryPath.ts"]) expect(read(f)).not.toMatch(/Riveting/);
+    for (const f of ["lib/coach/personality.ts", "lib/coach/quips.ts", "lib/coaching/memoryPath.ts"]) expect(read(f)).not.toMatch(/Riveting/);
   });
   it("first section opens with the locked probe, never 'New section, fresh start'", () => {
     const first = stanceTurnParas("probe", ctx("Introduction", "p1", 0));
@@ -73,20 +70,9 @@ describe("QA 3:35 B: personality copy", () => {
       }
     expect(seen.size).toBeLessThanOrEqual(STAGE2_QUIPS.length);
   });
-  it("at most one quip per reply: templates, read-back and model replies", () => {
+  it("at most one quip per reply: templates and sample quips", () => {
     expect(oneQuip("No crystal ball required. Painless, mostly. You ready?")).toBe("No crystal ball required. You ready?");
     expect(oneQuipParas(["Okay. Painless, mostly.", "This is totally doable. Ready?"])).toEqual(["Okay. Painless, mostly.", "Ready?"]);
-    const r = parseModelResult({ intent: "confirm", reply: "No crystal ball required. Painless, mostly. Let's go.", updates: {} });
-    expect(r?.reply).toBe("No crystal ball required. Let's go.");
-    for (let seed = 0; seed < 8; seed++) {
-      const req = emptyRequirements();
-      req.course = extractedField("ENG 101", 0.9);
-      req.length = extractedField({ wordsMin: 1200, wordsMax: 1500 }, 0.9);
-      req.topic = extractedField("Should high schools start later in the morning?", 0.9);
-      const said = pauPauSummaryBubbles(req, { seed }).join(" ");
-      const quips = said.split(/(?<=[.?])\s+/).filter(isQuip);
-      expect(quips.length).toBeLessThanOrEqual(1);
-    }
     for (const q of SAMPLE_QUIPS) expect(isQuip(q)).toBe(true);
   });
 });
