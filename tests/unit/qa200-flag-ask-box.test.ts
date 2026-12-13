@@ -136,7 +136,7 @@ describe("qa200 item 2 & 4(a): flag step Ask Pau box and Stay in chat href", () 
     expect(sentenceBox!.value).toBe("Draft in progress");
     expect(host.querySelector("[data-flow-pau-reply]")?.textContent?.trim().length).toBeGreaterThan(0);
 
-    // Prose typed in Ask box -> local reply pointing to "Your updated sentence", never advances or saves
+    // Prose typed in Ask box -> sent to /coach/answer (or local flag fallback), never advances or saves
     const prose = "Remote work raised output because teams spent less time commuting.";
     await act(async () => {
       setTextareaValue(askBox!, prose);
@@ -148,7 +148,7 @@ describe("qa200 item 2 & 4(a): flag step Ask Pau box and Stay in chat href", () 
 
     expect(advanceBodies).toEqual([]);
     expect(autosaveCalls).toEqual([]);
-    expect(host.querySelector("[data-flow-pau-reply]")?.textContent).toContain("Your updated sentence");
+    expect(host.querySelector("[data-flow-pau-reply]")?.textContent).toContain("Connect this claim to why output rose");
 
     // Real revised sentence in "Your updated sentence" still calls advance("fix")
     await act(async () => {
