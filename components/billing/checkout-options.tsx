@@ -65,7 +65,7 @@ export function CheckoutOptions({
             funded_by: "pack3",
             audio_unlocked: true,
           });
-          window.location.assign(`/app/papers/${paper.id}/stage/1`);
+          window.location.assign(`/app/papers/${paper.id}/chat`);
           return;
         }
 
@@ -88,7 +88,7 @@ export function CheckoutOptions({
           funded_by: "single",
           audio_unlocked: false,
         });
-        window.location.assign(`/app/papers/${paper.id}/stage/1`);
+        window.location.assign(`/app/papers/${paper.id}/chat`);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Demo checkout failed");
         setLoadingKind(null);

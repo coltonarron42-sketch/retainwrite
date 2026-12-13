@@ -2,8 +2,12 @@
 
 import { useRef, useState } from "react";
 import { DsButton } from "@/components/ui/ds-button";
-import { HOW_I_WILL_USE, LEAD_DROPPED, LISTEN_SUMMARY, SHOW_MORE_LEADS } from "@/lib/coaching/researchCopy";
 import { canPlaySummaryAudio, SUMMARY_AUDIO_PATH } from "@/lib/coaching/summaryAudio";
+
+const HOW_I_WILL_USE = "How I'll use this";
+const LEAD_DROPPED = "We couldn't verify this lead, so we dropped it.";
+const LISTEN_SUMMARY = "Listen";
+const SHOW_MORE_LEADS = "Show me 3–5 more";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import { studentUseOk } from "@/lib/coaching/sourceSummary";
 
