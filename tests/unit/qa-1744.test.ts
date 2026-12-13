@@ -159,12 +159,12 @@ describe("QA 5:44 PM: the reopen race", () => {
     expect(introInHistory(history, body)).toBe(true);
     expect(introInHistory(history, sections[2]!)).toBe(false);
     expect(outlineAsk(body, false, true).join(" ")).not.toContain(sectionIntroLine(body));
-    expect(composerText(P, "body", AAP)).toBe(AAP);
+    expect(composerText(P, "body", AAP)).toBe("");
     rememberComposer(P, "body", "", AAP);
     expect(composerText(P, "body", AAP)).toBe("");
     mount(history);
     expect((host.querySelector("textarea") as HTMLTextAreaElement).value).toBe("");
-    expect(composerText(P, "conclusion", "New saved note.")).toBe("New saved note.");
+    expect(composerText(P, "conclusion", "New saved note.")).toBe("");
   });
 
   it("Stage 2: a turn already said and answered is never said again verbatim", () => {

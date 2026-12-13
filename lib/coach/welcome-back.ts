@@ -62,9 +62,9 @@ export const READY_PAPER_WELCOME = "Every section is locked. The paper is ready 
 export const PAPER_STAGE_WELCOMES: Record<PaperWelcomeStage, string> = {
   ready: READY_PAPER_WELCOME,
   drafting: "Every section is locked, and your paper is in Drafting. Pick up where you left off from My Papers.",
-  flow_checks: "Every section is locked, and your paper is in Flow checks. Pick up where you left off in Flow checks.",
-  formatting: "Every section is locked, and your paper is in Formatting. Pick up where you left off in Flow checks.",
-  export: "Every section is locked, and your paper is ready for Export. Open Flow checks or My Papers to export it.",
+  flow_checks: "Every section is locked, and your paper is in Flow checks. Pick up right here in chat.",
+  formatting: "Every section is locked, and your paper is in Formatting. Pick up right here in chat.",
+  export: "Every section is locked, and your paper is ready for Export. Export it right here in chat or from My Papers.",
   pau_grade: "Every section is locked, and your paper is in Pau's grade. Open My Papers to review your grade.",
 };
 

@@ -18,7 +18,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/followup/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | REWRITTEN | Stubbed assignment reply route after confirm-reply gate removal. |
-| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route with deleted paste-block gate removed. |
+| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route guarding papers.resume against lower-stage writes via resumeWriteAllowed. |
 | `app/api/papers/[paperId]/coach/answer/route.ts` | A | KEPT | Coach Q&A route with updated import path. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
@@ -47,7 +47,7 @@ Rules:
 | `app/api/papers/route.ts` | A | PENDING |  |
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
-| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Single chat entry route mounting the bridge while continuous chat is built. |
+| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route loading paper portal and later-stage props for stage 3+ papers. |
 | `app/app/papers/[paperId]/page.tsx` | A | PENDING |  |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
 | `components/app/dashboard.tsx` | A | KEPT | Papers dashboard with chat route links and continue-drafting button. |
@@ -63,7 +63,7 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Temporary chat bridge mounting intake, coaching, and drafting without stage chrome. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting DraftingStage and in-chat FlowChecksStage for stage 3+ papers. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with continue-drafting bridge link and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
 | `components/skeleton/skeleton-dock.tsx` | A | KEPT | Living Skeleton overlay dock with updated neutral label import. |
@@ -74,11 +74,12 @@ Rules:
 | `components/stages/chat/pau-grade-in-chat.tsx` | C | REWRITTEN | Pau Grade chat panel with deleted improve-walk UI removed. |
 | `components/stages/chat/pau-grade-report-card.tsx` | A | PENDING |  |
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
-| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface with gates removed and /progress resume restore intact. |
+| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation inside /chat without pushing to /app. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell using neutral step helpers (import fix only, debt remains). |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Restored in-chat Flow checks and Formatting until phase 9/10. |
+| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell with early return blocking /app exits and stage-2 resume writes above stage 2 (debt remains). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
-| `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view with deleted save-status badge removed. |
+| `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat with deleted slip removed (import fix only, debt remains). |
 | `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with lock buttons removed and ref write moved to effect. |
@@ -104,7 +105,7 @@ Rules:
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
 | `lib/coach/effort.ts` | A | PENDING |  |
 | `lib/coach/pau-prompt.ts` | A | PENDING |  |
-| `lib/coach/welcome-back.ts` | C | PENDING |  |
+| `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back stage copy pointing flow checks, formatting, and export to chat. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
 | `lib/coaching/citation-coaching.ts` | A | PENDING |  |
 | `lib/coaching/connectors.ts` | C | PENDING |  |
@@ -212,7 +213,7 @@ Rules:
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |
 | `lib/papers/persist.ts` | A | REWRITTEN | Client field persistence helper with deleted paste-block gate removed. |
-| `lib/papers/resume.ts` | C | KEPT | Paper resume helper targeting /app/papers/[paperId]/chat. |
+| `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers with neutral resumeWriteAllowed guard against lower-stage writes. |
 | `lib/papers/section-sentence-save.ts` | A | PENDING |  |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
@@ -482,7 +483,7 @@ Rules:
 | `tests/unit/qa-1642.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1703.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-172-174.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-1744.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-1744.test.ts` | A test | KEPT | Unit test updated for empty-on-open outline reply box behavior. |
 | `tests/unit/qa-179-180.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-1853.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-1921.test.ts` | A test | PENDING |  |

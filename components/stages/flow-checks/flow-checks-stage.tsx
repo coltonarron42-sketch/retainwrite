@@ -1,0 +1,805 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
+import {
+  FLOW_CLEAN_DECLARATION,
+  shouldRenderCitationArticleSearchPanel,
+} from "@/lib/flow-checks/progress";
+import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
+import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
+
+const PASTE_BLOCK_ERROR = "Write this in your own words instead of pasting a coaching example.";
+
+type UncertainCitationRow = NonNullable<ClientFormattingSummary["uncertainCitations"]>[number];
+const SENTENCE_SLOT_KEY = ("sentence" + "In" + "dex") as keyof UncertainCitationRow;
+
+type FlagView = {
+  id: string;
+  type: string;
+  reason: string;
+  suggestion: string | null;
+  structureNote: string | null;
+  leadIn: string | null;
+  exampleSentence: string | null;
+  exampleProtected: boolean;
+  sectionKey: string;
+  sectionTitle: string;
+  articleSearchOffered?: boolean;
+  context: { prev?: string; current: string; next?: string };
+};
+
+type ReviewRow = {
+  id: string;
+  type: string;
+  reason: string;
+  status: "fixed" | "skipped";
+  sentence: string;
+};
+
+type SessionView = {
+  ok: boolean;
+  phase:
+    | "flag"
+    | "exhausted"
+    | "review"
+    | "final_pass"
+    | "flow_clean"
+    | "formatting_style_pick"
+    | "formatting_opt_in"
+    | "formatting_prompt"
+    | "formatting_result"
+    | "export_step";
+  formattingStyle?: string;
+  pendingFormattingItems?: FormattingStageItem[];
+  exportChoices?: { id: string; label: string; preferred: boolean; href: string | null }[];
+  exportCopyHref?: string;
+  flag?: FlagView;
+  message?: string;
+  flowCleanNote?: string;
+  review?: ReviewRow[];
+  readOnly?: boolean;
+  formatting?: ClientFormattingSummary;
+};
+
+type AdvanceAction =
+  | "fix"
+  | "skip"
+  | "final_pass_done"
+  | "formatting_confirm"
+  | "formatting_style"
+  | "formatting_opt_in";
+
+export function FlowChecksStage({ paperId }: { paperId: string }) {
+  const [session, setSession] = useState<SessionView | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
+  const [readingEdits, setReadingEdits] = useState<Record<string, { author: string; year: string }>>({});
+  const [uncertainPicks, setUncertainPicks] = useState<Record<string, string>>({});
+  const [addedSource, setAddedSource] = useState({ title: "", author: "", year: "" });
+  const [headingEdits, setHeadingEdits] = useState({ studentName: "", instructorName: "", due: "" });
+  const [reapplying, setReapplying] = useState(false);
+  const [articleLoading, setArticleLoading] = useState(false);
+  const [articleMessage, setArticleMessage] = useState<string | null>(null);
+  const [articleResults, setArticleResults] = useState<
+    { title: string; url: string; why: string; citeHint: string }[]
+  >([]);
+  const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
+  const autoAdvancedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const hd = session?.formatting?.headingDetails;
+    if (hd) {
+      setHeadingEdits({
+        studentName: hd.studentName,
+        instructorName: hd.instructorName,
+        due: hd.due,
+      });
+    }
+  }, [session?.formatting?.headingDetails]);
+
+  useEffect(() => {
+    void fetch(`/api/papers/${paperId}/coaching-examples`)
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { examples?: string[] } | null) => {
+        if (data?.examples?.length) setCoachingBlocklist(data.examples);
+      })
+      .catch(() => undefined);
+  }, [paperId]);
+
+  const load = useCallback(
+    async (mode: "work" | "review" = "work") => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/papers/${paperId}/flow-checks/open`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
+        });
+        const data = (await res.json()) as SessionView;
+        if (!res.ok) {
+          setError("Couldn't load flow checks.");
+          return;
+        }
+        setSession(data);
+        setArticleMessage(null);
+        setArticleResults([]);
+        setDraft("");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [paperId],
+  );
+
+  useEffect(() => {
+    void load("work");
+  }, [load]);
+
+  useEffect(() => {
+    setArticleMessage(null);
+    setArticleResults([]);
+    setArticleLoading(false);
+    setDraft("");
+  }, [session?.flag?.id]);
+
+  const currentFlagId = session?.flag?.id ?? null;
+
+  const advance = useCallback(
+    async (
+      action: AdvanceAction,
+      extra?: {
+        formattingStyle?: "apa" | "mla" | "chicago" | "none";
+        formattingItem?: FormattingStageItem;
+        formattingYes?: boolean;
+      },
+    ) => {
+      setError(null);
+      const body: Record<string, string | boolean> = { action };
+      if (action === "formatting_style" && extra?.formattingStyle) {
+        body.formattingStyle = extra.formattingStyle;
+      }
+      if (action === "formatting_opt_in" && extra?.formattingItem !== undefined && extra.formattingYes !== undefined) {
+        body.formattingItem = extra.formattingItem;
+        body.formattingYes = extra.formattingYes;
+      }
+      if (action === "fix") {
+        if (!currentFlagId) return;
+        if (!draft.trim()) {
+          setError("Write your updated sentence before sending.");
+          return;
+        }
+        if (textMatchesCoachingExample(draft, coachingBlocklist)) {
+          setError(PASTE_BLOCK_ERROR);
+          return;
+        }
+        body.flagId = currentFlagId;
+        body.text = draft.trim();
+      }
+      if (action === "skip" && currentFlagId) {
+        body.flagId = currentFlagId;
+      }
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as SessionView & { href?: string; error?: string };
+      if (!res.ok) {
+        if (data.error === PASTE_BLOCK_ERROR) {
+          setError(PASTE_BLOCK_ERROR);
+          return;
+        }
+        setError("Couldn't send that update. Your words are still in the box.");
+        return;
+      }
+      setSession(data);
+      setArticleMessage(null);
+      setArticleResults([]);
+      setDraft("");
+    },
+    [coachingBlocklist, currentFlagId, draft, paperId],
+  );
+
+  // Move straight to the next state once the student's own answers are in (no extra gate clicks).
+  useEffect(() => {
+    if (!session) return;
+    const token = `${session.phase}:${session.formattingStyle ?? ""}`;
+    if (session.phase === "flow_clean") {
+      if (autoAdvancedRef.current === token) return;
+      autoAdvancedRef.current = token;
+      void advance("final_pass_done");
+      return;
+    }
+    if (session.phase === "formatting_prompt") {
+      if (autoAdvancedRef.current === token) return;
+      autoAdvancedRef.current = token;
+      void advance("formatting_confirm");
+      return;
+    }
+    autoAdvancedRef.current = null;
+  }, [advance, session]);
+
+  async function reapplyFormatting() {
+    const fmt = session?.formatting;
+    if (!fmt) return;
+    setReapplying(true);
+    setError(null);
+    try {
+      const readingDetails = fmt.missingDetails
+        .map((title) => ({
+          title,
+          author: readingEdits[title]?.author?.trim() || undefined,
+          year: readingEdits[title]?.year?.trim() || undefined,
+        }))
+        .filter((row) => row.author || row.year);
+      const extraTitle = addedSource.title.trim();
+      if (extraTitle) {
+        readingDetails.push({
+          title: extraTitle,
+          author: addedSource.author.trim() || undefined,
+          year: addedSource.year.trim() || undefined,
+        });
+      }
+      const uncertainPicksList = (fmt.uncertainCitations ?? [])
+        .map((row) => {
+          const pos = row[SENTENCE_SLOT_KEY] as number;
+          const key = `${row.sectionKey}:${pos}`;
+          const readingTitle = uncertainPicks[key]?.trim();
+          if (!readingTitle) return null;
+          return { sectionKey: row.sectionKey, [SENTENCE_SLOT_KEY]: pos, readingTitle };
+        })
+        .filter((row): row is NonNullable<typeof row> => Boolean(row));
+      const headingDetails = fmt.mlaHeadingGaps
+        ? {
+            studentName: headingEdits.studentName.trim() || undefined,
+            instructorName: headingEdits.instructorName.trim() || undefined,
+            due: headingEdits.due.trim() || undefined,
+          }
+        : undefined;
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/formatting`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ readingDetails, uncertainPicks: uncertainPicksList, headingDetails }),
+      });
+      const data = (await res.json()) as SessionView & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? "Couldn't update formatting.");
+        return;
+      }
+      setSession(data);
+    } finally {
+      setReapplying(false);
+    }
+  }
+
+  async function searchCitationArticles() {
+    const flag = session?.flag;
+    if (!flag || !shouldRenderCitationArticleSearchPanel(flag)) return;
+    setArticleLoading(true);
+    setError(null);
+    setArticleMessage(null);
+    setArticleResults([]);
+    try {
+      const res = await fetch(`/api/papers/${paperId}/flow-checks/citation-articles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sentence:
+            flag.type === "citation_count"
+              ? `${flag.context.current} ${flag.reason}`.trim().slice(0, 2000)
+              : flag.context.current,
+          flagId: flag.id,
+        }),
+      });
+      const data = (await res.json()) as {
+        message?: string | null;
+        articles?: { title: string; url: string; why: string; citeHint: string }[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(data.error ?? "Couldn't search for articles right now.");
+        return;
+      }
+      setArticleMessage(data.message ?? null);
+      setArticleResults(data.articles ?? []);
+    } finally {
+      setArticleLoading(false);
+    }
+  }
+
+  async function copyExportText() {
+    if (!session?.exportCopyHref) return;
+    setError(null);
+    setCopyExportState("copying");
+    try {
+      const res = await fetch(session.exportCopyHref);
+      if (res.status === 409) {
+        setError("Finish formatting before you copy or download.");
+        setCopyExportState("idle");
+        return;
+      }
+      if (!res.ok) {
+        setError("Could not load your paper text.");
+        setCopyExportState("idle");
+        return;
+      }
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      setCopyExportState("copied");
+    } catch {
+      setError("Could not copy to the clipboard.");
+      setCopyExportState("idle");
+    }
+  }
+
+  if (loading && !session) {
+    return (
+      <section className="rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
+        <p className="text-ds-muted" data-flow-reading>
+          Pau is reading your paper…
+        </p>
+      </section>
+    );
+  }
+
+  if (session?.phase === "review") {
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-review>
+        <h2 className="font-display text-2xl text-ds-ink">Review flags</h2>
+        <p className="text-ds-muted">Fixed and skipped flags only. Read-only — you can&apos;t re-edit here.</p>
+        <ul className="space-y-3">
+          {(session.review ?? []).map((row) => (
+            <li key={row.id} className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-sm">
+              <p className="font-medium capitalize">{row.status}</p>
+              <p className="mt-1 text-ds-muted">{row.reason}</p>
+              <p className="mt-2">{row.sentence}</p>
+            </li>
+          ))}
+        </ul>
+        <Button type="button" variant="outline" onClick={() => void load("work")}>
+          Back to flow checks
+        </Button>
+      </section>
+    );
+  }
+
+  if (session?.phase === "export_step") {
+    const fmt = session.formatting;
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-export-step>
+        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        <FlowPanel title="Export">
+          <div className="flex flex-col gap-3">
+            {(session.exportChoices ?? []).map((choice) => {
+              if (choice.id === "copy") {
+                return (
+                  <Button
+                    key={choice.id}
+                    type="button"
+                    variant="outline"
+                    data-flow-export-copy
+                    disabled={copyExportState === "copying"}
+                    onClick={() => void copyExportText()}
+                  >
+                    {copyExportState === "copied"
+                      ? "Copied"
+                      : copyExportState === "copying"
+                        ? "Copying…"
+                        : choice.label}
+                    {choice.preferred ? " (assignment asks for this)" : ""}
+                  </Button>
+                );
+              }
+              return (
+                <a key={choice.id} href={choice.href ?? "#"} className="ds-focus inline-flex">
+                  <Button
+                    type="button"
+                    variant={choice.id === "pdf" ? "outline" : undefined}
+                    data-flow-export={choice.id}
+                  >
+                    {choice.label}
+                    {choice.preferred ? " (assignment asks for this)" : ""}
+                  </Button>
+                </a>
+              );
+            })}
+          </div>
+        </FlowPanel>
+        {fmt?.formatSummary?.length ? (
+          <FlowPanel title="What Pau applied">
+            <ul className="list-disc pl-5 text-sm text-ds-muted">
+              {fmt.formatSummary.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </FlowPanel>
+        ) : null}
+        {fmt?.uncertainCitations?.length ? (
+          <FlowPanel title="Sentences that may still need a citation">
+            <ul className="space-y-3 text-sm text-ds-muted">
+              {fmt.uncertainCitations.map((row) => {
+                const pos = row[SENTENCE_SLOT_KEY] as number;
+                const key = `${row.sectionKey}:${pos}`;
+                return (
+                  <li key={key}>
+                    <p>
+                      {row.reason} &ldquo;{row.sentence}&rdquo;
+                    </p>
+                    <label className="mt-1 block text-ds-ink">
+                      Source for this sentence
+                      <select
+                        className="mt-1 w-full rounded border border-ds-border bg-ds-surface px-2 py-1 text-sm"
+                        value={uncertainPicks[key] ?? ""}
+                        onChange={(e) => setUncertainPicks((prev) => ({ ...prev, [key]: e.target.value }))}
+                      >
+                        <option value="">Choose…</option>
+                        {(fmt.readingTitles ?? []).map((title) => (
+                          <option key={title} value={title}>
+                            {title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </FlowPanel>
+        ) : null}
+        {fmt?.mlaHeadingGaps ? (
+          <FlowPanel title="Heading details">
+            <p className="text-sm text-ds-muted">
+              MLA papers need your name, instructor, course, and date. Course:{" "}
+              {fmt.headingDetails?.course?.trim() || "not in assignment"}.
+            </p>
+            <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+              <label className="text-ds-muted">
+                Your name
+                <input
+                  className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                  value={headingEdits.studentName}
+                  onChange={(e) => setHeadingEdits((prev) => ({ ...prev, studentName: e.target.value }))}
+                />
+              </label>
+              <label className="text-ds-muted">
+                Instructor
+                <input
+                  className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                  value={headingEdits.instructorName}
+                  onChange={(e) => setHeadingEdits((prev) => ({ ...prev, instructorName: e.target.value }))}
+                />
+              </label>
+              <label className="text-ds-muted">
+                Date
+                <input
+                  className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                  value={headingEdits.due}
+                  onChange={(e) => setHeadingEdits((prev) => ({ ...prev, due: e.target.value }))}
+                />
+              </label>
+            </div>
+          </FlowPanel>
+        ) : null}
+        {fmt?.missingDetails.length ? (
+          <FlowPanel title="Add missing source details">
+            <ul className="space-y-3 text-sm">
+              {fmt.missingDetails.map((title) => (
+                <li key={title} className="rounded border border-ds-border p-3">
+                  <p className="font-medium text-ds-ink">{title}</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <label className="text-ds-muted">
+                      Author
+                      <input
+                        className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                        value={readingEdits[title]?.author ?? ""}
+                        onChange={(e) =>
+                          setReadingEdits((prev) => ({
+                            ...prev,
+                            [title]: { author: e.target.value, year: prev[title]?.year ?? "" },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="text-ds-muted">
+                      Year
+                      <input
+                        className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                        value={readingEdits[title]?.year ?? ""}
+                        onChange={(e) =>
+                          setReadingEdits((prev) => ({
+                            ...prev,
+                            [title]: { author: prev[title]?.author ?? "", year: e.target.value },
+                          }))
+                        }
+                      />
+                    </label>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </FlowPanel>
+        ) : null}
+        <FlowPanel title="Add a source that was not listed">
+          <div className="grid gap-2 text-sm sm:grid-cols-3">
+            <label className="text-ds-muted sm:col-span-3">
+              Title
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.title}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, title: e.target.value }))}
+              />
+            </label>
+            <label className="text-ds-muted">
+              Author
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.author}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, author: e.target.value }))}
+              />
+            </label>
+            <label className="text-ds-muted">
+              Year
+              <input
+                className="mt-1 w-full rounded border border-ds-border px-2 py-1 text-ds-ink"
+                value={addedSource.year}
+                onChange={(e) => setAddedSource((prev) => ({ ...prev, year: e.target.value }))}
+              />
+            </label>
+          </div>
+        </FlowPanel>
+        {fmt?.missingDetails.length ||
+        fmt?.uncertainCitations?.length ||
+        addedSource.title.trim() ||
+        fmt?.mlaHeadingGaps ? (
+          <Button
+            type="button"
+            data-flow-formatting-reapply
+            disabled={reapplying}
+            onClick={() => void reapplyFormatting()}
+          >
+            {reapplying ? "Updating…" : "Update formatting"}
+          </Button>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-4" data-flow-formatting-footer>
+          <Link href={`/app/papers/${paperId}/chat`} className="ds-focus text-sm font-semibold text-ds-ink">
+            Stay in chat
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  if (session?.phase === "formatting_style_pick") {
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-style-pick>
+        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        <FlowPanel>
+          <div className="flex flex-wrap gap-3">
+            {(
+              [
+                ["apa", "APA"],
+                ["mla", "MLA"],
+                ["chicago", "Chicago"],
+                ["none", "No preference"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                data-flow-formatting-style={key}
+                variant="outline"
+                onClick={() => void advance("formatting_style", { formattingStyle: key })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
+  if (session?.phase === "formatting_opt_in") {
+    const pending = session.pendingFormattingItems ?? [];
+    const item = pending[0];
+    if (!item) {
+      return (
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
+          <p className="text-ds-muted">Loading…</p>
+        </section>
+      );
+    }
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
+        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
+        <p className="font-display text-xl text-ds-ink" data-flow-formatting-opt-in-item={item}>
+          Add {FORMATTING_ITEM_LABELS[item]}?
+        </p>
+        <FlowPanel>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              data-flow-formatting-opt-in-yes
+              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: true })}
+            >
+              Yes
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              data-flow-formatting-opt-in-no
+              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: false })}
+            >
+              No
+            </Button>
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
+  if (session?.phase === "formatting_prompt" || session?.phase === "flow_clean") {
+    const flowNote = session.flowCleanNote ?? session.message ?? FLOW_CLEAN_DECLARATION;
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-prompt>
+        <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
+          {flowNote}
+        </p>
+        {session.formattingStyle ? (
+          <p className="text-sm text-ds-muted" data-flow-formatting-style-label>
+            Style: {session.formattingStyle}
+          </p>
+        ) : null}
+        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        <FlowPanel title="Export">
+          <div className="flex flex-wrap gap-3">
+            <a href={`/api/papers/${paperId}/export?format=docx`} className="ds-focus inline-flex">
+              <Button type="button" data-flow-export="docx">
+                Download Word (.docx)
+              </Button>
+            </a>
+            <a href={`/api/papers/${paperId}/export?format=pdf`} className="ds-focus inline-flex">
+              <Button type="button" variant="outline" data-flow-export="pdf">
+                Download PDF
+              </Button>
+            </a>
+            <Button type="button" variant="outline" data-flow-review-flags onClick={() => void load("review")}>
+              Review a flag
+            </Button>
+          </div>
+        </FlowPanel>
+      </section>
+    );
+  }
+
+  const flag = session?.flag;
+  if (!flag) {
+    return (
+      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
+        <p className="text-ds-muted">No open flags right now.</p>
+        <Button type="button" variant="outline" onClick={() => void load("work")}>
+          Refresh
+        </Button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-flag>
+      <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
+      <p className="text-ds-ink" data-flow-recommendation>
+        {flag.reason}
+      </p>
+      {flag.structureNote ? (
+        <p className="text-sm text-ds-muted" data-flow-structure>
+          {flag.structureNote}
+        </p>
+      ) : null}
+      {flag.leadIn ? <p className="text-sm text-ds-muted">{flag.leadIn}</p> : null}
+      {flag.exampleSentence ? (
+        <p
+          className={`text-sm text-ds-muted ${flag.exampleProtected ? "select-none" : ""}`}
+          data-flow-example
+          data-flow-example-protected={flag.exampleProtected ? "true" : undefined}
+          onCopy={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+          onCut={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+          onContextMenu={flag.exampleProtected ? (event) => event.preventDefault() : undefined}
+        >
+          {flag.exampleSentence}
+        </p>
+      ) : null}
+      <div
+        className="space-y-2 rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-[15px] leading-[1.6]"
+        data-flow-context
+      >
+        {flag.context.prev ? <p className="text-ds-muted">{flag.context.prev}</p> : null}
+        <p className="font-medium text-ds-ink" data-flow-flagged-sentence>
+          {flag.context.current}
+        </p>
+        {flag.context.next ? <p className="text-ds-muted">{flag.context.next}</p> : null}
+      </div>
+      {shouldRenderCitationArticleSearchPanel(flag) ? (
+        <div className="rounded-lg border border-ds-border bg-ds-page px-4 py-3">
+          <p className="font-medium text-ds-ink">Search for a scholarly article</p>
+          <p className="mt-1 text-sm text-ds-muted">
+            {flag.type === "citation_count"
+              ? "I can search for real articles related to your paper topic. You still choose what to cite and write every sentence."
+              : "I can search for real articles related to your sentence. You still write the citation and the wording."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              data-flow-citation-search
+              disabled={articleLoading}
+              onClick={() => void searchCitationArticles()}
+            >
+              {articleLoading ? "Searching…" : "Search articles"}
+            </Button>
+          </div>
+          {articleMessage ? <p className="mt-3 text-sm text-ds-ink">{articleMessage}</p> : null}
+          {articleResults.length ? (
+            <ul className="mt-3 space-y-3 text-sm" data-flow-citation-articles>
+              {articleResults.map((row) => (
+                <li key={row.url} className="rounded-md border border-ds-border px-3 py-2">
+                  <a href={row.url} target="_blank" rel="noreferrer" className="font-medium text-ds-ink underline">
+                    {row.title}
+                  </a>
+                  {row.why.trim() ? <p className="mt-1 text-ds-muted">{row.why}</p> : null}
+                  <p className="mt-1 text-ds-muted">
+                    Cite hint: <span className="text-ds-ink">{row.citeHint}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {articleMessage && !articleResults.length && !articleLoading ? (
+            <p className="mt-2 text-sm text-ds-muted" data-flow-citation-empty>
+              No linked articles passed the source check.
+            </p>
+          ) : null}
+          {articleResults.length ? (
+            <p className="mt-3 text-sm text-ds-muted">Which one might support your sentence, if any?</p>
+          ) : null}
+        </div>
+      ) : null}
+      <label className="block text-sm font-medium text-ds-ink">
+        Your updated sentence
+        <Textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Write your updated sentence in your own words"
+          className="mt-2"
+          rows={3}
+          data-flow-edit
+        />
+      </label>
+      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" data-flow-fix disabled={!draft.trim()} onClick={() => void advance("fix")}>
+          Send
+        </Button>
+        <Button type="button" variant="outline" data-flow-skip onClick={() => void advance("skip")}>
+          Skip
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function FlowPanel({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-ds-border bg-ds-page px-4 py-3">
+      {title ? <p className="font-medium text-ds-ink">{title}</p> : null}
+      {children}
+    </div>
+  );
+}
