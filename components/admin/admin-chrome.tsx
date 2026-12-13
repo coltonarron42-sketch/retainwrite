@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LogOutButton } from "@/components/auth/log-out-button";
 
 export function AdminChrome({ title, children }: { title: string; children: React.ReactNode }) {
@@ -5,13 +6,13 @@ export function AdminChrome({ title, children }: { title: string; children: Reac
     <div className="min-h-screen bg-ds-page text-ds-ink">
       <header className="border-b border-ds-border px-6 py-4">
         <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4">
-          <a href="/" className="ds-focus inline-flex rounded-[8px]">
+          <Link href="/" className="ds-focus inline-flex rounded-[8px]">
             <img
               src="/brand/RetainWrite-lockup-horizontal-light.svg"
               alt="RetainWrite"
               className="h-8 w-auto md:h-10"
             />
-          </a>
+          </Link>
           <LogOutButton className="ds-focus whitespace-nowrap rounded-[8px] px-2 py-2 text-[16px] font-semibold text-ds-ink" />
         </div>
       </header>

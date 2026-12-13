@@ -47,7 +47,7 @@ export function NewPaperFlow({
           setReady(true);
           return;
         }
-        window.location.assign(`/app/papers/${data.id}/stage/1`);
+        window.location.assign(`/app/papers/${data.id}/chat`);
         return;
       }
 
@@ -58,7 +58,7 @@ export function NewPaperFlow({
           is_free_paper: true,
           audio_unlocked: false,
         });
-        window.location.assign(`/app/papers/${paper.id}/stage/1`);
+        window.location.assign(`/app/papers/${paper.id}/chat`);
         return;
       }
 
@@ -69,7 +69,7 @@ export function NewPaperFlow({
           funded_by: "pack3",
           audio_unlocked: true,
         });
-        window.location.assign(`/app/papers/${paper.id}/stage/1`);
+        window.location.assign(`/app/papers/${paper.id}/chat`);
         return;
       }
 

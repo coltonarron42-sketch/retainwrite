@@ -11,8 +11,7 @@ import {
 import { ExportActions } from "@/components/papers/export-actions";
 import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
 import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
-import { continueDraftingHref, continueDraftingLabel, showContinueDrafting } from "@/lib/drafting/continue-draft";
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
 type Listed = DemoPaper & {
   has_draft?: boolean;
@@ -21,30 +20,6 @@ type Listed = DemoPaper & {
   latest_grade_percent?: number | null;
   resume?: { screen?: string | null; sectionKey?: string | null } | null;
 };
-
-function dashboardDraftHref(paper: Listed): string | null {
-  const resume = paper.resume ?? null;
-  const listStatus = paperListStatus(paper, {
-    hasDraft: paper.has_draft,
-    emptySection: Boolean(paper.empty_titles?.length),
-  });
-  if (
-    !showContinueDrafting({
-      sections: paper.draft_sections ?? [],
-      drafts: {},
-      listStatus,
-      hasDraftFlag: paper.has_draft,
-      resume,
-    })
-  ) {
-    return null;
-  }
-  return continueDraftingHref(paper.id, {
-    sections: paper.draft_sections ?? [],
-    drafts: {},
-    resume,
-  });
-}
 
 type Props = {
   mode?: "live" | "demo";
@@ -126,19 +101,9 @@ export function Dashboard({
               </div>
               {mode === "live" ? (
                 <div className="flex shrink-0 flex-wrap gap-4">
-                  {dashboardDraftHref(paper) ? (
-                    <Link href={dashboardDraftHref(paper)!} className="ds-btn-secondary" data-continue-drafting={paper.id}>
-                      {continueDraftingLabel({
-                        resume: paper.resume,
-                        sections: paper.draft_sections ?? [],
-                        drafts: {},
-                        hasDraftFlag: paper.has_draft,
-                      })}
-                    </Link>
-                  ) : null}
                   {paper.latest_grade_percent != null ? (
                     <Link
-                      href={`/app/papers/${paper.id}/pau-grade`}
+                      href={`/app/papers/${paper.id}`}
                       className="ds-btn-secondary"
                       data-paper-grade-link={paper.id}
                     >
