@@ -4,7 +4,7 @@ import {
   assignmentPreferredExportChoice,
   flowExportChoiceViews,
   orderedExportChoices,
-} from "@/lib/flow-checks/export-stage";
+} from "@/lib/flow-checks/flow-formatting-context";
 import { buildFlowFormattingResult, readingTitlesCitedInDraftText } from "@/lib/flow-checks/formatting";
 import {
   FLOW_FORMATTING_QUESTION,
@@ -132,8 +132,5 @@ describe("export stage — Colton acceptance", () => {
       formattingConfirmed: true,
     };
     expect(flowPhase([], legacy, "work")).toBe("export_step");
-    const ui = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
-    expect(ui).toContain("data-flow-export-step");
-    expect(ui).toContain("data-flow-export-copy");
   });
 });

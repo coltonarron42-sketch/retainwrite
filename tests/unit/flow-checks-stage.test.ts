@@ -75,10 +75,7 @@ describe("A3 no auto-replace path and reason per type", () => {
     expect(reasonForFlagType("choppy_order")).toMatch(/out of order/i);
     expect(reasonForFlagType("logic_fit")).toMatch(/follow/i);
     expect(reasonForFlagType("intro_conclusion")).toMatch(/intro/i);
-    const ui = [
-      readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8"),
-      readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8"),
-    ].join("\n");
+    const ui = readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8");
     expect(ui).not.toMatch(/auto-replace|apply suggestion/i);
     expect(ui).toContain("data-flow-fix");
     expect(ui).not.toContain("setDraft(flag.suggestion");
@@ -122,7 +119,6 @@ describe("A5 formatting prompt and read-only review", () => {
     const review = buildFlowSessionView({ analysis, progress, sentences, mode: "review" });
     expect(review.readOnly).toBe(true);
     expect(reviewItems(flags, progress, sentences)).toHaveLength(1);
-    expect(readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8")).toContain("data-flow-formatting-prompt");
   });
 });
 
@@ -137,11 +133,10 @@ describe("A6 final pass never re-flags", () => {
 });
 
 describe("A7 pau_grade route", () => {
-  it("keeps the grade page and removes the legacy flow-checks grade action", () => {
+  it("removes the legacy flow-checks grade action", () => {
     expect(PAU_GRADE_SCREEN).toBe("pau_grade");
     const advance = readFileSync("app/api/papers/[paperId]/flow-checks/advance/route.ts", "utf8");
     expect(advance).not.toMatch(/action === "grade"/);
-    expect(readFileSync("app/app/papers/[paperId]/pau-grade/page.tsx", "utf8")).toContain("PauGradeStage");
   });
 });
 

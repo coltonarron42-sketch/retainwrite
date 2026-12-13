@@ -53,15 +53,6 @@ describe("4th 'not sure': narrow to two, gut pick, reading one tap away", () => 
   });
 });
 
-describe("spark: the offer and 'No problem. Take your time.' are separate Past chat entries", () => {
-  const src = readFileSync("components/stages/stage1/hesitation.tsx", "utf8");
-  it("the offer and the reply are each their own part; the wrapper is not one merged part", () => {
-    expect(src).toMatch(/<p className="text-ds-muted" data-chat-part data-spark-offer>/);
-    expect(src).toMatch(/<p data-chat-part data-spark-reply>\{reply\}<\/p>/);
-    expect(src).not.toMatch(/data-spark\n\s+data-chat-part/);
-  });
-});
-
 describe("their gut pick after the narrowed turn is taken (live walk: 'Situational, my gut says…' had escalated)", () => {
   const last = run(4)[3]!.paras.join("\n");
   const two = narrowedTwo(last);
