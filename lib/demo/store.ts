@@ -2,17 +2,20 @@ import { localUser, readScoped, writeScoped } from "@/lib/local/user-scope";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { StyleMetrics } from "@/lib/style/metrics";
 
-export type StageStatus = "locked" | "in_progress" | "complete";
+export type StageStatus =
+  | "locked"
+  | "in_progress"
+  | "complete";
 
-export type StageProgressRow = {
+export interface StageProgressRow {
   stage: number;
   status: StageStatus;
-};
+}
 
-export function initialStageProgress(): StageProgressRow[] {
-  return Array.from({ length: 6 }, (_, i) => ({
-    stage: i + 1,
-    status: i === 0 ? ("in_progress" as const) : ("locked" as const),
+export function defaultStageRows(): StageProgressRow[] {
+  return [1, 2, 3, 4, 5, 6].map((num) => ({
+    stage: num,
+    status: num === 1 ? "in_progress" : "locked",
   }));
 }
 
@@ -142,8 +145,8 @@ export function createDemoPaper(opts?: {
     funded_by: opts?.funded_by ?? null,
     audio_unlocked: opts?.audio_unlocked ?? false,
     current_stage: 1,
-    stage_progress: initialStageProgress().map((s) => ({
-      ...s,
+    stage_progress: defaultStageRows().map((row) => ({
+      ...row,
       data: {},
     })),
   };
