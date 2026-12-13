@@ -29,6 +29,7 @@ import {
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
+import { refreshSectionSentenceHashes } from "@/lib/flow-checks/sentence-hashes";
 import { sectionContentKey } from "@/lib/papers/draft-box";
 import {
   emptySentenceStore,
@@ -309,15 +310,21 @@ export async function POST(request: Request, ctx: Ctx) {
         // Non-blocking mirror so Flow Check advance never fails if shared store cannot write.
       }
       drafts[flag.sectionKey] = updated;
+      const nextSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+      const refreshedSentenceHashes = refreshSectionSentenceHashes(
+        analysis.sentenceHashes,
+        flag.sectionKey,
+        nextSentences,
+      );
       analysis = {
         ...analysis,
         sectionHashes: {
           ...(analysis.sectionHashes ?? {}),
           [flag.sectionKey]: hashSectionSavedText(updated),
         },
+        ...(refreshedSentenceHashes ? { sentenceHashes: refreshedSentenceHashes } : {}),
       };
       try {
-        const nextSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
         const nextSaves = [
           ...(saves ?? []).filter((row) => row.field_key !== fieldKey),
           { field_key: fieldKey, draft_text: updated, updated_at: nowFix },
