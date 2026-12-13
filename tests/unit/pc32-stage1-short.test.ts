@@ -121,6 +121,9 @@ describe("PC-32 ghost script: server-only, never serialized (Colton t221u)", () 
     expect(coach).toMatch(/return \{ paras, sources, mode, effort, gated: gate\.blocked, spoken,/);
     expect(coach.match(/return \{ paras[^\n]*/g)?.join("\n") ?? "").not.toMatch(/ghost/);
     expect(coach).not.toMatch(/NextResponse\.json\([^)]*ghost/);
+    const complete = src("app/api/papers/[paperId]/intake/complete/route.ts");
+    expect(complete).not.toMatch(/NextResponse\.json\([^)]*ghost/i);
+    expect(complete).toContain("after(async () => {");
     const store = src("lib/server/ghost/store.ts");
     expect(store).toContain('import "server-only";');
     // Logs are counts only.
@@ -221,6 +224,7 @@ describe("PC-32 short Stage 1: starting point (Colton t221u)", () => {
     for (const id of ["material_check", "decision_pick", "decision_why", "leader_pick"]) expect(intake).not.toContain(`id: "${id}",`);
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push(");
     expect(intake).toContain("BEGIN_COACHING");
+    expect(intake).toContain("Boolean(hesitationKey) && !shortStage1"); // no spark offer in the short Stage 1
   });
 });
 

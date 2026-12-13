@@ -17,7 +17,7 @@ import {
   serializeAssignmentDraft,
 } from "@/lib/stage1/assignment-draft";
 import { ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING } from "@/lib/stage1/chat-copy";
-import { CONFIRM_CHAT_FIELD } from "@/lib/stage1/source-capture";
+import { INTAKE_CHAT_KEY as CONFIRM_CHAT_FIELD } from "@/lib/stage1/source-capture";
 import { toneIssues } from "@/lib/coach/tone";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -49,6 +49,11 @@ describe("Begin coaching, no ideas question (t268u)", () => {
     const intake = read("components/stages/stage1/assignment-intake.tsx");
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief)))");
     expect(intake).toContain("The research conversation starts in Stage 2");
+  });
+  it("intake/complete accepts an empty answers list", () => {
+    const route = read("app/api/papers/[paperId]/intake/complete/route.ts");
+    expect(route).toContain("answers: z.array(answerSchema).default([])");
+    expect(route).not.toContain("answers: z.array(answerSchema).min(1)");
   });
 });
 

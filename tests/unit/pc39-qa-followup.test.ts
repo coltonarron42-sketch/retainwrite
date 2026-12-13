@@ -93,6 +93,7 @@ describe("QA #109 and the outline skip", () => {
 });
 
 describe("one edit sentence and a short paper note", () => {
+
   it("a locked edit shows the sentence in the box and not as extra labels", () => {
     const src = read("components/stages/drafting/drafting-stage.tsx");
     expect(src).toContain("draftBoxText(lockedSeed, savedContent)");
