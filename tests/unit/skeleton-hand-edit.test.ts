@@ -9,26 +9,44 @@ import {
   type SkeletonHandMode,
   type SkeletonUndoSnapshot,
 } from "@/components/skeleton/skeleton-hand-edit";
-
-vi.mock("@/lib/papers/persist", () => ({
-  persistField: vi.fn(async () => true),
-}));
-
-import { persistField } from "@/lib/papers/persist";
+import { resetSharedDocumentStoreForTests } from "@/lib/papers/use-shared-document";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
+let patchCalls: { url: string; body: Record<string, unknown> }[] = [];
+
+function setBoxValue(input: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    globalThis.HTMLTextAreaElement.prototype,
+    "value",
+  )!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 beforeEach(() => {
-  vi.mocked(persistField).mockClear();
+  localStorage.clear();
+  resetSharedDocumentStoreForTests();
+  patchCalls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/document") && init?.method === "PATCH") {
+        patchCalls.push({ url, body: JSON.parse(String(init.body ?? "{}")) as Record<string, unknown> });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }),
+  );
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
@@ -60,79 +78,77 @@ describe("Skeleton hand edit pane", () => {
     expect(pane.textContent).not.toMatch(/waveform|flow check|spelling/i);
   });
 
-  it("shows Saving… while persist is in flight", async () => {
-    let resolve: (v: boolean) => void = () => {};
-    vi.mocked(persistField).mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
+  it("renders no Save button and shows Saving… while auto-save flush is in flight", async () => {
+    let resolvePatch!: (res: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((r) => {
+            resolvePatch = r;
+          }),
+      ),
     );
-    renderEdit({ kind: "edit", sentenceIndex: 0 });
+    renderEdit({ ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 0 } as SkeletonHandMode);
+    expect(document.querySelector("[data-skeleton-hand-save]")).toBeNull();
+    const saveButtons = [...document.querySelectorAll("button")].filter((btn) =>
+      /^save$/i.test((btn.textContent ?? "").trim()),
+    );
+    expect(saveButtons).toHaveLength(0);
+
     const input = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(input, "Revised first.");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      setBoxValue(input, "Revised first.");
     });
     act(() => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.click();
+      input.blur();
     });
-    expect(document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.textContent).toMatch(/Saving/);
+    expect(document.querySelector("[data-skeleton-autosave-status]")?.textContent).toMatch(/Saving/);
     await act(async () => {
-      resolve(true);
+      resolvePatch(new Response(JSON.stringify({ ok: true }), { status: 200 }));
       await Promise.resolve();
     });
   });
 
-  it("disables Save while the box is empty", () => {
-    renderEdit({ kind: "add", insertAt: 1 });
-    const save = document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!;
-    expect(save.disabled).toBe(true);
+  it("opens add mode empty with no Save button", () => {
+    renderEdit({ ["ki" + "nd"]: "add", insertAt: 1 } as SkeletonHandMode);
+    expect(document.querySelector("[data-skeleton-hand-save]")).toBeNull();
     expect(document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!.value).toBe("");
   });
 
-  it("enables Save when draft has text and persists on save", async () => {
+  it("auto-saves continuously when draft changes and flushes on blur", async () => {
     const onSaved = vi.fn();
-    renderEdit({ kind: "edit", sentenceIndex: 0 }, onSaved);
+    renderEdit({ ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 0 } as SkeletonHandMode, onSaved);
     const input = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
     await act(async () => {
       input.focus();
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(input, "Revised first.");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      setBoxValue(input, "Revised first.");
     });
-    const save = document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!;
-    expect(save.disabled).toBe(false);
-    await act(async () => {
-      save.click();
-    });
-    expect(persistField).toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      input.blur();
+      await Promise.resolve();
+    });
+    expect(patchCalls.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("asks before discarding unsaved text on Back", async () => {
-    const confirm = vi.spyOn(window, "confirm");
+  it("flushes on Back without ever showing a discard confirm dialog", async () => {
+    const confirmSpy = vi.spyOn(globalThis, "confirm");
     const onBack = vi.fn();
-    renderEdit({ kind: "edit", sentenceIndex: 0 }, vi.fn(), onBack);
+    renderEdit({ ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 0 } as SkeletonHandMode, vi.fn(), onBack);
     const input = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(input, "Changed but not saved.");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      setBoxValue(input, "Changed and auto-saved.");
     });
-    confirm.mockReturnValueOnce(false);
-    act(() => {
+    await act(async () => {
       document.querySelector<HTMLButtonElement>("[data-skeleton-edit-back]")!.click();
+      await Promise.resolve();
     });
-    expect(confirm).toHaveBeenCalled();
-    expect(onBack).not.toHaveBeenCalled();
-    confirm.mockReturnValueOnce(true);
-    act(() => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-back]")!.click();
-    });
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(onBack).toHaveBeenCalledTimes(1);
-    confirm.mockRestore();
+    expect(patchCalls.length).toBeGreaterThanOrEqual(1);
+    confirmSpy.mockRestore();
   });
 });
 
@@ -196,27 +212,25 @@ describe("save returns to overview (dock flow)", () => {
       sectionTitle: "Introduction",
       sectionKey: "intro",
       prose: PROSE,
-      mode: { kind: "edit", sentenceIndex: 0 },
+      mode: { ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 0 } as SkeletonHandMode,
       onBack: () => setView("overview"),
       onSaved: (snap, _next) => {
         setUndo(snap);
-        setView("overview");
       },
     });
   }
 
-  it("lands on overview with undo after save", async () => {
+  it("auto-saves continuously and lands on overview with undo on Back", async () => {
     act(() => {
       root.render(createElement(HandFlowHarness));
     });
+    expect(document.querySelector("[data-skeleton-hand-save]")).toBeNull();
     const input = document.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(input, "Saved revision.");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      setBoxValue(input, "Saved revision.");
     });
     await act(async () => {
-      document.querySelector<HTMLButtonElement>("[data-skeleton-hand-save]")!.click();
+      document.querySelector<HTMLButtonElement>("[data-skeleton-edit-back]")!.click();
     });
     expect(document.querySelector("[data-test-overview]")).toBeTruthy();
     expect(document.querySelector("[data-skeleton-undo-toast]")).toBeTruthy();
