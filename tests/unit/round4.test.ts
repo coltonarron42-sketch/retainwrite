@@ -281,6 +281,7 @@ describe("QA 11:51 (b): a full-sentence early take", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).not.toContain("const fullSentence = wordCount(t) >= 8");
     expect(src).not.toContain("setStanceTries((prev) => [...prev, { id: Date.now(), said: fresh || joined, nudge }]");
+    expect(src).toContain('!(hesitationKey === "stance_early" && (shortEcho || stanceTries.length))');
     expect(src).not.toContain("voiceLineRef.current = (screen === \"coaching\" && error)");
   });
 });
