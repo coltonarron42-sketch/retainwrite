@@ -8,6 +8,7 @@ import {
 } from "@/lib/stage1/paper-context";
 import { loadVoicePieces } from "@/lib/server/voice/capture";
 import { loadPaperMemoryBlock } from "@/lib/server/memory/paper-memory-store";
+import type { PaperMemorySnapshot } from "@/lib/memory/paper-memory";
 import { priorVoiceLine, voiceLineFrom } from "@/lib/style/voice-capture";
 
 function monotonicIso(prevUpdatedAt: string | null | undefined): string {
@@ -180,8 +181,9 @@ export async function loadPauContextBlock(
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
+    excludeText?: string | null;
   },
-): Promise<{ ctx: PaperContext; block: string }> {
-  const { ctx, block } = await loadPaperMemoryBlock(supabase, paperId, opts);
-  return { ctx, block };
+): Promise<{ ctx: PaperContext; block: string; snapshot: PaperMemorySnapshot }> {
+  const { ctx, block, snapshot } = await loadPaperMemoryBlock(supabase, paperId, opts);
+  return { ctx, block, snapshot };
 }

@@ -51,16 +51,18 @@ export async function loadPaperMemory(
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
+    excludeText?: string | null;
   },
 ): Promise<{ snapshot: PaperMemorySnapshot; block: string; legacyCtx: PaperContext }> {
-  const { paperId, userId, query, sectionKey, flagId, maxChars, recentCap, skipShape } = input;
+  const { paperId, userId, query, sectionKey, flagId, maxChars, recentCap, skipShape, excludeText } = input;
+  const isFlag = Boolean(flagId?.trim());
   const [paperRes, assignmentRes, filesRes, intakeRes, savesRes, tableSentences, shapeBlock] = await Promise.all([
     supabase.from("papers").select("title, assignment_prompt, required_length, citation_style").eq("id", paperId).maybeSingle(),
     supabase.from("assignments").select("raw_text, requirements, story_angle").eq("paper_id", paperId).maybeSingle(),
-    supabase.from("assignment_files").select("filename, mime").eq("paper_id", paperId),
+    isFlag ? Promise.resolve({ data: [] }) : supabase.from("assignment_files").select("filename, mime").eq("paper_id", paperId),
     supabase.from("intake_answers").select("question_text, answer_text, created_at").eq("paper_id", paperId),
     supabase.from("paper_autosaves").select("field_key, draft_text, updated_at").eq("paper_id", paperId),
-    userId ? loadPaperDraftSentences(supabase, { paperId, userId }).catch(() => ({})) : Promise.resolve({}),
+    userId && !isFlag ? loadPaperDraftSentences(supabase, { paperId, userId }).catch(() => ({})) : Promise.resolve({}),
     skipShape ? Promise.resolve("") : readShapeBlock(paperId),
   ]);
 
@@ -101,7 +103,7 @@ export async function loadPaperMemory(
     revisions,
     shapeBlock,
   });
-  return { snapshot, block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap }), legacyCtx };
+  return { snapshot, block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText }), legacyCtx };
 }
 
 export async function loadPaperMemoryBlock(
@@ -115,6 +117,7 @@ export async function loadPaperMemoryBlock(
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
+    excludeText?: string | null;
   },
 ): Promise<{ ctx: PaperContext; block: string; snapshot: PaperMemorySnapshot }> {
   const { snapshot, block, legacyCtx } = await loadPaperMemory(supabase, {
@@ -126,6 +129,7 @@ export async function loadPaperMemoryBlock(
     maxChars: opts?.maxChars,
     recentCap: opts?.recentCap,
     skipShape: opts?.skipShape,
+    excludeText: opts?.excludeText,
   });
   return { ctx: legacyCtx, block, snapshot };
 }
