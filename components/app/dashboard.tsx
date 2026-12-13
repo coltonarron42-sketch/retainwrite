@@ -10,7 +10,8 @@ import {
 } from "@/lib/demo/store";
 import { ExportActions } from "@/components/papers/export-actions";
 import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
-import { paperHomeHref, paperListLaterStatus, paperListStatus } from "@/lib/papers/status";
+import { paperHomeHref, paperLaterStep, paperListLaterStatus } from "@/lib/papers/status";
+// paperListLaterStatus delegates to paperListStatus when no later step applies.
 import {
   continueDraftTarget as continueDraftingHref,
   continueDraftLabel as continueDraftingLabel,
@@ -24,15 +25,12 @@ type Listed = DemoPaper & {
   draft_sections?: DraftSectionRow[];
   latest_grade_percent?: number | null;
   flow_progress_raw?: string | null;
+  all_sections_done?: boolean;
   resume?: { screen?: string | null; sectionKey?: string | null } | null;
 };
 
-function dashboardDraftHref(paper: Listed): string | null {
+function dashboardDraftHref(paper: Listed, listStatus: string): string | null {
   const resume = paper.resume ?? null;
-  const listStatus = paperListStatus(paper, {
-    hasDraft: paper.has_draft,
-    emptySection: Boolean(paper.empty_titles?.length),
-  });
   if (
     !showContinueDrafting({
       sections: paper.draft_sections ?? [],
@@ -103,7 +101,13 @@ export function Dashboard({
             </li>
           )}
           {papers.map((paper) => {
-            const statusLabel = paperListLaterStatus(paper);
+            const statusInput = {
+              ...paper,
+              emptySection: Boolean(paper.empty_titles?.length),
+            };
+            const laterStep = paperLaterStep(statusInput);
+            const statusLabel = paperListLaterStatus(statusInput);
+            const draftHref = dashboardDraftHref(paper, statusLabel);
             return (
             <li
               key={paper.id}
@@ -133,13 +137,14 @@ export function Dashboard({
               </div>
               {mode === "live" ? (
                 <div className="flex shrink-0 flex-wrap gap-4">
-                  {dashboardDraftHref(paper) ? (
-                    <Link href={dashboardDraftHref(paper)!} className="ds-btn-secondary" data-continue-drafting={paper.id}>
+                  {draftHref ? (
+                    <Link href={draftHref} className="ds-btn-secondary" data-continue-drafting={paper.id}>
                       {continueDraftingLabel({
                         resume: paper.resume,
                         sections: paper.draft_sections ?? [],
                         drafts: {},
                         hasDraftFlag: paper.has_draft,
+                        laterStep,
                       })}
                     </Link>
                   ) : null}
