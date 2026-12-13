@@ -146,24 +146,25 @@ function ensureLifecycleListeners(): void {
   }
 }
 
-function getOrCreateEntry(paperId: string, demoMode = false): SharedDocSnapshot {
+function getOrCreateEntry(paperId: string, demoMode?: boolean): SharedDocSnapshot {
   const existing = entries.get(paperId);
   if (existing) {
-    if (existing.demoMode !== demoMode) {
+    if (demoMode !== undefined && existing.demoMode !== demoMode) {
       const updated = { ...existing, demoMode };
       entries.set(paperId, updated);
       return updated;
     }
     return existing;
   }
+  const isDemo = Boolean(demoMode);
   const local = readLocalEnvelope(paperId);
-  const restoredPending = demoMode ? [] : (local?.pendingOps ?? []);
+  const restoredPending = isDemo ? [] : (local?.pendingOps ?? []);
   const entry: SharedDocSnapshot = {
     document: local?.document ?? createEmptySharedDocument(paperId),
     revisions: local?.revisions ?? [],
     pendingOps: restoredPending,
-    demoMode,
-    hydrated: demoMode,
+    demoMode: isDemo,
+    hydrated: isDemo,
     saving: false,
     saveError: null,
     queuedSeq: restoredPending.length,
@@ -383,6 +384,14 @@ async function refreshDocumentFromServer(paperId: string): Promise<void> {
   } catch {
     // Keep current error state if offline.
   }
+}
+
+export async function refreshSharedDocument(paperId: string): Promise<void> {
+  if (!paperId) return;
+  const entry = getOrCreateEntry(paperId, false);
+  if (entry.demoMode) return;
+  hydratedStarted.add(paperId);
+  await refreshDocumentFromServer(paperId);
 }
 
 async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
@@ -633,12 +642,13 @@ export function useSharedDocument(
   paperId: string,
   opts?: { demoMode?: boolean; skipFetch?: boolean },
 ): SharedDocSnapshot {
-  const demoMode = Boolean(opts?.demoMode);
+  const demoOpt = opts?.demoMode;
+  const demoMode = Boolean(demoOpt);
   const skipFetch = Boolean(opts?.skipFetch);
 
   const snapshot = useSyncExternalStore(
     subscribe,
-    () => getOrCreateEntry(paperId, demoMode),
+    () => getOrCreateEntry(paperId, demoOpt),
     () => createEmptySnapshot(paperId, demoMode),
   );
 
