@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  assignmentPreferredExportChoice,
-  flowExportChoiceViews,
-  orderedExportChoices,
+  preferredExportFormat as assignmentPreferredExportChoice,
+  buildExportOptionViews as flowExportChoiceViews,
+  sortExportFormats as orderedExportChoices,
 } from "@/lib/flow-checks/flow-formatting-context";
 import { buildFlowFormattingResult, readingTitlesCitedInDraftText } from "@/lib/flow-checks/formatting";
 import {

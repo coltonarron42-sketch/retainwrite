@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reloadDraftBox } from "@/lib/papers/draft-box";
+import { continueDraftLabel as continueDraftingLabel, canShowContinueDraft as showContinueDrafting } from "@/lib/drafting/resume-beat";
 import { ghostDraftFromLocked, sectionIntentsCovered } from "@/lib/drafting/ghost-structure";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
 
@@ -39,6 +40,20 @@ describe("drafting QA #242 per-section isolation", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(stage).toMatch(/focusSection \? "" : lockedSeed \? "" : boxSeed/);
     expect(stage).toContain("draftWipKey(focusSection)");
+  });
+});
+
+describe("drafting QA #244 paper home CTA", () => {
+  it("shows Start or Continue drafting when the paper is Ready or Drafting", () => {
+    expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Ready" })).toBe(true);
+    expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Drafting" })).toBe(true);
+    expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Coaching" })).toBe(false);
+    expect(showContinueDrafting({ sections, drafts: {}, listStatus: "Flow checks" })).toBe(true);
+    expect(continueDraftingLabel({ sections, drafts: {}, resume: null })).toBe("Start drafting");
+    expect(
+      continueDraftingLabel({ sections, drafts: { body1: "x" }, resume: { stage: 5, sectionKey: "body1", screen: "drafting" } }),
+    ).toBe("Continue drafting");
+    expect(readFileSync("components/papers/paper-home.tsx", "utf8")).toContain("data-continue-drafting");
   });
 });
 

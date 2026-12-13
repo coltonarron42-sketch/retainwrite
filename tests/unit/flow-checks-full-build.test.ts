@@ -25,6 +25,7 @@ import { formattingItemPlan } from "@/lib/flow-checks/formatting-stage";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
 import type { FlowFlag } from "@/lib/flow-checks/types";
 import { COACHING_CONCEPT_LEAD_IN } from "@/lib/flow-checks/coaching-pattern";
+import { canShowContinueDraft as showContinueDrafting } from "@/lib/drafting/resume-beat";
 import { formattingOptionsFromRules, studentDocx, studentPaperFromSaved } from "@/lib/papers/student-paper";
 
 describe("short type-matched coaching", () => {
@@ -225,6 +226,18 @@ describe("assignment formatting rules in export", () => {
     const xml = new TextDecoder().decode(unzipSync(studentDocx(paper))["word/document.xml"]!);
     expect(xml).toContain('w:line="480"');
     expect(xml).toContain("Times New Roman");
+  });
+});
+
+describe("My Papers continue flow checks (#280)", () => {
+  it("shows continue drafting for Flow checks list status", () => {
+    expect(
+      showContinueDrafting({
+        sections: [{ key: "b1", title: "Body", kind: "body", status: "confirmed" }],
+        drafts: {},
+        listStatus: "Flow checks",
+      }),
+    ).toBe(true);
   });
 });
 
