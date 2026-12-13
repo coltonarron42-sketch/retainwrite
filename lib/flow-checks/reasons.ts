@@ -26,13 +26,13 @@ const FLAG_LABELS: Record<FlowFlagType, string> = {
 };
 
 const RAW_FLAG_TYPE_PATTERNS: [RegExp, string][] = [
-  [/\bcitation_?claim\b/gi, FLAG_LABELS.citation_claim],
-  [/\bcitation_?count\b/gi, FLAG_LABELS.citation_count],
-  [/\bthesis_?support\b/gi, FLAG_LABELS.thesis_support],
-  [/\brepeated_?idea\b/gi, FLAG_LABELS.repeated_idea],
-  [/\bchoppy_?order\b/gi, FLAG_LABELS.choppy_order],
-  [/\blogic_?fit\b/gi, FLAG_LABELS.logic_fit],
-  [/\bintro_?conclusion\b/gi, FLAG_LABELS.intro_conclusion],
+  [/\bcitation[\s_-]*claim\b/gi, FLAG_LABELS.citation_claim],
+  [/\bcitation[\s_-]*count\b/gi, FLAG_LABELS.citation_count],
+  [/\bthesis[\s_-]*support\b/gi, FLAG_LABELS.thesis_support],
+  [/\brepeated[\s_-]*idea\b/gi, FLAG_LABELS.repeated_idea],
+  [/\bchoppy[\s_-]*order\b/gi, FLAG_LABELS.choppy_order],
+  [/\blogic[\s_-]*fit\b/gi, FLAG_LABELS.logic_fit],
+  [/\bintro[\s_-]*conclusion\b/gi, FLAG_LABELS.intro_conclusion],
 ];
 
 export function flagTypeLabel(type: string): string {
@@ -45,7 +45,7 @@ export function humanizeFlagLabels(text: string): string {
   for (const [pattern, label] of RAW_FLAG_TYPE_PATTERNS) {
     out = out.replace(pattern, label);
   }
-  return out;
+  return out.replace(/\b(citation)\s+citation\b/gi, "$1");
 }
 
 export function reasonForFlagType(type: FlowFlagType): string {
