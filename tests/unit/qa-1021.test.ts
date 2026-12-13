@@ -38,6 +38,11 @@ describe("BLOCKER walk C", () => {
     expect(src).toContain("curQId.current");
     expect(src).not.toContain("One thing before the stance interview: I still need the reason behind your pick.");
   });
+  it("the server restores a pick from the answers and says what to re-ask", () => {
+    const src = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");
+    // PC-32: an older answered pick still feeds their saved starting point.
+    expect(src).toContain('said("decision_pick")');
+  });
   it("a status shows in the same tick as send on every path", () => {
     const src = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(src).not.toMatch(/One thing before the stance interview/);

@@ -13,7 +13,7 @@ import { keptIdeas, probeForThinNote, THIN_NOTE } from "@/lib/coaching/thin";
 import { applyOutlineDrafts } from "@/lib/papers/outline";
 import { interestDisplay, practitionerReason } from "@/lib/stage1/leads";
 import { ASIDE_FOLLOW_UP, finalStanceIntent, intentReply, needsModel, rulesStanceIntent } from "@/lib/stages/stance-intent";
-import type { LoopLine } from "@/lib/chat/turn-recorder";
+import type { LoopLine } from "@/lib/chat/loop-steps";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const loop = read("components/stages/loop/coaching-loop.tsx");

@@ -10,7 +10,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AssignmentIntake } from "@/components/stages/stage1/assignment-intake";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING } from "@/lib/stage1/chat-copy";
-import { initialStageProgress } from "@/lib/demo/store";
+import { defaultStageRows as initialStageProgress } from "@/lib/demo/store";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { preferSessionOnReload } from "@/lib/coaching/namedSections";
 import { resolveSkeletonRows, type PaperSection } from "@/lib/skeleton/sections";
@@ -95,6 +95,7 @@ describe("QA #111: empty untitled north-star Stage 1 does not crash", () => {
           }),
         );
       });
+      // First paint is the restore hold (the 544517b crash window).
       await wait(0);
       await wait(50);
       const text = host.textContent ?? "";
@@ -104,6 +105,7 @@ describe("QA #111: empty untitled north-star Stage 1 does not crash", () => {
       expect(text).toContain(ASSIGNMENT_GREETING);
       expect(text).toContain(ASSIGNMENT_ASK);
       expect(host.querySelector("textarea, [data-unnamed-sections]")).toBeTruthy();
+      // No leftover pending-Stage-2 state.
       expect(text).not.toMatch(/Starting…/);
     } finally {
       window.removeEventListener("error", onError);

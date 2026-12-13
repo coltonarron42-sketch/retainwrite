@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { finalizeLogicCheck, logicCheckFromNotes, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { afterContinueAnyway, keepLogicWarningCard, probeSubmitTransition } from "@/lib/coaching/probeLogic";
+import { pickSectionTurn as stanceTurnFor } from "@/lib/chat/loop-steps";
 
 const SHEET = `English 101 - Argument Essay
 Prompt: Should high schools start later in the morning? Write a 3-page argumentative essay (MLA format) taking a clear position on this question. Use at least three credible sources. Address at least one counterargument.
@@ -36,12 +37,24 @@ describe("QA #103: the probe-submit handler flags the live sentence", () => {
     expect(step.showWarning).toBe(true);
     expect(step.loopStep).toBe("logic_check");
     expect(["moderate", "strong"]).toContain(logic.result.tier);
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: true, logicRevealed: true },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("logic_result");
 
     const after = afterContinueAnyway();
     expect(after.loopStep).toBe("confirm");
     expect(after.status).toBe("open");
     expect(after.continued).toBe(true);
     expect(after.showWarning).toBe(true);
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: after.loopStep, status: after.status, hasLogic: true, logicRevealed: true },
+        { hasCard: false, personalized: true, hasBatch: false },
+      ),
+    ).toBe("confirm");
     expect(keepLogicWarningCard({ loopStep: after.loopStep, continued: after.continued, logic })).toBe(true);
     expect(LOGIC_STRONG_HEADLINE).toBe("Hold up. This needs a fix before you move on.");
   });
@@ -52,5 +65,11 @@ describe("QA #103: the probe-submit handler flags the live sentence", () => {
     expect(logic.result.tier).toBe("pass");
     expect(step.showWarning).toBe(false);
     expect(step.loopStep).toBe("confirm");
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: false, logicRevealed: false },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("confirm");
   });
 });
