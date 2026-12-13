@@ -25,13 +25,19 @@ import { sourceIdeaIdsForCoachingCommit } from "@/lib/drafting/coaching-sentence
 import { ghostDraftFromLocked, promptIntentIndex } from "@/lib/drafting/ghost-structure";
 import { showDraftingFlowRecheck } from "@/lib/drafting/flow-recheck";
 import {
-  FLOW_CHECKS_SCREEN,
-  ideaIntentsForSection,
-  studentDraftText,
+  FLOW_CHECKS_TARGET as FLOW_CHECKS_SCREEN,
+  sectionIdeaLines as ideaIntentsForSection,
+  savedDraftProse as studentDraftText,
   type DraftSectionRow,
 } from "@/lib/papers/student-paper";
 import { flagsForSection, shapeReadback, type ReadbackFlag } from "@/lib/drafting/readback";
 import { readyForNextSectionLabel } from "@/lib/drafting/section-label";
+import {
+  parseDraftResumeBeat as draftBeatFromProgress,
+  advanceDraftView as nextDraftScreen,
+  formatDraftProgress as draftProgressLabel,
+  type DraftScreen,
+} from "@/lib/drafting/resume-beat";
 import { splitCitationCoachHelpOffer } from "@/lib/drafting/citation-coach-nudge";
 import { fetchDraftCitationCoach } from "@/lib/drafting/draft-citation-coach-fetch";
 import {
@@ -60,7 +66,6 @@ import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guar
 import { sentenceHasParentheticalCitation } from "@/lib/flow-checks/formatting";
 import { wordCount } from "@/lib/utils";
 
-type DraftScreen = "zoomed_in" | "zoomed_out" | "jump_edit" | "milestone" | "review_all" | "payoff";
 const PASTE_BLOCK_MSG = "Write this in your own words instead of pasting a coaching example.";
 
 type Props = {
@@ -374,19 +379,12 @@ export function DraftingStage({
         setScreen("zoomed_in");
         return;
       }
-      if (savedBeat && typeof savedBeat === "object") {
-        const key = (savedBeat as { sectionKey?: unknown }).sectionKey;
-        if (typeof key === "string") {
-          let hit = -1;
-          for (let i = 0; i < plan.length; i += 1) {
-            if (plan[i]!.key === key || plan[i]!.sectionKey === key) {
-              hit = i;
-              break;
-            }
-          }
-          if (hit >= 0) setIndex(hit);
-        }
-      }
+      const beat = draftBeatFromProgress(savedBeat);
+      if (!beat) return;
+      const found = plan.findIndex((row) => row.key === beat.sectionKey || row.sectionKey === beat.sectionKey);
+      if (found >= 0) setIndex(found);
+      setStep(beat.step);
+      setScreen(beat.screen);
       return;
     }
     try {
@@ -417,6 +415,20 @@ export function DraftingStage({
     writeScoped(storageName(paperId),
       JSON.stringify({ index, step, choice, saved, screen, draftingMode: "muscle" }),
     );
+    if (!persist || !persistProgress || keepReady) return;
+    void fetch(`/api/papers/${paperId}/progress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        currentStage: 5,
+        progress: [{ stage: 5, status: "in_progress" }],
+        data: {
+          draftingMode: "muscle",
+          resumeBeat: { stage: 5, sectionKey: plan[index]?.key ?? "intro", step, paragraphKey: plan[index]?.key },
+          screen,
+        },
+      }),
+    });
   }, [paperId, index, step, choice, saved, screen, plan, persist, persistProgress, keepReady]);
 
   useEffect(() => {
@@ -619,7 +631,7 @@ export function DraftingStage({
     const rows = draftRowsFromFacts();
     const structure = ghostDraftFromLocked(rows);
     const sectionText = sectionProse(beatSection.key);
-    const intentIndex = promptIntentIndex(structure, beatSection.key, sectionText);
+    void promptIntentIndex(structure, beatSection.key, sectionText);
     setOrientation([]);
   }, [
     focusSection,
@@ -862,7 +874,7 @@ export function DraftingStage({
       emptySectionTitles: improveEmptyTitles,
       onFocusSection: (sectionKey: string) => {
         if (sectionKey === focusSection) return;
-        router.push(`/app/papers/${paperId}/chat?section=${encodeURIComponent(sectionKey)}`);
+        router.push(`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(sectionKey)}`);
       },
       onWalkExamples: (examples: string[]) => setWalkPasteExamples(examples),
     };
@@ -1019,7 +1031,7 @@ export function DraftingStage({
       router.push(exitHref);
       return;
     }
-    setScreen("zoomed_out");
+    setScreen(nextDraftScreen("zoomed_in", "section_saved"));
   }
 
   function openNext() {
@@ -1029,7 +1041,7 @@ export function DraftingStage({
     setChoice(null);
     setShowShape(false);
     setChecked(false);
-    setScreen("zoomed_in");
+    setScreen(nextDraftScreen(screen, "ready_next"));
   }
 
   const shapeLine =
@@ -1073,6 +1085,11 @@ export function DraftingStage({
       </div>
       )}
       <nav aria-label="Paper progress" className={`mb-4 ${mainChatV3 ? "sr-only" : ""}`}>
+        {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady) ? (
+          <p className="sr-only">
+            {draftProgressLabel(progressIndex >= 0 ? progressIndex : index, plan.length, focusSection ? false : showReady)}
+          </p>
+        ) : null}
         {focusSection ? (
           <div className="flex h-2 w-full gap-1">
             {skeleton.map((block) => {
@@ -1101,7 +1118,7 @@ export function DraftingStage({
               return (
                 <Link
                   key={block.key}
-                  href={`/app/papers/${paperId}/chat?section=${encodeURIComponent(block.key)}`}
+                  href={`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(block.key)}`}
                   aria-label={block.label}
                   aria-current={block.key === activeSectionKey ? "step" : undefined}
                   className={className}
@@ -1120,7 +1137,7 @@ export function DraftingStage({
           <button
             type="button"
             className="flex h-2 w-full gap-1 opacity-40"
-            onClick={() => setScreen("zoomed_out")}
+            onClick={() => setScreen(nextDraftScreen("zoomed_in", "ghost_tap"))}
           >
             {skeleton.map((block) => (
               <span
@@ -1486,7 +1503,7 @@ export function DraftingStage({
                 {drafted ? (
                   focusSection ? (
                     <a
-                      href={`/app/papers/${paperId}/chat?section=${encodeURIComponent(row.key)}`}
+                      href={`/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(row.key)}`}
                       className="mt-2 block whitespace-pre-wrap text-left text-rw-teal"
                       data-review-section={row.key}
                     >

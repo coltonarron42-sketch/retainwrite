@@ -29,6 +29,7 @@ import {
   SkeletonUndoToast,
   type SkeletonUndoSnapshot,
 } from "@/components/skeleton/skeleton-hand-edit";
+import { ATTENTION_TAG as NEEDS_ATTENTION } from "@/lib/chat/loop-steps";
 import {
   AttentionLabel,
   CheckBadge,
@@ -37,8 +38,6 @@ import {
   LivingSectionBody,
   MarginRuleRail,
 } from "@/components/skeleton/living-skeleton-views";
-
-const NEEDS_ATTENTION = "needs attention";
 import {
   buildLivingSections,
   flowProgressRawFromAutosavePayload,

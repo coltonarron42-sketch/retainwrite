@@ -8,9 +8,10 @@ import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { DsButton } from "@/components/ui/ds-button";
 import { ComposerDock, EchoBubble, PauPauGroup, PickedChip, ScrollToNewest, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import type { LoopLine, PastLine } from "@/lib/chat/turn-recorder";
-import type { SkeletonWords } from "@/lib/skeleton/sections";
+import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel, type SkeletonWords } from "@/components/chat/history-drawer";
+import { prependEarlierLines as withEarlier, type PastLine } from "@/lib/chat/past-chat";
 import { openSkeleton } from "@/lib/skeleton/live";
+import { pastLines } from "@/components/stages/loop/stance-chat";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { IntentWarm } from "@/components/stages/loop/stance-chat";
@@ -19,6 +20,7 @@ import { keptIdeas } from "@/lib/coaching/thin";
 import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import { draftPointer } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
+import { nextOpenSlot as nextOutlineIndex, isBriefYes as isQuickConfirm, type LoopLine } from "@/lib/chat/loop-steps";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { OUTLINE_FOLLOW_UP, type StanceIntent } from "@/lib/stages/stance-intent";
 import { sectionPurpose } from "@/lib/stage1/paper-context";
@@ -26,8 +28,6 @@ import { RealtimeControls, useRealtimeCall, useRealtimeEnabled } from "@/compone
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { sectionLabel } from "@/lib/coach/welcome-back";
 import { isControlPhrase, isSaidToCoach } from "@/lib/stage1/voice-turn";
-
-const SHORT_CONFIRM = /^(?:y(?:es|ep|eah|up|a)?|sure|ok(?:ay)?|k|alright|correct|right|perfect|great|ready|looks? good|sounds good|let'?s go|i'?m ready)[.!\s]*$/i;
 import { addSpokenLine, outlineChoiceSaid, splitOutlineControl } from "@/lib/stages/outline-voice";
 import { outlineGap, outlineMap, outlinePoints } from "@/lib/stages/outline-map";
 
@@ -147,14 +147,8 @@ export function outlineAsk(section: OutlineSectionView, first: boolean, introSai
 export function OutlineChat(props: Props) {
   const { paperId, sections, done, transcript } = props;
   useStopSpeechOnUnmount();
-  let nextSlot = -1;
-  for (let i = 0; i < sections.length; i += 1) {
-    if (!done.includes(sections[i]!.key)) {
-      nextSlot = i;
-      break;
-    }
-  }
-  const current = nextSlot >= 0 ? sections[nextSlot]! : null;
+  const index = nextOutlineIndex(sections, done);
+  const current = index >= 0 ? sections[index]! : null;
   const notes = current ? keptIdeas(current.ideas).join("\n") : "";
   // Keep the raw text the student typed (the saved note is trimmed). The box is
   // prefilled with a section's notes ONCE (QA 5:44 PM): a remount, a restore or
@@ -269,7 +263,7 @@ export function OutlineChat(props: Props) {
   const ownLines = Boolean(current && text.trim() && text.trim() !== notes.trim());
   const rtChoices = current && (ownLines || !choice) ? [] : [choice];
   const screenText = [
-    current ? `Section ${nextSlot + 1} of ${sections.length}: ${current.title}.` : null,
+    current ? `Section ${index + 1} of ${sections.length}: ${current.title}.` : null,
     ...turnParas,
     props.error ? `(App note shown to the student: ${props.error})` : null,
   ]
@@ -295,7 +289,7 @@ export function OutlineChat(props: Props) {
       if (!current) {
         if (kind === "submit") return (await moved(2500)) === "saved" ? "saved" : "nothing_to_submit";
         // The finish step: the same strict yes as typing; anything else is just talk.
-        if (!SHORT_CONFIRM.test(spoken.trim()) || props.saving) return "aside";
+        if (!isQuickConfirm(spoken) || props.saving) return "aside";
         props.onFinish();
         return "moving_on";
       }
@@ -359,6 +353,9 @@ export function OutlineChat(props: Props) {
     <div className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="3">
       <SpeakNew scope={`${paperId}:stage3`} items={speak} />
       <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtMode} />
+      {/* QA 7:11 AM: the mapped outline, visible and editable: each section, its purpose, their points in their words. */}
+      <FocusBar onPast={() => setPanel("past")} hasPast={transcript.length > 0 || Boolean(props.earlier?.length)} />
+      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       {/* PC-28: the outline so far stays one tap away (collapsed), never stacked above the prompt. */}
       <details className="mt-4 rounded-md border border-ds-border p-4" aria-label="Your outline" data-outline-map>
         <summary className={`ds-focus cursor-pointer ${dsEyebrow}`}>Your outline so far ({done.length} of {sections.length})</summary>
@@ -445,7 +442,7 @@ export function OutlineChat(props: Props) {
           {current ? (
             <>
               <p className={dsCaption} data-section-step data-section-key={current.key} data-outline-current={current.key}>
-                Section {nextSlot + 1} of {sections.length} · {current.title}
+                Section {index + 1} of {sections.length} · {current.title}
               </p>
               {flag ? (
                 <p className="border-l-2 border-ds-accent pl-3 text-[16px]" data-flag>

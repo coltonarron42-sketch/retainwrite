@@ -95,10 +95,10 @@ import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { flowProgressRawFromAutosavePayload, sentenceRecordsFromAutosavePayload } from "@/lib/skeleton/living-model";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import { clearLocalDraft, newerDraftText, readLocalDraft } from "@/lib/papers/local-draft";
-import { refreshStoredLogic, replaceClaim, revisionPrefill } from "@/lib/coaching/logicRevision";
+import { refreshStoredLogic, revisionPrefill } from "@/lib/coaching/logicRevision";
 import { keptIdeas, probeForThinNote, THIN_NOTE } from "@/lib/coaching/thin";
 import { wordCount } from "@/lib/utils";
-import { StanceChat, type LogicChoice, type StanceTurnStep } from "@/components/stages/loop/stance-chat";
+import { StanceChat, type LogicChoice } from "@/components/stages/loop/stance-chat";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { pendingSectionStorageKey, skeletonWordsFromSession, withoutSectionQuery } from "@/lib/skeleton/sections";
 import { openMyPapers } from "@/lib/stages/open-papers";
@@ -106,7 +106,19 @@ import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
 import { useSkeletonPauHandoff } from "@/lib/skeleton/pau-handoff";
 import { SkeletonPauHandoffChat } from "@/components/stages/loop/skeleton-pau-handoff-chat";
-import type { LoopLine, PastLine } from "@/lib/chat/turn-recorder";
+import {
+  stepAfterMirror as afterMirror,
+  stepAfterProbe as afterProbe,
+  concatLines as appendLines,
+  patchSectionRecord as applySectionPatch,
+  nextOpenSlot as nextOutlineIndex,
+  applyOutlineDrafts as outlineSectionsForContinue,
+  pickSectionTurn as stanceTurnFor,
+  nextOpenSectionPos,
+  type LoopLine,
+  type SectionStepName,
+  type SectionStatusName,
+} from "@/lib/chat/loop-steps";
 import { directionAsk, finalStanceIntent, intentReply, isWriteRequest, jobTeachAsk, needsModel, pickedTeachOption, rulesStanceIntent, unsureReply, unsureTeachAsk, type IntentTurn, type StanceIntent } from "@/lib/stages/stance-intent";
 import { RESEARCH as RESEARCH_ASK, SUMMARY as SUMMARY_ASK, wantsMaterialContext } from "@/lib/coach/effort";
 import { sourcesLine } from "@/lib/coach/sources-line";
@@ -115,115 +127,10 @@ import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
 import { dropInventedClaims } from "@/lib/coach/answer";
 import { oneQuip } from "@/lib/coach/quips";
 import { pickPhrase, pickedLeader, isLostSaying, isOptionsRequest, STAGE_PURPOSE, summaryLabel, type MaterialSummary, type PaperContext, type ReadbackPlain } from "@/lib/stage1/paper-context";
+import { useIntakePastLines as useStage1Past } from "@/components/chat/history-drawer";
+import { prependEarlierLines as withEarlier } from "@/lib/chat/past-chat";
+import { pastLines } from "@/components/stages/loop/stance-chat";
 import { assignmentQuestion } from "@/lib/copy/sentences";
-
-type SectionLoopStep =
-  | "teach"
-  | "probe"
-  | "search"
-  | "summarize"
-  | "select"
-  | "confirm"
-  | "logic_check"
-  | "confirmed";
-
-type SectionStatus = "open" | "confirmed" | "skipped";
-
-function stanceTurnFor(
-  s: { mode: "lesson" | "memory"; loopStep: string; status: string; hasLogic: boolean; logicRevealed: boolean; recap?: "ask" | "deeper" | "done" | null },
-  opts: { hasCard: boolean; personalized: boolean; hasBatch: boolean },
-): StanceTurnStep {
-  if (s.recap === "ask" || s.recap === "deeper") return "recap";
-  if (s.loopStep === "teach") {
-    if (s.mode === "lesson") return opts.hasCard ? "teach_card" : "none";
-    return "mirror";
-  }
-  if (s.loopStep === "probe") return "probe";
-  if (s.loopStep === "search") {
-    if (!opts.personalized) return "name_lead";
-    if (opts.hasBatch) return "pick_lead";
-    return "probe";
-  }
-  if (s.loopStep === "summarize") return "summarize";
-  if (s.loopStep === "select") return "select";
-  if (s.loopStep === "confirm") return "confirm";
-  if (s.loopStep === "logic_check") {
-    if (!s.hasLogic) return "none";
-    return s.logicRevealed ? "logic_result" : "logic_opener";
-  }
-  if (s.status === "confirmed" || s.loopStep === "confirmed") return "locked_in";
-  return "none";
-}
-
-function afterProbe(
-  section: { ideas: string[]; searchStatus: "required" | "not_needed" },
-  idea: string,
-  replacing: boolean,
-): { ideas: string[]; loopStep: "confirm" | "search" | "probe" } {
-  if (probeForThinNote(idea) || unsureReply(idea)) {
-    return { ideas: keptIdeas(section.ideas), loopStep: "probe" };
-  }
-  const ideas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
-  if (!keptIdeas(ideas).length) return { ideas: keptIdeas(section.ideas), loopStep: "probe" };
-  return { ideas, loopStep: "confirm" };
-}
-
-function afterMirror(section: { ideas: string[] }, idea: string): { ideas: string[]; loopStep: "probe" } {
-  return { ideas: [...keptIdeas(section.ideas), idea], loopStep: "probe" };
-}
-
-function nextOutlineSlot(sections: { key: string }[], done: string[]): number {
-  for (let i = 0; i < sections.length; i += 1) {
-    if (!done.includes(sections[i]!.key)) return i;
-  }
-  return -1;
-}
-
-function appendLines(existing: LoopLine[] | undefined, more: LoopLine[]): LoopLine[] {
-  const base = (existing ?? []).map((line, i) => (line.id ? line : { ...line, id: `line:${i}` }));
-  const out = [...base];
-  for (const line of more) {
-    const clean = line.text.replace(/\s+/g, " ").trim();
-    if (!clean) continue;
-    const prev = out[out.length - 1];
-    if (prev && prev.k === line.k && prev.who === line.who && prev.text.replace(/\s+/g, " ").trim().toLowerCase() === clean.toLowerCase()) {
-      continue;
-    }
-    out.push({ ...line, text: clean, id: line.id ?? `line:${out.length}` });
-  }
-  return out.slice(-240);
-}
-
-function applySectionPatch<
-  S extends { key: string; ideas: string[] },
-  T extends { sections: S[]; transcript?: LoopLine[] },
->(latest: T, key: string, patch: Partial<S>, extra?: Partial<T>, replacingIdeas = false): T {
-  const merged = extra?.transcript ? appendLines(latest.transcript, extra.transcript) : latest.transcript;
-  return {
-    ...latest,
-    ...extra,
-    transcript: merged,
-    sections: latest.sections.map((item) => {
-      if (item.key !== key) return item;
-      const nextIdeas = patch.ideas
-        ? replacingIdeas
-          ? patch.ideas
-          : [...new Set([...item.ideas, ...patch.ideas])]
-        : item.ideas;
-      return { ...item, ...patch, ideas: nextIdeas };
-    }) as T["sections"],
-  };
-}
-
-function nextSectionSlot(sections: { status: SectionStatus }[], current: number): number | null {
-  for (let i = current + 1; i < sections.length; i += 1) {
-    if (sections[i]!.status === "open") return i;
-  }
-  for (let i = 0; i < current; i += 1) {
-    if (sections[i]!.status === "open") return i;
-  }
-  return null;
-}
 
 /** Key points from the material, labeled by where they came from (shown under a disclosure). */
 function materialList(b: { summary: MaterialSummary | null; summaries?: MaterialSummary[] } | null): { label: string; points: string[] }[] {
@@ -259,8 +166,8 @@ type RuntimeSection = {
   ideas: string[];
   /** Confirmed at lock. Replaced notes stay in ideas for the chat. */
   lockedNotes?: string[];
-  loopStep: SectionLoopStep;
-  status: SectionStatus;
+  loopStep: SectionStepName;
+  status: SectionStatusName;
   searchStatus: "required" | "not_needed";
   chosenLead: string | null;
   leadTier?: "safe" | "wildcard";
@@ -540,7 +447,9 @@ export function CoachingLoop({
         }
       : null,
   );
-  const stage1Past: PastLine[] = [];
+  // QA 1:11 AM #6/#8: Past chat reaches back to Stage 1 (and Stage 2 from Stage 3).
+  const stage1Past = useStage1Past(paperId, persist);
+  const stage2Past = withEarlier(stage1Past, pastLines(session?.transcript ?? [], session?.sections ?? []), "Earlier");
   const [idea, setIdea] = useState("");
   const [earlierLog, setEarlierLog] = useState<ChatLogEntry[]>([]);
   // Clear only the text that was sent: words typed while a reply was loading
@@ -1011,7 +920,7 @@ export function CoachingLoop({
       return;
     }
     if (nextStage !== stage) {
-      router.push(`/app/papers/${paperId}/chat`);
+      router.push(`/app/papers/${paperId}/chat?mode=coach`);
     } else {
       setMoving(false);
     }
@@ -1021,8 +930,8 @@ export function CoachingLoop({
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     let transcript = appendLines(base.transcript, more);
-    const sections = base.sections.map((item, i) =>
-      i === active
+    const sections = base.sections.map((item, index) =>
+      index === active
         ? {
             ...item,
             status: "confirmed" as const,
@@ -1031,9 +940,9 @@ export function CoachingLoop({
           }
         : item,
     );
-    const nextSlot = nextSectionSlot(sections, active);
+    const nextSlot = nextOpenSectionPos(sections, active);
     const targetRole: "section" | "outline" = nextSlot !== null ? "section" : "outline";
-    const nextIdx = nextSlot !== null ? nextSlot : active;
+    const nextPos = nextSlot !== null ? nextSlot : active;
     let resumeObj = {
       stage: 2,
       sectionKey: nextSlot !== null ? (sections[nextSlot]?.key ?? section.key) : section.key,
@@ -1050,7 +959,7 @@ export function CoachingLoop({
       decision: hadLesson ? pctxRef.current?.decision ?? null : null,
     });
     const recapLines = recapTeach ? sectionRecapLines(recapTeach) : [];
-    const step = lockAdvance({ hasRecap: recapLines.length > 0, target: targetRole, active, nextIndex: nextIdx });
+    const step = lockAdvance({ hasRecap: recapLines.length > 0, target: targetRole, active, nextIndex: nextPos });
     if (recapLines.length && recapTeach) {
       transcript = appendLines(transcript, recapLines.map((text) => ({ k: section.key, who: "pau" as const, text })));
       sections[active] = {
@@ -1060,14 +969,14 @@ export function CoachingLoop({
       };
       resumeObj = { ...resumeObj, sectionKey: section.key };
     } else if (step.announceNext && targetRole === "section") {
-      const next = sections[nextIdx];
+      const next = sections[nextPos];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
     const ack =
       choice === "continued" && targetRole === "section"
         ? `Okay, we'll keep going. I flagged your ${section.title.toLowerCase()} so you can come back to it before you draft.`
         : null;
-    if (ack) transcript = appendLines(transcript, [{ k: sections[nextIdx]!.key, who: "pau", text: ack }]);
+    if (ack) transcript = appendLines(transcript, [{ k: sections[nextPos]!.key, who: "pau", text: ack }]);
     const aside = ack ? null : base.aside ?? null;
     commit({
       ...base,
@@ -1098,7 +1007,7 @@ export function CoachingLoop({
       return;
     }
     if (targetRole === "section" && sections[active]?.recap === "done") {
-      const next = sections[nextIdx];
+      const next = sections[nextPos];
       if (next) transcript = appendLines(transcript, [{ k: next.key, who: "pau", text: sectionLockTransition(next.title) }]);
     }
     if (save.openPapers || targetRole === "outline") {
@@ -1657,7 +1566,7 @@ export function CoachingLoop({
       return;
     }
     const sections = base.sections.map((item) => (item.key === section.key ? { ...item, recap: "done" as const } : item));
-    const nextSlot = nextSectionSlot(sections, active);
+    const nextSlot = nextOpenSectionPos(sections, active);
     let transcript = appendLines(base.transcript ?? [], more);
     if (nextSlot !== null) {
       const next = sections[nextSlot];
@@ -1743,10 +1652,10 @@ export function CoachingLoop({
       });
       if (!res.ok) return sections;
       const data = (await res.json()) as { jobs?: { key: string; job: string }[] };
-      const byKey = new Map((data.jobs ?? []).map((job) => [job.key, job.job.trim()]));
-      return sections.map((s) => {
-        const job = byKey.get(s.key);
-        return job ? { ...s, needs: job } : s;
+      const byKey = new Map((data.jobs ?? []).map((entry) => [entry.key, entry.job.trim()]));
+      return sections.map((row) => {
+        const job = byKey.get(row.key);
+        return job ? { ...row, needs: job } : row;
       });
     } catch {
       return sections;
@@ -1961,7 +1870,7 @@ export function CoachingLoop({
     if (choice === "tweak") {
       updateSection(section.key, { loopStep: "probe" }, { transcript: withLines(more) });
       log("logic_opener_tweak");
-      router.push(`/app/papers/${paperId}/chat`);
+      router.push(`/app/papers/${paperId}/chat?mode=coach`);
       return;
     }
     if (choice === "adjust" || choice === "revise" || choice === "reframe" || choice === "new_angle") {
@@ -2008,7 +1917,7 @@ export function CoachingLoop({
       outlineTranscript: appendLines(session.outlineTranscript, more),
     };
     commit(next);
-    const nextSlot = nextOutlineSlot(sections, outlineDone);
+    const nextIndex = nextOutlineIndex(sections, outlineDone);
     const saved = sections.find((item) => item.key === key);
     const outlineText = saved ? keptIdeas(saved.ideas).join("\n") : "";
     if (persist && outlineText.trim()) {
@@ -2017,7 +1926,7 @@ export function CoachingLoop({
         fieldKey: `outline:${key}`,
         text: outlineText,
         submitted: true,
-        resume: { stage: 3, sectionKey: sections[nextSlot]?.key ?? key, screen: "outline" },
+        resume: { stage: 3, sectionKey: sections[nextIndex]?.key ?? key, screen: "outline" },
         session: next,
       });
       setOutlineSaving(false);
@@ -2154,9 +2063,9 @@ export function CoachingLoop({
               return;
             }
             if (base.activeIndex > 0) {
-              const prevSlot = base.activeIndex - 1;
-              const next = { ...base, activeIndex: prevSlot, lookAheadIndex: null };
-              setActive(prevSlot);
+              const index = base.activeIndex - 1;
+              const next = { ...base, activeIndex: index, lookAheadIndex: null };
+              setActive(index);
               commit(next);
               return;
             }
@@ -2167,7 +2076,7 @@ export function CoachingLoop({
             if (session.lookAheadIndex < 0) {
               return {
                 title: "Your sections",
-                job: session.sections.map((s, i) => `${i + 1}. ${s.title}`).join(" "),
+                job: session.sections.map((row, pos) => `${pos + 1}. ${row.title}`).join(" "),
               };
             }
             const ahead = session.sections[session.lookAheadIndex];
@@ -2423,7 +2332,7 @@ export function CoachingLoop({
             const index = session.sections.findIndex((item) => item.title === title);
             if (index >= 0) {
               setActive(index);
-              router.push(`/app/papers/${paperId}/chat`);
+              router.push(`/app/papers/${paperId}/chat?mode=coach`);
             }
           }}
         />
@@ -2466,7 +2375,7 @@ export function CoachingLoop({
                 onClick={() => {
                   setActive(session.sections.findIndex((sectionItem) => sectionItem.key === item.key));
                   log("section_skip_reminder_clicked");
-                  router.push(`/app/papers/${paperId}/chat`);
+                  router.push(`/app/papers/${paperId}/chat?mode=coach`);
                 }}
               >
                 Go back to {item.title}
