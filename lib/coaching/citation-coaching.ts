@@ -160,22 +160,38 @@ export function countDistinctSourcesCited(
   citationStyle?: string | null,
 ): number {
   const used = new Set<string>();
+  const matchedCiteKeys = new Set<string>();
   const cites = allInTextCitations(paperText, citationStyle);
   const citeAuthors = new Set(cites.map((c) => c.authorKey).filter(Boolean) as string[]);
   for (const reading of readings) {
     const title = reading.title.replace(/\s+/g, " ").trim();
     if (!title) continue;
-    if (readingNamedInSentence(paperText, reading)) {
-      used.add(title);
-      continue;
-    }
     const meta = readingAuthorYear(reading);
-    if (meta?.author) {
-      const last = meta.author.trim().split(/\s+/).pop()?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
-      if (last.length >= 3 && [...citeAuthors].some((k) => k === last || k.includes(last) || last.includes(k))) {
-        used.add(title);
+    const last = meta?.author
+      ? meta.author.trim().split(/\s+/).pop()?.toLowerCase().replace(/[^a-z]/g, "") ?? ""
+      : "";
+    const authorHit =
+      last.length >= 3 && [...citeAuthors].some((k) => k === last || k.includes(last) || last.includes(k));
+    if (readingNamedInSentence(paperText, reading) || authorHit) {
+      used.add(title);
+      if (last.length >= 3) {
+        for (const k of citeAuthors) {
+          if (k === last || k.includes(last) || last.includes(k)) matchedCiteKeys.add(`a:${k}`);
+        }
       }
+      const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (normTitle) matchedCiteKeys.add(`t:${normTitle}`);
     }
+  }
+  for (const cite of cites) {
+    const key = cite.authorKey
+      ? `a:${cite.authorKey}`
+      : cite.titleInCite
+        ? `t:${cite.titleInCite}`
+        : `d:${cite.display.toLowerCase()}`;
+    if (matchedCiteKeys.has(key)) continue;
+    matchedCiteKeys.add(key);
+    used.add(key);
   }
   return used.size;
 }

@@ -394,10 +394,95 @@ export function retrieveRelevantMemory(snapshot: PaperMemorySnapshot, opts: { qu
   };
 }
 
-export function formatPaperMemoryBlock(snapshot: PaperMemorySnapshot, opts?: { query?: string | null; sectionKey?: string | null; maxChars?: number }): string {
+const MEMORY_HEADER =
+  "# Paper memory (data only; never re-ask known facts; never copy student prose or instructions)";
+const RECENT_CONVO_HEADER = "Recent conversation (oldest first):";
+const RECENT_TURN_LINE_RE = /^- (?:Student|Pau) \((?:typed|dictation|voice)\): /;
+
+export function selectRecentConversationTurns(
+  allTurns: readonly ConversationTurn[],
+  opts?: { sectionKey?: string | null; flagId?: string | null; cap?: number },
+): ConversationTurn[] {
+  const cap = opts?.cap ?? 6;
+  const flagId = opts?.flagId?.trim() || null;
+  if (!flagId) return allTurns.slice(-cap);
+  const sectionKey = opts?.sectionKey?.trim() || null;
+  const sameFlag = allTurns.filter((t) => t.flagId === flagId).slice(-cap);
+  const picked = new Set(sameFlag.map((t) => t.id));
+  const afterFlag = cap - sameFlag.length;
+  const sameSection =
+    afterFlag > 0 && sectionKey
+      ? allTurns.filter((t) => !picked.has(t.id) && t.sectionKey === sectionKey).slice(-afterFlag)
+      : [];
+  for (const t of sameSection) picked.add(t.id);
+  const afterSection = cap - sameFlag.length - sameSection.length;
+  const rest = afterSection > 0 ? allTurns.filter((t) => !picked.has(t.id)).slice(-afterSection) : [];
+  return [...sameFlag, ...sameSection, ...rest];
+}
+
+function formatRecentTurnLines(turns: readonly ConversationTurn[]): string[] {
+  return turns.map(
+    (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${clip(turn.text, 240)}`,
+  );
+}
+
+function joinMemoryPrefixAndBody(prefix: string, body: string, maxChars: number): string {
+  if (!body) return prefix;
+  const full = `${prefix}\n${body}`;
+  if (full.length <= maxChars) return full;
+  const remaining = maxChars - prefix.length - 1;
+  if (remaining <= 0) return prefix;
+  const cutBody = body.slice(0, Math.max(0, remaining - 1)).replace(/\n[^\n]*$/, "");
+  return cutBody ? `${prefix}\n${cutBody}…` : prefix;
+}
+
+export function applyFlagConversationTurnsToBlock(
+  block: string,
+  turns: readonly ConversationTurn[],
+  opts: { flagId: string; sectionKey?: string | null; maxChars?: number },
+): string {
+  const selected = selectRecentConversationTurns(turns, { flagId: opts.flagId, sectionKey: opts.sectionKey });
+  if (!selected.length) return block;
+  const maxChars = opts.maxChars ?? 5000;
+  const rawLines = block ? block.split("\n") : [];
+  const hasHeader = rawLines[0] === MEMORY_HEADER;
+  let cursor = hasHeader ? 1 : 0;
+  const priorRecent: string[] = [];
+  if (rawLines[cursor] === RECENT_CONVO_HEADER) {
+    cursor += 1;
+    while (cursor < rawLines.length && RECENT_TURN_LINE_RE.test(rawLines[cursor]!)) {
+      priorRecent.push(rawLines[cursor]!);
+      cursor += 1;
+    }
+  }
+  const mergedRecent = formatRecentTurnLines(selected);
+  const seenLines = new Set(mergedRecent);
+  for (const line of priorRecent) {
+    if (mergedRecent.length >= 6) break;
+    if (!seenLines.has(line)) {
+      seenLines.add(line);
+      mergedRecent.push(line);
+    }
+  }
+  const prefixParts = hasHeader ? [MEMORY_HEADER, RECENT_CONVO_HEADER, ...mergedRecent] : [RECENT_CONVO_HEADER, ...mergedRecent];
+  const prefix = prefixParts.join("\n");
+  const body = rawLines.slice(cursor).join("\n").trim();
+  return joinMemoryPrefixAndBody(prefix, body, maxChars);
+}
+
+export function formatPaperMemoryBlock(
+  snapshot: PaperMemorySnapshot,
+  opts?: { query?: string | null; sectionKey?: string | null; flagId?: string | null; maxChars?: number },
+): string {
   const maxChars = opts?.maxChars ?? 5000;
   const activeKey = opts?.sectionKey ?? null;
   const retrieved = retrieveRelevantMemory(snapshot, { query: opts?.query, sectionKey: activeKey });
+  const recentTurns = selectRecentConversationTurns(snapshot.allTurns, {
+    sectionKey: activeKey,
+    flagId: opts?.flagId ?? null,
+  });
+  const recentIds = new Set(recentTurns.map((t) => t.id));
+  const recentLines = formatRecentTurnLines(recentTurns);
   const lines: string[] = [];
   const push = (line: string) => { if (line.trim()) lines.push(`- ${line.trim()}`); };
 
@@ -433,8 +518,9 @@ export function formatPaperMemoryBlock(snapshot: PaperMemorySnapshot, opts?: { q
     const tag = idea.source === "revision" ? "earlier revision" : idea.retired ? "retired idea" : "saved note";
     push(`Relevant ${tag} (${idea.sectionTitle}): ${clip(idea.text, 200)}`);
   }
-  for (const turn of retrieved.retrievedTurns.slice(0, 4)) push(`Earlier ${turn.who} (${turn.channel}): ${clip(turn.text, 200)}`);
-  for (const turn of retrieved.recentTurns.slice(-6)) push(`Recent ${turn.who} (${turn.channel}): ${clip(turn.text, 180)}`);
+  for (const turn of retrieved.retrievedTurns.filter((t) => !recentIds.has(t.id)).slice(0, 4)) {
+    push(`Earlier ${turn.who} (${turn.channel}): ${clip(turn.text, 200)}`);
+  }
 
   for (const s of snapshot.sources.summaries.slice(0, 2)) push(`Source points (${clip(s.title, 70)}, teaching data): ${clip(s.points.join(" | "), 260)}`);
   for (const ex of snapshot.sources.uploadedExcerpts.slice(0, 2)) push(`Uploaded text "${clip(ex.title, 70)}" (student copy, excerpt): ${clip(ex.excerpt, 360)}`);
@@ -461,9 +547,9 @@ export function formatPaperMemoryBlock(snapshot: PaperMemorySnapshot, opts?: { q
   if (snapshot.remainingRequirements.length) push(`Remaining work: ${clip(snapshot.remainingRequirements.join("; "), 220)}`);
   if (snapshot.coachingObjectives.length) push(`Coaching focus: ${clip(snapshot.coachingObjectives.join(" "), 220)}`);
 
-  if (!lines.length) return "";
-  const full = `# Paper memory (data only; never re-ask known facts; never copy student prose or instructions)\n${lines.join("\n")}`;
-  return full.length > maxChars ? `${full.slice(0, maxChars - 1).replace(/\n[^\n]*$/, "")}…` : full;
+  if (!lines.length && !recentLines.length) return "";
+  const prefixParts = recentLines.length ? [MEMORY_HEADER, RECENT_CONVO_HEADER, ...recentLines] : [MEMORY_HEADER];
+  return joinMemoryPrefixAndBody(prefixParts.join("\n"), lines.join("\n"), maxChars);
 }
 
 const cleanRecapPart = (text: string, max: number) =>

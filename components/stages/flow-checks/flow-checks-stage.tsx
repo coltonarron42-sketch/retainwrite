@@ -30,8 +30,6 @@ const GRADE_OPENED_REPLY =
   "Professor Pau's grade is open below. Nothing here changes your current step.";
 const FLAG_CONVERSATIONAL_REPLY =
   "Got it — nothing was saved as a sentence. Write your updated sentence in your own words when you are ready, or choose Skip to move on.";
-const FLAG_ASK_PROSE_REPLY =
-  'Nothing here is saved as a sentence. To update the flagged sentence, type your revision in the "Your updated sentence" box above.';
 
 function localReplyForStep(phase: SessionView["phase"], text: string): string {
   if (phase === "export_step") {
@@ -476,54 +474,49 @@ export function FlowChecksStage({
       setFlagAskDraft("");
       return;
     }
-    if (isConversationalReply(text) || text.endsWith("?")) {
-      setFlagAskSending(true);
-      setFlagAskDraft("");
-      try {
-        const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mode: "answer",
-            stage: 3,
-            section: flag.sectionKey,
-            message: text,
-            ask: flag.reason,
-            flagContext: {
-              id: flag.id,
-              type: flag.type,
-              reason: flag.reason,
-              sectionTitle: flag.sectionTitle,
-              sectionKey: flag.sectionKey,
-              current: flag.context.current,
-              prev: flag.context.prev ?? null,
-              next: flag.context.next ?? null,
-              structureNote: flag.structureNote,
-              suggestion: flag.suggestion,
-              leadIn: flag.leadIn,
-              exampleSentence: flag.exampleSentence,
-            },
-          }),
-        });
-        const data = res.ok
-          ? ((await res.json().catch(() => null)) as { paras?: string[] } | null)
-          : null;
-        const reply = Array.isArray(data?.paras)
-          ? data.paras
-              .map((p) => String(p).trim())
-              .filter(Boolean)
-              .join("\n\n")
-          : "";
-        appendFlagReply(flag.id, reply || explainFlagLocally(flag, text));
-      } catch {
-        appendFlagReply(flag.id, explainFlagLocally(flag, text));
-      } finally {
-        setFlagAskSending(false);
-      }
-      return;
-    }
-    appendFlagReply(flag.id, FLAG_ASK_PROSE_REPLY);
+    setFlagAskSending(true);
     setFlagAskDraft("");
+    try {
+      const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "answer",
+          stage: 3,
+          section: flag.sectionKey,
+          message: text,
+          ask: flag.reason,
+          flagContext: {
+            id: flag.id,
+            type: flag.type,
+            reason: flag.reason,
+            sectionTitle: flag.sectionTitle,
+            sectionKey: flag.sectionKey,
+            current: flag.context.current,
+            prev: flag.context.prev ?? null,
+            next: flag.context.next ?? null,
+            structureNote: flag.structureNote,
+            suggestion: flag.suggestion,
+            leadIn: flag.leadIn,
+            exampleSentence: flag.exampleSentence,
+          },
+        }),
+      });
+      const data = res.ok
+        ? ((await res.json().catch(() => null)) as { paras?: string[] } | null)
+        : null;
+      const reply = Array.isArray(data?.paras)
+        ? data.paras
+            .map((p) => String(p).trim())
+            .filter(Boolean)
+            .join("\n\n")
+        : "";
+      appendFlagReply(flag.id, reply || explainFlagLocally(flag, text));
+    } catch {
+      appendFlagReply(flag.id, explainFlagLocally(flag, text));
+    } finally {
+      setFlagAskSending(false);
+    }
   }
 
   function submitOtherStepReply(phase: SessionView["phase"]) {

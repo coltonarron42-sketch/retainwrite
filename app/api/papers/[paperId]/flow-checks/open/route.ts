@@ -6,7 +6,7 @@ import {
 } from "@/lib/flow-checks/incremental-analysis";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
-import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
+import { FLOW_CHECKS_PROGRESS_KEY, type FlowFlag } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
@@ -52,7 +52,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const { data: saves } = await supabase
     .from("paper_autosaves")
-    .select("field_key, draft_text")
+    .select("field_key, draft_text, updated_at")
     .eq("paper_id", paperId)
     .eq("user_id", user.id);
 
@@ -69,7 +69,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const currentHashes = sectionTextHashes(sections, drafts);
 
   let analysis = await readFlowAnalysis(paperId, user.id);
-  let progressWrite: ReturnType<typeof parseFlowProgress> | null = null;
+  let incrementalRecheck: { priorFlags: FlowFlag[]; changedSectionKeys: string[] } | null = null;
   const openPlan = planFlowChecksOpen({ analysis, currentHashes });
   let planChanged = false;
 
@@ -94,20 +94,12 @@ export async function POST(request: Request, ctx: Ctx) {
       currentHashes,
       sentences,
     });
-    const progressRow = saveRows.filter((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY)[0];
-    const progress = parseFlowProgress(progressRow?.draft_text);
-    progressWrite = reconcileFlowProgressForIncrementalRecheck({
-      progress,
-      priorFlags,
-      mergedFlags: analysis.flags,
-      changedSectionKeys: openPlan.changedSectionKeys,
-    });
-    await writeFlowProgress(paperId, user.id, progressWrite);
+    incrementalRecheck = { priorFlags, changedSectionKeys: openPlan.changedSectionKeys };
     planChanged = true;
   }
 
   const progressRow = saveRows.filter((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY)[0];
-  const progress = progressWrite ?? parseFlowProgress(progressRow?.draft_text);
+  let progress = parseFlowProgress(progressRow?.draft_text);
 
   if (!analysis) {
     return NextResponse.json({ error: "Flow analysis unavailable." }, { status: 500 });
@@ -125,6 +117,16 @@ export async function POST(request: Request, ctx: Ctx) {
     });
     analysis = { ...attached, citationCoachingAttached: true };
     await writeFlowAnalysis(paperId, user.id, analysis);
+  }
+
+  if (incrementalRecheck) {
+    progress = reconcileFlowProgressForIncrementalRecheck({
+      progress,
+      priorFlags: incrementalRecheck.priorFlags,
+      mergedFlags: analysis.flags,
+      changedSectionKeys: incrementalRecheck.changedSectionKeys,
+    });
+    await writeFlowProgress(paperId, user.id, progress);
   }
 
   return NextResponse.json(

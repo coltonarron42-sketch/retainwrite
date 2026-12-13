@@ -48,6 +48,7 @@ import { formattingChoicesReplay } from "@/lib/flow-checks/formatting";
 import { sourceTextCacheKey } from "@/lib/flow-checks/source-text";
 import { buildFormattingForPortal } from "@/lib/server/flow-checks/run-formatting";
 import { readFlowAnalysis, readFlowFormatting, writeFlowAnalysis, writeFlowFormatting } from "@/lib/server/flow-checks/store";
+import { attachCitationCoachingToAnalysis } from "@/lib/server/flow-checks/attach-citation-coaching";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { createClient } from "@/lib/supabase/server";
 
@@ -315,6 +316,24 @@ export async function POST(request: Request, ctx: Ctx) {
           [flag.sectionKey]: hashSectionSavedText(updated),
         },
       };
+      try {
+        const nextSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+        const nextSaves = [
+          ...(saves ?? []).filter((row) => row.field_key !== fieldKey),
+          { field_key: fieldKey, draft_text: updated, updated_at: nowFix },
+        ];
+        const attached = await attachCitationCoachingToAnalysis({
+          analysis,
+          sentences: nextSentences,
+          drafts: { ...drafts },
+          paperId,
+          userId: user.id,
+          saves: nextSaves,
+        });
+        analysis = { ...attached, citationCoachingAttached: true };
+      } catch {
+        // Non-blocking citation re-attach if partial state lacks portal metadata.
+      }
     }
     progress = markFlag(progress, flag.id, body.action === "fix" ? "fixed" : "skipped");
   }
