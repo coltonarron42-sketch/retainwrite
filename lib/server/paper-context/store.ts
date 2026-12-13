@@ -172,7 +172,15 @@ async function readShapeBlock(paperId: string): Promise<string> {
 export async function loadPauContextBlock(
   supabase: SupabaseClient,
   paperId: string,
-  opts?: { userId?: string | null; query?: string | null; sectionKey?: string | null },
+  opts?: {
+    userId?: string | null;
+    query?: string | null;
+    sectionKey?: string | null;
+    flagId?: string | null;
+    maxChars?: number;
+    recentCap?: number;
+    skipShape?: boolean;
+  },
 ): Promise<{ ctx: PaperContext; block: string }> {
   const { ctx, block } = await loadPaperMemoryBlock(supabase, paperId, opts);
   return { ctx, block };
