@@ -50,42 +50,36 @@ export async function POST(request: Request, ctx: Ctx) {
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
 
-  const [{ data: saves }, { data: sessionRow }] = await Promise.all([
-    supabase
-      .from("paper_autosaves")
-      .select("field_key, draft_text")
-      .eq("paper_id", paperId)
-      .eq("user_id", user.id),
-    supabase
-      .from("paper_autosaves")
-      .select("draft_text")
-      .eq("paper_id", paperId)
-      .eq("user_id", user.id)
-      .eq("field_key", "loop_session")
-      .maybeSingle(),
-  ]);
+  const { data: saves } = await supabase
+    .from("paper_autosaves")
+    .select("field_key, draft_text")
+    .eq("paper_id", paperId)
+    .eq("user_id", user.id);
 
+  const saveRows = saves ?? [];
+  const sessionRow = saveRows.filter((row) => row.field_key === "loop_session")[0];
   let session: unknown = null;
   try {
     session = sessionRow?.draft_text ? JSON.parse(sessionRow.draft_text) : null;
   } catch {
     session = null;
   }
-  const paperCtx = flowPaperContextFromSaves(session, saves ?? []);
+  const paperCtx = flowPaperContextFromSaves(session, saveRows);
   const { sentences, thesis, sectionKinds, sections, drafts } = paperCtx;
   const currentHashes = sectionTextHashes(sections, drafts);
 
   let analysis = await readFlowAnalysis(paperId, user.id);
   let progressWrite: ReturnType<typeof parseFlowProgress> | null = null;
   const openPlan = planFlowChecksOpen({ analysis, currentHashes });
+  let planChanged = false;
 
   if (openPlan.kind === "full_initial") {
     analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 });
     analysis = { ...analysis, sectionHashes: currentHashes };
-    await writeFlowAnalysis(paperId, user.id, analysis);
+    planChanged = true;
   } else if (openPlan.kind === "backfill_hashes") {
     analysis = { ...analysis!, sectionHashes: currentHashes };
-    await writeFlowAnalysis(paperId, user.id, analysis);
+    planChanged = true;
   } else if (openPlan.kind === "incremental") {
     const priorFlags = analysis!.flags;
     const newFlags = await runFlowAnalysisForSections(
@@ -100,7 +94,7 @@ export async function POST(request: Request, ctx: Ctx) {
       currentHashes,
       sentences,
     });
-    const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
+    const progressRow = saveRows.filter((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY)[0];
     const progress = parseFlowProgress(progressRow?.draft_text);
     progressWrite = reconcileFlowProgressForIncrementalRecheck({
       progress,
@@ -108,26 +102,30 @@ export async function POST(request: Request, ctx: Ctx) {
       mergedFlags: analysis.flags,
       changedSectionKeys: openPlan.changedSectionKeys,
     });
-    await writeFlowAnalysis(paperId, user.id, analysis);
     await writeFlowProgress(paperId, user.id, progressWrite);
+    planChanged = true;
   }
 
-  const progressRow = (saves ?? []).find((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY);
+  const progressRow = saveRows.filter((row) => row.field_key === FLOW_CHECKS_PROGRESS_KEY)[0];
   const progress = progressWrite ?? parseFlowProgress(progressRow?.draft_text);
 
   if (!analysis) {
     return NextResponse.json({ error: "Flow analysis unavailable." }, { status: 500 });
   }
 
-  analysis = await attachCitationCoachingToAnalysis({
-    analysis,
-    sentences,
-    drafts,
-    paperId,
-    userId: user.id,
-    saves: saves ?? [],
-  });
-  await writeFlowAnalysis(paperId, user.id, analysis);
+  const needsCitationAttach = planChanged || !analysis.citationCoachingAttached;
+  if (needsCitationAttach) {
+    const attached = await attachCitationCoachingToAnalysis({
+      analysis,
+      sentences,
+      drafts,
+      paperId,
+      userId: user.id,
+      saves: saveRows,
+    });
+    analysis = { ...attached, citationCoachingAttached: true };
+    await writeFlowAnalysis(paperId, user.id, analysis);
+  }
 
   return NextResponse.json(
     await buildFlowChecksSessionView({
