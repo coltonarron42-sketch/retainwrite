@@ -13,7 +13,7 @@ import { nextSentenceStoreForSectionSave, persistedSectionProseForSave } from "@
 export const SHARED_DOCUMENT_VERSION = 1 as const;
 export const SHARED_DOCUMENT_FIELD_KEY = "shared_document";
 export const SHARED_DOCUMENT_REVISIONS_KEY = "shared_document:revisions";
-export const MAX_SHARED_DOCUMENT_REVISIONS = 30;
+const MAX_SHARED_DOCUMENT_REVISIONS = 30;
 
 export function isSharedDocumentFieldKey(fieldKey: string): boolean {
   return fieldKey === SHARED_DOCUMENT_FIELD_KEY || fieldKey === SHARED_DOCUMENT_REVISIONS_KEY;
@@ -21,7 +21,7 @@ export function isSharedDocumentFieldKey(fieldKey: string): boolean {
 
 export type DocumentActor = "student" | "pau";
 
-export type SharedDocumentNote = {
+type SharedDocumentNote = {
   id: string;
   text: string;
   addressed?: boolean;
@@ -29,7 +29,7 @@ export type SharedDocumentNote = {
   updatedBy: DocumentActor;
 };
 
-export type SharedDocumentSentence = {
+type SharedDocumentSentence = {
   id: string;
   text: string;
   order: number;
@@ -147,6 +147,25 @@ function cloneDocument(doc: SharedPaperDocument): SharedPaperDocument {
     ...doc,
     sections: cloneSections(doc.sections),
   };
+}
+
+/**
+ * Collapse whitespace and keep a trailing fragment after terminal punctuation
+ * attached to the edited sentence so flat-prose resplits never push it onto the next slot.
+ */
+export function normalizeEditedSentence(text: string): string {
+  const collapsed = text.replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  const parts = splitSentences(collapsed);
+  if (parts.length <= 1) return collapsed;
+  const last = parts[parts.length - 1]!;
+  if (/[.!?][”"')\]]*$/.test(last)) return collapsed;
+  const prev = parts[parts.length - 2]!;
+  const tailMatch = /^(.*?)([.!?]+[”"')\]]*)$/.exec(prev);
+  const merged = tailMatch
+    ? `${tailMatch[1]!.trimEnd()} ${last}${tailMatch[2]!}`
+    : `${prev} ${last}`;
+  return [...parts.slice(0, -2), merged].join(" ").trim();
 }
 
 function normalizeSentenceOrder(sentences: SharedDocumentSentence[]): SharedDocumentSentence[] {
@@ -782,7 +801,7 @@ export function applyDocumentPatch(input: {
       case "replace_sentence": {
         const sec = next.sections.filter((s) => s.id === op.sectionId)[0];
         if (!sec) break;
-        const clean = op.text.trim();
+        const clean = normalizeEditedSentence(op.text);
         if (op.sentencePos < 0 || op.sentencePos >= sec.sentences.length) break;
         if (!clean) {
           sec.sentences.splice(op.sentencePos, 1);
@@ -820,7 +839,7 @@ export function applyDocumentPatch(input: {
       case "insert_sentence": {
         const sec = next.sections.filter((s) => s.id === op.sectionId)[0];
         if (!sec) break;
-        const clean = op.text.trim();
+        const clean = normalizeEditedSentence(op.text);
         if (!clean) break;
         const slot = Math.max(0, Math.min(op.insertAt, sec.sentences.length));
         sec.sentences.splice(slot, 0, {

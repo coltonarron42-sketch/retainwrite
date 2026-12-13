@@ -14,9 +14,9 @@ import {
   type SharedPaperDocument,
 } from "@/lib/papers/shared-document";
 
-export const AUTO_SAVE_DEBOUNCE_MS = 600;
+const AUTO_SAVE_DEBOUNCE_MS = 600;
 
-export type SharedDocSnapshot = {
+type SharedDocSnapshot = {
   document: SharedPaperDocument;
   revisions: SharedDocumentRevision[];
   pendingOps: SharedDocumentOp[];
@@ -136,10 +136,6 @@ function getOrCreateEntry(paperId: string, demoMode = false): SharedDocSnapshot 
   };
   entries.set(paperId, entry);
   return entry;
-}
-
-export function getSharedDocumentSnapshot(paperId: string, demoMode = false): SharedDocSnapshot {
-  return getOrCreateEntry(paperId, demoMode);
 }
 
 function isStructuralOp(op: SharedDocumentOp): boolean {
@@ -402,7 +398,7 @@ export function flushSharedDocument(
   return run;
 }
 
-export async function hydrateSharedDocument(paperId: string): Promise<void> {
+async function hydrateSharedDocument(paperId: string): Promise<void> {
   const entry = getOrCreateEntry(paperId, false);
   if (entry.demoMode) return;
   try {
