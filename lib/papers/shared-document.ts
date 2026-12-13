@@ -957,3 +957,67 @@ export function sentenceRecordsFromSharedDocument(
   }
   return out;
 }
+
+export function buildSentenceUndoOps(input: {
+  sectionId: string;
+  priorSentences: readonly string[];
+  currentSentences: readonly string[];
+}): SharedDocumentOp[] {
+  const prior = input.priorSentences.map((s) => s.trim()).filter(Boolean);
+  const current = input.currentSentences.map((s) => s.trim()).filter(Boolean);
+
+  let prefix = 0;
+  while (prefix < prior.length && prefix < current.length && prior[prefix] === current[prefix]) {
+    prefix += 1;
+  }
+
+  let suffix = 0;
+  while (
+    suffix < prior.length - prefix &&
+    suffix < current.length - prefix &&
+    prior[prior.length - 1 - suffix] === current[current.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+
+  const priorMidLen = prior.length - prefix - suffix;
+  const currentMidLen = current.length - prefix - suffix;
+  if (priorMidLen === 0 && currentMidLen === 0) return [];
+
+  const ops: SharedDocumentOp[] = [];
+  const overlap = Math.min(priorMidLen, currentMidLen);
+  for (let offset = 0; offset < overlap; offset += 1) {
+    const pos = prefix + offset;
+    const priorText = prior[pos]!;
+    if (current[pos] !== priorText) {
+      ops.push({
+        type: "replace_sentence",
+        sectionId: input.sectionId,
+        sentencePos: pos,
+        text: priorText,
+      });
+    }
+  }
+
+  if (currentMidLen > priorMidLen) {
+    for (let pos = prefix + currentMidLen - 1; pos >= prefix + priorMidLen; pos -= 1) {
+      ops.push({
+        type: "delete_sentence",
+        sectionId: input.sectionId,
+        sentencePos: pos,
+      });
+    }
+  } else if (priorMidLen > currentMidLen) {
+    for (let offset = currentMidLen; offset < priorMidLen; offset += 1) {
+      const pos = prefix + offset;
+      ops.push({
+        type: "insert_sentence",
+        sectionId: input.sectionId,
+        insertAt: pos,
+        text: prior[pos]!,
+      });
+    }
+  }
+
+  return ops;
+}
