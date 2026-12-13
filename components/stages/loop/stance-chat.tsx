@@ -5,10 +5,10 @@ import type { MaterialSummary } from "@/lib/stage1/paper-context";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 import { withoutClosingQuestion } from "@/lib/copy/sentences";
 import { DsButton } from "@/components/ui/ds-button";
-import { SaveStatus } from "@/components/stages/save-status";
 import { ComposerDock, PauPauGroup, PickedChip, ScrollToNewest, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import { FocusBar, PastChatPanel, withEarlier, type PastLine, type SkeletonWords } from "@/components/stages/focus-panels";
+import type { LoopLine, PastLine } from "@/lib/chat/turn-recorder";
+import type { SkeletonWords } from "@/lib/skeleton/sections";
 import { openSkeleton } from "@/lib/skeleton/live";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
@@ -17,12 +17,9 @@ import { asHeading } from "@/lib/copy/topic-phrase";
 import { dsCaption, dsEyebrow, dsLink } from "@/lib/ds/classes";
 import type { PreparedLead } from "@/lib/coaching/leadBatch";
 import { LeadBatchView } from "@/components/coaching/lead-batch";
-import { LogicCheckpoint } from "@/components/coaching/logic-checkpoint";
 import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
-import { CONFIRM_LOCK, CONFIRM_NOT_YET, confirmMovingForwardPrompt, noteReadBack, REQUEST_LEADS, SHOW_MORE_LEADS, sectionStepLabel, sectionTeachLine } from "@/lib/coaching/researchCopy";
-import { storedSectionJob } from "@/lib/stages/stage2-roadmap";
-import { sectionPlace } from "@/lib/stage1/assignment-sections";
+import { capitalizeJobLead, finishJobSentence, sectionPlace, type SectionPlace } from "@/lib/stage1/assignment-sections";
 import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
@@ -48,7 +45,6 @@ import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
 import { MEMORY_TRIGGER_INTRO, SCRIPTED_MEMORY_FOLLOW_UP, type MemoryTrigger } from "@/lib/coaching/memoryTriggers";
 import { KNOW_THIS_ONE, SOMETHING_ELSE, TEACH_FOOTER, teachRequest, type TeachCard } from "@/lib/coaching/teach";
-import { discussionLine, isPlainYes, isSpokenYes, isSwapNo, isSwapYes, replacementText, substantiveNote, SWAP_ASK, type LoopLine, type StanceTurnKind } from "@/lib/stages/stance-turn";
 import { nextOpenSection } from "@/lib/stages/resume-section";
 import { alertClaimQuote } from "@/lib/coaching/skeletonRow";
 import { wordCount } from "@/lib/utils";
@@ -58,6 +54,122 @@ import type { SpeakItem } from "@/lib/voice/speech";
 import { sectionLabel, type PaperWelcomeStage, type WelcomeFill } from "@/lib/coach/welcome-back";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
+
+export type StanceTurnStep =
+  | "teach_card"
+  | "mirror"
+  | "probe"
+  | "name_lead"
+  | "pick_lead"
+  | "summarize"
+  | "select"
+  | "confirm"
+  | "logic_opener"
+  | "logic_result"
+  | "locked_in"
+  | "recap"
+  | "none";
+
+const SHOW_MORE_LEADS = "Show me 3–5 more";
+const SWAP_ASK = "Want me to swap that in?";
+
+function storedSectionJob(section: { needs?: string | null; job?: string | null }): string {
+  return finishJobSentence(capitalizeJobLead(section.needs ?? section.job ?? ""));
+}
+
+function sectionStepLabel(slot: number, count: number, title: string, job: string | null | undefined): string {
+  const name = title.replace(/\s+/g, " ").trim() || "This section";
+  const line = finishJobSentence(capitalizeJobLead(job ?? ""));
+  const head = `Section ${slot + 1} of ${count} · ${name}`;
+  if (!line || line.toLowerCase() === name.toLowerCase()) return head;
+  return `${head}: ${line}`;
+}
+
+function sectionTeachLine(title: string, place?: SectionPlace | null): string {
+  if (place === "first") return "The introduction hooks your reader and tells them what you'll argue.";
+  if (place === "last") return "The conclusion pulls it together: why your point matters, without just repeating it.";
+  if (place === "middle") return "This part develops one piece of your argument and the example that shows it.";
+  const t = title.replace(/\s+/g, " ").trim() || "this section";
+  if (/^body\s*\d/i.test(t)) return `Your ${t} is where you develop one main example and the evidence that shows it.`;
+  const purpose = sectionPurpose(t);
+  if (purpose !== "Each section has one job in your paper; this is where you work out yours.") return purpose;
+  return "This part develops one piece of your argument and the example that shows it.";
+}
+
+function confirmMovingForwardPrompt(leader: string | null | undefined, style: string | null | undefined): string {
+  const who = (leader ?? "").trim();
+  const how = (style ?? "").trim();
+  if (who && how) return `Are you comfortable moving forward with ${who} and ${how}?`;
+  if (who) return `Are you comfortable moving forward with ${who}?`;
+  if (how) return `Are you comfortable moving forward with ${how}?`;
+  return "Are you comfortable moving forward with this?";
+}
+
+function noteReadBack(note: string): string {
+  const idea = note.replace(/\s+/g, " ").trim();
+  const ask = confirmMovingForwardPrompt(null, null);
+  return idea ? `Your note: ${idea} ${ask}` : ask;
+}
+
+const SPOKEN_YES_WORDS = new Set(
+  "yes yeah yep yup ya sure ok okay alright lock it in looks sounds good great perfect lets let's go ahead do please that that's thats is right correct ready one i'm im happy with".split(" "),
+);
+const SPOKEN_YES_CORE = /\b(yes|yeah|yep|yup|sure|ok(ay)?|alright|lock it in|looks good|sounds good|let'?s go|go ahead|do it|perfect)\b/;
+const SPOKEN_NO = /\b(no|not|don'?t|nope|wait|but|change|instead|actually|hold|stop|never)\b/;
+
+function isSpokenYes(text: string): boolean {
+  const t = text.toLowerCase().replace(/[\u2019]/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\b(um+|uh+|so|like)\b/g, " ").trim();
+  if (!t || SPOKEN_NO.test(t)) return false;
+  const words = t.split(/\s+/);
+  if (words.length > 8) return false;
+  return words.every((w) => SPOKEN_YES_WORDS.has(w)) && SPOKEN_YES_CORE.test(t);
+}
+
+function isPlainYes(text: string): boolean {
+  return /^(y(es|ep|eah|up)?|sure|ok(ay)?|lock it in|looks good|sounds good|let'?s go|check it|go ahead|do it)[.!\s]*$/i.test(text.trim());
+}
+
+const REPLACE_CUES: RegExp[] = [
+  /^(?:(?:ok(?:ay)?|no|wait|hmm+|um+|uh+|so|actually)[,.!\s]+)*(?:can you |could you |please |let'?s |i want to |i'?d like to )?(?:change|switch|update|replace|swap|make) (?:it|that|this|my (?:note|point|idea|claim|answer)|the (?:note|point|idea|claim))(?: (?:to|with|for|into|so it says|so it'?s))[:,]?\s+(.+)$/i,
+  /^(?:(?:ok(?:ay)?|no|wait|hmm+|um+|uh+|so)[,.!\s]+)*actually,?\s+(?:my (?:real |main )?(?:point|idea|claim|note|answer) is|what i (?:mean|meant|want to say) is|i (?:mean|meant))(?: that)?[:,]?\s+(.+)$/i,
+  /^(?:(?:ok(?:ay)?|no|wait|so)[,.!\s]+)*(?:my (?:real |new )?(?:point|note|claim) (?:should be|is now)|instead,? (?:say|put|use|make it))[:,]?\s+(.+)$/i,
+];
+
+function replacementText(text: string): string | null {
+  const t = text.trim().replace(/[\u2019]/g, "'");
+  for (const re of REPLACE_CUES) {
+    const m = t.match(re);
+    const note = m?.[1]?.trim().replace(/^["“]|["”]$/g, "").trim();
+    if (note && note.split(/\s+/).length >= 3) return note.charAt(0).toUpperCase() + note.slice(1);
+  }
+  return null;
+}
+
+function isSwapYes(text: string): boolean {
+  if (isPlainYes(text)) return true;
+  return /^(?:(?:y(?:es|ep|eah|up)?|sure|ok(?:ay)?|please)[,.!\s]*)*(?:please|swap it(?: in)?|do it|go ahead|use (?:that|it|the new one)|change it|yes please)?[.!\s]*$/i.test(text.trim()) && /\S/.test(text) && !/\b(no|not|don'?t|keep)\b/i.test(text);
+}
+
+function isSwapNo(text: string): boolean {
+  return /^(?:no|nope|nah|never ?mind|keep (?:it|the (?:old|first|saved) one|my (?:old |first )?note)|leave it|don'?t)\b/i.test(text.trim());
+}
+
+function discussionLine(seed: number): string {
+  const lines = [
+    "Your saved note stays as it is. If you want it changed, say “change it to…” and I'll check with you first.",
+    "I haven't changed your note. Say “change it to…” if you want that in instead.",
+    "Your note is still the one above; tell me “change it to…” to swap it.",
+  ];
+  return lines[Math.abs(seed) % lines.length]!;
+}
+
+function substantiveNote(text: string): boolean {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!t || /\?\s*$/.test(t)) return false;
+  if (isPlainYes(t) || isSwapNo(t) || replacementText(t)) return false;
+  if (/^(no|nope|nah|ok(?:ay)?|sure|thanks?|cool|idk|i don'?t know)\b[\s.!,]*$/i.test(t)) return false;
+  return t.split(" ").filter((w) => /[a-z]/i.test(w)).length >= 8;
+}
 
 
 /** Typing pause before the intent check starts early. */
@@ -171,7 +283,7 @@ type Props = {
   lessonLabel?: string;
   sections: StanceSectionView[];
   active: number;
-  kind: StanceTurnKind;
+  kind: StanceTurnStep;
   card: TeachCard | null;
   followUpCard: TeachCard | null;
   mirrorAsk: string;
@@ -289,7 +401,7 @@ export function isOffPrompt(r: { basis?: string; reason?: string } | null | unde
 
 /** Pau's words for the current turn: what's spoken and what the turn says. */
 export function stanceTurnParas(
-  kind: StanceTurnKind,
+  kind: StanceTurnStep,
   ctx: {
     section: StanceSectionView;
     card: TeachCard | null;
@@ -337,7 +449,7 @@ export function logicPassText(seed?: string, index?: number): string {
 }
 
 function stanceTurnParasRaw(
-  kind: StanceTurnKind,
+  kind: StanceTurnStep,
   ctx: { mirrorAsk: string; activeTrigger: string | null; seed?: string; index?: number; count?: number; lastNote?: string; purpose?: string },
   section: StanceSectionView,
   card: TeachCard | null,
@@ -449,7 +561,9 @@ export function StanceChat(props: Props) {
   const [checking, setChecking] = useState(false);
   // The box as it is right now (updated every render), so a reply that lands later never clobbers new typing.
   const ideaRef = useRef(idea);
-  ideaRef.current = idea;
+  useEffect(() => {
+    ideaRef.current = idea;
+  });
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   /** QA 6:44 PM: what they just sent, on screen the moment it's sent (until it's in the stored turns). */
   const [echo, setEcho] = useState<string | null>(null);
@@ -526,6 +640,55 @@ export function StanceChat(props: Props) {
     rt.sayTurn(screenRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- per turn
   }, [rtTurnKey, rt.on]);
+  const onVoiceLineRef = useRef(props.onVoiceLine);
+  useEffect(() => {
+    onVoiceLineRef.current = props.onVoiceLine;
+  });
+  const resumeShown = (() => {
+    if (!section) return undefined;
+    const prevNote = [...transcript].reverse().filter((l) => l.who === "you" && l.k === section.key)[0]?.text;
+    const place0 = sectionPlace(active, sections.length);
+    const purpose0 = sectionTeachLine(section.title, place0);
+    let firstPurposeSlot = -1;
+    for (let i = 0; i < sections.length; i += 1) {
+      if (sectionPurpose(sections[i]!.title) === purpose0) {
+        firstPurposeSlot = i;
+        break;
+      }
+    }
+    const purposeOnce0 = firstPurposeSlot === active ? purpose0 : undefined;
+    const turnParas0 = stanceTurnParas(kind, {
+      section,
+      card,
+      mirrorAsk: props.mirrorAsk,
+      activeTrigger: props.activeTrigger,
+      seed: paperId,
+      index: active,
+      count: sections.length,
+      lastNote: prevNote,
+      purpose: purposeOnce0,
+    });
+    const r0 = section.logic?.result;
+    const asideHere0 = Boolean(props.aside && props.aside.k === section.key && props.aside.at === transcript.length);
+    const freeText0 = kind === "probe" || kind === "teach_card" || kind === "mirror";
+    const endsInQ0 = lastLineAsks(transcript, section.key);
+    const p0 = asideHere0 && freeText0 ? (endsInQ0 ? [] : [asideFollowUp(props.aside?.intent, section.title)]) : turnParas0;
+    const said0 = alreadyAnswered(transcript, section.key, p0.join(" "));
+    const parasNow = said0 ? (endsInQ0 ? [] : sectionResume(transcript, section.key, section.title, freeText0)) : p0;
+    const onCard0 = r0?.tier === "strong" || r0?.tier === "moderate";
+    const resumeCard0 = onCard0 && !parasNow.some((line) => line.startsWith("Back to ")) ? sectionResume(transcript, section.key, section.title, false) : [];
+    const lines0 = [...parasNow, ...resumeCard0];
+    const dropRed0 = (line: string) => r0?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
+    return lines0.filter((line) => !dropRed0(line)).filter((line) => line.startsWith("Back to "))[0];
+  })();
+  useEffect(() => {
+    if (!section || !resumeShown) return;
+    const mark = `${section.key}:${resumeShown}`;
+    if (savedResume.current !== mark) {
+      savedResume.current = mark;
+      onVoiceLineRef.current?.("pau", resumeShown);
+    }
+  }, [resumeShown, section]);
   if (!section) return null;
   const lastNote = [...transcript].reverse().find((l) => l.who === "you" && l.k === section.key)?.text;
   const place = sectionPlace(active, sections.length);
@@ -569,15 +732,6 @@ export function StanceChat(props: Props) {
   // A reload then keeps it with the cards instead of dropping it.
   const dropRedConfirm = (line: string) => r?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
   const spokenLines = turnLines.filter((line) => !dropRedConfirm(line));
-  const resumeShown = spokenLines.find((line) => line.startsWith("Back to "));
-  if (resumeShown) {
-    const mark = `${section.key}:${resumeShown}`;
-    if (savedResume.current !== mark) {
-      savedResume.current = mark;
-      const tell = props.onVoiceLine;
-      queueMicrotask(() => tell?.("pau", resumeShown));
-    }
-  }
 
   async function send() {
     const text = idea.trim();
@@ -843,7 +997,7 @@ export function StanceChat(props: Props) {
   const introControls = (
     <div key="intro-controls" className="space-y-3">
           <p className="text-[13px] leading-[1.6] text-ds-muted">
-            <a href={`/app/papers/${paperId}/stage/1`} className={dsLink}>
+            <a href={`/app/papers/${paperId}`} className={dsLink}>
               Edit assignment
             </a>
           </p>
@@ -996,17 +1150,11 @@ export function StanceChat(props: Props) {
     <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2">
       <SpeakNew scope={`${paperId}:stage2`} items={speak} />
       <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
-      <FocusBar
-        onPast={() => setPanel("past")}
-        hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
-        menu={introInCurrent || showIntro ? undefined : introControls}
-      />
       <div className="mt-3 flex flex-wrap gap-4">
         <button type="button" className="text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
           Go back
         </button>
       </div>
-      {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">
         {/* PC-28: the return's one opener comes first, then the exact turn they were on. */}
         <FocusOpener line={welcomeLine} scope={`${paperId}:stage2`} signal={`${transcript.length}:${kind}:${active}`} silent={rtMode} onProgress={openSkeleton} onOpen={setOpenerOpen} />
@@ -1031,7 +1179,7 @@ export function StanceChat(props: Props) {
                 Go deeper
               </DsButton>
               <DsButton type="button" size="sm" variant="secondary" data-recap-ready onClick={() => h.recapChoice?.("next", [])}>
-                I'm ready
+                I&apos;m ready
               </DsButton>
             </Choices>
           ) : null}
@@ -1159,16 +1307,7 @@ export function StanceChat(props: Props) {
             <>
               {keepLogicWarningCard({ loopStep: "confirm", continued: section.continued, logic: section.logic }) && r && !asideHere ? (
                 <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined} data-logic-settled="">
-                  <LogicCheckpoint
-                    phase={r.tier === "strong" ? "strong" : "moderate"}
-                    reason={r.reason}
-                    claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
-                    assignmentQuote={r.citedTerm?.quote}
-                    questions={r.alternativeAngles.map((a) => a.question)}
-                    settled
-                    onContinue={() => undefined}
-                    onChoice={() => undefined}
-                  />
+                  <p className="rounded-[8px] border border-ds-border bg-ds-page px-4 py-3 text-[15px] text-ds-ink">{r.reason}</p>
                 </div>
               ) : null}
               {section.mode !== "memory" ? (
@@ -1191,12 +1330,12 @@ export function StanceChat(props: Props) {
                   })()}
                 </dl>
               ) : null}
-              <Choices label="Lock it in">
-                {(() => {
-                  const note = [...(section.ideas ?? [])].reverse().find((item) => item.trim());
-                  const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
-                  if (!offer || !props.onPasteOffer) return null;
-                  return (
+              {(() => {
+                const note = [...(section.ideas ?? [])].reverse().find((item) => item.trim());
+                const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
+                if (!offer || !props.onPasteOffer) return null;
+                return (
+                  <Choices label="Use note">
                     <DsButton
                       type="button"
                       size="sm"
@@ -1207,17 +1346,9 @@ export function StanceChat(props: Props) {
                     >
                       Paste into this section
                     </DsButton>
-                  );
-                })()}
-                <DsButton type="button" size="sm" onClick={() => h.confirm([pau(paras[0] ?? ""), pick(CONFIRM_LOCK)])}>
-                  {CONFIRM_LOCK}
-                </DsButton>
-                {h.notYet ? (
-                  <DsButton type="button" size="sm" variant="secondary" onClick={() => h.notYet!([pau(paras[0] ?? ""), pick(CONFIRM_NOT_YET)])}>
-                    {CONFIRM_NOT_YET}
-                  </DsButton>
-                ) : null}
-              </Choices>
+                  </Choices>
+                );
+              })()}
             </>
           ) : null}
 
@@ -1234,28 +1365,7 @@ export function StanceChat(props: Props) {
 
           {kind === "logic_result" && r && !asideHere ? (
             <div data-logic-tier={r.tier} data-logic-flag={r.tier !== "pass" ? r.tier : undefined}>
-              <LogicCheckpoint
-                phase={r.tier}
-                reason={r.reason}
-                claimQuote={alertClaimQuote(r.studentClaimRef?.quote, [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "") ?? undefined}
-                assignmentQuote={r.citedTerm?.quote}
-                questions={r.alternativeAngles.map((a) => a.question)}
-                onContinue={() => h.logicResult("pass", [pau(logicPassText(paperId, active)), pick(LOGIC_CONTINUE)])}
-                onChoice={(choice) => {
-                  const label =
-                    choice === "keep" ? "Keep my angle"
-                    : choice === "adjust" ? "Adjust it"
-                    : choice === "new_angle" ? "Pick a new angle"
-                    : choice === "revise" ? "Revise my claim"
-                    : choice === "reframe" ? "Reframe it"
-                    : choice === "continued" ? LOGIC_CONTINUE
-                    : "Continue";
-                  h.logicResult(
-                    choice === "yes" || choice === "tweak" ? "pass" : choice,
-                    choice === "continued" ? [pick(LOGIC_CONTINUE)] : [pau(paras.join(" ")), pick(label)],
-                  );
-                }}
-              />
+              <p className="rounded-[8px] border border-ds-border bg-ds-page px-4 py-3 text-[15px] text-ds-ink">{r.reason}</p>
             </div>
           ) : null}
           {backOnCard.map((line) => (
@@ -1332,7 +1442,6 @@ export function StanceChat(props: Props) {
           onSend={() => void send()}
           realtimeSlot={rtMode ? <RealtimeControls call={rt} /> : undefined}
         />
-        <SaveStatus status={props.noteStatus} />
       </ComposerDock>
     </div>
   );
