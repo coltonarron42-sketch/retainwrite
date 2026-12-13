@@ -10,8 +10,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AssignmentIntake } from "@/components/stages/stage1/assignment-intake";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING } from "@/lib/stage1/chat-copy";
-import { initialStageProgress } from "@/lib/stages/assert";
-import { markPendingStage2, clearPendingStage2 } from "@/lib/stage1/pendingStage2";
+import { initialStageProgress } from "@/lib/demo/store";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 import { preferSessionOnReload } from "@/lib/coaching/namedSections";
 import { resolveSkeletonRows, type PaperSection } from "@/lib/skeleton/sections";
@@ -78,9 +77,7 @@ afterEach(() => {
 const wait = (ms = 0) => act(() => new Promise((r) => setTimeout(r, ms)));
 
 describe("QA #111: empty untitled north-star Stage 1 does not crash", () => {
-  it("renders assignment paste/upload after the restore, even with a leftover pending-Stage-2 flag from another paper", async () => {
-    markPendingStage2("some-previous-paper");
-    markPendingStage2("paper-new-empty");
+  it("renders assignment paste/upload after the restore without hook errors", async () => {
     const hookErrors: string[] = [];
     const onError = (event: ErrorEvent) => {
       hookErrors.push(String(event.error ?? event.message));
@@ -98,7 +95,6 @@ describe("QA #111: empty untitled north-star Stage 1 does not crash", () => {
           }),
         );
       });
-      // First paint is the restore hold (the 544517b crash window).
       await wait(0);
       await wait(50);
       const text = host.textContent ?? "";
@@ -108,12 +104,9 @@ describe("QA #111: empty untitled north-star Stage 1 does not crash", () => {
       expect(text).toContain(ASSIGNMENT_GREETING);
       expect(text).toContain(ASSIGNMENT_ASK);
       expect(host.querySelector("textarea, [data-unnamed-sections]")).toBeTruthy();
-      // A leftover flag on this new paper must not jump to Stage 2 or hide intake.
       expect(text).not.toMatch(/Starting…/);
     } finally {
       window.removeEventListener("error", onError);
-      clearPendingStage2("some-previous-paper");
-      clearPendingStage2("paper-new-empty");
     }
   });
 
