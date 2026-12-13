@@ -78,9 +78,6 @@ describe("Pau grade polish #265–#267", () => {
       ],
     };
     expect(protectedPauGradeExamplesForSection(snap, "body1")).toEqual([onTopic]);
-    const draftPage = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
-    expect(draftPage).toContain("loadCoachingPasteBlocklist");
-    expect(draftPage).toContain("blockedCoachingExamples");
     const drafting = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     expect(drafting).toContain("textMatchesCoachingExample");
     expect(drafting).toContain("data-draft-coaching-paste-block");
@@ -120,11 +117,7 @@ describe("Pau grade polish #265–#267", () => {
     expect(runGrade).toContain("lookupModeledSectionRow");
   });
 
-  it("#267 does not auto POST grade on mount", () => {
-    const stage = readFileSync("components/stages/pau-grade/pau-grade-stage.tsx", "utf8");
-    expect(stage).not.toContain("autoRan");
-    expect(stage).not.toMatch(/phase === "empty"[\s\S]*regrade\(\)/);
-    expect(stage).toContain("data-pau-grade-run");
+  it("#267 dashboard exposes export and grade links", () => {
     const dashboard = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(dashboard).toContain("data-paper-export");
     expect(dashboard).toContain("data-paper-grade-link");

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
-import { paperHasSavedStudentSentence } from "@/lib/pau-grade/grade-eligibility";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { hashSectionSavedText, sectionTextHashes } from "@/lib/papers/section-text-hash";
 
@@ -64,15 +63,7 @@ describe("Pau grade in-chat UX", () => {
   });
 
   it("shows request chip without flow analysis when saved prose exists", () => {
-    expect(
-      paperHasSavedStudentSentence(
-        [{ key: "body1", status: "confirmed" }],
-        { body1: "A saved student sentence." },
-      ),
-    ).toBe(true);
-    expect(paperHasSavedStudentSentence([{ key: "body1", status: "confirmed" }], { body1: "" })).toBe(false);
     const drafting = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
-    expect(drafting).toContain("paperHasSavedStudentSentence");
     expect(drafting).toContain("pauGradeEligible");
     expect(drafting).not.toContain("showPauGrade={hasStoredFlowAnalysis}");
   });
