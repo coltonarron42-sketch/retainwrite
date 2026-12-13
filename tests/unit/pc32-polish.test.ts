@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_LABEL, asksForExamples, dequote, readingCatalog, readingLead, shapeStructuredAnswer } from "@/lib/coach/answer";
-import type { LoopLine } from "@/lib/stages/stance-turn";
+import type { LoopLine } from "@/lib/chat/turn-recorder";
 
 vi.mock("@/components/stages/stage1/welcome-back", async (orig) => ({
   ...(await orig<typeof import("@/components/stages/stage1/welcome-back")>()),

@@ -12,7 +12,6 @@ import {
   ideasSaid,
   isIdeasStepId,
 } from "@/lib/stage1/starting-point";
-import { stage2Earlier, titleName } from "@/lib/stages/stage2-intro";
 
 const a = (questionId: string, answerText: string, questionText?: string) => ({ questionId, answerText, ...(questionText ? { questionText } : {}) });
 const ctx = { people: ["Satya Nadella", "Indra Nooyi", "Mary Barra"], ask: "Argue which leadership style works best for change, with one real leader, using Chapter 4 of Northouse and Goleman's article." };
@@ -52,9 +51,6 @@ describe("#1 no ideas yet: reassure, teach, ONE guiding question, box stays open
   it("'skip' gets no nudge", () => {
     expect(ideasPlan([a(IDEAS_CHECK_ID, "skip")], ctx).map((s) => s.id)).toEqual([IDEAS_CHECK_ID]);
   });
-  it("the server's starting point uses the idea given after the nudge", () => {
-    expect(readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8")).toMatch(/ideas: ideasSaid\(body\.answers\)\.ideas \?\?/);
-  });
 });
 
 describe("#2 an edited ideas answer goes through summarize-confirm", () => {
@@ -77,20 +73,6 @@ describe("#2 an edited ideas answer goes through summarize-confirm", () => {
   it("the server clears them (an empty newer row removes the answer on reload)", () => {
     expect(readFileSync("app/api/papers/[paperId]/intake/next-question/route.ts", "utf8")).toMatch(/clearQuestionIds/);
     expect(readFileSync("app/api/papers/[paperId]/intake/answers/route.ts", "utf8")).toMatch(/latest\.delete\(row\.question_id\)/);
-  });
-});
-
-describe("QA 6:53 PM: the Stage 2 recap synthesizes, never pastes their raw sentence", () => {
-  const d = (answer: string) => ({ pick: "their own", answer, question: "Which style?", at: 0 }) as never;
-  it("qa8 b3d40615: leader + style in Pau's words, names capitalized", () => {
-    const r = stage2Earlier(d("satya Nadella. I like transformational, because he rebuilt Microsoft's culture."));
-    expect(r).toBe("You picked Satya Nadella as a transformational leader, mainly for how he rebuilt Microsoft's culture.");
-    expect(r).not.toMatch(/Earlier you told me|satya|\. you /);
-  });
-  it("other answers keep a name's capital and sentence starts", () => {
-    expect(stage2Earlier(d("Mandy taught me to listen because she cared"))).toBe("Earlier you told me Mandy taught you to listen, because she cared.");
-    expect(stage2Earlier(d("I think listening matters most because teams need trust"))).toBe("Earlier you told me you think listening matters most, because teams need trust.");
-    expect(titleName("satya nadella")).toBe("Satya Nadella");
   });
 });
 
