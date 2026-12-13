@@ -6,7 +6,7 @@ import type { DemoPaper } from "@/lib/demo/store";
 import { defaultStageRows as initialStageProgress } from "@/lib/demo/store";
 import { createClient } from "@/lib/supabase/server";
 
-import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
+import { FLOW_CHECKS_ANALYSIS_KEY, FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
 import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
@@ -180,28 +180,28 @@ export async function loadAccountPaper(userId: string, paperId: string): Promise
   storyAnswer: string | null;
 } | null> {
   const supabase = await createClient();
-  const { data: paper } = await supabase
-    .from("papers")
-    .select(
-      "id, title, course, due_date, assignment_prompt, required_length, citation_style, is_free_paper, funded_by, audio_unlocked, current_stage",
-    )
-    .eq("id", paperId)
-    .eq("user_id", userId)
-    .maybeSingle();
+  const [{ data: paper }, { data: stages }, { data: assignment }] = await Promise.all([
+    supabase
+      .from("papers")
+      .select(
+        "id, title, course, due_date, assignment_prompt, required_length, citation_style, is_free_paper, funded_by, audio_unlocked, current_stage, resume",
+      )
+      .eq("id", paperId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("stage_progress")
+      .select("stage, status, data")
+      .eq("paper_id", paperId)
+      .eq("user_id", userId),
+    supabase
+      .from("assignments")
+      .select("requirements, raw_text, confirmed_at, story_angle")
+      .eq("paper_id", paperId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
   if (!paper) return null;
-
-  const { data: stages } = await supabase
-    .from("stage_progress")
-    .select("stage, status, data")
-    .eq("paper_id", paperId)
-    .eq("user_id", userId);
-
-  const { data: assignment } = await supabase
-    .from("assignments")
-    .select("requirements, raw_text, confirmed_at, story_angle")
-    .eq("paper_id", paperId)
-    .eq("user_id", userId)
-    .maybeSingle();
 
   const parsed = assignment
     ? assignmentRequirementsSchema.safeParse(assignment.requirements)
@@ -233,6 +233,7 @@ export async function loadAccountPaper(userId: string, paperId: string): Promise
       funded_by: paper.funded_by,
       audio_unlocked: paper.audio_unlocked,
       current_stage: paper.current_stage,
+      resume: (paper.resume as DemoPaper["resume"]) ?? null,
       stage_progress: progress,
     },
     requirements: parsed?.success ? parsed.data : null,
@@ -240,6 +241,8 @@ export async function loadAccountPaper(userId: string, paperId: string): Promise
     storyAnswer: assignment ? storyAngleFromAssignment(assignment.story_angle) || null : null,
   };
 }
+
+export type AccountPaperLoad = NonNullable<Awaited<ReturnType<typeof loadAccountPaper>>>;
 
 export type PortalSection = {
   key: string;
@@ -266,6 +269,7 @@ export type PaperPortal = {
   thesis: string;
   pauGradeSeed: PauGradeSeed | null;
   flowProgressRaw: string | null;
+  hasStoredFlowAnalysis?: boolean;
 };
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
@@ -304,12 +308,19 @@ export function portalSections(value: unknown): { sections: PortalSection[]; pro
 }
 
 /** The paper, its locked sections, and the sentences the student saved. No model text. */
-export async function loadPaperPortal(userId: string, paperId: string): Promise<PaperPortal | null> {
-  const loaded = await loadAccountPaper(userId, paperId);
+export async function loadPaperPortal(
+  userId: string,
+  paperId: string,
+  preloaded?: AccountPaperLoad | null,
+): Promise<PaperPortal | null> {
+  const loaded = preloaded ?? (await loadAccountPaper(userId, paperId));
   if (!loaded) return null;
   const supabase = await createClient();
+  const hasPreloadedResume = loaded.paper.resume !== undefined;
   const [{ data: paperRow }, { data: saves }] = await Promise.all([
-    supabase.from("papers").select("resume").eq("id", paperId).eq("user_id", userId).maybeSingle(),
+    hasPreloadedResume
+      ? Promise.resolve({ data: { resume: loaded.paper.resume } })
+      : supabase.from("papers").select("resume").eq("id", paperId).eq("user_id", userId).maybeSingle(),
     supabase
       .from("paper_autosaves")
       .select("field_key, draft_text")
@@ -319,11 +330,16 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
   let session: unknown = null;
   let flowProgressRaw: string | null = null;
   let sharedDocRaw: string | null = null;
+  let hasStoredFlowAnalysis = false;
   for (const row of saves ?? []) {
     const key = String(row.field_key ?? "");
     if (key === FLOW_CHECKS_PROGRESS_KEY) {
       const raw = String(row.draft_text ?? "").trim();
       flowProgressRaw = raw || null;
+      continue;
+    }
+    if (key === FLOW_CHECKS_ANALYSIS_KEY) {
+      if (String(row.draft_text ?? "").trim()) hasStoredFlowAnalysis = true;
       continue;
     }
     if (key === SHARED_DOCUMENT_FIELD_KEY) {
@@ -385,5 +401,6 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
     thesis,
     pauGradeSeed,
     flowProgressRaw,
+    hasStoredFlowAnalysis,
   };
 }
