@@ -140,18 +140,66 @@ async function mirrorDocumentToLegacy(
     userId: string;
     document: SharedPaperDocument;
     touchedSectionIds: string[];
+    notesTouchedSectionIds?: Set<string>;
     titleChanged: boolean;
     loopSessionRaw: string | null;
     now: string;
   },
 ): Promise<void> {
-  const { paperId, userId, document, touchedSectionIds, titleChanged, loopSessionRaw, now } = input;
+  const {
+    paperId,
+    userId,
+    document,
+    touchedSectionIds,
+    notesTouchedSectionIds,
+    titleChanged,
+    loopSessionRaw,
+    now,
+  } = input;
   const byId = new Map(document.sections.map((sec) => [sec.id, sec]));
 
   const autosaveWrites: PromiseLike<unknown>[] = [];
   for (const secId of touchedSectionIds) {
     const sec = byId.get(secId);
-    if (!sec) continue;
+    if (!sec) {
+      const emptyStore: SectionSentenceStore = { v: 1, sentences: [] };
+      autosaveWrites.push(
+        supabase.from("paper_autosaves").upsert(
+          {
+            paper_id: paperId,
+            user_id: userId,
+            field_key: `draft:${secId}`,
+            draft_text: "",
+            submitted: true,
+            updated_at: now,
+          },
+          { onConflict: "paper_id,field_key" },
+        ),
+      );
+      autosaveWrites.push(
+        supabase.from("paper_autosaves").upsert(
+          {
+            paper_id: paperId,
+            user_id: userId,
+            field_key: sectionSentencesKey(secId),
+            draft_text: encodeSectionSentenceStore(emptyStore),
+            submitted: true,
+            updated_at: now,
+          },
+          { onConflict: "paper_id,field_key" },
+        ),
+      );
+      autosaveWrites.push(
+        syncSectionDraftSentences(supabase, {
+          paperId,
+          userId,
+          sectionKey: secId,
+          store: emptyStore,
+          now,
+        }),
+      );
+      continue;
+    }
     const store: SectionSentenceStore = {
       v: 1,
       sentences: sec.sentences.map((s, pos) => ({
@@ -208,7 +256,7 @@ async function mirrorDocumentToLegacy(
     );
   }
 
-  if (loopSessionRaw && document.sections.length > 0) {
+  if (loopSessionRaw && (document.sections.length > 0 || touchedSectionIds.length > 0)) {
     try {
       const parsed = JSON.parse(loopSessionRaw) as { sections?: Record<string, unknown>[] };
       if (parsed && typeof parsed === "object" && Array.isArray(parsed.sections)) {
@@ -220,13 +268,14 @@ async function mirrorDocumentToLegacy(
         const nextSections = document.sections.map((sec) => {
           const prev = existingByKey.get(sec.id);
           const noteTexts = sec.notes.map((n) => n.text);
+          const notesExplicitlySet = Boolean(notesTouchedSectionIds?.has(sec.id));
           if (prev) {
             return {
               ...prev,
               title: sec.title,
               skeletonTitle: sec.title,
-              ideas: noteTexts.length ? noteTexts : prev.ideas,
-              lockedNotes: noteTexts.length ? noteTexts : prev.lockedNotes,
+              ideas: notesExplicitlySet || noteTexts.length ? noteTexts : prev.ideas,
+              lockedNotes: notesExplicitlySet || noteTexts.length ? noteTexts : prev.lockedNotes,
             };
           }
           return {
@@ -360,11 +409,18 @@ export async function patchSharedDocument(
       );
 
       if (mirrorToLegacy) {
+        const notesTouchedSectionIds = new Set<string>();
+        for (const op of ops) {
+          if (op.type === "set_section_notes") {
+            notesTouchedSectionIds.add(op.sectionId);
+          }
+        }
         await mirrorDocumentToLegacy(supabase, {
           paperId,
           userId,
           document: applied.document,
           touchedSectionIds: applied.touchedSectionIds,
+          notesTouchedSectionIds,
           titleChanged: applied.titleChanged,
           loopSessionRaw: state.loopSessionRaw,
           now: nextNow,

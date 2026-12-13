@@ -24,6 +24,7 @@ import {
   containsSuppliedBridgeWord,
   explainFlag,
   FLAG_ASK_SYSTEM,
+  FLAG_EXPLAIN_ORDER_INSTRUCTION,
   FLAG_NEUTRAL_FALLBACK,
   FLAG_REGEN_MAX_MS,
   FLAG_REGEN_MIN_MS,
@@ -31,6 +32,7 @@ import {
   hasBadFlagRecallReply,
   hasFlagNarrationOrThirdPerson,
   isFlagCoachingAsk,
+  isFlagExplainAsk,
   isFlagWordOrStarterAsk,
   selectBridgeFamilies,
   type FlagExplainInput,
@@ -129,7 +131,50 @@ const bodySchema = z.object({
       exampleSentence: z.string().max(800).nullable().optional(),
     })
     .optional(),
+  clientTiming: z.unknown().optional(),
 });
+
+const clientTimingSchema = z.object({
+  clickToFetchMs: z.number().finite().optional(),
+  ttfbMs: z.number().finite().optional(),
+  bodyMs: z.number().finite().optional(),
+  renderMs: z.number().finite().optional(),
+  totalMs: z.number().finite().optional(),
+});
+
+function clampClientTimingMs(val: number): number {
+  return Math.max(0, Math.min(120_000, Math.round(val)));
+}
+
+function parseClientTiming(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const parsed = clientTimingSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, val] of Object.entries(parsed.data)) {
+    if (typeof val === "number" && Number.isFinite(val)) {
+      out[key] = clampClientTimingMs(val);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function formatServerTimingHeader(parts: {
+  authMs: number;
+  loadMs: number;
+  modelMs: number;
+  persistMs: number;
+  totalMs: number;
+}): string {
+  const safe = (v: number) => Math.max(0, Math.round(Number.isFinite(v) ? v : 0));
+  return [
+    `auth;dur=${safe(parts.authMs)}`,
+    `load;dur=${safe(parts.loadMs)}`,
+    `model;dur=${safe(parts.modelMs)}`,
+    `persist;dur=${safe(parts.persistMs)}`,
+    `total;dur=${safe(parts.totalMs)}`,
+  ].join(", ");
+}
 
 type Ctx = { params: Promise<{ paperId: string }> };
 
@@ -143,6 +188,8 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const started = Date.now();
+  const clientPrev = parseClientTiming(body.clientTiming);
+  let serverTimingHeader: string | null = null;
   let authMs = 0;
   let loadMs = 0;
   // QA 6:35 #3: research turns aim for ~20s; optional passes (rescue, background model) only run inside it.
@@ -279,7 +326,11 @@ export async function POST(request: Request, ctx: Ctx) {
         const paras = writeRequestReply(body.section ?? "", body.message);
         const flagId = body.flagContext?.id?.trim() || null;
         const persistMs = body.flagContext ? await persistTypedTurns(paras, flagId, true) : 0;
-        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: Date.now() - started, ok: true, writeRequest: true });
+        const totalMs = Date.now() - started;
+        if (body.flagContext) {
+          serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
+        }
+        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: totalMs, ...(clientPrev ? { clientPrev } : {}), ok: true, writeRequest: true });
         const spokenText = spokenFrom(paras);
         return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
       }
@@ -349,6 +400,7 @@ export async function POST(request: Request, ctx: Ctx) {
       const flagId = fc.id?.trim() || null;
       const wordAsk = isFlagWordOrStarterAsk(body.message);
       const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
+      const explainAsk = !wordAsk && !recallType && isFlagExplainAsk(body.message);
       const recallCtx = buildFlagRecallContext(memoryTurns, body.message, flagId);
       const turnFocus = wordAsk
         ? "word_level_bridge_coaching"
@@ -356,7 +408,12 @@ export async function POST(request: Request, ctx: Ctx) {
           ? "recall_previous_turn"
           : recallType === "reason_care"
             ? "recall_student_statement"
-            : null;
+            : explainAsk
+              ? "explain_flag_reason"
+              : null;
+      const flagSystem = explainAsk
+        ? `${FLAG_ASK_SYSTEM}\n\n${FLAG_EXPLAIN_ORDER_INSTRUCTION}`
+        : FLAG_ASK_SYSTEM;
       const flagMeta = {
         ...(fc.id ? { id: fc.id } : {}),
         type: fc.type,
@@ -404,7 +461,7 @@ export async function POST(request: Request, ctx: Ctx) {
       const modelStarted = Date.now();
       const res = await grokChatJson({
         model: MODEL_FAST,
-        system: FLAG_ASK_SYSTEM,
+        system: flagSystem,
         user: flagUser,
         reasoningEffort: "none",
         jsonSchema: flagJsonSchema,
@@ -479,7 +536,7 @@ export async function POST(request: Request, ctx: Ctx) {
           });
           const regenRes = await grokChatJson({
             model: MODEL_FAST,
-            system: `${FLAG_ASK_SYSTEM}\n\n${regenSuffix}`,
+            system: `${flagSystem}\n\n${regenSuffix}`,
             user: flagUser,
             reasoningEffort: "none",
             jsonSchema: flagJsonSchema,
@@ -532,6 +589,14 @@ export async function POST(request: Request, ctx: Ctx) {
       }
       const persistedParas = paras.length ? paras : fallbackReply ? [fallbackReply] : [];
       const persistMs = await persistTypedTurns(persistedParas, flagId, true);
+      const totalMs = Date.now() - started;
+      serverTimingHeader = formatServerTimingHeader({
+        authMs,
+        loadMs,
+        modelMs: modelMs + regenMs,
+        persistMs,
+        totalMs,
+      });
       console.info("[coach-answer]", {
         mode: "answer",
         asked: body.mode,
@@ -546,8 +611,9 @@ export async function POST(request: Request, ctx: Ctx) {
         regenUsed,
         regenMs,
         persistMs,
-        ms: Date.now() - started,
+        ms: totalMs,
         promptChars: flagUser.length,
+        ...(clientPrev ? { clientPrev } : {}),
         ok: persistedParas.length > 0,
         gated,
         fallback,
@@ -999,7 +1065,14 @@ export async function POST(request: Request, ctx: Ctx) {
     return { paras, sources, mode, effort, gated: gate.blocked, spoken, ...(paperSearches !== null ? { searches, paperSearches, cited: sources.map((s) => sourceHost(s.url)) } : {}) };
   };
 
-  if (!streaming) return NextResponse.json(await compute(() => undefined));
+  if (!streaming && !body.flagContext) return NextResponse.json(await compute(() => undefined));
+  if (!streaming) {
+    const payload = await compute(() => undefined);
+    return NextResponse.json(
+      payload,
+      serverTimingHeader ? { headers: { "Server-Timing": serverTimingHeader } } : undefined,
+    );
+  }
   // NDJSON: {"type":"status","text":"Searching for …"} lines while she works, then {"type":"done", ...answer}.
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

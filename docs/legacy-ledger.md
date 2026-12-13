@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized space/hyphen/underscore flag labels, and pair-varied bridge coaching. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized flag labels, pair-varied bridge coaching, explain-first flag ordering, clientPrev timing logs, and Server-Timing header. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -64,10 +64,10 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet with composer clearance. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet, forwarding live/provisional paper title into the v3 Floating Skeleton workspace. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Skeleton dock mounting v3 3-state Floating Skeleton control, desktop 55% split panel, and phone full-screen < Chat sheet via surface="workspace" (legacy SkeletonOverlay retained only for default locked-test export until Phase 4). |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Skeleton dock wiring full-document v3 editing (title, section rename/add/delete/reorder, notes, sentences), clean unseen-update watermark, and layout-resolved viewport variant detection (legacy SkeletonOverlay retained only for default locked-test export until Phase 4). |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor committing exact-character sentence ops including empty-to-delete, capturing priorSentences for undo, and showing Saved only after 2xx ok:true acknowledgement. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, rendering persisted server paras or fallbackReply, marking offline fallbacks as not saved, and keeping zero sentence saves from Ask. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
@@ -260,7 +260,7 @@ Rules:
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
 | `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified memory retrieval and forwarding preloaded flag-turn rows (paperRow, conversationRow). |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
-| `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store forwarding per-op opIds and skipping all writes when a retry resolves as duplicate:true. |
+| `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store mirroring deleted sections, zero-section loop_session updates, and cleared notes cleanly into legacy autosave rows alongside idempotent opIds. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |
 | `lib/server/pau-grade/deliverable-store.ts` | A | PENDING |  |
 | `lib/server/pau-grade/generate-deliverable.ts` | A | PENDING |  |

@@ -68,6 +68,19 @@ export function isFlagWordOrStarterAsk(message: string): boolean {
   return FLAG_WORD_OR_STARTER_ASK.test(clean) && !FLAG_WHOLE_PROSE_WRITE.test(clean);
 }
 
+export const FLAG_EXPLAIN_ORDER_INSTRUCTION =
+  "Explain-first order: your first sentence must say in plain first-person words what the flag's reason says about THIS flagged_sentence (using flag.reason and flagged_sentence), then at most one sentence on what to look at, then one brief question. Do not open with source searching, hunting for articles, or citation steps.";
+
+const FLAG_EXPLAIN_ASK_RE =
+  /\b(?:what\s+does\s+(?:this|that)\s+flag\s+mean|why\s+(?:was|is)\s+(?:this|that|it)\s+flagged|why\s+did\s+(?:you|this)\s+flag|what\s+is\s+(?:this|that)(?:\s+flag)?\s+about|explain(?:\s+(?:this|that|the)(?:\s+flag)?)?)\b/i;
+
+export function isFlagExplainAsk(message: string): boolean {
+  const clean = message.replace(/\s+/g, " ").trim();
+  if (!clean) return false;
+  if (isFlagWordOrStarterAsk(clean) || classifyFlagRecallAsk(clean) !== null) return false;
+  return FLAG_EXPLAIN_ASK_RE.test(clean);
+}
+
 export function isFlagCoachingAsk(message: string): boolean {
   const clean = message.replace(/\s+/g, " ").trim();
   if (isFlagWordOrStarterAsk(clean)) return true;
@@ -355,6 +368,13 @@ export function explainFlag(flag: FlagExplainInput, question?: string): string {
     }
     return humanizeFlagLabels(
       `I hear why this matters to you, and I noted it here (nothing from this box is saved as a sentence). For this flagged spot: ${reason}.${extra} How do you want to reflect that perspective in your own wording?${skipCue}`,
+    );
+  }
+
+  if (question && isFlagExplainAsk(question)) {
+    const lineRef = currLine ? ` Look at "${clipShort(currLine, 160)}" in your draft.` : "";
+    return humanizeFlagLabels(
+      `${reason}.${lineRef}${extra}${skipCue} Which part of this sentence do you want to adjust in your own words?`,
     );
   }
 

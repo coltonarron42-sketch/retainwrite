@@ -1,19 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SharedPaperDocument } from "@/lib/papers/shared-document";
+import {
+  buildSentenceUndoOps,
+  type SharedDocumentSection,
+  type SharedPaperDocument,
+} from "@/lib/papers/shared-document";
 import { applySharedDocumentOps, flushSharedDocument } from "@/lib/papers/use-shared-document";
 import {
   EMPTY_SKELETON_HINT,
   type SkeletonSyncStatus,
   type SkeletonWorkspaceSection,
 } from "@/lib/skeleton/floating-state";
+import {
+  buildDeleteSectionUndoOps,
+  buildReorderIds,
+  editNoteInSection,
+  moveSectionByDelta,
+} from "@/lib/skeleton/section-actions";
+import { SkeletonTitleEditor } from "@/components/skeleton/skeleton-title-editor";
+import { SkeletonSectionEditor } from "@/components/skeleton/skeleton-section-editor";
 
 type Props = {
   mode: "desktop" | "phone";
   paperId: string;
   paperTitle?: string | null;
+  sharedDoc?: SharedPaperDocument | null;
   sections: readonly SkeletonWorkspaceSection[];
   syncStatus: SkeletonSyncStatus;
   demoMode?: boolean;
@@ -23,9 +36,26 @@ type Props = {
   returnFocus?: () => HTMLElement | null;
 };
 
-type EditingTarget =
-  | { type: "sentence"; sectionId: string; sentencePos: number; draft: string }
-  | { type: "add"; sectionId: string; draft: string };
+type UndoBanner =
+  | {
+      type: "section";
+      label: string;
+      deletedSection: SharedDocumentSection;
+      priorPos: number;
+    }
+  | {
+      type: "sentence";
+      label: string;
+      sectionId: string;
+      priorSentences: string[];
+    };
+
+function makeNewSectionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `sec_${crypto.randomUUID().slice(0, 10)}`;
+  }
+  return `sec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
 
 function lockBackgroundSiblings(dialog: HTMLElement | null): () => void {
   if (!dialog || typeof document === "undefined") return () => {};
@@ -90,10 +120,18 @@ function DocumentMark() {
   );
 }
 
+function positionOfSection(list: readonly { id: string }[], sectionId: string): number {
+  for (let pos = 0; pos < list.length; pos += 1) {
+    if (list[pos]!.id === sectionId) return pos;
+  }
+  return -1;
+}
+
 export function SkeletonWorkspacePanel({
   mode,
   paperId,
   paperTitle = null,
+  sharedDoc = null,
   sections,
   syncStatus,
   demoMode = false,
@@ -107,7 +145,10 @@ export function SkeletonWorkspacePanel({
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const returnFocusRef = useRef(returnFocus);
-  const [editing, setEditing] = useState<EditingTarget | null>(null);
+  const draggingSectionIdRef = useRef<string | null>(null);
+  const [dragOverSectionId, setDragOverSectionId] = useState<string | null>(null);
+  const [autoEditHeadingId, setAutoEditHeadingId] = useState<string | null>(null);
+  const [undoBanner, setUndoBanner] = useState<UndoBanner | null>(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -143,8 +184,148 @@ export function SkeletonWorkspacePanel({
     el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }, [initialSectionId, sections.length]);
 
-  function handleSentenceChange(sectionId: string, sentencePos: number, nextValue: string) {
-    setEditing({ type: "sentence", sectionId, sentencePos, draft: nextValue });
+  useEffect(() => {
+    if (!undoBanner) return;
+    const timer = globalThis.setTimeout(() => setUndoBanner(null), 10_000);
+    return () => globalThis.clearTimeout(timer);
+  }, [undoBanner]);
+
+  const clearAutoEditHeading = useCallback(() => {
+    setAutoEditHeadingId(null);
+  }, []);
+
+  function handleRenameSection(sectionId: string, nextTitle: string) {
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [{ type: "rename_section", sectionId, title: nextTitle }],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+  }
+
+  function handleMoveSection(sectionId: string, delta: -1 | 1) {
+    const nextIds = moveSectionByDelta(sections, sectionId, delta);
+    if (!nextIds) return;
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [{ type: "reorder_sections", sectionIds: nextIds }],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+  }
+
+  function handleAddSection(insertAt?: number) {
+    const newId = makeNewSectionId();
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [
+        {
+          type: "add_section",
+          id: newId,
+          title: "New section",
+          role: "custom",
+          ...(insertAt !== undefined ? { insertAt } : {}),
+        },
+      ],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+    setAutoEditHeadingId(newId);
+  }
+
+  function handleAddSectionBelow(sectionId: string) {
+    const pos = positionOfSection(sections, sectionId);
+    handleAddSection(pos >= 0 ? pos + 1 : undefined);
+  }
+
+  function handleDeleteSection(sectionId: string) {
+    const priorPos = positionOfSection(sections, sectionId);
+    if (priorPos < 0) return;
+    const viewSec = sections[priorPos]!;
+    let rawSec: SharedDocumentSection | null = null;
+    if (sharedDoc) {
+      for (const candidate of sharedDoc.sections) {
+        if (candidate.id === sectionId) {
+          rawSec = candidate;
+          break;
+        }
+      }
+    }
+    const now = new Date().toISOString();
+    const snapshot: SharedDocumentSection = rawSec
+      ? {
+          ...rawSec,
+          sentences: rawSec.sentences.map((s) => ({ ...s, sourceIdeaIds: [...s.sourceIdeaIds] })),
+          notes: rawSec.notes.map((n) => ({ ...n })),
+        }
+      : {
+          id: viewSec.id,
+          title: viewSec.title,
+          role: viewSec.role,
+          order: priorPos,
+          status: viewSec.status,
+          prose: viewSec.prose,
+          sentences: viewSec.sentences.map((s, slot) => ({
+            id: s.id,
+            text: s.text,
+            order: slot,
+            sourceIdeaIds: [],
+            updatedAt: now,
+            updatedBy: "student",
+          })),
+          notes: viewSec.notes.map((n) => ({
+            id: n.id,
+            text: n.text,
+            addressed: false,
+            updatedAt: now,
+            updatedBy: "student",
+          })),
+          sectionVersion: 1,
+          lastStudentEditAt: now,
+          updatedAt: now,
+          updatedBy: "student",
+        };
+
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [{ type: "delete_section", sectionId }],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+    setUndoBanner({
+      type: "section",
+      label: `Removed "${snapshot.title}"`,
+      deletedSection: snapshot,
+      priorPos,
+    });
+  }
+
+  function handleEditNote(sectionId: string, noteId: string, nextText: string) {
+    let rawNotes: readonly { id: string; text: string; addressed?: boolean }[] = [];
+    if (sharedDoc) {
+      for (const sec of sharedDoc.sections) {
+        if (sec.id === sectionId) {
+          rawNotes = sec.notes;
+          break;
+        }
+      }
+    }
+    if (rawNotes.length === 0) {
+      const pos = positionOfSection(sections, sectionId);
+      if (pos >= 0) {
+        rawNotes = sections[pos]!.notes.map((n) => ({ id: n.id, text: n.text, addressed: false }));
+      }
+    }
+    const nextNotes = editNoteInSection(rawNotes, noteId, nextText);
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [{ type: "set_section_notes", sectionId, notes: nextNotes }],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+  }
+
+  function handleReplaceSentence(sectionId: string, sentencePos: number, nextValue: string) {
     if (nextValue.trim().length > 0) {
       const nextDoc = applySharedDocumentOps(
         paperId,
@@ -155,7 +336,14 @@ export function SkeletonWorkspacePanel({
     }
   }
 
-  function finishSentenceEdit(sectionId: string, sentencePos: number, currentValue: string) {
+  function handleFinishSentenceEdit(
+    sectionId: string,
+    sectionTitle: string,
+    sentencePos: number,
+    priorSentences: string[],
+    priorText: string,
+    currentValue: string,
+  ) {
     if (currentValue.trim().length === 0) {
       const nextDoc = applySharedDocumentOps(
         paperId,
@@ -163,13 +351,28 @@ export function SkeletonWorkspacePanel({
         { actor: "student", demoMode, immediate: true },
       );
       onStudentEdit?.(nextDoc);
-    } else {
-      void flushSharedDocument(paperId);
+      setUndoBanner({
+        type: "sentence",
+        label: `Updated ${sectionTitle}`,
+        sectionId,
+        priorSentences,
+      });
+      return;
     }
-    setEditing(null);
+    void flushSharedDocument(paperId);
+    const normPrior = priorText.replace(/\s+/g, " ").trim();
+    const normNext = currentValue.replace(/\s+/g, " ").trim();
+    if (normNext !== normPrior) {
+      setUndoBanner({
+        type: "sentence",
+        label: `Updated ${sectionTitle}`,
+        sectionId,
+        priorSentences,
+      });
+    }
   }
 
-  function finishAddSentence(sectionId: string, insertAt: number, currentValue: string) {
+  function handleAddSentence(sectionId: string, insertAt: number, currentValue: string) {
     if (currentValue.trim().length > 0) {
       const nextDoc = applySharedDocumentOps(
         paperId,
@@ -178,22 +381,69 @@ export function SkeletonWorkspacePanel({
       );
       onStudentEdit?.(nextDoc);
     }
-    setEditing(null);
   }
 
-  function handleEditorKeyDown(
-    ev: ReactKeyboardEvent<HTMLTextAreaElement>,
-    onCommit: () => void,
-  ) {
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      onCommit();
+  function handleDragStartSection(sectionId: string) {
+    draggingSectionIdRef.current = sectionId;
+  }
+
+  function handleDragOverSection(sectionId: string) {
+    if (draggingSectionIdRef.current && draggingSectionIdRef.current !== sectionId) {
+      setDragOverSectionId(sectionId);
+    }
+  }
+
+  function handleDropSection(targetSectionId: string) {
+    const fromId = draggingSectionIdRef.current;
+    draggingSectionIdRef.current = null;
+    setDragOverSectionId(null);
+    if (!fromId || fromId === targetSectionId) return;
+    const fromPos = positionOfSection(sections, fromId);
+    const toPos = positionOfSection(sections, targetSectionId);
+    if (fromPos < 0 || toPos < 0 || fromPos === toPos) return;
+    const nextIds = buildReorderIds(sections, fromPos, toPos);
+    const nextDoc = applySharedDocumentOps(
+      paperId,
+      [{ type: "reorder_sections", sectionIds: nextIds }],
+      { actor: "student", demoMode, immediate: true },
+    );
+    onStudentEdit?.(nextDoc);
+  }
+
+  function handleDragEndSection() {
+    draggingSectionIdRef.current = null;
+    setDragOverSectionId(null);
+  }
+
+  function handleUndo() {
+    if (!undoBanner) return;
+    if (undoBanner.type === "section") {
+      const ops = buildDeleteSectionUndoOps(undoBanner.deletedSection, undoBanner.priorPos);
+      const nextDoc = applySharedDocumentOps(paperId, ops, {
+        actor: "student",
+        demoMode,
+        immediate: true,
+      });
+      onStudentEdit?.(nextDoc);
+      setUndoBanner(null);
       return;
     }
-    if (ev.key === "Enter" && !ev.shiftKey) {
-      ev.preventDefault();
-      onCommit();
+    const pos = positionOfSection(sections, undoBanner.sectionId);
+    const currentSentences = pos >= 0 ? sections[pos]!.sentences.map((s) => s.text) : [];
+    const ops = buildSentenceUndoOps({
+      sectionId: undoBanner.sectionId,
+      priorSentences: undoBanner.priorSentences,
+      currentSentences,
+    });
+    if (ops.length > 0) {
+      const nextDoc = applySharedDocumentOps(paperId, ops, {
+        actor: "student",
+        demoMode,
+        immediate: true,
+      });
+      onStudentEdit?.(nextDoc);
     }
+    setUndoBanner(null);
   }
 
   const statusToneClass =
@@ -202,6 +452,8 @@ export function SkeletonWorkspacePanel({
       : syncStatus.tone === "working"
         ? "text-ds-muted"
         : "text-[#4D6452]";
+
+  const showTitleEditor = sections.length > 0 || Boolean(paperTitle?.trim());
 
   const content = (
     <>
@@ -274,10 +526,13 @@ export function SkeletonWorkspacePanel({
         style={{ paddingBottom: "max(32px, env(safe-area-inset-bottom))" }}
       >
         <div className="mx-auto w-full max-w-[680px] rounded-[12px] border border-ds-border bg-white px-5 py-6 shadow-ds-card lg:px-8 lg:py-8">
-          {paperTitle?.trim() ? (
-            <h3 className="mb-6 text-center font-display text-[20px] font-semibold leading-[1.3] text-ds-ink">
-              {paperTitle.trim()}
-            </h3>
+          {showTitleEditor ? (
+            <SkeletonTitleEditor
+              paperId={paperId}
+              title={paperTitle}
+              demoMode={demoMode}
+              onStudentEdit={onStudentEdit}
+            />
           ) : null}
 
           {sections.length === 0 ? (
@@ -288,124 +543,75 @@ export function SkeletonWorkspacePanel({
               {EMPTY_SKELETON_HINT}
             </p>
           ) : (
-            <div className="space-y-7">
-              {sections.map((sec) => {
-                const isAddingHere = editing?.type === "add" && editing.sectionId === sec.id;
-                return (
-                  <section key={sec.id} data-skeleton-section={sec.id} className="space-y-3">
-                    <h4 className="font-display text-[17px] font-semibold leading-[1.35] text-ds-ink">
-                      {sec.title}
-                    </h4>
-
-                    {sec.notes.length > 0 ? (
-                      <div className="space-y-2">
-                        {sec.notes.map((note) => (
-                          <div
-                            key={note.id}
-                            data-skeleton-note-card={note.tone}
-                            className={
-                              note.tone === "direction"
-                                ? "rounded-[8px] border-l-[3px] border-[#2E6B3E] bg-[#F2F7F3] px-3.5 py-2.5"
-                                : "rounded-[8px] border border-dashed border-[#B7C2B7] bg-[#FAFBF9] px-3.5 py-2.5"
-                            }
-                          >
-                            <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.12em] text-ds-muted">
-                              {note.tone === "direction" ? "DIRECTION" : "YOUR IDEA"}
-                            </p>
-                            <p className="mt-1 font-sans text-[14px] leading-[1.5] text-ds-ink">
-                              {note.text}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {sec.sentences.length > 0 ? (
-                      <div className="space-y-1.5 font-display text-[16px] leading-[1.7] text-ds-ink">
-                        {sec.sentences.map((sent, pos) => {
-                          const isEditingSent =
-                            editing?.type === "sentence" &&
-                            editing.sectionId === sec.id &&
-                            editing.sentencePos === pos;
-                          if (isEditingSent) {
-                            return (
-                              <textarea
-                                key={sent.id}
-                                autoFocus
-                                rows={2}
-                                aria-label={`Edit sentence ${pos + 1} in ${sec.title}`}
-                                data-skeleton-inline-input
-                                value={editing.draft}
-                                onChange={(ev) => handleSentenceChange(sec.id, pos, ev.target.value)}
-                                onBlur={() => finishSentenceEdit(sec.id, pos, editing.draft)}
-                                onKeyDown={(ev) =>
-                                  handleEditorKeyDown(ev, () =>
-                                    finishSentenceEdit(sec.id, pos, editing.draft),
-                                  )
-                                }
-                                className="w-full resize-y rounded-[8px] border border-[#2E6B3E] bg-[#FAFCFA] px-2.5 py-1.5 font-display text-[16px] leading-[1.65] text-ds-ink outline-none"
-                              />
-                            );
-                          }
-                          return (
-                            <button
-                              key={sent.id}
-                              type="button"
-                              data-skeleton-sentence={pos}
-                              data-skeleton-sentence-id={sent.id}
-                              onClick={() =>
-                                setEditing({
-                                  type: "sentence",
-                                  sectionId: sec.id,
-                                  sentencePos: pos,
-                                  draft: sent.text,
-                                })
-                              }
-                              className="ds-focus block w-full rounded-[6px] px-1.5 py-1 text-left transition-colors hover:bg-[#F4F7F4]"
-                            >
-                              {sent.text}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-
-                    {isAddingHere ? (
-                      <textarea
-                        autoFocus
-                        rows={2}
-                        aria-label={`Add a sentence to ${sec.title}`}
-                        placeholder="Write your sentence here…"
-                        data-skeleton-inline-add-input
-                        value={editing.draft}
-                        onChange={(ev) =>
-                          setEditing({ type: "add", sectionId: sec.id, draft: ev.target.value })
-                        }
-                        onBlur={() => finishAddSentence(sec.id, sec.sentences.length, editing.draft)}
-                        onKeyDown={(ev) =>
-                          handleEditorKeyDown(ev, () =>
-                            finishAddSentence(sec.id, sec.sentences.length, editing.draft),
-                          )
-                        }
-                        className="w-full resize-y rounded-[8px] border border-[#2E6B3E] bg-[#FAFCFA] px-2.5 py-1.5 font-display text-[16px] leading-[1.65] text-ds-ink outline-none"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        data-skeleton-add-sentence={sec.id}
-                        onClick={() => setEditing({ type: "add", sectionId: sec.id, draft: "" })}
-                        className="ds-focus inline-flex items-center gap-1 rounded-full border border-ds-border px-2.5 py-1 font-sans text-[12px] font-medium text-ds-muted transition-colors hover:border-[#2E6B3E] hover:text-ds-ink"
-                      >
-                        + Add sentence
-                      </button>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
+            <>
+              <div className="space-y-7">
+                {sections.map((sec, pos) => (
+                  <SkeletonSectionEditor
+                    key={sec.id}
+                    section={sec}
+                    isFirst={pos === 0}
+                    isLast={pos === sections.length - 1}
+                    isPhone={isPhone}
+                    isDragOver={dragOverSectionId === sec.id}
+                    autoEditHeading={autoEditHeadingId === sec.id}
+                    onAutoEditHandled={clearAutoEditHeading}
+                    onRenameSection={handleRenameSection}
+                    onMoveSection={handleMoveSection}
+                    onAddSectionBelow={handleAddSectionBelow}
+                    onDeleteSection={handleDeleteSection}
+                    onEditNote={handleEditNote}
+                    onReplaceSentence={handleReplaceSentence}
+                    onFinishSentenceEdit={handleFinishSentenceEdit}
+                    onAddSentence={handleAddSentence}
+                    onDragStartSection={handleDragStartSection}
+                    onDragOverSection={handleDragOverSection}
+                    onDropSection={handleDropSection}
+                    onDragEndSection={handleDragEndSection}
+                  />
+                ))}
+              </div>
+              <div className="mt-7 border-t border-ds-border/70 pt-4">
+                <button
+                  type="button"
+                  data-skeleton-add-section
+                  onClick={() => handleAddSection()}
+                  className="ds-focus inline-flex items-center gap-1.5 rounded-full border border-ds-border px-3.5 py-1.5 font-sans text-[13px] font-medium text-ds-muted transition-colors hover:border-[#2E6B3E] hover:text-ds-ink"
+                >
+                  + Add section
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>
+
+      {undoBanner ? (
+        <div
+          role="status"
+          data-skeleton-undo-toast
+          className="mx-4 mb-3 flex shrink-0 items-center justify-between gap-3 rounded-[10px] border border-[#0F2414]/15 bg-[#0F2414] px-4 py-2.5 font-sans text-[13px] text-white shadow-md lg:mx-6"
+        >
+          <span className="truncate">{undoBanner.label}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              data-skeleton-undo
+              onClick={handleUndo}
+              className="ds-focus rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold text-white transition-colors hover:bg-white/25"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss undo"
+              onClick={() => setUndoBanner(null)}
+              className="ds-focus inline-flex h-6 w-6 items-center justify-center rounded-full text-white/75 hover:bg-white/10 hover:text-white"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 
@@ -418,7 +624,7 @@ export function SkeletonWorkspacePanel({
         aria-labelledby="skeleton-workspace-title"
         data-skeleton-panel
         data-skeleton-phone-sheet
-        className="fixed inset-0 z-[70] flex flex-col bg-ds-page text-ds-ink"
+        className="skel-workspace-panel fixed inset-0 z-[70] flex flex-col bg-ds-page text-ds-ink"
         style={{
           height: "100dvh",
           paddingTop: "env(safe-area-inset-top)",
@@ -438,7 +644,7 @@ export function SkeletonWorkspacePanel({
       aria-labelledby="skeleton-workspace-title"
       data-skeleton-panel
       data-skeleton-desktop-panel
-      className="flex min-w-0 flex-col border-l border-ds-border bg-ds-page text-ds-ink lg:sticky lg:top-0 lg:h-[calc(100dvh-65px)] lg:w-[55%] lg:flex-none"
+      className="skel-workspace-panel flex min-w-0 flex-col border-l border-ds-border bg-ds-page text-ds-ink lg:sticky lg:top-0 lg:h-[calc(100dvh-65px)] lg:w-[55%] lg:flex-none"
     >
       {content}
     </aside>

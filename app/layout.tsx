@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Atkinson_Hyperlegible_Next, JetBrains_Mono, Literata } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, JetBrains_Mono, Literata, Tinos } from "next/font/google";
 import { SITE_URL } from "@/lib/config";
 import "./globals.css";
 
@@ -26,6 +26,12 @@ const sans = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
   variable: "--font-sans",
   weight: ["400", "500", "600", "700"],
+});
+
+const paper = Tinos({
+  subsets: ["latin"],
+  variable: "--font-paper",
+  weight: ["400", "700"],
 });
 
 // The on-screen keyboard resizes the page (Android), so a chat composer docked
@@ -61,7 +67,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${display.variable} ${sans.variable} ${dsSans.variable} ${dsMono.variable} antialiased`}>
+      <body className={`${display.variable} ${sans.variable} ${dsSans.variable} ${dsMono.variable} ${paper.variable} antialiased`}>
         {children}
       </body>
     </html>

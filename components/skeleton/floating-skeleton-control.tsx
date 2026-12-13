@@ -135,21 +135,21 @@ export function FloatingSkeletonControl({
       data-skeleton-floating-control
       data-skeleton-control-variant="phone-pill"
       data-skeleton-control-state={state}
-      className={`ds-focus fixed right-4 z-30 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 font-sans text-[14px] font-medium transition-colors duration-150 ${surfaceTone}`}
+      className={`ds-focus fixed z-30 inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors duration-150 ${surfaceTone}`}
       style={{
         bottom: `calc(var(--rw-dock-h, 88px) + ${phoneKb.lift}px + 12px)`,
-        right: "max(16px, env(safe-area-inset-right))",
+        right: "max(12px, env(safe-area-inset-right))",
       }}
     >
       {hasNewDot ? (
         <span
           data-skeleton-new-dot
           aria-hidden="true"
-          className="absolute -left-1 -top-1 h-3 w-3 rounded-full bg-[#FEC100] ring-2 ring-[#F5F5F1]"
+          className="absolute -left-0.5 -top-0.5 h-3 w-3 rounded-full bg-[#FEC100] ring-2 ring-[#F5F5F1]"
         />
       ) : null}
       <DocumentIcon className="shrink-0" />
-      <span>Skeleton</span>
+      <span className="sr-only">Skeleton</span>
     </button>
   );
 }

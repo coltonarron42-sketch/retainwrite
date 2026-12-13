@@ -51,6 +51,10 @@ body {
   font-family: var(--font-display), ui-serif, Georgia, serif;
 }
 
+.font-paper {
+  font-family: var(--font-paper), Georgia, serif;
+}
+
 .bg-hero-atmosphere {
   background:
     radial-gradient(120% 80% at 10% 20%, #ffffff 0%, transparent 55%),
@@ -357,5 +361,14 @@ body {
   }
   .skel-pulse {
     animation: none;
+  }
+}
+
+.skel-workspace-panel {
+  transition: opacity 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel-workspace-panel {
+    transition: none;
   }
 }

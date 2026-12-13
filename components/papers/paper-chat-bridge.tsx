@@ -15,6 +15,7 @@ import type { FrameworkParagraph } from "@/lib/drafting/framework";
 import { resolveDraftFocusSection } from "@/lib/drafting/resume-beat";
 import type { PortalSection } from "@/lib/papers/load";
 import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
+import { useSharedDocument } from "@/lib/papers/use-shared-document";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
@@ -70,6 +71,7 @@ export function PaperChatBridge({
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
   const [enteredLaterStep, setEnteredLaterStep] = useState<LaterStep | null>(null);
   const [skeletonOpen, setSkeletonOpen] = useState(false);
+  const sharedDoc = useSharedDocument(paperId, { demoMode, skipFetch: !paper });
 
   useEffect(() => {
     if (initialPaper) {
@@ -126,6 +128,7 @@ export function PaperChatBridge({
     resumeScreen === "export";
   const showFlowChecks =
     isLaterStage && Boolean(later?.flowChecksOpen || flowChecksRevealed || flowByStep || flowByScreen);
+  const effectivePaperTitle = paper.title?.trim() || sharedDoc.document.title?.trim() || null;
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col lg:flex-row">
@@ -224,7 +227,7 @@ export function PaperChatBridge({
         surface="workspace"
         open={skeletonOpen}
         onOpenChange={setSkeletonOpen}
-        paperTitle={paper.title}
+        paperTitle={effectivePaperTitle}
         titlePage={needsTitlePage({
           formattingRules: initialRequirements?.formattingRules.value ?? null,
           citationStyle: initialRequirements?.citationStyle.value ?? null,
