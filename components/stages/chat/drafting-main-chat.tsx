@@ -3,13 +3,11 @@
 import type { ReactNode } from "react";
 import { ComposerDock, PauPauGroup, StudentBubble } from "@/components/stages/stage1/chat-bubbles";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
-import { CoachingComposerChips } from "@/components/stages/chat/coaching-composer-chips";
 import {
   MainChatThread,
   PinnedAssignmentCard,
   SectionProgressRule,
 } from "@/components/stages/chat/main-chat-chrome";
-import { SentenceManuscriptSlip } from "@/components/stages/chat/sentence-manuscript-slip";
 import type { RealtimeCall } from "@/components/stages/loop/realtime-voice";
 import type { VoiceThreadLine } from "@/lib/voice/drafting-voice-transcript";
 import { PauGradeInChat, type PauGradeImproveBridge } from "@/components/stages/chat/pau-grade-in-chat";
@@ -103,7 +101,7 @@ export function DraftingMainChat({
           <PauPauGroup key={`prior-${i}`} bubbles={[line]} />
         ))}
         {savedSentences.map((sentence, i) => (
-          <SentenceManuscriptSlip key={`${i}-${sentence.slice(0, 24)}`} sectionTitle={sectionTitle} sentence={sentence} />
+          <StudentBubble key={`${i}-${sentence.slice(0, 24)}`} message={{ text: sentence, files: [], at: i }} />
         ))}
         {voiceArchive?.length ? (
           <div className="space-y-3" data-voice-conversation-block>
@@ -136,11 +134,6 @@ export function DraftingMainChat({
         ) : null}
       </MainChatThread>
       <ComposerDock>
-        <CoachingComposerChips
-          onShowExample={onShowExample}
-          showFlowCheck={showFlowCheck}
-          onFlowCheck={onFlowCheck}
-        />
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
             <ChatComposer
