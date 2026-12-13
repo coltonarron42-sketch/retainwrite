@@ -265,7 +265,7 @@ describe("hotfix 392b: /chat page + bridge mount real later surface for current_
     await flush();
 
     expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
-    expect(host.querySelector("[data-drafting-main-chat]")).not.toBeNull();
+    expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     const flowPanel = host.querySelector("[data-flow-checks-panel]");
     expect(flowPanel).not.toBeNull();
     expect(host.querySelector("[data-flow-export-step]")).not.toBeNull();
@@ -329,7 +329,7 @@ describe("hotfix 392b: /chat page + bridge mount real later surface for current_
     await flush();
 
     expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
-    expect(host.querySelector("[data-drafting-main-chat]")).not.toBeNull();
+    expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     expect(host.querySelector("[data-flow-checks-panel]")).not.toBeNull();
     expect(host.querySelector("[data-flow-formatting-style-pick]")).not.toBeNull();
   });

@@ -243,8 +243,8 @@ describe("hotfix 392: later-stage chat bridge and in-chat flow checks", () => {
     // Must never mount CoachingLoop with stage 2 for a stage-5 paper.
     expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
 
-    // Must mount the later-stage drafting surface and the in-chat flow-checks panel.
-    expect(host.querySelector("[data-drafting-main-chat]")).not.toBeNull();
+    // Must mount only the in-chat flow-checks panel (never DraftingStage underneath it).
+    expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     const flowPanel = host.querySelector("[data-flow-checks-panel]");
     expect(flowPanel).not.toBeNull();
 
@@ -262,7 +262,23 @@ describe("hotfix 392: later-stage chat bridge and in-chat flow checks", () => {
       expect(href).not.toMatch(/\/(pau-grade|draft|flow-checks|stage\/\d+)/);
     }
 
-    // Sending "Yes, I'm ready." in the drafting chat causes no router.push("/app") and no resume stage < 5.
+    // When the paper is on drafting (panel closed), sending "Yes, I'm ready." causes no router.push("/app") and no resume stage < 5.
+    const draftingBridgeProps = {
+      ...bridgeProps,
+      initialPaper: {
+        ...stage5Paper,
+        resume: { stage: 5, sectionKey: "body1", screen: "drafting" },
+      },
+      later: {
+        ...bridgeProps.later,
+        flowChecksOpen: false,
+      },
+    };
+    await act(async () => {
+      root!.render(createElement(PaperChatBridge as React.ComponentType<Record<string, unknown>>, draftingBridgeProps));
+    });
+    await flush();
+
     const draftBox = host.querySelector("[data-drafting-main-chat] textarea") as HTMLTextAreaElement | null;
     expect(draftBox).not.toBeNull();
     const nativeSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
