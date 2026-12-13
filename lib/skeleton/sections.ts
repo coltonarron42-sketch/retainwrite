@@ -320,7 +320,7 @@ export function sectionTarget(paperStage: number, section: Pick<PaperSection, "s
 }
 
 export function sectionHref(paperId: string, target: { stage: number; section: string }): string {
-  return `/app/papers/${paperId}/stage/${target.stage}?section=${encodeURIComponent(target.section)}`;
+  return `/app/papers/${paperId}/chat?section=${encodeURIComponent(target.section)}`;
 }
 
 /** A short, whole-sentence preview of the student's words (never cut mid-word). */

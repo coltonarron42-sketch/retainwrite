@@ -40,7 +40,7 @@ export function parseApaReferenceLine(raw: string): { title: string; year: strin
   const m = APA_YEAR.exec(t);
   if (!m) return null;
   const authorPart = t.slice(0, m.index).trim().replace(/\.+$/, "");
-  let title = stripApaBibliographicTail(m[2]!.trim());
+  const title = stripApaBibliographicTail(m[2]!.trim());
   if (!title || title.length > 200) return null;
   if (!/^[A-Z][a-z]/.test(authorPart) && !/^[A-Z][a-z]+,\s+[A-Z]/.test(authorPart)) return null;
   const shortAuthor = authorPart

@@ -599,3 +599,47 @@ export function noLeaderReply(people: DecisionOption[] = []): string[] {
     "You can also use someone from your own life. Who's a boss, coach or teacher you've had that people liked working for?",
   ];
 }
+
+const YES_HEAD =
+  /^\s*(?:oh\s+|okay\s+|ok\s+)?(?:yes|yeah|yep|yup|sure|absolutely|definitely|ok(?:ay)?|sounds good|let'?s do (?:it|that)|let'?s go|let'?s run with it|run with it|that works|perfect|great|do it|love it)\b/i;
+
+export function yesWithMore(text: string): string | null {
+  const t = text.replace(/\s+/g, " ").trim();
+  const m = t.match(/^(.*?[.!?])(?:\s+|$)(.*)$/) ?? [t, t, ""];
+  const head = m[1]!;
+  const rest = (m[2] ?? "").trim();
+  if (/^\s*(?:oh\s+)?(?:ok(?:ay)?|so|well)[.!?,]*\s*$/i.test(head)) return null;
+  if (head.split(/\s+/).length > 8 || !YES_HEAD.test(head) || /\b(no|not|don'?t|nope|nah|wait)\b/i.test(head)) {
+    return null;
+  }
+  if (/^(?:but|except|actually)\b[^.!?]*\b(?:not|no|instead|rather|change|switch|different)\b/i.test(rest)) {
+    return null;
+  }
+  return rest;
+}
+
+export function leaderAcross(texts: (string | null | undefined)[], sheet = ""): string | null {
+  for (const t of texts) {
+    const p = namedPerson(String(t ?? ""))?.replace(/['’]s$/i, "") ?? null;
+    if (!p) continue;
+    const last = p.split(/\s+/).at(-1)!;
+    if (sheet && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(sheet)) continue;
+    return p;
+  }
+  return null;
+}
+
+export function studentTurns(texts: (string | null | undefined)[]): string[] {
+  const out: string[] = [];
+  for (const t of texts) {
+    const x = String(t ?? "").replace(/\s+/g, " ").trim();
+    if (!x || out.some((o) => o === x || o.includes(x))) continue;
+    for (let i = out.length - 1; i >= 0; i--) if (x.includes(out[i]!)) out.splice(i, 1);
+    out.push(x);
+  }
+  return out;
+}
+
+export function studentWordTotal(texts: (string | null | undefined)[]): number {
+  return studentTurns(texts).reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0);
+}
