@@ -209,20 +209,40 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
     () => sentenceRecordsFromSharedDocument(shared.document),
     [shared.document],
   );
-  const drafts = useMemo<Record<string, string>>(
-    () =>
-      shared.document.version > 0
-        ? { ...(live?.drafts ?? {}), ...(fetchedDrafts ?? {}), ...sharedDrafts }
-        : { ...sharedDrafts, ...(live?.drafts ?? {}), ...(fetchedDrafts ?? {}) },
-    [fetchedDrafts, live?.drafts, shared.document.version, sharedDrafts],
-  );
-  const sentenceRecords = useMemo<Record<string, DraftSentenceRecord[]>>(
-    () =>
-      shared.document.version > 0
-        ? { ...(live?.sentenceRecords ?? {}), ...(fetchedRecords ?? {}), ...sharedRecords }
-        : { ...sharedRecords, ...(live?.sentenceRecords ?? {}), ...(fetchedRecords ?? {}) },
-    [fetchedRecords, live?.sentenceRecords, shared.document.version, sharedRecords],
-  );
+  const drafts = useMemo<Record<string, string>>(() => {
+    if (shared.document.version > 0) {
+      const merged: Record<string, string> = {
+        ...(live?.drafts ?? {}),
+        ...(fetchedDrafts ?? {}),
+        ...sharedDrafts,
+      };
+      for (const sec of shared.document.sections) {
+        merged[sec.id] = sec.prose;
+      }
+      return merged;
+    }
+    return { ...sharedDrafts, ...(live?.drafts ?? {}), ...(fetchedDrafts ?? {}) };
+  }, [fetchedDrafts, live?.drafts, shared.document.sections, shared.document.version, sharedDrafts]);
+  const sentenceRecords = useMemo<Record<string, DraftSentenceRecord[]>>(() => {
+    if (shared.document.version > 0) {
+      const merged: Record<string, DraftSentenceRecord[]> = {
+        ...(live?.sentenceRecords ?? {}),
+        ...(fetchedRecords ?? {}),
+        ...sharedRecords,
+      };
+      for (const sec of shared.document.sections) {
+        merged[sec.id] = sharedRecords[sec.id] ?? [];
+      }
+      return merged;
+    }
+    return { ...sharedRecords, ...(live?.sentenceRecords ?? {}), ...(fetchedRecords ?? {}) };
+  }, [
+    fetchedRecords,
+    live?.sentenceRecords,
+    shared.document.sections,
+    shared.document.version,
+    sharedRecords,
+  ]);
   const resumeScreen = fetchedResumeScreen ?? live?.resumeScreen ?? null;
   const flowProgressRaw = fetchedFlowProgress ?? live?.flowProgressRaw ?? null;
   const pastDrafting = useMemo(
@@ -286,12 +306,13 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   async function undoLastHandSave() {
     if (!undo) return;
     const sharedSec = shared.document.sections.filter((s) => s.id === undo.sectionKey)[0];
-    const currentSentences = sharedSec?.sentences.length
-      ? sharedSec.sentences
-          .slice()
-          .sort((a, b) => a.order - b.order)
-          .map((s) => s.text)
-      : (sentenceRecords[undo.sectionKey]?.map((r) => r.text) ?? []);
+    const currentSentences =
+      sharedSec && (sharedSec.sentences.length > 0 || shared.document.version > 0)
+        ? sharedSec.sentences
+            .slice()
+            .sort((a, b) => a.order - b.order)
+            .map((s) => s.text)
+        : (sentenceRecords[undo.sectionKey]?.map((r) => r.text) ?? []);
     const priorSentences = undo.priorSentences ?? undo.priorRecords?.map((r) => r.text) ?? [];
     const ops = buildSentenceUndoOps({
       sectionId: undo.sectionKey,
@@ -355,6 +376,16 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
           onSaved={(snapshot, nextProse) => {
             const priorRecords = sentenceRecords[snapshot.sectionKey];
             setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [snapshot.sectionKey]: nextProse }));
+            setFetchedRecords((prev) => {
+              const base = prev ?? sentenceRecords;
+              return {
+                ...base,
+                [snapshot.sectionKey]: updatedSentenceRecordsForProse(
+                  base[snapshot.sectionKey],
+                  nextProse,
+                ),
+              };
+            });
             setUndo((prev) =>
               prev && prev.sectionKey === snapshot.sectionKey
                 ? prev
@@ -430,6 +461,13 @@ function useIsDesktopLayout(override?: boolean): boolean {
     return () => mq.removeEventListener?.("change", onChange);
   }, [override]);
   return override !== undefined ? override : matches;
+}
+
+function safeNavForModel(next: LivingSkeletonNav, sentenceCount: number): LivingSkeletonNav {
+  if ((next.screen === "selected" || next.screen === "compare") && next.sentencePos >= sentenceCount) {
+    return { screen: "section", sectionId: next.sectionId };
+  }
+  return next;
 }
 
 export function SkeletonOverlay({
@@ -519,6 +557,10 @@ export function SkeletonOverlay({
     }
     return null;
   }, [models, activeSectionId]);
+  const activeSentenceCountRef = useRef(activeModel?.sentences.length ?? 0);
+  useEffect(() => {
+    activeSentenceCountRef.current = activeModel?.sentences.length ?? 0;
+  }, [activeModel]);
 
   const handleHeaderBack = useCallback(() => {
     if (detailActiveRef.current && onOverviewBackRef.current) {
@@ -527,7 +569,7 @@ export function SkeletonOverlay({
     }
     const prev = stepBackNav(navRef.current);
     if (prev) {
-      setNav(prev);
+      setNav(safeNavForModel(prev, activeSentenceCountRef.current));
       return;
     }
     onCloseRef.current();
@@ -623,7 +665,10 @@ export function SkeletonOverlay({
       onEditSentence={() => setNav((prev) => openEditNav(prev))}
       onAddAt={(insertAt) => setNav(openAddNav(model.section.id, insertAt))}
       onBackFromEdit={() =>
-        setNav((prev) => stepBackNav(prev) ?? { screen: "section", sectionId: model.section.id })
+        setNav((prev) => {
+          const next = stepBackNav(prev) ?? { screen: "section", sectionId: model.section.id };
+          return safeNavForModel(next, model.sentences.length);
+        })
       }
       onSaved={handleSaved}
       onEditWithPau={onEditWithPau}

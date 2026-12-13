@@ -7,6 +7,7 @@ import { savedSectionText } from "@/lib/papers/student-paper";
 import {
   applySharedDocumentOps,
   flushSharedDocument,
+  getSharedDocumentQueuedSeq,
   useSharedDocument,
 } from "@/lib/papers/use-shared-document";
 
@@ -148,7 +149,9 @@ export function SkeletonHandEditPane({
   const priorProseRef = useRef(savedSectionText(prose));
   const priorSentencesRef = useRef<string[]>(sentences);
   const insertedRef = useRef(false);
+  const deletedRef = useRef(false);
   const lastCommittedRef = useRef(initialText.replace(/\s+/g, " ").trim());
+  const [pendingTargetSeq, setPendingTargetSeq] = useState<number | null>(null);
 
   const corner = isEdit ? "Edit" : "Add";
   const placeholder = isEdit ? "Revise sentence" : "Add sentence";
@@ -168,21 +171,56 @@ export function SkeletonHandEditPane({
 
   function commitDraft(rawValue: string, immediate = false) {
     const text = normalizeEditedSentence(rawValue);
-    if (!text) return;
-    if (text === lastCommittedRef.current && !immediate) return;
     const prior = priorProseRef.current;
     const baseSentences = priorSentencesRef.current;
     const insertAt = !isEdit ? (mode as { insertAt: number }).insertAt : 0;
+    if (!text) {
+      if (isEdit) {
+        if (deletedRef.current || editSlot < 0 || editSlot >= baseSentences.length) return;
+        deletedRef.current = true;
+        lastCommittedRef.current = "";
+        const next = baseSentences.filter((_, pos) => pos !== editSlot).join(" ");
+        applySharedDocumentOps(
+          paperId,
+          [{ type: "delete_sentence", sectionId: sectionKey, sentencePos: editSlot }],
+          { immediate },
+        );
+        setPendingTargetSeq(getSharedDocumentQueuedSeq(paperId));
+        onSaved({ sectionKey, sectionTitle, priorProse: prior, priorSentences: [...baseSentences] }, next);
+        return;
+      }
+      if (!insertedRef.current) return;
+      insertedRef.current = false;
+      lastCommittedRef.current = "";
+      applySharedDocumentOps(
+        paperId,
+        [{ type: "delete_sentence", sectionId: sectionKey, sentencePos: insertAt }],
+        { immediate },
+      );
+      setPendingTargetSeq(getSharedDocumentQueuedSeq(paperId));
+      onSaved({ sectionKey, sectionTitle, priorProse: prior, priorSentences: [...baseSentences] }, prior);
+      return;
+    }
+    if (text === lastCommittedRef.current && !immediate) return;
     const next = isEdit
       ? replaceSectionSentence(prior, editSlot, text, baseSentences)
       : insertSectionSentence(prior, insertAt, text, baseSentences);
     lastCommittedRef.current = text;
     if (isEdit) {
-      applySharedDocumentOps(
-        paperId,
-        [{ type: "replace_sentence", sectionId: sectionKey, sentencePos: editSlot, text }],
-        { immediate },
-      );
+      if (deletedRef.current) {
+        deletedRef.current = false;
+        applySharedDocumentOps(
+          paperId,
+          [{ type: "insert_sentence", sectionId: sectionKey, insertAt: editSlot, text }],
+          { immediate },
+        );
+      } else {
+        applySharedDocumentOps(
+          paperId,
+          [{ type: "replace_sentence", sectionId: sectionKey, sentencePos: editSlot, text }],
+          { immediate },
+        );
+      }
     } else if (!insertedRef.current) {
       insertedRef.current = true;
       applySharedDocumentOps(
@@ -197,6 +235,7 @@ export function SkeletonHandEditPane({
         { immediate },
       );
     }
+    setPendingTargetSeq(getSharedDocumentQueuedSeq(paperId));
     onSaved({ sectionKey, sectionTitle, priorProse: prior, priorSentences: [...baseSentences] }, next);
   }
 
@@ -216,7 +255,21 @@ export function SkeletonHandEditPane({
     onBack();
   }
 
-  const syncNote = shared.saving ? "Saving…" : shared.saveError ? "Not saved" : "Saved automatically";
+  const hasAcknowledgedPaneEdit =
+    pendingTargetSeq !== null &&
+    shared.ackedSeq >= pendingTargetSeq &&
+    shared.pendingOps.length === 0;
+  const syncNote = shared.saving
+    ? "Saving…"
+    : shared.saveError
+      ? "Not saved"
+      : pendingTargetSeq !== null
+        ? hasAcknowledgedPaneEdit
+          ? "Saved"
+          : "Not saved"
+        : shared.pendingOps.length > 0 || !isEdit
+          ? "Not saved"
+          : "Saved automatically";
 
   if (variant === "living") {
     const isEditMode = mode.kind === "edit";
