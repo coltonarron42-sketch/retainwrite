@@ -35,6 +35,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
       if (portal) {
         initialPaper = portal.paper;
         const confirmed = portal.sections.filter((item) => item.status === "confirmed");
+        const allSectionsDone = portal.sections.length > 0 && confirmed.length === portal.sections.length;
         const confirmedKeys = new Set(confirmed.map((item) => item.key));
         const hasDrafts = Object.entries(portal.drafts).some(
           ([key, value]) =>
@@ -50,6 +51,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
           flowProgressRaw: portal.flowProgressRaw,
           hasDrafts,
           emptySection,
+          allSectionsDone,
         });
         if (laterStep) {
           const activeSections = confirmed.length ? confirmed : portal.sections;
