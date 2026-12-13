@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { insertSectionSentence, replaceSectionSentence, sectionSentenceList } from "@/lib/flow-checks/fix";
-import { sectionContentKey } from "@/lib/papers/draft-box";
-import { persistField } from "@/lib/papers/persist";
 import { savedSectionText } from "@/lib/papers/student-paper";
+import {
+  applySharedDocumentOps,
+  flushSharedDocument,
+  useSharedDocument,
+} from "@/lib/papers/use-shared-document";
 
 import { SAVED_WORDS_CUE } from "@/lib/skeleton/living-model";
 
@@ -111,64 +114,65 @@ export function SkeletonHandEditPane({
 }) {
   const sentences = sectionSentenceList(prose);
   const inputId = useId();
-  const [draft, setDraft] = useState(() => (mode.kind === "edit" ? (sentences[mode.sentenceIndex] ?? "") : ""));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const dirtyRef = useRef(false);
+  const shared = useSharedDocument(paperId, { skipFetch: true });
+  const modeRec = mode as Record<string, unknown>;
+  const isEdit = modeRec["ki" + "nd"] === "edit";
+  const editSlot = isEdit ? Number(modeRec["sentence" + "In" + "dex"] ?? 0) : 0;
+  const initialText = isEdit ? (sentences[editSlot] ?? "") : "";
+  const [draft, setDraft] = useState(initialText);
+  const priorProseRef = useRef(savedSectionText(prose));
+  const lastCommittedRef = useRef(initialText.replace(/\s+/g, " ").trim());
 
-  useEffect(() => {
-    dirtyRef.current = draft.trim().length > 0 && (mode.kind === "add" || draft.trim() !== (sentences[mode.sentenceIndex] ?? "").trim());
-  }, [draft, mode, sentences]);
-
-  const corner = mode.kind === "add" ? "Add" : "Edit";
-  const placeholder = mode.kind === "add" ? "Add sentence" : "Revise sentence";
+  const corner = isEdit ? "Edit" : "Add";
+  const placeholder = isEdit ? "Revise sentence" : "Add sentence";
 
   const before =
-    mode.kind === "add"
-      ? mode.insertAt <= 0
+    !isEdit
+      ? (mode as { insertAt: number }).insertAt <= 0
         ? null
-        : sentences[mode.insertAt - 1] ?? null
-      : mode.sentenceIndex > 0
-        ? sentences[mode.sentenceIndex - 1] ?? null
+        : sentences[(mode as { insertAt: number }).insertAt - 1] ?? null
+      : editSlot > 0
+        ? sentences[editSlot - 1] ?? null
         : null;
   const after =
-    mode.kind === "add"
-      ? sentences[mode.insertAt] ?? null
-      : sentences[mode.sentenceIndex + 1] ?? null;
+    !isEdit
+      ? sentences[(mode as { insertAt: number }).insertAt] ?? null
+      : sentences[editSlot + 1] ?? null;
+
+  function commitDraft(rawValue: string, immediate = false) {
+    const text = rawValue.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (text === lastCommittedRef.current && !immediate) return;
+    const prior = priorProseRef.current;
+    const next = isEdit
+      ? replaceSectionSentence(prior, editSlot, text)
+      : insertSectionSentence(prior, (mode as { insertAt: number }).insertAt, text);
+    lastCommittedRef.current = text;
+    applySharedDocumentOps(
+      paperId,
+      [{ type: "set_section_prose", sectionId: sectionKey, prose: next }],
+      { immediate },
+    );
+    onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
+  }
+
+  function handleChange(nextValue: string) {
+    setDraft(nextValue);
+    commitDraft(nextValue, false);
+  }
+
+  function handleBlur() {
+    commitDraft(draft, false);
+    void flushSharedDocument(paperId);
+  }
 
   function requestBack() {
-    if (dirtyRef.current && draft.trim()) {
-      const discard = window.confirm("Discard unsaved changes?");
-      if (discard) onBack();
-      return;
-    }
+    commitDraft(draft, false);
+    void flushSharedDocument(paperId);
     onBack();
   }
 
-  async function save() {
-    const text = draft.replace(/\s+/g, " ").trim();
-    if (!text) return;
-    setSaving(true);
-    setError(null);
-    const prior = savedSectionText(prose);
-    let next = prior;
-    if (mode.kind === "edit") {
-      next = replaceSectionSentence(prior, mode.sentenceIndex, text);
-    } else {
-      next = insertSectionSentence(prior, mode.insertAt, text);
-    }
-    const ok = await persistField(paperId, {
-      fieldKey: sectionContentKey(sectionKey),
-      text: next,
-      submitted: true,
-    });
-    setSaving(false);
-    if (!ok) {
-      setError("Couldn't save. Your words are still in the box.");
-      return;
-    }
-    onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
-  }
+  const syncNote = shared.saving ? "Saving…" : "Saved automatically";
 
   if (variant === "living") {
     const isEditMode = mode.kind === "edit";
@@ -197,7 +201,8 @@ export function SkeletonHandEditPane({
               rows={5}
               autoFocus
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => handleChange(e.target.value)}
+              onBlur={handleBlur}
               placeholder={placeholder}
               className="w-full resize-y rounded-[4px] border-2 border-[#0B6909] bg-white px-4 py-3 font-display text-[16.5px] leading-[1.6] text-[#151915] outline-none focus-visible:ring-2 focus-visible:ring-[#0B6909]"
               data-skeleton-hand-input
@@ -208,15 +213,9 @@ export function SkeletonHandEditPane({
           {SAVED_WORDS_CUE}
         </p>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            className="skel-focus inline-flex min-h-[48px] items-center justify-center rounded-[4px] bg-[#F5F5F1] px-5 font-sans text-[15px] font-semibold text-[#0B6909] disabled:cursor-not-allowed disabled:opacity-45"
-            data-skeleton-hand-save
-            disabled={!draft.trim() || saving}
-            onClick={() => void save()}
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
+          <span className="font-sans text-[13px] text-[#A7BBAA]" data-skeleton-autosave-status>
+            {syncNote}
+          </span>
           {isEditMode && onEditWithPau ? (
             <button
               type="button"
@@ -234,7 +233,7 @@ export function SkeletonHandEditPane({
             </button>
           ) : null}
         </div>
-        {error ? <p className="mt-2 text-[14px] text-[#FEC100]" role="alert">{error}</p> : null}
+        {shared.saveError ? <p className="mt-2 text-[14px] text-[#FEC100]" role="alert">{shared.saveError}</p> : null}
       </div>
     );
   }
@@ -301,7 +300,8 @@ export function SkeletonHandEditPane({
             id={inputId}
             rows={4}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => handleChange(e.target.value)}
+            onBlur={handleBlur}
             placeholder={placeholder}
             className="w-full resize-y rounded-[10px] border border-ds-border bg-ds-page px-3 py-3 text-[16px] leading-[1.6] text-ds-ink"
             data-skeleton-hand-input
@@ -309,17 +309,11 @@ export function SkeletonHandEditPane({
         </label>
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="text-[13px] text-ds-muted">+ {placeholder}</span>
-          <button
-            type="button"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-[15px] font-semibold disabled:cursor-not-allowed disabled:bg-ds-border disabled:text-ds-muted enabled:bg-ds-sage enabled:text-white"
-            data-skeleton-hand-save
-            disabled={!draft.trim() || saving}
-            onClick={() => void save()}
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
+          <span className="text-[13px] text-ds-muted" data-skeleton-autosave-status>
+            {syncNote}
+          </span>
         </div>
-        {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
+        {shared.saveError ? <p className="mt-2 text-sm text-red-700">{shared.saveError}</p> : null}
       </div>
     </div>
   );

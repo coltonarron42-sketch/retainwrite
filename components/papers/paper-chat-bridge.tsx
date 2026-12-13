@@ -64,6 +64,7 @@ export function PaperChatBridge({
 }: Props) {
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(() => initialPaper ?? undefined);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
+  const [enteredLaterStep, setEnteredLaterStep] = useState<LaterStep | null>(null);
 
   useEffect(() => {
     if (initialPaper) {
@@ -89,7 +90,12 @@ export function PaperChatBridge({
   }
 
   const resumeScreen = paper.resume?.screen ?? null;
+  const allSectionsDone = Boolean(
+    later?.sectionFacts?.length &&
+      later.sectionFacts.every((item) => item.status === "confirmed"),
+  );
   const effectiveLaterStep: LaterStep | null =
+    enteredLaterStep ??
     laterStep ??
     later?.laterStep ??
     laterStepFor({
@@ -99,6 +105,7 @@ export function PaperChatBridge({
         later?.savedDrafts &&
           Object.values(later.savedDrafts).some((val) => Boolean(val?.trim())),
       ),
+      allSectionsDone,
     });
   const isLaterStage = Boolean(later) || paper.current_stage >= 3 || effectiveLaterStep !== null;
   const effectivePaperStage = isLaterStage ? Math.max(paper.current_stage, 5) : paper.current_stage;
@@ -121,7 +128,11 @@ export function PaperChatBridge({
         {isLaterStage ? (
           <div className="mx-auto w-full max-w-[760px] space-y-6 font-ds-sans">
             {showFlowChecks ? (
-              <FlowChecksStage paperId={paperId} laterStep={effectiveLaterStep} />
+              <FlowChecksStage
+                paperId={paperId}
+                laterStep={effectiveLaterStep}
+                initialPauGrade={later?.initialPauGrade ?? null}
+              />
             ) : (
               <DraftingStage
                 paperId={paperId}
@@ -162,6 +173,7 @@ export function PaperChatBridge({
             stage={2}
             paperStage={effectivePaperStage}
             laterStep={effectiveLaterStep}
+            onEnterLaterStep={(step) => setEnteredLaterStep(step)}
             assignmentPrompt={paper.assignment_prompt}
             confirmedTopic={initialRequirements?.topic.value ?? null}
             confirmedPrompt={questionOf(initialRequirements?.promptQuestion.value) || null}
