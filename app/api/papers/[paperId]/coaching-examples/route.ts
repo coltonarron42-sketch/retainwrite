@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
-import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -24,6 +23,5 @@ export async function GET(_request: Request, ctx: Ctx) {
   const ensured = await ensureUserPaper(supabase, user.id, paperId);
   if (!ensured.ok) return NextResponse.json({ error: ensured.error }, { status: ensured.status });
 
-  const examples = await loadCoachingPasteBlocklist(paperId, user.id);
-  return NextResponse.json({ examples });
+  return NextResponse.json({ examples: [] });
 }

@@ -1,8 +1,11 @@
 import { after, NextResponse } from "next/server";
 import { ensureGhostScript, ghostInputFor } from "@/lib/server/ghost/store";
-import { classifyStartingPoint, IDEAS_CHECK_ID, ideasSaid } from "@/lib/stage1/starting-point";
+import {
+  classifyStartingPoint,
+  IDEAS_CHECK_ID,
+  ideasSaid,
+} from "@/lib/stage1/starting-point";
 import { z } from "zod";
-import { assertAssignmentConfirmGate } from "@/lib/assignment/confirm";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
@@ -11,12 +14,14 @@ import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { logSessionEvent } from "@/lib/session-events";
 import { createClient } from "@/lib/supabase/server";
-import { intakeCompleteAllowed } from "@/lib/stages/gate-guard";
 import { wordCount } from "@/lib/utils";
-import { readPaperContext, writePaperContext } from "@/lib/server/paper-context/store";
+import {
+  readPaperContext,
+  writePaperContext,
+} from "@/lib/server/paper-context/store";
 
 export const runtime = "nodejs";
-/** The ghost script is written in after() (plan + section-by-section writing, usually 1-3 min) once the response has gone. */
+/** Ghost script runs in after() once the response has gone. */
 export const maxDuration = 800;
 
 const answerSchema = z.object({
@@ -24,7 +29,7 @@ const answerSchema = z.object({
   questionText: z.string(),
   kind: z.string(),
   answerText: z.string(),
-  /** Legacy flag; every answer now feeds the background voice profile. */
+  /** Legacy flag; every answer feeds the background voice profile. */
   isVoiceSample: z.boolean().optional(),
 });
 
@@ -46,7 +51,7 @@ const bodySchema = z.object({
 type Ctx = { params: Promise<{ paperId: string }> };
 
 /**
- * Enforce Stage 1 gate, write style/voice profiles, unlock Stage 2.
+ * Persist voice/style profile, paper context, ghost script, and stage progress.
  */
 export async function POST(request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
@@ -61,25 +66,17 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
-  const cardGate = assertAssignmentConfirmGate(body.requirements);
-  if (!cardGate.ok) {
-    return NextResponse.json(
-      { error: "Assignment card not confirmed", reasons: cardGate.reasons },
-      { status: 400 },
-    );
-  }
-  const requirements = cardGate.requirements;
+  const requirements = body.requirements;
+  const stance = body.answers.filter((a) => a.questionId === "stance_early")[0];
 
-  // PC-32 (Colton t219u, Nov 25): voice is captured in the background from every answer in every
-  // stage. Its size is never a Stage 1 condition; the tally is only a passive log stat.
-
-  const stance = body.answers.find((a) => a.questionId === "stance_early");
-  // t299u: no paper, including an older one, is blocked on an early take or a story angle.
-
-  // Every answer they wrote (not only the old "voice sample" questions); the profile itself is
-  // refreshed from everything saved on the paper below.
   const sample = buildVoiceCorpus(
-    collectVoicePieces({ intake: body.answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })) }),
+    collectVoicePieces({
+      intake: body.answers.map((a) => ({
+        questionId: a.questionId,
+        kind: a.kind,
+        text: a.answerText,
+      })),
+    }),
   ).text;
   const metrics = computeStyleMetrics(sample);
 
@@ -95,7 +92,7 @@ export async function POST(request: Request, ctx: Ctx) {
     },
   });
 
-  const stage2Url = `/app/papers/${paperId}/stage/2`;
+  const stage2Url = `/app/papers/${paperId}/chat?mode=coach`;
 
   const demo = await getDemoSession();
   if (demo || !hasSupabaseConfig()) {
@@ -116,57 +113,72 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Never re-run a finished Stage 1 or rewind a later paper (past stages are review only).
-  const { data: current } = await supabase.from("papers").select("current_stage").eq("id", paperId).eq("user_id", user.id).maybeSingle();
-  if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (!intakeCompleteAllowed((current.current_stage as number | null) ?? 1)) {
-    return NextResponse.json({ ok: true, stage2Url, already: true, currentStage: current.current_stage });
+  const { data: current } = await supabase
+    .from("papers")
+    .select("current_stage")
+    .eq("id", paperId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!current) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   let pctx = await readPaperContext(supabase, paperId);
   let startingIdeas = "";
   if (pctx.northstar) {
-    // t268u: Stage 1's only hard gate is the confirmed read-back (plus the confirmed card above).
-    // There is no ideas question and no word-count gate. An empty answers list is fine.
-    if (pctx.readback && !pctx.readback.confirmed) {
-      return NextResponse.json({ error: "Confirm the summary of the assignment first.", reasons: ["readback"], reask: null }, { status: 400 });
-    }
-    const said = (id: string) => [...body.answers].reverse().find((a) => a.questionId === id && a.answerText.trim())?.answerText.trim() ?? null;
+    const said = (id: string) =>
+      [...body.answers]
+        .reverse()
+        .filter((a) => a.questionId === id && a.answerText.trim())[0]
+        ?.answerText.trim() ?? null;
     const point = classifyStartingPoint({
-      // QA 6:50 PM: an idea given after the no-ideas nudge is their idea.
-      ideas: ideasSaid(body.answers).ideas ?? said(IDEAS_CHECK_ID) ?? said("decision_pick") ?? said("stance_early"),
+      ideas:
+        ideasSaid(body.answers).ideas ??
+        said(IDEAS_CHECK_ID) ??
+        said("decision_pick") ??
+        said("stance_early"),
       followUp: ideasSaid(body.answers).followUp ?? said("decision_why"),
       lostAtStart: pctx.lostAtStart,
       hasReading: Boolean(pctx.readings?.length),
       materialAnswer: said("material_check"),
     });
     startingIdeas = point.ideas ?? "";
-    // t268u / QA #97: new papers never asked about ideas. Don't invent a "no_clue"
-    // starting point or Stage 2 will claim "No ideas yet" unprompted.
     if (point.kind !== "no_clue") {
-      pctx = await writePaperContext(supabase, paperId, user.id, (p) => ({ ...p, startingPoint: point }));
+      pctx = await writePaperContext(supabase, paperId, user.id, (p) => ({
+        ...p,
+        startingPoint: point,
+      }));
     }
-    // The ghost script: written in the background from Pau's own research, server-only, never
-    // shown (lib/ghost/script.ts). It never blocks moving to Stage 2.
     const uid = user.id;
     const ghostCtx = pctx;
     after(async () => {
       try {
-        const input = await ghostInputFor(supabase, paperId, ghostCtx, requirements);
+        const input = await ghostInputFor(
+          supabase,
+          paperId,
+          ghostCtx,
+          requirements,
+        );
         await ensureGhostScript(supabase, paperId, uid, input, "stage1_complete");
       } catch (e) {
-        console.warn("[ghost] after error", { name: (e as Error)?.name ?? "error" });
+        console.warn("[ghost] after error", {
+          name: (e as Error)?.name ?? "error",
+        });
       }
     });
   }
 
   const now = new Date().toISOString();
+  const nextStage = Math.max((current.current_stage as number | null) ?? 1, 2);
 
-  // Voice capture does not change the Stage 2 reply, so it runs with the two writes.
   await Promise.all([
     refreshVoiceProfile(supabase, paperId, user.id, {
       reason: "stage1_complete",
-      extra: body.answers.map((a) => ({ questionId: a.questionId, kind: a.kind, text: a.answerText })),
+      extra: body.answers.map((a) => ({
+        questionId: a.questionId,
+        kind: a.kind,
+        text: a.answerText,
+      })),
     }),
     supabase.from("stage_progress").upsert([
       {
@@ -195,7 +207,7 @@ export async function POST(request: Request, ctx: Ctx) {
     ]),
     supabase
       .from("papers")
-      .update({ current_stage: 2, updated_at: now })
+      .update({ current_stage: nextStage, updated_at: now })
       .eq("id", paperId)
       .eq("user_id", user.id),
   ]);
