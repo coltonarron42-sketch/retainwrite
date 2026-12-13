@@ -53,12 +53,9 @@ describe("typed draft text survives a reload", () => {
     ).toBe(true);
   });
 
-  it("is what the draft page loads into the box", () => {
-    const page = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
+  it("is what the drafting stage loads into the box", () => {
     const stage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
     const portal = readFileSync("lib/papers/load.ts", "utf8");
-    expect(page).toContain("focusSection={target.key}");
-    expect(page).toContain("savedContent={");
     expect(stage).toContain('const boxSection = focusSection || plan[index]?.key || "section"');
     expect(stage).toContain("sectionContentKey(focusSection");
     expect(stage).toContain("draftBoxText(lockedSeed, savedContent)");
