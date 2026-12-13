@@ -529,15 +529,13 @@ function writeBox(paperId: string, key: string, box: Box) {
   writeScoped(boxName(paperId), JSON.stringify(boxes));
 }
 /**
- * What the box shows for a section: what was last in it, or, the first time
- * only, the section's notes (and that prefill is remembered). If the saved
- * notes changed since (another device), the newer saved notes win.
+ * What the box shows for a section: empty on first open, and only restores
+ * text the student typed (box.t). Saved notes are never prefilled.
  */
-export function composerText(paperId: string, key: string, notes: string): string {
+export function composerText(paperId: string, key: string, _notes: string): string {
   const box = readBoxes(paperId)[key];
-  if (box && typeof box.t === "string" && box.n === notes) return box.t;
-  writeBox(paperId, key, { n: notes, t: notes });
-  return notes;
+  if (box && typeof box.t === "string") return box.t;
+  return "";
 }
 export function rememberComposer(paperId: string, key: string, text: string, notes: string) {
   const box = readBoxes(paperId)[key];

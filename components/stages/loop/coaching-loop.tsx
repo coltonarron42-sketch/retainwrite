@@ -342,6 +342,7 @@ export function CoachingLoop({
   onNorthstar,
 }: Props) {
   const router = useRouter();
+  const pastStage2 = (paperStage ?? stage) > 2;
   const [session, setSession] = useState<Session | null>(null);
   // Keep the latest session synchronously, so a lock-in click right after a
   // second Body note is saved doesn't close over the first-note snapshot.
@@ -874,7 +875,7 @@ export function CoachingLoop({
     if (!visible || !key || !draftKey) return;
     unsentDrafts.current = { ...unsentDrafts.current, [draftKey]: { text: visible, updatedAt: new Date().toISOString() } };
     setIdea(() => applyPaste("", offer.text));
-    if (persist) {
+    if (persist && !pastStage2) {
       void persistField(paperId, {
         fieldKey: draftKey,
         text: visible,
@@ -898,7 +899,7 @@ export function CoachingLoop({
   }
 
   async function saveLoop(next: Session, fieldKey: string, text: string, resume: { stage: number; sectionKey?: string }) {
-    if (!persist) return true;
+    if (!persist || (pastStage2 && resume.stage <= 2)) return true;
     await syncChain.current;
     const sessionRow = fieldKey === "loop_session";
     const ok = await persistField(paperId, {
@@ -927,6 +928,7 @@ export function CoachingLoop({
   }
 
   async function continueAfterLogic(choice: "pass" | "keep" | "continued", more: LoopLine[] = []) {
+    if (pastStage2) return;
     const base = sessionRef.current ?? session;
     if (!base || !section) return;
     let transcript = appendLines(base.transcript, more);
@@ -1578,6 +1580,7 @@ export function CoachingLoop({
     const done = { ...base, sections, transcript, events: [...base.events, "section_recap_next"] };
     commit(done);
     log("section_recap_next");
+    if (pastStage2) return;
     if (persist) {
       await syncChain.current;
       await persistField(paperId, {
@@ -2251,6 +2254,7 @@ export function CoachingLoop({
               const base = sessionRef.current ?? session;
               if (!base) return;
               if (index < 0) {
+                if (pastStage2) return;
                 router.push("/app");
                 return;
               }
