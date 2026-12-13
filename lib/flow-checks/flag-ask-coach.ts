@@ -6,13 +6,26 @@ export type FlagExplainInput = {
   reason: string;
   structureNote?: string | null;
   suggestion?: string | null;
+  current?: string | null;
   prev?: string | null;
   next?: string | null;
   context?: { prev?: string | null; current?: string; next?: string | null };
 };
 
+export const FLAG_REGEN_TOTAL_BUDGET_MS = 2_600;
+export const FLAG_REGEN_MIN_MS = 700;
+export const FLAG_REGEN_MAX_MS = 1_500;
+
+type FlagRecallType = "previous_turn" | "reason_care";
+
+type FlagRecallContext = {
+  previousStudentTurn: string | null;
+  sameFlagPreviousStudentTurn: string | null;
+  earlierStudentStatements: string[];
+};
+
 export const FLAG_ASK_SYSTEM =
-  'You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording for the student. Answer the student\'s message using the flag\'s plain-English flag_label, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Use the "Recent conversation" lines in paper_context to stay grounded in earlier turns. For a recall question (such as "what did I ask" or "why did I say..."), answer in one or two sentences by quoting or paraphrasing the student\'s own earlier words and Pau\'s earlier reply instead of re-explaining the flag. For a personal or reflective statement, briefly name what the student shared, connect it to the flagged sentence, and ask one question that leads back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that word-level coaching ask first even when viewing a citation or thesis flag: never give, quote, or list any specific connector word, transition word, phrase, or starter; coach only with relationship families (addition, contrast, cause and effect, example, sequence, and concession), tell the student to try a candidate word of their own between the two sentences and read both sentences aloud together to test whether the relationship fits what they mean, and ask one focused question about which relationship links the two sentences. Otherwise explain clearly why this spot was flagged and what the student can check or adjust in their own words. Always refer to the flag in plain language (never output raw internal code names or underscore labels). Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {"paras": string[]}.';
+  'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; coach only with relationship families (addition, contrast, cause and effect, example, sequence, and concession), tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise explain plainly why flagged_sentence was flagged and what to adjust in their own words. Use plain flag language (never raw code names or underscore labels). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
 
 export const FLAG_NEUTRAL_FALLBACK =
   "Look at why this sentence was flagged, then adjust the wording in your own words. Which part feels clearest to change first?";
@@ -71,21 +84,187 @@ export function containsSuppliedBridgeWord(text: string): boolean {
   );
 }
 
+const ALWAYS_NARRATION_PATTERNS = [
+  /\bpau(?:'s|’s)\b/i,
+  /\b(?:professor\s+)?pau\s+(?:said|replied|answered|pointed|noted|explained|told|suggested|mentioned|wrote)\b/i,
+  /\b(?:my|your|the)\s+(?:earlier|previous|recent|last)\s+(?:reply|response|answer|recall\s+question)\b/i,
+  /\brecall\s+question\b/i,
+  /\b(?:conversation\s+log|chat\s+history|memory\s+log|paper\s+memory|recent\s+conversation)\b/i,
+  /\b(?:from|in|according\s+to)\s+(?:my|our|the)\s+(?:memory|chat\s+log|conversation\s+log|log|history)\b/i,
+  /\b(?:and\s+)?i\s+(?:answered|replied)\s+(?:that|by|with)\b/i,
+  /\b(?:reply|response|answer|turn)\s+pointed\s+back\s+to\b/i,
+  /\bpointed\s+back\s+to\s+(?:your|my|the)\s+(?:earlier|previous|last)\b/i,
+];
+
+const NON_RECALL_NARRATION_PATTERNS = [
+  /^\s*(?:a\s+minute\s+ago\s+|earlier\s+|just\s+now\s+)?you\s+asked\b/i,
+  /\byou\s+asked\s+(?:for|about|me)\b/i,
+  /\byour\s+(?:earlier|previous|recent|last)\s+(?:question|request|ask)\b/i,
+  /\b(?:and\s+)?i\s+(?:already\s+|earlier\s+)?(?:answered|replied|explained|pointed\s+out)\s+that\b/i,
+];
+
+const RECALL_STOP_WORDS = new Set(
+  "a an the and or but if of to in on at by for with from as is are was were be been being it its this that these those they them their there here you your we our i me my he she his her not no so do does did have has had can could would should will just than then into about over more most some any all each very also what which who how why when where ago minute asked ask said say earlier before".split(" "),
+);
+
+const clipShort = (text: string, max: number): string => {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+};
+const normCompare = (text: string): string => text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const stemRecallToken = (raw: string): string => {
+  const w = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return w.length <= 4 ? w : w.replace(/(?:ings|ing|ions|ion|ments|ment|ness|ties|ity|ers|ies|ed|es|s)$/, "") || w;
+};
+
+function recallTokens(text: string, minLen = 4): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    if (part.length < minLen || RECALL_STOP_WORDS.has(part)) continue;
+    const stem = stemRecallToken(part);
+    if (stem.length < 3 || RECALL_STOP_WORDS.has(stem) || seen.has(stem)) continue;
+    seen.add(stem);
+    out.push(stem);
+  }
+  return out;
+}
+
+function sharesRecallTokens(reply: string, reference: string): boolean {
+  let refToks = recallTokens(reference, 4);
+  if (!refToks.length) refToks = recallTokens(reference, 3);
+  if (!refToks.length) {
+    const normRef = normCompare(reference);
+    return normRef.length < 3 || normCompare(reply).includes(normRef);
+  }
+  const replyLower = reply.toLowerCase();
+  const replyToks = new Set(recallTokens(reply, 3));
+  return refToks.some((tok) => replyToks.has(tok) || replyLower.includes(tok));
+}
+
+export function hasFlagNarrationOrThirdPerson(text: string, opts?: { isRecall?: boolean }): boolean {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return false;
+  if (ALWAYS_NARRATION_PATTERNS.some((re) => re.test(clean))) return true;
+  return !opts?.isRecall && NON_RECALL_NARRATION_PATTERNS.some((re) => re.test(clean));
+}
+
+export function classifyFlagRecallAsk(message: string): FlagRecallType | null {
+  const clean = message.replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  if (/\b(?:why\s+did\s+i\s+say|what\s+did\s+i\s+say\s+about|what\s+did\s+i\s+share|why\s+do\s+i\s+care)\b/i.test(clean)) {
+    return "reason_care";
+  }
+  if (
+    /\b(?:what\s+did\s+i\s+(?:just\s+)?ask|what\s+did\s+i\s+just\s+say|what\s+did\s+i\s+say\s+(?:a\s+minute\s+ago|earlier|before|just\s+now|last)|what\s+was\s+my\s+(?:last|previous|recent)\s+(?:question|message|ask))\b/i.test(clean)
+  ) {
+    return "previous_turn";
+  }
+  return null;
+}
+
+export function buildFlagRecallContext(
+  allTurns: readonly { who: "student" | "pau"; text: string; flagId?: string | null }[],
+  currentMessage: string,
+  activeFlagId?: string | null,
+): FlagRecallContext {
+  const currNorm = normCompare(currentMessage);
+  const flagKey = activeFlagId?.trim() || null;
+  const priorStudent = allTurns.filter((t) => t.who === "student" && t.text.trim().length > 0 && normCompare(t.text) !== currNorm);
+  const previousStudentTurn = priorStudent.length ? priorStudent[priorStudent.length - 1]!.text.trim() : null;
+  const sameFlagTurns = flagKey ? priorStudent.filter((t) => t.flagId === flagKey) : [];
+  const sameFlagPreviousStudentTurn = sameFlagTurns.length ? sameFlagTurns[sameFlagTurns.length - 1]!.text.trim() : null;
+  const personalStmts: string[] = [];
+  const otherStmts: string[] = [];
+  const seen = new Set<string>();
+  for (let i = priorStudent.length - 1; i >= 0; i -= 1) {
+    const text = priorStudent[i]!.text.trim();
+    const key = normCompare(text);
+    if (!key || seen.has(key) || text.length < 12 || text.endsWith("?")) continue;
+    if (FLAG_WHOLE_PROSE_WRITE.test(text) || isFlagCoachingAsk(text) || classifyFlagRecallAsk(text) !== null) continue;
+    if (/^(?:ok|okay|thanks|thank you|got it|yes|no|sure|sounds good)\b/i.test(text)) continue;
+    seen.add(key);
+    (PERSONAL_REFLECTIVE_RE.test(text) ? personalStmts : otherStmts).push(text);
+  }
+  return { previousStudentTurn, sameFlagPreviousStudentTurn, earlierStudentStatements: [...personalStmts, ...otherStmts].slice(0, 4) };
+}
+
+export function hasBadFlagRecallReply(
+  reply: string,
+  opts: { currentMessage: string; recallType: FlagRecallType; previousStudentTurn: string | null; sameFlagPreviousStudentTurn?: string | null; earlierStudentStatements: readonly string[] },
+): boolean {
+  const normReply = normCompare(reply);
+  if (!normReply) return true;
+  const normCurr = normCompare(opts.currentMessage);
+  if (normCurr.length >= 12 && normReply.includes(normCurr)) return true;
+  if (opts.recallType === "previous_turn") {
+    if (!opts.previousStudentTurn) return false;
+    return !sharesRecallTokens(reply, opts.previousStudentTurn) && !(opts.sameFlagPreviousStudentTurn ? sharesRecallTokens(reply, opts.sameFlagPreviousStudentTurn) : false);
+  }
+  return opts.earlierStudentStatements.length > 0 && !opts.earlierStudentStatements.some((stmt) => sharesRecallTokens(reply, stmt));
+}
+
+export function buildFlagRecallFallback(opts: { recallType: FlagRecallType; previousStudentTurn: string | null; earlierStudentStatements: readonly string[]; flaggedSentence: string }): string {
+  const flagged = clipShort(opts.flaggedSentence, 100);
+  if (opts.recallType === "previous_turn") {
+    const prev = opts.previousStudentTurn?.trim() ?? "";
+    if (!prev) return humanizeFlagLabels(`I do not see an earlier question from you here yet. Looking at "${flagged}", what part do you want me to help you work on first in your own words?`);
+    return humanizeFlagLabels(
+      prev.endsWith("?")
+        ? `You asked me: "${prev}" Now that we are looking at "${flagged}", what part do you want me to help you tighten in your own words?`
+        : `You told me: "${prev}" Now that we are looking at "${flagged}", what part do you want me to help you connect in your own words?`,
+    );
+  }
+  const stmt = opts.earlierStudentStatements[0]?.trim() ?? "";
+  return humanizeFlagLabels(
+    stmt
+      ? `You told me: "${stmt}" I want to keep that perspective front and center as you revise "${flagged}"—how do you want to bring it into your own wording?`
+      : `I do not see an earlier personal note from you here yet. Looking at "${flagged}", what makes this point matter to you in your own words?`,
+  );
+}
+
+export function buildFlagRegenSuffix(opts: { scrubberTrip: boolean; narrationTrip: boolean; recallTrip: boolean; recallType: FlagRecallType | null; previousStudentTurn: string | null; flaggedSentence: string }): string {
+  const parts = [`Correction for retry: speak directly to the student in first person ("I" and "you"); never refer to yourself in third person, never mention a log or memory, and anchor strictly to flagged_sentence ("${clipShort(opts.flaggedSentence, 100)}").`];
+  if (opts.scrubberTrip) parts.push("Your draft supplied a specific connector or starter word. Do NOT give, quote, or list any connector word, transition word, phrase, or starter; name only relationship families (addition, contrast, cause and effect, example, sequence, concession), tell them to try their own word between sentence_before and flagged_sentence and read both aloud together, and ask one question about which relationship links the two sentences.");
+  if (opts.narrationTrip) parts.push("Your draft narrated past exchanges or restated the student's question instead of coaching directly. Drop all recap or restatement and answer the student directly in first person.");
+  if (opts.recallTrip) {
+    parts.push(
+      opts.recallType === "previous_turn" && opts.previousStudentTurn
+        ? `Your draft echoed the current question or missed the prior turn. Answer directly in first person with previous_student_turn ("${clipShort(opts.previousStudentTurn, 140)}") without repeating student_question, then tie one brief question to flagged_sentence.`
+        : "Your draft echoed the current question or missed what the student shared earlier. Answer directly in first person using earlier_student_statements without repeating student_question, then tie one brief question to flagged_sentence.",
+    );
+  }
+  return parts.join(" ");
+}
+
 export function explainFlag(flag: FlagExplainInput, question?: string): string {
   const reason = humanizeFlagLabels(flag.reason.trim().replace(/[.!?]+$/, ""));
   const note = humanizeFlagLabels((flag.structureNote ?? flag.suggestion ?? "").trim().replace(/[.!?]+$/, ""));
   const asksSkip = Boolean(question && /\bskip\b/i.test(question));
   const skipCue = asksSkip ? " You can choose Skip if you want to leave this sentence as written." : "";
   const extra = note && note.toLowerCase() !== reason.toLowerCase() ? ` ${note}.` : "";
+  const prevLine = (flag.context?.prev ?? flag.prev ?? "").trim();
+  const currLine = (flag.context?.current ?? flag.current ?? "").trim();
 
   if (question && isFlagWordOrStarterAsk(question)) {
+    const pairLead =
+      prevLine && currLine
+        ? `I want you to look at the relationship between "${clipShort(prevLine, 90)}" and "${clipShort(currLine, 90)}": addition, contrast, cause and effect, example, sequence, or concession.`
+        : currLine
+          ? `I want you to look at how "${clipShort(currLine, 90)}" connects to the line beside it: addition, contrast, cause and effect, example, sequence, or concession.`
+          : "I want you to look at the relationship between your two sentences: addition, contrast, cause and effect, example, sequence, or concession.";
     return humanizeFlagLabels(
-      `Rather than giving you a word to paste in, look at the relationship between your two sentences: addition, contrast, cause and effect, example, sequence, or concession. Pick a candidate word of your own, place it between the two sentences, and read both aloud together to hear whether the link matches what you mean (for this flagged spot: ${reason}). Which relationship links these two sentences?${skipCue}`,
+      `${pairLead} I will not hand over a word to paste in; place a candidate of your own between those two sentences and read both aloud together to hear whether the link fits what you mean. Ask yourself: which relationship links these two sentences?${skipCue}`,
     );
   }
 
   const isPersonal = Boolean(question && !question.trim().endsWith("?") && PERSONAL_REFLECTIVE_RE.test(question));
   if (isPersonal) {
+    if (currLine) {
+      return humanizeFlagLabels(
+        `I hear why this matters to you, and I noted it here (nothing from this box is saved as a sentence). Looking at "${clipShort(currLine, 100)}" (${reason}), how do you want to connect that perspective to your own wording here?${skipCue}`,
+      );
+    }
     return humanizeFlagLabels(
       `I hear why this matters to you, and I noted it here (nothing from this box is saved as a sentence). For this flagged spot: ${reason}.${extra} How do you want to reflect that perspective in your own wording?${skipCue}`,
     );
