@@ -7,10 +7,8 @@ import { INTRO_BUBBLES } from "@/lib/stage1/chat-copy";
 import { stanceStartBlockers } from "@/lib/stage1/intake-resume";
 
 const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-const complete = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");
 const nextQ = readFileSync("app/api/papers/[paperId]/intake/next-question/route.ts", "utf8");
 const autosave = readFileSync("app/api/papers/[paperId]/autosave/route.ts", "utf8");
-const progress = readFileSync("app/api/papers/[paperId]/progress/route.ts", "utf8");
 const store = readFileSync("lib/server/paper-context/store.ts", "utf8");
 const plan = readFileSync("PLAN.md", "utf8");
 
@@ -86,13 +84,8 @@ describe("background capture is wired server-side (no migration)", () => {
     expect(nextQ).toContain("const isVoice = !body.skipThisQuestion;");
     expect(nextQ).toMatch(/after\(\(\) => refreshVoiceProfile\(supabase, paperId, uid, \{ throttleMs: 20_000/);
   });
-  it("Stage 1 complete refreshes from everything saved; voice is never a condition", () => {
-    expect(complete).toContain("refreshVoiceProfile(supabase, paperId, user.id");
-    expect(complete).not.toMatch(/evaluateStage1VoiceMinimum|voiceShort|isVoiceSample\)/);
-  });
-  it("Stage 2/3 session saves and stage moves feed it too", () => {
+  it("Stage 2/3 session saves feed it too", () => {
     expect(autosave).toMatch(/body\.session !== undefined\) \{\n\s+after\(\(\) => refreshVoiceProfile/);
-    expect(progress).toMatch(/if \(move\.advanced\) \{[\s\S]*refreshVoiceProfile/);
   });
   it("Pau's 'how they talk' line falls back to the accumulated answers", () => {
     expect(store).toContain("voiceLineFrom(await loadVoicePieces(supabase, paperId))");

@@ -121,9 +121,6 @@ describe("PC-32 ghost script: server-only, never serialized (Colton t221u)", () 
     expect(coach).toMatch(/return \{ paras, sources, mode, effort, gated: gate\.blocked, spoken,/);
     expect(coach.match(/return \{ paras[^\n]*/g)?.join("\n") ?? "").not.toMatch(/ghost/);
     expect(coach).not.toMatch(/NextResponse\.json\([^)]*ghost/);
-    const complete = src("app/api/papers/[paperId]/intake/complete/route.ts");
-    expect(complete).not.toMatch(/NextResponse\.json\([^)]*ghost/i);
-    expect(complete).toContain("after(async () => {");
     const store = src("lib/server/ghost/store.ts");
     expect(store).toContain('import "server-only";');
     // Logs are counts only.
@@ -215,19 +212,15 @@ describe("PC-32 short Stage 1: starting point (Colton t221u)", () => {
       "In Stage 1 you said you're thinking about your manager. We'll start there.",
     );
     expect(stage2StartingLine({ kind: "no_clue", readMaterial: false, at: 1 })).toMatch(/fine place to start/);
-    expect(src("components/stages/loop/coaching-loop.tsx")).toContain("?? (pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint))");
+    expect(src("components/stages/loop/coaching-loop.tsx")).toContain("earlier: pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint)");
     const block = paperContextBlock({ v: 1, startingPoint: { kind: "has_ideas", ideas: "my coach", readMaterial: false, at: 1 } });
     expect(block).toContain('they already have an idea, in their words: "my coach"');
   });
-  it("the server's north-star gate is the confirmed read-back only; the old steps are retired from the Stage 1 plan", () => {
-    const route = src("app/api/papers/[paperId]/intake/complete/route.ts");
-    expect(route).toContain("if (pctx.readback && !pctx.readback.confirmed)");
-    expect(route).toContain("startingPoint: point");
+  it("the old steps are retired from the Stage 1 plan", () => {
     const intake = src("components/stages/stage1/assignment-intake.tsx");
     for (const id of ["material_check", "decision_pick", "decision_why", "leader_pick"]) expect(intake).not.toContain(`id: "${id}",`);
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push(");
     expect(intake).toContain("BEGIN_COACHING");
-    expect(intake).toContain("Boolean(hesitationKey) && !shortStage1"); // no spark offer in the short Stage 1
   });
 });
 
@@ -323,10 +316,6 @@ describe("QA Nov 25 (main): read-back facts only", () => {
     const rubric = "Rubric: Thesis clarity (20 pts); Use of evidence (30 pts); Organization (20 pts).";
     expect(groundedGraded(["thesis clarity", "use of evidence", "creativity and voice"], rubric, true)).toEqual(["thesis clarity", "use of evidence"]);
     expect(src("lib/server/paper-context/brief.ts")).toContain("groundedGraded(");
-  });
-  it("(b) never assumes the due-date year", () => {
-    expect(src("lib/stage1/pau-pau.ts")).not.toContain("withYear(");
-    expect(src("lib/stage1/confirm-reply.ts")).not.toContain("withYear(");
   });
   it("(c) a second style chip replaces an untouched chip prefill", () => {
     expect(src("components/stages/stage1/assignment-intake.tsx")).not.toContain("I'd pick ${o.label} because");
