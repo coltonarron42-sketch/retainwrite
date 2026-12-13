@@ -31,6 +31,14 @@ export function continueHref(paper: {
 export const DRAFT_SAVE_DELAY_MS = 2000;
 
 /**
+ * Neutral data-integrity rule: a resume pointer may only describe the paper's
+ * own stage or a later one; a lower-stage pointer is ignored for papers.resume.
+ */
+export function resumeWriteAllowed(resumeStage: number, paperStage: number): boolean {
+  return Number.isInteger(resumeStage) && Number.isInteger(paperStage) && resumeStage >= paperStage;
+}
+
+/**
  * Stages 3–6 are not student pages. They return to My Papers and do not
  * change the paper. Resume stays exactly as it was stored.
  */

@@ -11,6 +11,30 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfjs-dist/cmaps/**",
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/app/papers/:paperId/stage/:n",
+        destination: "/app/papers/:paperId/chat",
+        permanent: false,
+      },
+      {
+        source: "/app/papers/:paperId/draft",
+        destination: "/app/papers/:paperId/chat",
+        permanent: false,
+      },
+      {
+        source: "/app/papers/:paperId/flow-checks",
+        destination: "/app/papers/:paperId/chat",
+        permanent: false,
+      },
+      {
+        source: "/app/papers/:paperId/pau-grade",
+        destination: "/app/papers/:paperId/chat",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
