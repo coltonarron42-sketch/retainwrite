@@ -44,7 +44,7 @@ describe("A1 Continue drafting on My Papers", () => {
         drafts: {},
         resume: { stage: 5, sectionKey: "end" },
       }),
-    ).toBe("/app/papers/pid/chat?mode=coach&section=body1");
+    ).toBe("/app/papers/pid/chat?mode=coach&section=end");
     const dash = readFileSync("components/app/dashboard.tsx", "utf8");
     expect(dash).toContain("data-continue-drafting");
   });

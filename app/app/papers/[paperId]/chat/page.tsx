@@ -3,8 +3,8 @@ import { PaperChatBridge, type LaterStageChatProps } from "@/components/papers/p
 import { requireUser } from "@/lib/auth/require-user";
 import { flowChecksPortalOpen } from "@/lib/drafting/flow-recheck";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
-import { orderConfirmedSections, pickDefaultSectionKey } from "@/lib/drafting/resume-beat";
-import { loadAccountPaper, loadPaperPortal } from "@/lib/papers/load";
+import { orderConfirmedSections, resolveDraftFocusSection } from "@/lib/drafting/resume-beat";
+import { loadAccountPaper, loadPaperPortal, type AccountPaperLoad } from "@/lib/papers/load";
 import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
 import { emptyConfirmedTitles } from "@/lib/papers/student-paper";
 import { readFlowAnalysis } from "@/lib/server/flow-checks/store";
@@ -22,17 +22,18 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
 
   const access = await requireUser(`/app/papers/${paperId}/chat`);
   if (access.kind === "user") {
-    const loaded = await loadAccountPaper(access.session.id, paperId);
+    const loaded: AccountPaperLoad | null = await loadAccountPaper(access.session.id, paperId);
     if (!loaded) notFound();
     let initialPaper = loaded.paper;
     let later: LaterStageChatProps | null = null;
     let laterStep: LaterStep | null = null;
     if (loaded.paper.current_stage >= 2) {
-      const [portal, flowAnalysis] = await Promise.all([
-        loadPaperPortal(access.session.id, paperId),
-        readFlowAnalysis(paperId, access.session.id),
-      ]);
+      const portal = await loadPaperPortal(access.session.id, paperId, loaded);
       if (portal) {
+        const hasStoredFlowAnalysis =
+          portal.hasStoredFlowAnalysis !== undefined
+            ? portal.hasStoredFlowAnalysis
+            : Boolean(await readFlowAnalysis(paperId, access.session.id));
         initialPaper = portal.paper;
         const confirmed = portal.sections.filter((item) => item.status === "confirmed");
         const allSectionsDone = portal.sections.length > 0 && confirmed.length === portal.sections.length;
@@ -63,24 +64,19 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
           const paragraphs = planFromLockedSections(orderConfirmedSections(normalized));
           const requestedSection =
             typeof query.section === "string" && query.section.trim() ? query.section.trim() : null;
-          const matchedSection =
-            requestedSection && normalized.some((item) => item.key === requestedSection)
-              ? requestedSection
-              : null;
-          const focusSection =
-            matchedSection ??
-            pickDefaultSectionKey({
-              sections: normalized,
-              drafts: portal.drafts,
-              resumeSectionKey: portal.paper.resume?.sectionKey ?? null,
-            });
+          const focusSection = resolveDraftFocusSection({
+            sections: normalized,
+            drafts: portal.drafts,
+            resume: portal.paper.resume,
+            requestedSection,
+          });
           const flowChecksOpen =
             laterStep === "flow_checks" ||
             laterStep === "formatting" ||
             laterStep === "export" ||
             flowChecksPortalOpen({
               resumeScreen,
-              hasStoredAnalysis: Boolean(flowAnalysis),
+              hasStoredAnalysis: hasStoredFlowAnalysis,
               sections: portal.sections.map((section) => ({
                 key: section.key,
                 status: section.status,
@@ -104,7 +100,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
               ideas: item.ideas,
             })),
             savedDrafts: portal.drafts,
-            hasStoredFlowAnalysis: Boolean(flowAnalysis),
+            hasStoredFlowAnalysis,
             initialPauGrade: portal.pauGradeSeed,
             assignmentCard: {
               title: portal.paper.title?.trim() || "Your assignment",

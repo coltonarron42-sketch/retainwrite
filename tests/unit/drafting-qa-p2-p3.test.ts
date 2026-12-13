@@ -15,14 +15,14 @@ const sections = [
   { key: "end", title: "Conclusion", kind: "conclusion", status: "confirmed" as const, ideas: ["Only one locked."] },
 ];
 
-describe("QA #252 Start drafting opens first body", () => {
-  it("ignores a stale conclusion resume before drafting has started", () => {
+describe("Option A: Start drafting follows chat's current resume section", () => {
+  it("honours a valid resume sectionKey before drafting has started", () => {
     const href = continueDraftingHref("pid", {
       sections,
       drafts: {},
       resume: { stage: 5, sectionKey: "end" },
     });
-    expect(href).toBe("/app/papers/pid/chat?mode=coach&section=body1");
+    expect(href).toBe("/app/papers/pid/chat?mode=coach&section=end");
   });
 });
 

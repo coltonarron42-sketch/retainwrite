@@ -202,6 +202,23 @@ export function canShowContinueDraft(input: {
   );
 }
 
+export function resolveDraftFocusSection(input: {
+  sections: DraftSectionRow[];
+  drafts: DraftMap;
+  resume?: OptResume;
+  requestedSection?: string | null;
+}): string | null {
+  const ordered = orderConfirmedSections(input.sections);
+  if (!ordered.length) return null;
+  const requested = input.requestedSection?.trim();
+  if (requested && ordered.some((row) => row.key === requested)) return requested;
+  return pickDefaultSectionKey({
+    sections: input.sections,
+    drafts: input.drafts,
+    resumeSectionKey: input.resume?.sectionKey ?? null,
+  });
+}
+
 export function continueDraftTarget(
   paperId: string,
   input: {
@@ -210,17 +227,7 @@ export function continueDraftTarget(
     resume?: OptResume;
   },
 ): string {
-  const onDraftScreen = input.resume?.screen === "drafting";
-  const started =
-    hasSavedDraftSentence(input.sections, input.drafts) ||
-    onDraftScreen ||
-    input.resume?.screen === FLOW_CHECKS_TARGET;
-  const resumeKey = started ? input.resume?.sectionKey : null;
-  const key = pickDefaultSectionKey({
-    sections: input.sections,
-    drafts: input.drafts,
-    resumeSectionKey: resumeKey,
-  });
+  const key = resolveDraftFocusSection(input);
   if (!key) return `/app/papers/${paperId}/chat?mode=coach`;
   return `/app/papers/${paperId}/chat?mode=coach&section=${encodeURIComponent(key)}`;
 }

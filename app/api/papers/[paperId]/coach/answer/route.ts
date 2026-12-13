@@ -58,6 +58,9 @@ export const maxDuration = 800;
 const RETRY_INSTRUCTION =
   "Your previous draft read too much like a finished paper. Answer the student's question again, still directly and specifically: if they asked about a leader, give concrete facts about what that leader actually did (actions, decisions, habits), from paper_context or clearly labelled as general background, never invented. Use your own plain, conversational words. Don't phrase anything as a thesis, topic sentence or paper line.";
 
+const FLAG_ASK_SYSTEM =
+  "You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence for the student. Answer the student's question directly about THIS specific flag using its type, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Explain clearly why this spot was flagged and what the student can check or adjust in their own words. Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {\"paras\": string[]}.";
+
 /**
  * Stages 1-3 typed: Pau's free-form turns (PC-31, Colton t207u). Her new
  * system prompt (lib/coach/pau-prompt.ts), the full paper context, xAI's
@@ -89,6 +92,22 @@ const bodySchema = z.object({
       before: z.string().max(2000).nullable().optional(),
       after: z.string().max(2000).nullable().optional(),
       sectionTitle: z.string().max(200),
+    })
+    .optional(),
+  flagContext: z
+    .object({
+      id: z.string().max(120).optional(),
+      type: z.string().min(1).max(60),
+      reason: z.string().min(1).max(800),
+      sectionTitle: z.string().max(200).optional(),
+      sectionKey: z.string().max(80).optional(),
+      current: z.string().min(1).max(2000),
+      prev: z.string().max(2000).nullable().optional(),
+      next: z.string().max(2000).nullable().optional(),
+      structureNote: z.string().max(600).nullable().optional(),
+      suggestion: z.string().max(600).nullable().optional(),
+      leadIn: z.string().max(400).nullable().optional(),
+      exampleSentence: z.string().max(800).nullable().optional(),
     })
     .optional(),
 });
@@ -207,6 +226,73 @@ export async function POST(request: Request, ctx: Ctx) {
         mode: "answer" as const,
         effort: "low" as const,
         gated: false,
+        spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
+      };
+    }
+    if (body.flagContext) {
+      emit(STATUS_ROTATION.think[0]!);
+      const fc = body.flagContext;
+      const flagUser = JSON.stringify({
+        flag: fc,
+        student_question: body.message,
+        section: body.section ?? fc.sectionTitle ?? "",
+        paper_context: block,
+      });
+      const res = await grokChatJson({
+        model: MODEL_FAST,
+        system: FLAG_ASK_SYSTEM,
+        user: flagUser,
+        reasoningEffort: "low",
+        jsonSchema: {
+          name: "coach_flag_ask",
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            properties: { paras: { type: "array", items: { type: "string" } } },
+            required: ["paras"],
+          },
+        },
+        timeoutMs: 11_000,
+      });
+      let paras: string[] = [];
+      if (res.ok) {
+        try {
+          paras = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras);
+        } catch {
+          paras = [];
+        }
+      }
+      let gated = false;
+      if (paras.some((p) => !assertCoachingOnly(p).ok)) {
+        gated = true;
+        paras = [];
+      }
+      if (ghost && paras.length) {
+        const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
+        const kept = paras.filter((p) => ghostLeakCheck(p, ghost, flagAllowed, body.message).ok);
+        if (kept.length !== paras.length) {
+          gated = true;
+          paras = kept;
+        }
+      }
+      console.info("[coach-answer]", {
+        mode: "answer",
+        asked: body.mode,
+        path: "flag-ask",
+        flagType: fc.type,
+        stage: body.stage,
+        ms: Date.now() - started,
+        ok: paras.length > 0,
+        gated,
+        streamed: streaming,
+      });
+      const spokenText = paras.length ? spokenFrom(paras) : "";
+      return {
+        paras,
+        sources: [] as ResearchSource[],
+        mode: "answer" as const,
+        effort: "low" as const,
+        gated,
         spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
       };
     }
