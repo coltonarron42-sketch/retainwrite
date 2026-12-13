@@ -69,6 +69,7 @@ export function PaperChatBridge({
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(() => initialPaper ?? undefined);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
   const [enteredLaterStep, setEnteredLaterStep] = useState<LaterStep | null>(null);
+  const [skeletonOpen, setSkeletonOpen] = useState(false);
 
   useEffect(() => {
     if (initialPaper) {
@@ -127,8 +128,13 @@ export function PaperChatBridge({
     isLaterStage && Boolean(later?.flowChecksOpen || flowChecksRevealed || flowByStep || flowByScreen);
 
   return (
-    <div className="flex min-h-[70vh] flex-1 flex-col">
-      <div className="min-w-0 flex-1 px-6 pb-12 pt-2 md:px-16">
+    <div className="flex min-h-[70vh] flex-1 flex-col lg:flex-row">
+      <div
+        data-chat-column
+        className={`min-w-0 px-6 pb-24 pt-2 md:px-16 lg:pb-12 ${
+          skeletonOpen ? "flex-1 lg:w-[45%] lg:flex-none lg:px-8" : "flex-1"
+        }`}
+      >
         {isLaterStage ? (
           <div className="mx-auto w-full max-w-[760px] space-y-6 font-ds-sans">
             {showFlowChecks ? (
@@ -215,6 +221,10 @@ export function PaperChatBridge({
         stage={activeStage}
         paperStage={effectivePaperStage}
         demoMode={demoMode}
+        surface="workspace"
+        open={skeletonOpen}
+        onOpenChange={setSkeletonOpen}
+        paperTitle={paper.title}
         titlePage={needsTitlePage({
           formattingRules: initialRequirements?.formattingRules.value ?? null,
           citationStyle: initialRequirements?.citationStyle.value ?? null,

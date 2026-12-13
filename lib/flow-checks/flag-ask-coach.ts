@@ -25,7 +25,7 @@ type FlagRecallContext = {
 };
 
 export const FLAG_ASK_SYSTEM =
-  'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; coach only with relationship families (addition, contrast, cause and effect, example, sequence, and concession), tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise explain plainly why flagged_sentence was flagged and what to adjust in their own words. Use plain flag language (never raw code names or underscore labels). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
+  'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; ground your coaching in the real shift between sentence_before and flagged_sentence, choose the 2-3 best-fitting relationship families for this pair from the pool (addition, contrast, cause and effect, example, sequence, and concession) rather than reciting all six mechanically, vary your opening and closing question to fit those two lines, tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise explain plainly why flagged_sentence was flagged and what to adjust in their own words. Use plain flag language (never raw code names, underscore labels, or space-separated type labels like "citation claim"). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
 
 export const FLAG_NEUTRAL_FALLBACK =
   "Look at why this sentence was flagged, then adjust the wording in your own words. Which part feels clearest to change first?";
@@ -223,9 +223,105 @@ export function buildFlagRecallFallback(opts: { recallType: FlagRecallType; prev
   );
 }
 
+const ALL_BRIDGE_FAMILIES = [
+  "addition",
+  "contrast",
+  "cause and effect",
+  "example",
+  "sequence",
+  "concession",
+] as const;
+
+type BridgeFamily = (typeof ALL_BRIDGE_FAMILIES)[number];
+
+function pairHash(a: string, b: string): number {
+  const combined = `${a.trim().toLowerCase()}|${b.trim().toLowerCase()}`;
+  let h = 0;
+  for (let pos = 0; pos < combined.length; pos += 1) {
+    h = (h * 31 + combined.charCodeAt(pos)) >>> 0;
+  }
+  return h;
+}
+
+function joinFamilyList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} or ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+}
+
+export function selectBridgeFamilies(prevLine: string, currLine: string): BridgeFamily[] {
+  const prev = prevLine.toLowerCase();
+  const curr = currLine.toLowerCase();
+  const pair = `${prev} ${curr}`;
+  const scores: Record<BridgeFamily, number> = {
+    addition: 0,
+    contrast: 0,
+    "cause and effect": 0,
+    example: 0,
+    sequence: 0,
+    concession: 0,
+  };
+
+  if (/\b(?:fell|drop(?:ped)?|rose|increas|reduc|lower|sav(?:e|ed|ings)|led|caus|result|impact|effect|improv|cut|fewer|more|less|rate|burnout|output|turnover|\d+%)\b/.test(pair)) {
+    scores["cause and effect"] += 4;
+  }
+  if (
+    (/\b(?:require|must|rule|limit|risk|cost|strict|mandat)\b/.test(prev) &&
+      /\b(?:can|may|leave|withdraw|opt|free|any point|voluntary|right|stop|refuse|except)\b/.test(curr)) ||
+    /\b(?:risk|cost|limit|burden|problem|concern|challenge|debate|oppos|differ|leave|withdraw)\b/.test(curr)
+  ) {
+    scores.contrast += 4;
+    scores.concession += 3;
+  }
+  if (/\b(?:before|after|during|once|later|early|phase|stage|step|start|finish|quarter|winter|summer|spring|month|week|year|20\d\d|19\d\d)\b/.test(pair)) {
+    scores.sequence += 3;
+  }
+  if (/\b(?:study|survey|report|trial|hospital|clinic|school|worker|team|patient|manager|data|\d+)\b/.test(curr)) {
+    scores.example += 2;
+  }
+  if (/\b(?:explain|protect|support|benefit|standard|policy|safety|trust|clear|help)\b/.test(pair)) {
+    scores.addition += 2;
+  }
+
+  const seed = pairHash(prevLine, currLine);
+  const ranked = ALL_BRIDGE_FAMILIES.map((family, slot) => ({
+    family,
+    score: scores[family],
+    tie: (slot + seed) % ALL_BRIDGE_FAMILIES.length,
+  })).sort((a, b) => (b.score !== a.score ? b.score - a.score : a.tie - b.tie));
+
+  const count = ranked[2] && ranked[2].score >= 2 ? 3 : 2;
+  return ranked.slice(0, count).map((item) => item.family);
+}
+
+function buildBridgeTemplate(prevLine: string, currLine: string, skipCue: string): string {
+  const focus = selectBridgeFamilies(prevLine, currLine);
+  const rest = ALL_BRIDGE_FAMILIES.filter((fam) => !focus.includes(fam));
+  const focusText = joinFamilyList(focus);
+  const restText = joinFamilyList(rest);
+  const variant = pairHash(prevLine, currLine) % 3;
+  const prevClip = prevLine ? clipShort(prevLine, 90) : "";
+  const currClip = currLine ? clipShort(currLine, 90) : "";
+
+  if (prevClip && currClip) {
+    if (variant === 0) {
+      return `I see a shift from "${prevClip}" to "${currClip}"—start by testing ${focusText} (or check ${restText} if another move fits better). I will not hand over a word to paste in; test a choice of your own between these two lines and read both aloud together so you can hear the link. Between ${focusText}, which relationship best matches how your second line responds to the first?${skipCue}`;
+    }
+    if (variant === 1) {
+      return `Looking at how "${prevClip}" moves into "${currClip}", I would weigh ${focusText} first, alongside the broader set of ${restText}. I keep the wording yours rather than handing over a word; drop your own choice between the two sentences and read both aloud together. When you hear both lines together, which relationship fits what you want your reader to hear?${skipCue}`;
+    }
+    return `I want you to compare "${prevClip}" with "${currClip}" and decide whether ${focusText} fits best—or whether ${restText} captures the turn. I will not supply a word to drop in; place one of your own between those sentences and read them aloud together to test the rhythm. Which relationship links the idea in your first sentence to the point in your second?${skipCue}`;
+  }
+
+  const singleLead = currClip
+    ? `I want you to look at how "${currClip}" connects to the line beside it—weigh ${focusText} first, alongside ${restText}.`
+    : `I want you to look at how your two sentences connect—weigh ${focusText} first, alongside ${restText}.`;
+  return `${singleLead} I will not hand over a word to paste in; place a choice of your own between those two sentences and read both aloud together to hear whether the link fits what you mean. Which relationship links these two sentences?${skipCue}`;
+}
+
 export function buildFlagRegenSuffix(opts: { scrubberTrip: boolean; narrationTrip: boolean; recallTrip: boolean; recallType: FlagRecallType | null; previousStudentTurn: string | null; flaggedSentence: string }): string {
   const parts = [`Correction for retry: speak directly to the student in first person ("I" and "you"); never refer to yourself in third person, never mention a log or memory, and anchor strictly to flagged_sentence ("${clipShort(opts.flaggedSentence, 100)}").`];
-  if (opts.scrubberTrip) parts.push("Your draft supplied a specific connector or starter word. Do NOT give, quote, or list any connector word, transition word, phrase, or starter; name only relationship families (addition, contrast, cause and effect, example, sequence, concession), tell them to try their own word between sentence_before and flagged_sentence and read both aloud together, and ask one question about which relationship links the two sentences.");
+  if (opts.scrubberTrip) parts.push("Your draft supplied a specific connector or starter word. Do NOT give, quote, or list any connector word, transition word, phrase, or starter; choose only the 2-3 best-fitting relationship families for sentence_before and flagged_sentence from the pool (addition, contrast, cause and effect, example, sequence, concession) instead of listing all six mechanically, vary your opening and closing question for that pair, tell them to try their own word between sentence_before and flagged_sentence and read both aloud together, and ask one question about which relationship links the two sentences.");
   if (opts.narrationTrip) parts.push("Your draft narrated past exchanges or restated the student's question instead of coaching directly. Drop all recap or restatement and answer the student directly in first person.");
   if (opts.recallTrip) {
     parts.push(
@@ -247,15 +343,7 @@ export function explainFlag(flag: FlagExplainInput, question?: string): string {
   const currLine = (flag.context?.current ?? flag.current ?? "").trim();
 
   if (question && isFlagWordOrStarterAsk(question)) {
-    const pairLead =
-      prevLine && currLine
-        ? `I want you to look at the relationship between "${clipShort(prevLine, 90)}" and "${clipShort(currLine, 90)}": addition, contrast, cause and effect, example, sequence, or concession.`
-        : currLine
-          ? `I want you to look at how "${clipShort(currLine, 90)}" connects to the line beside it: addition, contrast, cause and effect, example, sequence, or concession.`
-          : "I want you to look at the relationship between your two sentences: addition, contrast, cause and effect, example, sequence, or concession.";
-    return humanizeFlagLabels(
-      `${pairLead} I will not hand over a word to paste in; place a candidate of your own between those two sentences and read both aloud together to hear whether the link fits what you mean. Ask yourself: which relationship links these two sentences?${skipCue}`,
-    );
+    return humanizeFlagLabels(buildBridgeTemplate(prevLine, currLine, skipCue));
   }
 
   const isPersonal = Boolean(question && !question.trim().endsWith("?") && PERSONAL_REFLECTIVE_RE.test(question));

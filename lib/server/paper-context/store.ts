@@ -7,7 +7,11 @@ import {
   type PaperContext,
 } from "@/lib/stage1/paper-context";
 import { loadVoicePieces } from "@/lib/server/voice/capture";
-import { loadPaperMemoryBlock } from "@/lib/server/memory/paper-memory-store";
+import {
+  loadPaperMemoryBlock,
+  type PreloadedConversationRow,
+  type PreloadedPaperRow,
+} from "@/lib/server/memory/paper-memory-store";
 import type { PaperMemorySnapshot } from "@/lib/memory/paper-memory";
 import { priorVoiceLine, voiceLineFrom } from "@/lib/style/voice-capture";
 
@@ -178,12 +182,20 @@ export async function loadPauContextBlock(
     query?: string | null;
     sectionKey?: string | null;
     flagId?: string | null;
+    flagMode?: boolean;
+    disableFlagNarrowing?: boolean;
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
   },
-): Promise<{ ctx: PaperContext; block: string; snapshot: PaperMemorySnapshot }> {
-  const { ctx, block, snapshot } = await loadPaperMemoryBlock(supabase, paperId, opts);
-  return { ctx, block, snapshot };
+): Promise<{
+  ctx: PaperContext;
+  block: string;
+  snapshot: PaperMemorySnapshot;
+  paperRow: PreloadedPaperRow;
+  conversationRow: PreloadedConversationRow;
+}> {
+  const { ctx, block, snapshot, paperRow, conversationRow } = await loadPaperMemoryBlock(supabase, paperId, opts);
+  return { ctx, block, snapshot, paperRow, conversationRow };
 }

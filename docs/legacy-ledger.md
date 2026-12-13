@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route persisting every flag Ask turn with first-person background memory, explicit flagged-sentence anchoring, server-computed recall context, narration/recall/scrubber post-checks with one budget-capped retry and coaching template fallback, and per-phase timing logs. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized space/hyphen/underscore flag labels, and pair-varied bridge coaching. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -64,10 +64,10 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel using resolveDraftFocusSection and forwarding memoryRecap to CoachingLoop and initialFlagTurns to FlowChecksStage. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet with composer clearance. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving shared-document sentence records, slot-level undo, safe navigation, and staying anchored on the edited section across refreshes. |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Skeleton dock mounting v3 3-state Floating Skeleton control, desktop 55% split panel, and phone full-screen < Chat sheet via surface="workspace" (legacy SkeletonOverlay retained only for default locked-test export until Phase 4). |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor committing exact-character sentence ops including empty-to-delete, capturing priorSentences for undo, and showing Saved only after 2xx ok:true acknowledgement. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
@@ -198,7 +198,7 @@ Rules:
 | `lib/flow-checks/progress.ts` | C | PENDING |  |
 | `lib/flow-checks/reading-backfill.ts` | A | KEPT | Reading backfill helper with updated neutral turn-type import. |
 | `lib/flow-checks/reading-details.ts` | C | PENDING |  |
-| `lib/flow-checks/reasons.ts` | A | REWRITTEN | Flow Check flag reason, coaching view, and human-readable flag label helpers. |
+| `lib/flow-checks/reasons.ts` | A | REWRITTEN | Flow Check flag reason, coaching view, and human-readable flag label helpers normalizing space, hyphen, and underscore raw flag types. |
 | `lib/flow-checks/session-view.ts` | C | KEPT | Formatting session view helper with updated neutral export imports. |
 | `lib/flow-checks/source-text.ts` | A | PENDING |  |
 | `lib/flow-checks/types.ts` | A | REWRITTEN | Flow Check analysis types recording citationCoachingAttached for idempotent cache reuse. |
@@ -222,7 +222,7 @@ Rules:
 | `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
-| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document sync store tagging queued ops with persistent client opIds, sending opIds in single-flight PATCH batches, and honoring duplicate:true acknowledgements. |
+| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document store exporting refreshSharedDocument for live server sync on Skeleton open alongside idempotent op-batched auto-save. |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |
 | `lib/pau-grade/citation-audit.ts` | A | PENDING |  |
 | `lib/pau-grade/client-view.ts` | C | PENDING |  |
@@ -258,7 +258,7 @@ Rules:
 | `lib/server/hiddenDraft/guard.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/purge.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
-| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock (including optional flagId, maxChars, recentCap, skipShape, and excludeText) to unified Phase 2 memory retrieval and forwarding the loaded snapshot. |
+| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified memory retrieval and forwarding preloaded flag-turn rows (paperRow, conversationRow). |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
 | `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store forwarding per-op opIds and skipping all writes when a retry resolves as duplicate:true. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |
@@ -272,8 +272,8 @@ Rules:
 | `lib/session-events.ts` | A | PENDING |  |
 | `lib/skeleton/build.ts` | A | PENDING |  |
 | `lib/skeleton/live.ts` | A | REWRITTEN | Skeleton live-event store bridged to the shared paper document store. |
-| `lib/skeleton/living-model.ts` | A | PENDING |  |
-| `lib/skeleton/living-nav.ts` | A | PENDING |  |
+| `lib/skeleton/living-model.ts` | A | KEPT-BRIDGE | Legacy Living Skeleton model retained solely for legacy SkeletonOverlay branch and write-locked tests until Phase 4 removal. |
+| `lib/skeleton/living-nav.ts` | A | KEPT-BRIDGE | Legacy 4-screen Skeleton nav stack retained solely for legacy SkeletonOverlay branch and write-locked tests until Phase 4 removal. |
 | `lib/skeleton/pau-handoff-coach.ts` | C | PENDING |  |
 | `lib/skeleton/pau-handoff.ts` | C | KEPT | Skeleton handoff prompt helper targeting chat route. |
 | `lib/skeleton/replacement-sentence.ts` | C | PENDING |  |

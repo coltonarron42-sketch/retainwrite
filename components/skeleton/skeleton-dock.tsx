@@ -68,9 +68,21 @@ import {
 import {
   applySharedDocumentOps,
   flushSharedDocument,
+  refreshSharedDocument,
   seedSharedDocument,
   useSharedDocument,
 } from "@/lib/papers/use-shared-document";
+import { FloatingSkeletonControl } from "@/components/skeleton/floating-skeleton-control";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
+import {
+  buildWorkspaceSections,
+  deriveSkeletonOutlineExists,
+  readLastSeenSignature,
+  resolveControlVisualState,
+  resolveSkeletonSyncStatus,
+  skeletonContentSignature,
+  writeLastSeenSignature,
+} from "@/lib/skeleton/floating-state";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
 import { publishSkeletonPauHandoff } from "@/lib/skeleton/pau-handoff";
 
@@ -84,6 +96,13 @@ type Props = {
   demoMode?: boolean;
   /** The assignment asks for a title page. */
   titlePage?: boolean;
+  /** "workspace" mounts the v3 Floating Skeleton; default "legacy" preserves SkeletonOverlay for locked tests (D1). */
+  surface?: "workspace" | "legacy";
+  /** Controlled open state when hosted inside PaperChatBridge's desktop split. */
+  open?: boolean;
+  onOpenChange?: (nextOpen: boolean) => void;
+  paperTitle?: string | null;
+  desktopOverride?: boolean;
 };
 
 type Fetched = { view: SkeletonView | null; building: boolean; words: SkeletonWords | null; sessionKeys: string[] | null; rows: PaperSection[] | null };
@@ -94,10 +113,31 @@ type UndoState = SkeletonUndoSnapshot & {
 
 const BUILDING = "Building your skeleton…";
 
-export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage = false }: Props) {
+export function SkeletonDock({
+  paperId,
+  paperStage,
+  demoMode = false,
+  titlePage = false,
+  surface = "legacy",
+  open: controlledOpen,
+  onOpenChange,
+  paperTitle = null,
+  desktopOverride,
+}: Props) {
   const live = useLiveSkeleton(paperId);
   const shared = useSharedDocument(paperId, { demoMode });
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const isWorkspace = surface === "workspace";
+  const isDesktopWorkspace = useIsDesktopLayout(desktopOverride);
+  const [lastSeenSignature, setLastSeenSignature] = useState(() => readLastSeenSignature(paperId));
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [initialSectionId, setInitialSectionId] = useState<string | null>(null);
   const [undo, setUndo] = useState<UndoState | null>(null);
@@ -113,13 +153,16 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
     opening.current = false;
     setInitialSectionId(null);
     returnFocus.current = (document.activeElement as HTMLElement | null) ?? null;
+    if (isWorkspace && !demoMode) {
+      void refreshSharedDocument(paperId);
+    }
     setOpen(true);
-  }, []);
+  }, [demoMode, isWorkspace, paperId, setOpen]);
   const close = useCallback(() => {
     void flushSharedDocument(paperId);
     setInitialSectionId(null);
     setOpen(false);
-  }, [paperId]);
+  }, [paperId, setOpen]);
 
   useEffect(() => {
     globalThis.addEventListener(OPEN_EVENT, show);
@@ -129,6 +172,10 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   // Always the latest saved state: ask again every time it opens (autosave runs on its own so a slow or failed shape never blocks drafts).
   useEffect(() => {
     if (!open || demoMode) return;
+    if (isWorkspace) {
+      void refreshSharedDocument(paperId);
+      return;
+    }
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const started = Date.now();
@@ -199,7 +246,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [open, paperId, demoMode, paperStage]);
+  }, [open, paperId, demoMode, paperStage, isWorkspace]);
 
   const sharedDrafts = useMemo(
     () => draftsRecordFromSharedDocument(shared.document),
@@ -278,6 +325,58 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
   const sections = resolved.sections;
   const waiting = resolved.waiting;
 
+  const workspaceSections = useMemo(
+    () =>
+      isWorkspace
+        ? buildWorkspaceSections({
+            sharedDoc: shared.document,
+            fallbackSections: sections,
+            drafts,
+            sentenceRecords,
+            pastDrafting,
+          })
+        : [],
+    [isWorkspace, shared.document, sections, drafts, sentenceRecords, pastDrafting],
+  );
+  const hasOutline = useMemo(
+    () =>
+      isWorkspace
+        ? deriveSkeletonOutlineExists({
+            sharedDoc: shared.document,
+            live,
+            fallbackSections: sections,
+          })
+        : false,
+    [isWorkspace, shared.document, live, sections],
+  );
+  const currentSignature = useMemo(
+    () => (isWorkspace ? skeletonContentSignature(shared.document, workspaceSections) : ""),
+    [isWorkspace, shared.document, workspaceSections],
+  );
+
+  useEffect(() => {
+    if (!isWorkspace) return;
+    setLastSeenSignature(readLastSeenSignature(paperId));
+  }, [isWorkspace, paperId]);
+
+  useEffect(() => {
+    if (!isWorkspace || !open || !hasOutline || !currentSignature) return;
+    setLastSeenSignature(currentSignature);
+    writeLastSeenSignature(paperId, currentSignature);
+  }, [isWorkspace, open, hasOutline, currentSignature, paperId]);
+
+  const controlState = useMemo(
+    () =>
+      resolveControlVisualState({
+        hasOutline,
+        isOpen: open,
+        currentSignature,
+        lastSeenSignature,
+        lastUpdatedBy: shared.document.updatedBy ?? null,
+      }),
+    [hasOutline, open, currentSignature, lastSeenSignature, shared.document.updatedBy],
+  );
+
   useEffect(() => {
     if (demoMode || typeof globalThis.location === "undefined") return;
     const key = new URLSearchParams(globalThis.location.search).get("skeletonSection")?.trim();
@@ -331,6 +430,50 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
       };
     });
     setUndo(null);
+  }
+
+  if (isWorkspace) {
+    return (
+      <>
+        <FloatingSkeletonControl
+          state={controlState}
+          isOpen={open}
+          isDesktop={isDesktopWorkspace}
+          onOpen={show}
+          buttonRef={tabRef}
+        />
+        {open ? (
+          <SkeletonWorkspacePanel
+            mode={isDesktopWorkspace ? "desktop" : "phone"}
+            paperId={paperId}
+            paperTitle={shared.document.title ?? paperTitle ?? null}
+            sections={workspaceSections}
+            syncStatus={resolveSkeletonSyncStatus({
+              saving: shared.saving,
+              saveError: shared.saveError,
+              pendingCount: shared.pendingOps.length,
+            })}
+            demoMode={demoMode}
+            initialSectionId={initialSectionId}
+            onClose={close}
+            onStudentEdit={(nextDoc) => {
+              const nextSig = skeletonContentSignature(nextDoc);
+              if (nextSig) {
+                setLastSeenSignature(nextSig);
+                writeLastSeenSignature(paperId, nextSig);
+              }
+            }}
+            returnFocus={() =>
+              opening.current
+                ? null
+                : returnFocus.current && document.contains(returnFocus.current)
+                  ? returnFocus.current
+                  : tabRef.current
+            }
+          />
+        ) : null}
+      </>
+    );
   }
 
   return (
