@@ -3,7 +3,7 @@ import { storyAngleFromAssignment } from "@/lib/assignment/story-angle";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import type { ResumePointer } from "@/lib/papers/resume";
 import type { DemoPaper } from "@/lib/demo/store";
-import { initialStageProgress } from "@/lib/demo/store";
+import { defaultStageRows as initialStageProgress } from "@/lib/demo/store";
 import { createClient } from "@/lib/supabase/server";
 
 import { draftSectionsFromSession } from "@/lib/papers/draft-sections";
