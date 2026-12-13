@@ -39,6 +39,8 @@ export type FlowAnalysis = {
   at: number;
   /** Per-section fingerprint of saved student text at analysis time. */
   sectionHashes?: Record<string, string>;
+  /** True once citation coaching flags have been attached and persisted for these hashes. */
+  citationCoachingAttached?: boolean;
 };
 
 export type FlagResolution = "fixed" | "skipped";

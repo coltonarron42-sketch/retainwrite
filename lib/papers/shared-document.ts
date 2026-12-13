@@ -150,22 +150,10 @@ function cloneDocument(doc: SharedPaperDocument): SharedPaperDocument {
 }
 
 /**
- * Collapse whitespace and keep a trailing fragment after terminal punctuation
- * attached to the edited sentence so flat-prose resplits never push it onto the next slot.
+ * Collapse whitespace and trim only. Never alter or reorder the student's characters or punctuation.
  */
 export function normalizeEditedSentence(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
-  if (!collapsed) return "";
-  const parts = splitSentences(collapsed);
-  if (parts.length <= 1) return collapsed;
-  const last = parts[parts.length - 1]!;
-  if (/[.!?][”"')\]]*$/.test(last)) return collapsed;
-  const prev = parts[parts.length - 2]!;
-  const tailMatch = /^(.*?)([.!?]+[”"')\]]*)$/.exec(prev);
-  const merged = tailMatch
-    ? `${tailMatch[1]!.trimEnd()} ${last}${tailMatch[2]!}`
-    : `${prev} ${last}`;
-  return [...parts.slice(0, -2), merged].join(" ").trim();
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function normalizeSentenceOrder(sentences: SharedDocumentSentence[]): SharedDocumentSentence[] {
@@ -807,11 +795,13 @@ export function applyDocumentPatch(input: {
           sec.sentences.splice(op.sentencePos, 1);
         } else {
           const parts = splitSentences(clean);
+          const genuineMulti =
+            parts.length > 1 && parts.every((part) => /[.!?][”"')\]]*$/.test(part.trim()));
           const target = sec.sentences[op.sentencePos]!;
-          if (parts.length <= 1) {
+          if (!genuineMulti) {
             sec.sentences[op.sentencePos] = {
               ...target,
-              text: parts[0] ?? clean,
+              text: clean,
               updatedAt: now,
               updatedBy: actor,
             };

@@ -25,10 +25,10 @@ Rules:
 | `app/api/papers/[paperId]/draft/citation-coach/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/draft/readback/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/export/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/flow-checks/advance/route.ts` | C | REWRITTEN | Flow-checks advance route with deleted stage-assert gate removed. |
+| `app/api/papers/[paperId]/flow-checks/advance/route.ts` | C | REWRITTEN | Flow Check advance route applying fixes via authoritative slot replacement and mirroring exact sentences to the shared document. |
 | `app/api/papers/[paperId]/flow-checks/citation-articles/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/flow-checks/formatting/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | PENDING |  |
+| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | REWRITTEN | Flow Check open route reusing persisted flags and citation coaching cleanly when section text is unchanged. |
 | `app/api/papers/[paperId]/hidden-draft/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/answers/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/brief/route.ts` | C | PENDING |  |
@@ -66,8 +66,8 @@ Rules:
 | `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel; passes Pau grade seed and shows drafting when the loop ends. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock reading and writing the shared paper document across live and demo modes. |
-| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor normalizing edited sentences before prose round-trips. |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving authoritative shared-document sentence records without flat-prose re-splits on save. |
+| `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor reading stored sec.sentences and committing exact-character replace_sentence and insert_sentence ops. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
@@ -81,7 +81,7 @@ Rules:
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
-| `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat with deleted slip removed (import fix only, debt remains). |
+| `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
 | `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with lock buttons removed and ref write moved to effect. |
 | `components/stages/source-hint.tsx` | C | PENDING |  |
 | `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat keeping hesitation and bridge saves (import fix only, debt remains). |
@@ -185,7 +185,7 @@ Rules:
 | `lib/flow-checks/coaching-pattern.ts` | C | PENDING |  |
 | `lib/flow-checks/context.ts` | A | PENDING |  |
 | `lib/flow-checks/example-paste-guard.ts` | C | PENDING |  |
-| `lib/flow-checks/fix.ts` | A | PENDING |  |
+| `lib/flow-checks/fix.ts` | A | REWRITTEN | Sentence replacement helper honouring authoritative stored sentence boundaries without moving student punctuation. |
 | `lib/flow-checks/flag-sanitize.ts` | A | PENDING |  |
 | `lib/flow-checks/flow-formatting-context.ts` | A | KEPT-BRIDGE | Formatting context plus neutral export-option view helpers. |
 | `lib/flow-checks/formatting-stage.ts` | A | PENDING |  |
@@ -200,7 +200,7 @@ Rules:
 | `lib/flow-checks/reasons.ts` | A | PENDING |  |
 | `lib/flow-checks/session-view.ts` | C | KEPT | Formatting session view helper with updated neutral export imports. |
 | `lib/flow-checks/source-text.ts` | A | PENDING |  |
-| `lib/flow-checks/types.ts` | A | PENDING |  |
+| `lib/flow-checks/types.ts` | A | REWRITTEN | Flow Check analysis types recording citationCoachingAttached for idempotent cache reuse. |
 | `lib/intake/reading-source-check-sync.ts` | A | PENDING |  |
 | `lib/intake/source-text-storage.ts` | A | PENDING |  |
 | `lib/papers/account.ts` | A | PENDING |  |
@@ -214,7 +214,7 @@ Rules:
 | `lib/papers/outline.ts` | C | PENDING |  |
 | `lib/papers/persist.ts` | A | REWRITTEN | Client field persistence helper with deleted paste-block gate removed. |
 | `lib/papers/resume.ts` | C | REWRITTEN | Paper resume helpers forwarding allSectionsDone from laterStepFor into resolvePaperWelcomeStage. |
-| `lib/papers/section-sentence-save.ts` | A | PENDING |  |
+| `lib/papers/section-sentence-save.ts` | A | REWRITTEN | Sentence store reconciliation preserving authoritative stored boundaries when prose matches and offering slot replacement. |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
 | `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |

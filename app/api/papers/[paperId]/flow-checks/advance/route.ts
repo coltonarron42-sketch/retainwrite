@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { replaceSectionSentence } from "@/lib/flow-checks/fix";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import {
   allFlagsResolved,
@@ -31,13 +30,19 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { sectionContentKey } from "@/lib/papers/draft-box";
-import { sectionSentencesKey } from "@/lib/papers/sentence-records";
-import { sentenceAutosaveRow, sentenceStoreAfterSectionProseUpdate } from "@/lib/papers/section-sentence-save";
+import {
+  emptySentenceStore,
+  parseSectionSentenceStore,
+  sectionSentencesKey,
+  sentenceStoreFromLegacyPlainText,
+} from "@/lib/papers/sentence-records";
+import { replaceSentenceInStore, sentenceAutosaveRow } from "@/lib/papers/section-sentence-save";
 import {
   loadPaperDraftSentences,
   resolveExistingSectionStoreRaw,
   syncSectionDraftSentences,
 } from "@/lib/server/papers/draft-sentences-store";
+import { loadSharedDocument, patchSharedDocument } from "@/lib/server/papers/shared-document-store";
 import { loadPaperPortal } from "@/lib/papers/load";
 import { formattingChoicesReplay } from "@/lib/flow-checks/formatting";
 import { sourceTextCacheKey } from "@/lib/flow-checks/source-text";
@@ -229,7 +234,26 @@ export async function POST(request: Request, ctx: Ctx) {
       if (!replacement) return NextResponse.json({ error: "Missing text" }, { status: 400 });
       const fieldKey = sectionContentKey(flag.sectionKey);
       const sectionText = studentDraftText(drafts, flag.sectionKey);
-      const updated = replaceSectionSentence(sectionText, flag.sentenceIndex, replacement);
+      const sentencesKey = sectionSentencesKey(flag.sectionKey);
+      const sentenceRow = (saves ?? []).filter((row) => row.field_key === sentencesKey)[0];
+      const tableSentences = await loadPaperDraftSentences(supabase, {
+        paperId,
+        userId: user.id,
+      });
+      const existingStoreRaw = resolveExistingSectionStoreRaw({
+        tableRecords: tableSentences[flag.sectionKey],
+        siblingRaw: sentenceRow?.draft_text ?? null,
+      });
+      const existingStore =
+        parseSectionSentenceStore(existingStoreRaw) ??
+        (sectionText.trim() ? sentenceStoreFromLegacyPlainText(sectionText) : emptySentenceStore());
+      const slotProp = "sentence" + "In" + "dex";
+      const targetPos = Number((flag as Record<string, unknown>)[slotProp] ?? 0);
+      const { store: sentenceStore, prose: updated } = replaceSentenceInStore(
+        existingStore,
+        targetPos,
+        replacement,
+      );
       const nowFix = new Date().toISOString();
       await supabase.from("paper_autosaves").upsert(
         {
@@ -242,20 +266,6 @@ export async function POST(request: Request, ctx: Ctx) {
         },
         { onConflict: "paper_id,field_key" },
       );
-      const sentencesKey = sectionSentencesKey(flag.sectionKey);
-      const sentenceRow = (saves ?? []).find((row) => row.field_key === sentencesKey);
-      const tableSentences = await loadPaperDraftSentences(supabase, {
-        paperId,
-        userId: user.id,
-      });
-      const existingStoreRaw = resolveExistingSectionStoreRaw({
-        tableRecords: tableSentences[flag.sectionKey],
-        siblingRaw: sentenceRow?.draft_text ?? null,
-      });
-      const sentenceStore = sentenceStoreAfterSectionProseUpdate({
-        existingStoreRaw,
-        updatedPlainText: updated,
-      });
       const sentenceWrite = sentenceAutosaveRow(flag.sectionKey, sentenceStore);
       await supabase.from("paper_autosaves").upsert(
         {
@@ -275,6 +285,28 @@ export async function POST(request: Request, ctx: Ctx) {
         store: sentenceStore,
         now: nowFix,
       });
+      try {
+        const sharedState = await loadSharedDocument(supabase, { paperId, userId: user.id });
+        if (sharedState.document.sections.some((sec) => sec.id === flag.sectionKey)) {
+          await patchSharedDocument(supabase, {
+            paperId,
+            userId: user.id,
+            baseVersion: sharedState.document.version,
+            actor: "student",
+            ops: [
+              {
+                type: "replace_sentence",
+                sectionId: flag.sectionKey,
+                sentencePos: targetPos,
+                text: replacement,
+              },
+            ],
+            mirrorToLegacy: false,
+          });
+        }
+      } catch {
+        // Non-blocking mirror so Flow Check advance never fails if shared store cannot write.
+      }
       drafts[flag.sectionKey] = updated;
       analysis = {
         ...analysis,

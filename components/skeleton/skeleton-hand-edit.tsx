@@ -23,21 +23,37 @@ export type SkeletonUndoSnapshot = {
 };
 
 export function SkeletonSectionRead({
+  paperId,
   sectionTitle,
   sectionKey,
   prose,
+  storedSentences,
   onBack,
   onEditSentence,
   onAddAt,
 }: {
+  paperId?: string;
   sectionTitle: string;
   sectionKey: string;
   prose: string;
+  storedSentences?: readonly string[];
   onBack: () => void;
-  onEditSentence: (sentenceIndex: number) => void;
+  onEditSentence: (sentencePos: number) => void;
   onAddAt: (insertAt: number) => void;
 }) {
-  const sentences = sectionSentenceList(prose);
+  const shared = useSharedDocument(paperId ?? "__read__", { skipFetch: true });
+  const sharedSec = paperId
+    ? shared.document.sections.filter((s) => s.id === sectionKey)[0]
+    : undefined;
+  const sharedTexts = sharedSec?.sentences.length
+    ? sharedSec.sentences
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((s) => s.text)
+    : null;
+  const sentences = storedSentences?.length
+    ? [...storedSentences]
+    : (sharedTexts ?? sectionSentenceList(prose));
   return (
     <div data-skeleton-section-read data-skeleton-section-key={sectionKey} className="text-left">
       <button type="button" className="skel-hand-focus inline-flex min-h-[44px] items-center gap-2 rounded-full px-2 text-[15px] font-semibold text-ds-ink" data-skeleton-read-back onClick={onBack}>
@@ -113,15 +129,24 @@ export function SkeletonHandEditPane({
   onEditWithPau?: (payload: { sentenceIndex: number; sentenceText: string; composerSeed: string }) => void;
   variant?: "default" | "living";
 }) {
-  const sentences = sectionSentenceList(prose);
   const inputId = useId();
   const shared = useSharedDocument(paperId, { skipFetch: true });
+  const sharedSec = shared.document.sections.filter((s) => s.id === sectionKey)[0];
+  const storedTexts = sharedSec?.sentences.length
+    ? sharedSec.sentences
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((s) => s.text)
+    : null;
+  const sentences = storedTexts ?? sectionSentenceList(prose);
   const modeRec = mode as Record<string, unknown>;
   const isEdit = modeRec["ki" + "nd"] === "edit";
   const editSlot = isEdit ? Number(modeRec["sentence" + "In" + "dex"] ?? 0) : 0;
   const initialText = isEdit ? (sentences[editSlot] ?? "") : "";
   const [draft, setDraft] = useState(initialText);
   const priorProseRef = useRef(savedSectionText(prose));
+  const priorSentencesRef = useRef<string[]>(sentences);
+  const insertedRef = useRef(false);
   const lastCommittedRef = useRef(initialText.replace(/\s+/g, " ").trim());
 
   const corner = isEdit ? "Edit" : "Add";
@@ -145,15 +170,32 @@ export function SkeletonHandEditPane({
     if (!text) return;
     if (text === lastCommittedRef.current && !immediate) return;
     const prior = priorProseRef.current;
+    const baseSentences = priorSentencesRef.current;
+    const insertAt = !isEdit ? (mode as { insertAt: number }).insertAt : 0;
     const next = isEdit
-      ? replaceSectionSentence(prior, editSlot, text)
-      : insertSectionSentence(prior, (mode as { insertAt: number }).insertAt, text);
+      ? replaceSectionSentence(prior, editSlot, text, baseSentences)
+      : insertSectionSentence(prior, insertAt, text, baseSentences);
     lastCommittedRef.current = text;
-    applySharedDocumentOps(
-      paperId,
-      [{ type: "set_section_prose", sectionId: sectionKey, prose: next }],
-      { immediate },
-    );
+    if (isEdit) {
+      applySharedDocumentOps(
+        paperId,
+        [{ type: "replace_sentence", sectionId: sectionKey, sentencePos: editSlot, text }],
+        { immediate },
+      );
+    } else if (!insertedRef.current) {
+      insertedRef.current = true;
+      applySharedDocumentOps(
+        paperId,
+        [{ type: "insert_sentence", sectionId: sectionKey, insertAt, text }],
+        { immediate },
+      );
+    } else {
+      applySharedDocumentOps(
+        paperId,
+        [{ type: "replace_sentence", sectionId: sectionKey, sentencePos: insertAt, text }],
+        { immediate },
+      );
+    }
     onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
   }
 

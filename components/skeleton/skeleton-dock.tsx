@@ -349,13 +349,6 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
             const priorRecords = sentenceRecords[snapshot.sectionKey];
             const priorVersion = Math.max(0, shared.document.version - 1);
             setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [snapshot.sectionKey]: nextProse }));
-            setFetchedRecords((prev) => {
-              const base = prev ?? sentenceRecords;
-              return {
-                ...base,
-                [snapshot.sectionKey]: updatedSentenceRecordsForProse(base[snapshot.sectionKey], nextProse),
-              };
-            });
             setUndo((prev) =>
               prev && prev.sectionKey === snapshot.sectionKey
                 ? prev
