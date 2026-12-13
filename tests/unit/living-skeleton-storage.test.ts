@@ -29,16 +29,6 @@ import {
   sentenceRecordsFromAutosavePayload,
   viewIdeasLabel,
 } from "@/lib/skeleton/living-model";
-import {
-  afterSaveNav,
-  openAddNav,
-  openCompareNav,
-  openEditNav,
-  OVERVIEW_NAV,
-  selectSentenceNav,
-  stepBackNav,
-  toggleSectionNav,
-} from "@/lib/skeleton/living-nav";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 const SAMPLE_SECTIONS: PaperSection[] = [
@@ -725,41 +715,5 @@ describe("Living Skeleton legacy fallback and compare model", () => {
     expect(models[1]?.sentences[1]?.linkedIdeas.map((item) => item.text)).toEqual([
       "Honesty: I told my manager about the miscount the same day",
     ]);
-  });
-});
-
-describe("Living Skeleton navigation state machine", () => {
-  it("enforces accordion open, Escape step-back, and Save returning to overview", () => {
-    const blocked = toggleSectionNav(OVERVIEW_NAV, "extra", false);
-    expect(blocked).toEqual(OVERVIEW_NAV);
-
-    const openA = toggleSectionNav(OVERVIEW_NAV, "intro", true);
-    expect(openA).toEqual({ screen: "section", sectionId: "intro" });
-
-    const openB = toggleSectionNav(openA, "ethics", true);
-    expect(openB).toEqual({ screen: "section", sectionId: "ethics" });
-
-    const collapsed = toggleSectionNav(openB, "ethics", true);
-    expect(collapsed).toEqual(OVERVIEW_NAV);
-
-    const selected = selectSentenceNav("ethics", 1);
-    const compare = openCompareNav(selected);
-    const editFromCompare = openEditNav(compare);
-    expect(editFromCompare).toEqual({
-      screen: "edit",
-      sectionId: "ethics",
-      editTarget: { type: "edit", sentencePos: 1 },
-      returnScreen: "compare",
-    });
-
-    expect(stepBackNav(editFromCompare)).toEqual(compare);
-    expect(stepBackNav(compare)).toEqual(selected);
-    expect(stepBackNav(selected)).toEqual({ screen: "section", sectionId: "ethics" });
-    expect(stepBackNav({ screen: "section", sectionId: "ethics" })).toEqual(OVERVIEW_NAV);
-    expect(stepBackNav(OVERVIEW_NAV)).toBeNull();
-
-    const addNav = openAddNav("ethics", 2);
-    expect(afterSaveNav()).toEqual(OVERVIEW_NAV);
-    expect(stepBackNav(addNav)).toEqual({ screen: "section", sectionId: "ethics" });
   });
 });

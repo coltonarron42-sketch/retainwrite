@@ -12,7 +12,7 @@ export type SkeletonGroup = "intro" | "body" | "conclusion";
 export type SkeletonWords = Partial<Record<SkeletonGroup, { locked: boolean; notes: string[]; outline?: string[] }>>;
 
 /** The loop session's three sections: intro, body, conclusion. */
-export type SessionSectionLike = {
+type SessionSectionLike = {
   key: string;
   kind: string;
   status: string;
