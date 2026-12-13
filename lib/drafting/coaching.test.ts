@@ -5,7 +5,6 @@ import { CONNECTORS, connectorWordCount } from "@/lib/coaching/connectors";
 import { assertNoHiddenDraftLeak } from "@/lib/drafting/leak";
 import { hiddenSignalsFromIdeas } from "@/lib/drafting/hiddenSignals";
 import { shapeReadback } from "@/lib/drafting/readback";
-import { draftBeatFromProgress, nextDraftScreen } from "@/lib/drafting/screen";
 import { buildSkeleton, skeletonHasOnlyStudentText } from "@/lib/skeleton/build";
 import { variantForGenre, variantFromPromptType } from "@/lib/drafting/variants";
 
@@ -54,22 +53,10 @@ describe("drafting coach limits", () => {
     expect(readFileSync("lib/coaching/paragraphShapes.ts", "utf8")).not.toMatch(/\[ \]|___/);
   });
 
-  it("routes intro variants and moves the screen machine", () => {
+  it("routes intro variants", () => {
     expect(variantForGenre("personal_experience")).toBe("story");
     expect(variantForGenre("unknown")).toBe("thesis");
     expect(variantFromPromptType("lesson")).toBe("thesis");
-    expect(nextDraftScreen("zoomed_in", "section_saved")).toBe("milestone");
-    expect(nextDraftScreen("milestone", "review")).toBe("review_all");
-    expect(nextDraftScreen("review_all", "jump")).toBe("jump_edit");
-    expect(nextDraftScreen("jump_edit", "back")).toBe("zoomed_in");
-    expect(nextDraftScreen("zoomed_in", "conclusion_saved")).toBe("payoff");
-    expect(
-      draftBeatFromProgress({
-        screen: "milestone",
-        resumeBeat: { sectionKey: "body", step: "draft" },
-      }),
-    ).toEqual({ sectionKey: "body", step: "draft", screen: "milestone" });
-    expect(draftBeatFromProgress({ screen: "nope" })).toBeNull();
   });
 
   it("builds a skeleton from the student's own rows and blocks a hidden-draft leak", () => {

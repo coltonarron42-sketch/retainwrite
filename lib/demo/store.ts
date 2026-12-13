@@ -1,7 +1,20 @@
 import { localUser, readScoped, writeScoped } from "@/lib/local/user-scope";
 import type { ResumePointer } from "@/lib/papers/resume";
-import { initialStageProgress } from "@/lib/stages/assert";
 import type { StyleMetrics } from "@/lib/style/metrics";
+
+export type StageStatus = "locked" | "in_progress" | "complete";
+
+export type StageProgressRow = {
+  stage: number;
+  status: StageStatus;
+};
+
+export function initialStageProgress(): StageProgressRow[] {
+  return Array.from({ length: 6 }, (_, i) => ({
+    stage: i + 1,
+    status: i === 0 ? ("in_progress" as const) : ("locked" as const),
+  }));
+}
 
 export type DemoProfile = {
   free_paper_used: boolean;
