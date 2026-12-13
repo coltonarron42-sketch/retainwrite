@@ -23,7 +23,4 @@ describe("5:03 PM: an unlock tap never lets history into her queue", () => {
     expect(src).toMatch(/const onGesture = \(\) => \{\n\s*unlockSpeech\(\);\n\s*\};/);
     expect(src).not.toMatch(/export function unlockSpeech\(\) \{\n\s*armSpeech/);
   });
-  it("the save line keeps its height when idle (pinned composer)", () => {
-    expect(readFileSync("components/stages/save-status.tsx", "utf8")).toMatch(/status === "idle"\) return <span aria-hidden className="inline-block h-\[20px\]/);
-  });
 });

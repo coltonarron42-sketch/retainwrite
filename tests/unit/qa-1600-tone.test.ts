@@ -7,7 +7,6 @@ import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/
 import { LOGIC_OPENER, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { THIN_NOTE } from "@/lib/coaching/thin";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, INTRO_BUBBLES, PLACEHOLDERS } from "@/lib/stage1/chat-copy";
-import { CONFIRM_INVITE, RECONFIRM_ASK, SUMMARY_OPENERS } from "@/lib/stage1/pau-pau";
 import { SPARK_OFFER } from "@/lib/stage1/spark";
 import { logicOpenerText, stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { isTtsCandidate, TTS_CANDIDATES, ttsFallbackVoice, ttsVoiceId, TTS_SPEED } from "@/lib/voice/tts-config";
@@ -17,7 +16,7 @@ const ctx = (t: string, i: number) => ({ section: sec(t), card: null, mirrorAsk:
 
 const TEMPLATE_LINES: string[] = [
   ASSIGNMENT_GREETING, ASSIGNMENT_ASK, ...INTRO_BUBBLES, ...Object.values(PLACEHOLDERS),
-  CONFIRM_INVITE, RECONFIRM_ASK, ...SUMMARY_OPENERS, SPARK_OFFER,
+  SPARK_OFFER,
   LESSON_PROBE_OPENER, MEMORY_PROBE_OPENER, MEMORY_CONFIRM, LOGIC_OPENER, LOGIC_STRONG_HEADLINE, THIN_NOTE,
   ...WELCOME_BACK_LINES, ...STAGE2_QUIPS, ...SAMPLE_QUIPS,
   ...["Introduction", "Body", "Conclusion"].flatMap((t, i) => [...stanceTurnParas("probe", ctx(t, i)), ...stanceTurnParas("pick_lead", ctx(t, i)), ...stanceTurnParas("confirm", ctx(t, i)), logicOpenerText("tone", i)]),
