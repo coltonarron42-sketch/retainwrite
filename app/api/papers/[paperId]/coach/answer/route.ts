@@ -15,6 +15,11 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
 import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
+import {
+  applyFlagConversationTurnsToBlock,
+  CONVERSATION_MEMORY_KEY,
+  parseConversationMemory,
+} from "@/lib/memory/paper-memory";
 import { flagTypeLabel, humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import {
   BACKGROUND_LABEL,
@@ -61,7 +66,17 @@ const RETRY_INSTRUCTION =
   "Your previous draft read too much like a finished paper. Answer the student's question again, still directly and specifically: if they asked about a leader, give concrete facts about what that leader actually did (actions, decisions, habits), from paper_context or clearly labelled as general background, never invented. Use your own plain, conversational words. Don't phrase anything as a thesis, topic sentence or paper line.";
 
 const FLAG_ASK_SYSTEM =
-  "You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence for the student. Answer the student's question directly about THIS specific flag using its plain-English flag_label, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Always refer to the flag in plain language (never output raw internal code names or underscore labels). Explain clearly why this spot was flagged and what the student can check or adjust in their own words. Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {\"paras\": string[]}.";
+  'You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording for the student. Answer the student\'s message using the flag\'s plain-English flag_label, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Use the "Recent conversation" lines in paper_context to stay grounded in earlier turns. For a recall question (such as "what did I ask" or "why did I say..."), answer in one or two sentences by quoting or paraphrasing the student\'s own earlier words and Pau\'s earlier reply instead of re-explaining the flag. For a personal or reflective statement, briefly name what the student shared, connect it to the flagged sentence, and ask one question that leads back to their own wording. For a request for a word, phrase, or starter, never give the word or starter itself; coach on the relationship the sentence needs (contrast, cause, sequence, or example) and ask one question so the student picks their own wording. Otherwise explain clearly why this spot was flagged and what the student can check or adjust in their own words. Always refer to the flag in plain language (never output raw internal code names or underscore labels). Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {"paras": string[]}.';
+
+const FLAG_WHOLE_PROSE_WRITE =
+  /\bfor me\b|\b(?:write|draft|rewrite|compose|type up)\s+(?:me\s+)?(?:the|my|this|that|an?|it|one)\s+(?:\w+\s+){0,2}(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b|\b(?:give|send|hand|show)\s+me\s+(?:the|my|an?|a full|a whole|this|that)\s+(?:whole\s+|full\s+)?(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b/i;
+const FLAG_WORD_OR_STARTER_ASK =
+  /\b(?:word|words|phrase|phrases|starter|starters|connector|connectors|lead-?in)\b/i;
+
+function isFlagWordOrStarterAsk(message: string): boolean {
+  const clean = message.replace(/\s+/g, " ").trim();
+  return FLAG_WORD_OR_STARTER_ASK.test(clean) && !FLAG_WHOLE_PROSE_WRITE.test(clean);
+}
 
 /**
  * Stages 1-3 typed: Pau's free-form turns (PC-31, Colton t207u). Her new
@@ -145,7 +160,8 @@ export async function POST(request: Request, ctx: Ctx) {
     authedSupabase = supabase;
     authedUserId = userId;
     // #79: Stages 2-3 also read the hidden ghost script (Colton t221u): guidance only, gated below.
-    const [{ data: paper }, loaded, g] = await Promise.all([
+    const activeFlagId = body.flagContext?.id?.trim() || null;
+    const [{ data: paper }, loaded, g, memRes] = await Promise.all([
       supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle(),
       loadPauContextBlock(supabase, paperId, {
         userId,
@@ -153,9 +169,27 @@ export async function POST(request: Request, ctx: Ctx) {
         sectionKey: memorySectionKey,
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
+      activeFlagId
+        ? supabase
+            .from("paper_autosaves")
+            .select("draft_text")
+            .eq("paper_id", paperId)
+            .eq("field_key", CONVERSATION_MEMORY_KEY)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
+    if (activeFlagId) {
+      const memRow = memRes?.data as { draft_text?: string | null } | null;
+      const flagMem = parseConversationMemory(memRow?.draft_text ?? null);
+      if (flagMem.turns.length) {
+        block = applyFlagConversationTurnsToBlock(block, flagMem.turns, {
+          flagId: activeFlagId,
+          sectionKey: memorySectionKey,
+        });
+      }
+    }
     paperCtx = loaded?.ctx ?? null;
     const pair = loaded?.ctx ? fitPairFromContext(loaded.ctx as never) : null;
     leader = pair?.leader ?? null;
@@ -200,10 +234,12 @@ export async function POST(request: Request, ctx: Ctx) {
     // #79 (QA 5:51 PM): "Just give me the intro paragraph" (any section) gets the same warm decline as the
     // thesis request, no recap, one question; no model call.
     if (isWriteRequest(body.message)) {
-      const paras = writeRequestReply(body.section ?? "", body.message);
-      console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, ms: Date.now() - started, ok: true, writeRequest: true });
-      const spokenText = spokenFrom(paras);
-      return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
+      if (!(body.flagContext && isFlagWordOrStarterAsk(body.message))) {
+        const paras = writeRequestReply(body.section ?? "", body.message);
+        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, ms: Date.now() - started, ok: true, writeRequest: true });
+        const spokenText = spokenFrom(paras);
+        return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
+      }
     }
     // #327: Skeleton handoff. The focus sentence is the whole task. Skip paper_context,
     // stance rows, ghost guidance, and the structured reading-point answer template.
