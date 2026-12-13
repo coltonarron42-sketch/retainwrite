@@ -1,7 +1,50 @@
 import type { ProvidedReading } from "@/lib/assignment/schema";
 import { cleanCapturedAuthor, cleanCapturedTitle } from "@/lib/stage1/author-cleanup";
-import { linkIn } from "@/lib/stage1/confirm-reply";
 import { isRejectedIntakeSourceLabel } from "@/lib/intake/source-check-label";
+
+const URL_RE = /https?:\/\/[^\s<>"']+\.[^\s<>"']+/i;
+
+export function linkIn(text: string): string | null {
+  const m = text.match(URL_RE);
+  return m ? m[0].replace(/[).,;!?]+$/, "") : null;
+}
+
+export type ConfirmTurn =
+  | { role: "student"; text: string }
+  | {
+      role: "pau";
+      paras: string[];
+      apply?: { updates?: Record<string, unknown>; note?: string };
+      skip?: string;
+      material?: boolean;
+    };
+
+export const CONFIRM_CHAT_FIELD = "intake:confirm-chat";
+
+export function parseConfirmTurns(raw: string | null | undefined): ConfirmTurn[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (t): t is ConfirmTurn =>
+        Boolean(t) &&
+        typeof t === "object" &&
+        (((t as ConfirmTurn).role === "student" && typeof (t as { text?: unknown }).text === "string") ||
+          ((t as ConfirmTurn).role === "pau" && Array.isArray((t as { paras?: unknown }).paras))),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function trimTurns(turns: ConfirmTurn[]): ConfirmTurn[] {
+  return turns.slice(-30).map((t) =>
+    t.role === "student"
+      ? { ...t, text: t.text.slice(0, 2000) }
+      : { ...t, paras: t.paras.slice(0, 12).map((p) => p.slice(0, 2000)) },
+  );
+}
 
 const YEAR = /\b(1[89]\d{2}|20\d{2})\b/;
 
