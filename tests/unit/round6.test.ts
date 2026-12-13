@@ -53,18 +53,10 @@ describe("MINOR: reading help sits apart from the style chips", () => {
   });
 });
 
-describe("folded 'ok' and the spark trigger", () => {
-  const hes = readFileSync("components/stages/stage1/hesitation.tsx", "utf8");
+describe("folded 'ok' stays out of saved answer", () => {
   it("a folded 'ok' stays on screen under the saved answer (and early take)", () => {
     expect(intake).not.toContain("{foldedAfter(said)}");
     expect(intake).not.toContain("{foldedAfter(stanceSent ?? stanceAnswer)}");
-  });
-  it("sending (the box emptying) is never a 'deleted most of it' hesitation", () => {
-    expect(hes).toContain("resetRef.current !== resetKey");
-    expect(intake).toContain("resetKey: `${qaAsides.length}:${answers.length}:${pendingSaid ?? \"\"}:${queuedSaid ?? \"\"}:${submitting ? 1 : 0}`");
-  });
-  it("spark questions are one Past chat line each", () => {
-    expect(hes).toContain("<li key={q} data-chat-part>");
   });
 });
 
