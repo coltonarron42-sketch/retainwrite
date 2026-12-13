@@ -247,6 +247,8 @@ type Props = {
   earlier?: PastLine[];
   /** Real post-lock stage (flow checks, formatting, export, drafting, ready) for welcome copy. */
   paperWelcomeStage?: PaperWelcomeStage;
+  /** Days-away memory recap grounded in paper state (no stage labels). */
+  memoryRecap?: string | null;
 };
 
 /** PC-28: the earlier conversation for the read-only "Past chat" (section headings once). */
@@ -274,12 +276,21 @@ export function focusFill(
   sections: { title: string; status: string }[],
   active: number,
   paperStage?: PaperWelcomeStage,
+  memoryRecap?: string | null,
 ): WelcomeFill {
+  const recap = memoryRecap?.trim() || null;
   if (sections.length > 0 && sections.every((section) => section.status === "confirmed")) {
-    return paperStage ? { done: null, next: "", ready: true, paperStage } : { done: null, next: "", ready: true };
+    const base: WelcomeFill = paperStage
+      ? { done: null, next: "", ready: true, paperStage }
+      : { done: null, next: "", ready: true };
+    return recap ? { ...base, memoryRecap: recap } : base;
   }
-  const done = [...sections.slice(0, active)].reverse().find((s) => s.status === "confirmed");
-  return { done: done ? sectionLabel(done.title) : null, next: sectionLabel(sections[active]?.title) || "the next section" };
+  const done = [...sections.slice(0, active)].reverse().filter((s) => s.status === "confirmed")[0];
+  const base: WelcomeFill = {
+    done: done ? sectionLabel(done.title) : null,
+    next: sectionLabel(sections[active]?.title) || "the next section",
+  };
+  return recap ? { ...base, memoryRecap: recap } : base;
 }
 
 /** Said when a new reply joins their note (QA 8:31 AM: never a silent overwrite). */
@@ -480,7 +491,7 @@ export function StanceChat(props: Props) {
     paperId,
     true,
     transcript.some((l) => l.who !== "pau") && sections.some((s) => s.status === "confirmed"),
-    focusFill(sections, active, props.paperWelcomeStage),
+    focusFill(sections, active, props.paperWelcomeStage, props.memoryRecap),
   );
   const welcomeLine = focus.line;
   const [openerOpen, setOpenerOpen] = useState(false);

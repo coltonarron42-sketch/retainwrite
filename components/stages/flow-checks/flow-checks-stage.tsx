@@ -14,6 +14,7 @@ import {
   shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
 import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
+import { humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import type { LaterStep } from "@/lib/papers/resume";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
@@ -216,14 +217,32 @@ type AdvanceAction =
   | "formatting_style"
   | "formatting_opt_in";
 
+type FlagAskTurn = { id: string; who: "student" | "pau"; text: string };
+
+function seedFlagReplies(
+  initialFlagTurns?: Record<string, FlagAskTurn[]> | null,
+): Record<string, { id: string; text: string }[]> {
+  if (!initialFlagTurns) return {};
+  const seeded: Record<string, { id: string; text: string }[]> = {};
+  for (const [flagId, turns] of Object.entries(initialFlagTurns)) {
+    const pauReplies = turns
+      .filter((t) => t.who === "pau" && t.text.trim())
+      .map((t) => ({ id: t.id, text: humanizeFlagLabels(t.text.trim()) }));
+    if (pauReplies.length) seeded[flagId] = pauReplies;
+  }
+  return seeded;
+}
+
 export function FlowChecksStage({
   paperId,
   laterStep = null,
   initialPauGrade = null,
+  initialFlagTurns = null,
 }: {
   paperId: string;
   laterStep?: LaterStep | null;
   initialPauGrade?: PauGradeSeed | null;
+  initialFlagTurns?: Record<string, FlagAskTurn[]> | null;
 }) {
   const [session, setSession] = useState<SessionView | null>(null);
   const [draft, setDraft] = useState("");
@@ -243,7 +262,22 @@ export function FlowChecksStage({
   >([]);
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
   const [panelReply, setPanelReply] = useState<string | null>(null);
+  const [flagReplies, setFlagReplies] = useState<Record<string, { id: string; text: string }[]>>(() =>
+    seedFlagReplies(initialFlagTurns),
+  );
   const [promptSending, setPromptSending] = useState(false);
+
+  const appendFlagReply = useCallback((flagId: string, rawText: string) => {
+    const clean = humanizeFlagLabels(rawText.trim());
+    if (!clean) return;
+    setFlagReplies((prev) => {
+      const list = prev[flagId] ?? [];
+      return {
+        ...prev,
+        [flagId]: [...list, { id: `${flagId}:${list.length}:${Date.now()}`, text: clean }],
+      };
+    });
+  }, []);
   const [flagAskSending, setFlagAskSending] = useState(false);
   const [gradeOpen, setGradeOpen] = useState(false);
 
@@ -410,17 +444,16 @@ export function FlowChecksStage({
     setError(null);
     if (isGradeRequest(text)) {
       setGradeOpen(true);
-      setPanelReply(GRADE_OPENED_REPLY);
+      if (activeSession?.flag) appendFlagReply(activeSession.flag.id, GRADE_OPENED_REPLY);
+      else setPanelReply(GRADE_OPENED_REPLY);
       setDraft("");
       return;
     }
     if (isConversationalReply(text)) {
       const flag = activeSession?.flag;
-      setPanelReply(
-        isShortFlagAck(text) || !flag
-          ? FLAG_CONVERSATIONAL_REPLY
-          : explainFlagLocally(flag, text),
-      );
+      const reply = isShortFlagAck(text) || !flag ? FLAG_CONVERSATIONAL_REPLY : explainFlagLocally(flag, text);
+      if (flag) appendFlagReply(flag.id, reply);
+      else setPanelReply(reply);
       setDraft("");
       return;
     }
@@ -434,12 +467,12 @@ export function FlowChecksStage({
     setError(null);
     if (isGradeRequest(text)) {
       setGradeOpen(true);
-      setPanelReply(GRADE_OPENED_REPLY);
+      appendFlagReply(flag.id, GRADE_OPENED_REPLY);
       setFlagAskDraft("");
       return;
     }
     if (isShortFlagAck(text)) {
-      setPanelReply(FLAG_CONVERSATIONAL_REPLY);
+      appendFlagReply(flag.id, FLAG_CONVERSATIONAL_REPLY);
       setFlagAskDraft("");
       return;
     }
@@ -481,15 +514,15 @@ export function FlowChecksStage({
               .filter(Boolean)
               .join("\n\n")
           : "";
-        setPanelReply(reply || explainFlagLocally(flag, text));
+        appendFlagReply(flag.id, reply || explainFlagLocally(flag, text));
       } catch {
-        setPanelReply(explainFlagLocally(flag, text));
+        appendFlagReply(flag.id, explainFlagLocally(flag, text));
       } finally {
         setFlagAskSending(false);
       }
       return;
     }
-    setPanelReply(FLAG_ASK_PROSE_REPLY);
+    appendFlagReply(flag.id, FLAG_ASK_PROSE_REPLY);
     setFlagAskDraft("");
   }
 
@@ -1164,13 +1197,18 @@ export function FlowChecksStage({
           ) : null}
         </div>
       ) : null}
-      {panelReply ? (
-        <p
-          className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
-          data-flow-pau-reply
-        >
-          {panelReply}
-        </p>
+      {(flagReplies[flag.id]?.length ?? 0) > 0 ? (
+        <div className="space-y-2" data-flow-pau-reply>
+          {(flagReplies[flag.id] ?? []).map((item) => (
+            <p
+              key={item.id}
+              className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+              data-flow-pau-reply-item
+            >
+              {item.text}
+            </p>
+          ))}
+        </div>
       ) : null}
       <label className="block text-sm font-medium text-ds-ink">
         Your updated sentence

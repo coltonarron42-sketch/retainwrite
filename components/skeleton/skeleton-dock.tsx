@@ -536,10 +536,13 @@ export function SkeletonOverlay({
     detailActiveRef.current = Boolean(detail);
   }, [nav, onClose, onOverviewBack, detail]);
   const [shown, setShown] = useState(false);
+  const [activeSectionKey, setActiveSectionKey] = useState<string | null>(null);
+  const appliedInitialRef = useRef<string | null>(initialSectionId);
   useScrollLock();
 
   useEffect(() => {
-    if (initialSectionId) {
+    if (initialSectionId && appliedInitialRef.current !== initialSectionId) {
+      appliedInitialRef.current = initialSectionId;
       setNav(openSectionNav(initialSectionId));
     }
   }, [initialSectionId]);
@@ -555,12 +558,29 @@ export function SkeletonOverlay({
     for (const m of models) {
       if (m.section.id === activeSectionId) return m;
     }
+    for (const m of models) {
+      if (m.sectionKey === activeSectionId || (activeSectionKey && m.sectionKey === activeSectionKey)) {
+        return m;
+      }
+    }
     return null;
-  }, [models, activeSectionId]);
+  }, [models, activeSectionId, activeSectionKey]);
+  const resolvedActiveSectionId = activeModel?.section.id ?? activeSectionId;
+  const resolvedNav: LivingSkeletonNav =
+    activeModel && nav.screen !== "overview" && nav.sectionId !== activeModel.section.id
+      ? { ...nav, sectionId: activeModel.section.id }
+      : nav;
   const activeSentenceCountRef = useRef(activeModel?.sentences.length ?? 0);
   useEffect(() => {
     activeSentenceCountRef.current = activeModel?.sentences.length ?? 0;
   }, [activeModel]);
+  useEffect(() => {
+    if (activeModel && nav.screen !== "overview" && activeSectionId !== activeModel.section.id) {
+      setNav((prev) =>
+        prev.screen === "overview" ? prev : { ...prev, sectionId: activeModel.section.id },
+      );
+    }
+  }, [activeModel, nav.screen, activeSectionId]);
 
   const handleHeaderBack = useCallback(() => {
     if (detailActiveRef.current && onOverviewBackRef.current) {
@@ -642,6 +662,7 @@ export function SkeletonOverlay({
 
   const handleToggleSection = (model: LivingSectionModel) => {
     if (!model.canExpand || !interactive(model.section)) return;
+    setActiveSectionKey(model.sectionKey);
     setNav((prev) => toggleSectionNav(prev, model.section.id, model.canExpand));
     onOpen(model.section);
   };
@@ -658,7 +679,7 @@ export function SkeletonOverlay({
     <LivingSectionBody
       paperId={paperId}
       model={model}
-      nav={nav}
+      nav={resolvedNav}
       canEdit={canEdit && Boolean(paperId && onSaved)}
       onSelectSentence={(sentencePos) => setNav(selectSentenceNav(model.section.id, sentencePos))}
       onViewIdeas={() => setNav((prev) => openCompareNav(prev))}
@@ -753,7 +774,7 @@ export function SkeletonOverlay({
             <div>
               <LivingSectionList
                 models={models}
-                activeSectionId={activeSectionId}
+                activeSectionId={resolvedActiveSectionId}
                 interactive={interactive}
                 inlineExpand={false}
                 onToggle={handleToggleSection}
@@ -773,7 +794,7 @@ export function SkeletonOverlay({
           <div className="mx-auto w-full max-w-[540px] px-5 pb-12 pt-4">
             <LivingSectionList
               models={models}
-              activeSectionId={activeSectionId}
+              activeSectionId={resolvedActiveSectionId}
               interactive={interactive}
               inlineExpand
               onToggle={handleToggleSection}
