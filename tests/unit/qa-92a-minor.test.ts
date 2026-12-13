@@ -41,7 +41,8 @@ describe("QA 92a0004 minor fixes", () => {
     expect(loop).toContain("beforePush:");
     const recap = loop.slice(loop.indexOf("async function onRecapChoice"), loop.indexOf("async function onNamedSections"));
     expect(recap).toContain("await persistField");
-    expect(recap.indexOf("await persistField")).toBeLessThan(recap.indexOf('router.push("/app")'));
+    expect(recap).not.toContain('router.push("/app")');
+    expect(recap.search(/await persistField/)).toBeLessThan(recap.search(/enterDraftingInChat\(\)/));
   });
 
   it("#234 confirm turn does not append a live Lesson link bubble", () => {

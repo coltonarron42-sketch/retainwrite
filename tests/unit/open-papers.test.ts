@@ -41,7 +41,8 @@ describe("last lock opens My Papers without waiting on the save", () => {
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     const open = body.indexOf("openMyPapers({");
     const papers = body.slice(open, body.indexOf("});", open) + 3);
-    expect(papers).toContain('router.push("/app")');
+    expect(papers).not.toContain('router.push("/app")');
+    expect(papers).toContain("enterDraftingInChat()");
     expect(papers).toContain("beforePush:");
     expect(papers).toContain("readyResume");
   });

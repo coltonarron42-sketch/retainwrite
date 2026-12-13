@@ -17,8 +17,9 @@ describe("QA #114: north-star last lock stays off Outline", () => {
   it("does not open stage 3 and routes back to My Papers", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
-    expect(body).toContain('router.push("/app")');
-    expect(body.indexOf("await persistField")).toBeLessThan(body.indexOf('router.push("/app")'));
+    expect(body).not.toContain('router.push("/app")');
+    expect(body).toContain("enterDraftingInChat()");
+    expect(body.search(/await persistField/)).toBeLessThan(body.search(/enterDraftingInChat\(\)/));
     expect(body).toContain("sectionLockTransition(next.title)");
     expect(body).not.toContain("Start writing");
     expect(body).not.toContain("On to revision");
