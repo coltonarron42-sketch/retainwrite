@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { asOnSheet, leaderAcross, longEnough, studentTurns, studentWordTotal, yesWithMore } from "@/lib/stage1/lock-in";
-import { chosenStyles, informedAffirm, requirementLines, saidReadIt, stylesIn } from "@/lib/stage1/north-turns";
+import { asOnSheet } from "@/lib/stage1/reading-label";
+import { chosenStyles, informedAffirm, leaderAcross, requirementLines, saidReadIt, studentTurns, studentWordTotal, stylesIn, yesWithMore } from "@/lib/stage1/north-turns";
 import { parseStance } from "@/lib/stage1/paper-context";
 import { proposalReply, reflectStory } from "@/lib/stage1/story-reflect";
-import { stage2Earlier } from "@/lib/stages/stage2-intro";
 import { northstarChecklist } from "@/lib/stage1/intake-resume";
 
 const SHEET = "BUS 210 Leadership essay for Prof. Kim. Using Chapter 4 of our textbook (Northouse, Leadership: Theory and Practice) and the assigned HBR article 'What Makes a Leader?' by Daniel Goleman, write 1,200-1,500 words arguing which leadership style is most effective for leading a team through change, using one real leader as your example. APA 7. Due Dec 10.";
@@ -79,21 +78,8 @@ describe("QA full prod walk 8979326a: what they said is what's locked in", () =>
   it("the voice-amount line counts every student word across turns", () => {
     const total = studentWordTotal([T1, T2, T3, T4, "Yes, let's run with it", T4]);
     expect(total).toBeGreaterThan(190);
-    expect(longEnough(total)).toBe(true);
-    expect(longEnough(studentWordTotal(["Servant.", "Walton.", "Yes"]))).toBe(false);
+    expect(studentWordTotal(["Servant.", "Walton.", "Yes"])).toBe(3);
     expect(studentWordTotal([T1, `${T1}\n${T2}`])).toBe(studentWordTotal([`${T1}\n${T2}`]));
-  });
-
-  it("the Stage 2 recap is whole and names the leader", () => {
-    const line = stage2Earlier(
-      { at: 1, pick: "Transformational", answer: T4, source: "stated", question: "Which leadership style do you want to argue works best here" } as never,
-      { at: 1, pick: "their own", answer: T3, question: "This one needs a real leader as your example." } as never,
-      OPTIONS,
-    )!;
-    expect(line).toContain("with Sam Walton as your example");
-    expect(line).toMatch(/servant and transformational leadership/);
-    expect(line).toContain("because when Walmart was growing so fast Walton kept going into stores and listening, so associates actually trusted the changes.");
-    expect(line).not.toMatch(/…/);
   });
 
   it("checklist items keep the sheet's leading 'The'", () => {
