@@ -21,10 +21,12 @@ const SAVE_RETRYING_ERROR = "Not saved yet; retrying automatically.";
 const SAVE_REJECTED_ERROR =
   "That change wasn't saved. Your text is still on screen; edit it again to retry.";
 
+type QueuedSharedDocumentOp = SharedDocumentOp & { opId?: string };
+
 type SharedDocSnapshot = {
   document: SharedPaperDocument;
   revisions: SharedDocumentRevision[];
-  pendingOps: SharedDocumentOp[];
+  pendingOps: QueuedSharedDocumentOp[];
   demoMode: boolean;
   hydrated: boolean;
   saving: boolean;
@@ -36,8 +38,28 @@ type SharedDocSnapshot = {
 type StoredEnvelope = {
   document: SharedPaperDocument;
   revisions: SharedDocumentRevision[];
-  pendingOps: SharedDocumentOp[];
+  pendingOps: QueuedSharedDocumentOp[];
 };
+
+function makeClientOpId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `op_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  }
+  return `op_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function ensureQueuedOp(op: QueuedSharedDocumentOp): QueuedSharedDocumentOp {
+  if (typeof op.opId === "string" && op.opId.trim().length > 0) {
+    return op;
+  }
+  return { ...op, opId: makeClientOpId() };
+}
+
+function stripClientOpId(op: QueuedSharedDocumentOp): SharedDocumentOp {
+  const clean: Record<string, unknown> = { ...op };
+  delete clean.opId;
+  return clean as SharedDocumentOp;
+}
 
 const entries = new Map<string, SharedDocSnapshot>();
 const listeners = new Set<() => void>();
@@ -67,7 +89,10 @@ function readLocalEnvelope(paperId: string): StoredEnvelope | null {
     const doc = parseSharedDocument(parsed?.document ? JSON.stringify(parsed.document) : raw);
     if (!doc) return null;
     const revisions = Array.isArray(parsed?.revisions) ? parsed.revisions : [];
-    const pendingOps = Array.isArray(parsed?.pendingOps) ? parsed.pendingOps : [];
+    const rawPending = Array.isArray(parsed?.pendingOps)
+      ? (parsed.pendingOps as QueuedSharedDocumentOp[])
+      : [];
+    const pendingOps = rawPending.map(ensureQueuedOp);
     return { document: doc, revisions, pendingOps };
   } catch {
     return null;
@@ -275,7 +300,8 @@ export function applySharedDocumentOps(
     return entry.document;
   }
 
-  const nextPending = demoMode ? [] : [...entry.pendingOps, ...ops];
+  const taggedOps = ops.map((op) => ensureQueuedOp(op));
+  const nextPending = demoMode ? [] : [...entry.pendingOps, ...taggedOps];
   const nextQueuedSeq = entry.queuedSeq + ops.length;
   const nextAckedSeq = demoMode ? nextQueuedSeq : entry.ackedSeq;
   const nextEntry: SharedDocSnapshot = {
@@ -383,8 +409,10 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
       return true;
     }
 
-    const batch = current.pendingOps.slice(0, MAX_OPS_PER_PATCH);
+    const batch = current.pendingOps.slice(0, MAX_OPS_PER_PATCH).map(ensureQueuedOp);
     const remaining = current.pendingOps.slice(MAX_OPS_PER_PATCH);
+    const wireOps = batch.map(stripClientOpId);
+    const opIds = batch.map((op) => op.opId!);
     const batchEndSeq = current.queuedSeq - remaining.length;
     const baseVersion = serverBaseVersion;
     const inProgress: SharedDocSnapshot = {
@@ -404,7 +432,8 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
         body: JSON.stringify({
           baseVersion,
           actor: "student",
-          ops: batch,
+          ops: wireOps,
+          opIds,
         }),
         keepalive,
       });
@@ -441,6 +470,7 @@ async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
 
       const data = (await res.json()) as {
         ok?: boolean;
+        duplicate?: boolean;
         document?: SharedPaperDocument;
         version?: number;
       };
