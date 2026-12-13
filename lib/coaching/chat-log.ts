@@ -2,17 +2,10 @@
 // stay on the paper. Paste only inserts words the student spoke and confirmed.
 
 import { LOGIC_ALERT_LABEL, LOGIC_MODERATE_TITLE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
-
-const SHORT_YES =
-  /^(?:y(?:es|ep|eah|up|a)?|sure|ok(?:ay)?|k|alright|correct|right|perfect|great|awesome|cool|exactly|definitely|ready|looks? (?:good|great|right|correct|fine|perfect)(?: to me)?|all good|all correct|that'?s (?:right|correct|it|perfect)|you got it|nailed it|good to go|sounds (?:good|great|right)|let'?s (?:go|do (?:it|this)|get rolling|roll|start)|i'?m ready|lock it in|check it|go ahead|do it)[.!\s]*$/i;
-
-function isQuickConfirm(text: string): boolean {
-  return SHORT_YES.test(text.trim());
-}
-
-function isPlainYes(text: string): boolean {
-  return SHORT_YES.test(text.trim());
-}
+import {
+  isBriefYes as isQuickConfirm,
+  isBriefYes as isPlainYes,
+} from "@/lib/chat/loop-steps";
 
 export type ChatWho = "pau" | "you";
 
