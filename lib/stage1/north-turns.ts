@@ -600,46 +600,58 @@ export function noLeaderReply(people: DecisionOption[] = []): string[] {
   ];
 }
 
-const YES_HEAD =
+const AFFIRM_PREFIX =
   /^\s*(?:oh\s+|okay\s+|ok\s+)?(?:yes|yeah|yep|yup|sure|absolutely|definitely|ok(?:ay)?|sounds good|let'?s do (?:it|that)|let'?s go|let'?s run with it|run with it|that works|perfect|great|do it|love it)\b/i;
 
-export function yesWithMore(text: string): string | null {
-  const t = text.replace(/\s+/g, " ").trim();
-  const m = t.match(/^(.*?[.!?])(?:\s+|$)(.*)$/) ?? [t, t, ""];
-  const head = m[1]!;
-  const rest = (m[2] ?? "").trim();
-  if (/^\s*(?:oh\s+)?(?:ok(?:ay)?|so|well)[.!?,]*\s*$/i.test(head)) return null;
-  if (head.split(/\s+/).length > 8 || !YES_HEAD.test(head) || /\b(no|not|don'?t|nope|nah|wait)\b/i.test(head)) {
+export function parseAffirmationTail(raw: string): string | null {
+  const clean = raw.replace(/\s+/g, " ").trim();
+  const split = clean.match(/^(.*?[.!?])(?:\s+|$)(.*)$/);
+  const firstClause = split ? split[1]! : clean;
+  const tail = split ? (split[2] ?? "").trim() : "";
+  if (/^\s*(?:oh\s+)?(?:ok(?:ay)?|so|well)[.!?,]*\s*$/i.test(firstClause)) return null;
+  if (firstClause.split(/\s+/).length > 8) return null;
+  if (!AFFIRM_PREFIX.test(firstClause)) return null;
+  if (/\b(?:no|not|don'?t|nope|nah|wait)\b/i.test(firstClause)) return null;
+  if (/^(?:but|except|actually)\b[^.!?]*\b(?:not|no|instead|rather|change|switch|different)\b/i.test(tail)) {
     return null;
   }
-  if (/^(?:but|except|actually)\b[^.!?]*\b(?:not|no|instead|rather|change|switch|different)\b/i.test(rest)) {
-    return null;
-  }
-  return rest;
+  return tail;
 }
 
-export function leaderAcross(texts: (string | null | undefined)[], sheet = ""): string | null {
-  for (const t of texts) {
-    const p = namedPerson(String(t ?? ""))?.replace(/['’]s$/i, "") ?? null;
-    if (!p) continue;
-    const last = p.split(/\s+/).at(-1)!;
-    if (sheet && new RegExp(`\\b${last.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(sheet)) continue;
-    return p;
+export function extractNamedLeader(
+  entries: (string | null | undefined)[],
+  assignmentSheet = "",
+): string | null {
+  for (const item of entries) {
+    const rawName = namedPerson(String(item ?? ""));
+    const leader = rawName ? rawName.replace(/['’]s$/i, "") : null;
+    if (!leader) continue;
+    const surname = leader.split(/\s+/).at(-1) ?? "";
+    const escaped = surname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (assignmentSheet && escaped && new RegExp(`\\b${escaped}\\b`).test(assignmentSheet)) continue;
+    return leader;
   }
   return null;
 }
 
-export function studentTurns(texts: (string | null | undefined)[]): string[] {
-  const out: string[] = [];
-  for (const t of texts) {
-    const x = String(t ?? "").replace(/\s+/g, " ").trim();
-    if (!x || out.some((o) => o === x || o.includes(x))) continue;
-    for (let i = out.length - 1; i >= 0; i--) if (x.includes(out[i]!)) out.splice(i, 1);
-    out.push(x);
+export function uniqueStudentTexts(entries: (string | null | undefined)[]): string[] {
+  const kept: string[] = [];
+  for (const item of entries) {
+    const clean = String(item ?? "").replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    if (kept.some((prev) => prev === clean || prev.includes(clean))) continue;
+    for (let pos = kept.length - 1; pos >= 0; pos--) {
+      if (clean.includes(kept[pos]!)) kept.splice(pos, 1);
+    }
+    kept.push(clean);
   }
-  return out;
+  return kept;
 }
 
-export function studentWordTotal(texts: (string | null | undefined)[]): number {
-  return studentTurns(texts).reduce((n, t) => n + t.split(/\s+/).filter(Boolean).length, 0);
+export function countStudentWords(entries: (string | null | undefined)[]): number {
+  let total = 0;
+  for (const line of uniqueStudentTexts(entries)) {
+    total += line.split(/\s+/).filter(Boolean).length;
+  }
+  return total;
 }
