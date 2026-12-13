@@ -14,13 +14,12 @@ import { savedSectionText } from "@/lib/papers/student-paper";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 export const LABEL_VIEW_IDEAS = "View ideas";
-export const LABEL_EDIT = "Edit";
 export const LABEL_NO_IDEAS = "No ideas";
 export const SAVED_WORDS_CUE = "Saved as your words. Tighten only if you want to.";
 
 export type SectionProgressState = "empty" | "ideas_only" | "partial" | "drafted";
 
-export type SkeletonIdeaItem = {
+type SkeletonIdeaItem = {
   id: string;
   text: string;
 };
@@ -33,7 +32,7 @@ export type LivingSentenceItem = {
   linkedIdeas: SkeletonIdeaItem[];
 };
 
-export type LivingSectionModel = {
+type LivingSectionModel = {
   section: PaperSection;
   sectionKey: string;
   pos: number;
@@ -301,15 +300,6 @@ export function buildLivingSections(input: {
       prose,
     };
   });
-}
-
-/** Update cached sentence records locally right after a hand edit/add save. */
-export function updatedSentenceRecordsForProse(
-  prior: readonly DraftSentenceRecord[] | undefined,
-  nextProse: string,
-): DraftSentenceRecord[] {
-  const base = prior?.length ? { v: 1 as const, sentences: [...prior] } : { v: 1 as const, sentences: [] };
-  return reconcileSentenceStoreWithPlainText(base, nextProse).sentences;
 }
 
 /**

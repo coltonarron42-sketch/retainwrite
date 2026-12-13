@@ -374,12 +374,20 @@ export function SkeletonWorkspacePanel({
 
   function handleAddSentence(sectionId: string, insertAt: number, currentValue: string) {
     if (currentValue.trim().length > 0) {
+      const target = sections.filter((s) => s.id === sectionId)[0];
+      const priorSentences = target ? target.sentences.map((s) => s.text) : [];
       const nextDoc = applySharedDocumentOps(
         paperId,
         [{ type: "insert_sentence", sectionId, insertAt, text: currentValue }],
         { actor: "student", demoMode, immediate: true },
       );
       onStudentEdit?.(nextDoc);
+      setUndoBanner({
+        type: "sentence",
+        label: `Updated ${target?.title ?? sectionId}`,
+        sectionId,
+        priorSentences,
+      });
     }
   }
 
