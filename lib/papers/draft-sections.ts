@@ -1,4 +1,4 @@
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { portalSections } from "@/lib/papers/load";
 
 /** Confirmed locked sections for Continue / Start drafting links. */

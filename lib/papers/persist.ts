@@ -1,4 +1,3 @@
-import { COACHING_PASTE_SAVE_ERROR } from "@/lib/papers/coaching-draft-save-block";
 import type { ResumePointer } from "@/lib/papers/resume";
 import { markSignedOut, signedOut } from "@/lib/session/signedOut";
 
@@ -54,6 +53,6 @@ export async function persistFieldResult(
   }
 }
 
-export function isCoachingPastePersistError(error: string | undefined): boolean {
-  return error === COACHING_PASTE_SAVE_ERROR;
+export function isCoachingPastePersistError(_error: string | undefined): boolean {
+  return false;
 }
