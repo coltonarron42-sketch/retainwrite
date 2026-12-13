@@ -1,5 +1,6 @@
 import { CHAT_LOG_KEY, parseChatLog } from "@/lib/coaching/chat-log";
 import { INTAKE_PAST_KEY, readPastLines } from "@/lib/chat/past-chat";
+import { hasFlagNarrationOrThirdPerson } from "@/lib/flow-checks/flag-ask-coach";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { FLOW_CHECKS_ANALYSIS_KEY, FLOW_CHECKS_FORMATTING_KEY, FLOW_CHECKS_PROGRESS_KEY, type FlowAnalysis } from "@/lib/flow-checks/types";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
@@ -52,6 +53,7 @@ const clip = (text: string, max: number): string => {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
 };
 const normText = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+const normCompare = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
 const stemToken = (raw: string) => {
   const w = raw.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -403,26 +405,46 @@ const RECENT_CONVO_HEADER = "Recent conversation (oldest first):";
 
 function selectRecentConversationTurns(
   allTurns: readonly ConversationTurn[],
-  opts?: { sectionKey?: string | null; flagId?: string | null; cap?: number },
+  opts?: { sectionKey?: string | null; flagId?: string | null; cap?: number; excludeText?: string | null },
 ): ConversationTurn[] {
   const cap = opts?.cap ?? 6;
   const flagId = opts?.flagId?.trim() || null;
-  if (!flagId) return allTurns.slice(-cap);
+  const excludeNorm = opts?.excludeText?.trim() ? normCompare(opts.excludeText) : "";
+  const notExcluded = (t: ConversationTurn) => !excludeNorm || normCompare(t.text) !== excludeNorm;
+  if (!flagId) return allTurns.filter(notExcluded).slice(-cap);
   const sectionKey = opts?.sectionKey?.trim() || null;
-  const sameFlag = allTurns.filter((t) => t.flagId === flagId).slice(-cap);
+  const cleanSameFlag = (t: ConversationTurn) =>
+    t.flagId === flagId && notExcluded(t) && (t.who === "student" || !hasFlagNarrationOrThirdPerson(t.text));
+  const sameFlag = allTurns.filter(cleanSameFlag).slice(-cap);
   const picked = new Set(sameFlag.map((t) => t.id));
+  const seenStudentText = new Set(sameFlag.filter((t) => t.who === "student").map((t) => normCompare(t.text)));
+  const pickOtherStudent = (t: ConversationTurn) => {
+    if (picked.has(t.id) || t.who !== "student" || !notExcluded(t)) return false;
+    const key = normCompare(t.text);
+    if (!key || seenStudentText.has(key)) return false;
+    seenStudentText.add(key);
+    return true;
+  };
   const afterFlag = cap - sameFlag.length;
   const sameSection =
     afterFlag > 0 && sectionKey
-      ? allTurns.filter((t) => !picked.has(t.id) && t.sectionKey === sectionKey).slice(-afterFlag)
+      ? allTurns
+          .filter((t) => t.sectionKey === sectionKey && pickOtherStudent(t))
+          .slice(-afterFlag)
       : [];
   for (const t of sameSection) picked.add(t.id);
   const afterSection = cap - sameFlag.length - sameSection.length;
-  const rest = afterSection > 0 ? allTurns.filter((t) => !picked.has(t.id)).slice(-afterSection) : [];
+  const rest =
+    afterSection > 0
+      ? allTurns.filter((t) => pickOtherStudent(t)).slice(-afterSection)
+      : [];
   return [...sameFlag, ...sameSection, ...rest];
 }
 
-function formatRecentTurnLines(turns: readonly ConversationTurn[]): string[] {
+function formatRecentTurnLines(turns: readonly ConversationTurn[], firstPerson = false): string[] {
+  if (firstPerson) {
+    return turns.map((turn) => `- ${turn.who === "student" ? "Student said" : "You said"}: ${clip(turn.text, 240)}`);
+  }
   return turns.map(
     (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${clip(turn.text, 240)}`,
   );
@@ -440,20 +462,28 @@ function joinMemoryPrefixAndBody(prefix: string, body: string, maxChars: number)
 
 export function formatPaperMemoryBlock(
   snapshot: PaperMemorySnapshot,
-  opts?: { query?: string | null; sectionKey?: string | null; flagId?: string | null; maxChars?: number; recentCap?: number },
+  opts?: {
+    query?: string | null;
+    sectionKey?: string | null;
+    flagId?: string | null;
+    maxChars?: number;
+    recentCap?: number;
+    excludeText?: string | null;
+  },
 ): string {
   const maxChars = opts?.maxChars ?? 5000;
   const activeKey = opts?.sectionKey ?? null;
   const flagId = opts?.flagId?.trim() || null;
   const recentCap = opts?.recentCap ?? (flagId ? 8 : 6);
-  const retrieved = retrieveRelevantMemory(snapshot, { query: opts?.query, sectionKey: activeKey });
+  const retrieved = flagId ? null : retrieveRelevantMemory(snapshot, { query: opts?.query, sectionKey: activeKey });
   const recentTurns = selectRecentConversationTurns(snapshot.allTurns, {
     sectionKey: activeKey,
     flagId,
     cap: recentCap,
+    excludeText: opts?.excludeText,
   });
   const recentIds = new Set(recentTurns.map((t) => t.id));
-  const recentLines = formatRecentTurnLines(recentTurns);
+  const recentLines = formatRecentTurnLines(recentTurns, Boolean(flagId));
   const lines: string[] = [];
   const push = (line: string) => { if (line.trim()) lines.push(`- ${line.trim()}`); };
   const pushSourcesAndCitations = (summaryCap: number, excerptCap: number) => {
@@ -474,6 +504,7 @@ export function formatPaperMemoryBlock(
     }
   };
   const pushRetrieved = (limit: number, textCap: number) => {
+    if (!retrieved) return;
     for (const idea of retrieved.retrievedIdeas.slice(0, limit)) {
       const tag = idea.source === "revision" ? "earlier revision" : idea.retired ? "retired idea" : "saved note";
       push(`Relevant ${tag} (${idea.sectionTitle}): ${clip(idea.text, textCap)}`);
@@ -499,13 +530,7 @@ export function formatPaperMemoryBlock(
     if (snapshot.directions.leader) push(`Chosen example: ${clip(snapshot.directions.leader, 140)}`);
     if (snapshot.directions.storyAngle) push(`Personal angle: ${clip(snapshot.directions.storyAngle, 120)}`);
     if (snapshot.directions.earlyTake) push(`Early stance: ${clip(snapshot.directions.earlyTake, 120)}`);
-    pushRetrieved(3, 160);
     pushSourcesAndCitations(180, 200);
-    if (activeKey) {
-      const activeSec = snapshot.document.sections.filter((sec) => sec.id === activeKey)[0] ?? null;
-      if (activeSec?.prose) push(`Draft (${activeSec.title}, student text): ${clip(activeSec.prose, 400)}`);
-      if (activeSec?.activeNotes.length) push(`Notes (${activeSec.title}): ${clip(activeSec.activeNotes.slice(-3).join(" | "), 160)}`);
-    }
     if (!lines.length && !recentLines.length) return "";
     const prefixParts = recentLines.length ? [MEMORY_HEADER, RECENT_CONVO_HEADER, ...recentLines] : [MEMORY_HEADER];
     return joinMemoryPrefixAndBody(prefixParts.join("\n"), lines.join("\n"), maxChars);

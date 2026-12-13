@@ -15,11 +15,21 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
 import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
+import type { ConversationTurn } from "@/lib/memory/paper-memory";
 import {
+  buildFlagRecallContext,
+  buildFlagRecallFallback,
+  buildFlagRegenSuffix,
+  classifyFlagRecallAsk,
   containsSuppliedBridgeWord,
   explainFlag,
   FLAG_ASK_SYSTEM,
   FLAG_NEUTRAL_FALLBACK,
+  FLAG_REGEN_MAX_MS,
+  FLAG_REGEN_MIN_MS,
+  FLAG_REGEN_TOTAL_BUDGET_MS,
+  hasBadFlagRecallReply,
+  hasFlagNarrationOrThirdPerson,
   isFlagCoachingAsk,
   isFlagWordOrStarterAsk,
   type FlagExplainInput,
@@ -138,6 +148,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const TURN_BUDGET_MS = 19_000;
   let block = "";
   let paperCtx: PaperContext | null = null;
+  let memoryTurns: ConversationTurn[] = [];
   let leader: string | null = null;
   let style: string | null = null;
   let readings: ReadingRef[] = [];
@@ -165,7 +176,9 @@ export async function POST(request: Request, ctx: Ctx) {
         userId,
         query: body.message,
         sectionKey: memorySectionKey,
-        ...(isFlagTurn ? { flagId: activeFlagId, maxChars: 2400, recentCap: 8, skipShape: true } : {}),
+        ...(isFlagTurn
+          ? { flagId: activeFlagId, maxChars: 2400, recentCap: 8, skipShape: true, excludeText: body.message }
+          : {}),
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
     ]);
@@ -173,6 +186,7 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
     paperCtx = loaded?.ctx ?? null;
+    memoryTurns = loaded?.snapshot?.allTurns ?? [];
     const pair = loaded?.ctx ? fitPairFromContext(loaded.ctx as never) : null;
     leader = pair?.leader ?? null;
     style = pair?.style ?? null;
@@ -310,64 +324,143 @@ export async function POST(request: Request, ctx: Ctx) {
       const fc = body.flagContext;
       const flagId = fc.id?.trim() || null;
       const wordAsk = isFlagWordOrStarterAsk(body.message);
+      const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
+      const recallCtx = buildFlagRecallContext(memoryTurns, body.message, flagId);
+      const turnFocus = wordAsk
+        ? "word_level_bridge_coaching"
+        : recallType === "previous_turn"
+          ? "recall_previous_turn"
+          : recallType === "reason_care"
+            ? "recall_student_statement"
+            : null;
       const flagUser = JSON.stringify({
+        flagged_sentence: fc.current,
+        sentence_before: fc.prev ?? null,
+        sentence_after: fc.next ?? null,
         flag: fc,
         flag_label: flagTypeLabel(fc.type),
         student_question: body.message,
         section: body.section ?? fc.sectionTitle ?? "",
-        ...(wordAsk ? { turn_focus: "word_level_bridge_coaching" } : {}),
+        ...(turnFocus ? { turn_focus: turnFocus } : {}),
+        ...(recallType ? { previous_student_turn: recallCtx.previousStudentTurn } : {}),
+        ...(recallType === "reason_care" && recallCtx.earlierStudentStatements.length
+          ? { earlier_student_statements: recallCtx.earlierStudentStatements }
+          : {}),
         paper_context: block,
       });
+      const flagJsonSchema = {
+        name: "coach_flag_ask",
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          properties: { paras: { type: "array", items: { type: "string" } } },
+          required: ["paras"],
+        },
+      };
+      const parseFlagParas = (raw: Awaited<ReturnType<typeof grokChatJson>>): string[] => {
+        if (!raw.ok) return [];
+        try {
+          return cleanPauParas((JSON.parse(raw.text) as { paras?: unknown }).paras);
+        } catch {
+          return [];
+        }
+      };
       const modelStarted = Date.now();
       const res = await grokChatJson({
         model: MODEL_FAST,
         system: FLAG_ASK_SYSTEM,
         user: flagUser,
         reasoningEffort: "none",
-        jsonSchema: {
-          name: "coach_flag_ask",
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            properties: { paras: { type: "array", items: { type: "string" } } },
-            required: ["paras"],
-          },
-        },
+        jsonSchema: flagJsonSchema,
         timeoutMs: 9_000,
       });
       const modelMs = Date.now() - modelStarted;
       const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
       const checkFlagParas = (candidate: string[]) => {
         let out = candidate.map(humanizeFlagLabels).map((p) => p.trim()).filter(Boolean);
-        let blocked = false;
+        let hardGated = false;
+        let scrubberTrip = false;
+        let narrationTrip = false;
+        let recallTrip = false;
         if (out.some((p) => !assertCoachingOnly(p).ok)) {
-          blocked = true;
+          hardGated = true;
           out = [];
         }
         if (ghost && out.length) {
           const kept = out.filter((p) => ghostLeakCheck(p, ghost, flagAllowed, body.message).ok);
           if (kept.length !== out.length) {
-            blocked = true;
+            hardGated = true;
             out = kept;
           }
         }
         if (wordAsk && out.length && out.some((p) => containsSuppliedBridgeWord(p))) {
-          blocked = true;
+          scrubberTrip = true;
           out = [];
         }
-        return { paras: out, blocked };
+        if (out.length && out.some((p) => hasFlagNarrationOrThirdPerson(p, { isRecall: recallType !== null }))) {
+          narrationTrip = true;
+          out = [];
+        }
+        if (
+          recallType &&
+          out.length &&
+          hasBadFlagRecallReply(out.join(" "), {
+            currentMessage: body.message,
+            recallType,
+            previousStudentTurn: recallCtx.previousStudentTurn,
+            sameFlagPreviousStudentTurn: recallCtx.sameFlagPreviousStudentTurn,
+            earlierStudentStatements: recallCtx.earlierStudentStatements,
+          })
+        ) {
+          recallTrip = true;
+          out = [];
+        }
+        return { paras: out, hardGated, scrubberTrip, narrationTrip, recallTrip };
       };
-      let modelParas: string[] = [];
-      if (res.ok) {
-        try {
-          modelParas = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras);
-        } catch {
-          modelParas = [];
+      const modelParas = parseFlagParas(res);
+      const checkedModel = checkFlagParas(modelParas);
+      let regenAttempted = false;
+      let regenUsed = false;
+      let regenMs = 0;
+      let gated = checkedModel.hardGated || checkedModel.scrubberTrip;
+      let paras = checkedModel.paras;
+      const shouldRegen =
+        modelParas.length > 0 &&
+        !checkedModel.hardGated &&
+        (checkedModel.scrubberTrip || checkedModel.narrationTrip || checkedModel.recallTrip);
+      if (shouldRegen) {
+        const remainingMs = FLAG_REGEN_TOTAL_BUDGET_MS - (Date.now() - started);
+        if (remainingMs >= FLAG_REGEN_MIN_MS) {
+          regenAttempted = true;
+          const regenStarted = Date.now();
+          const regenSuffix = buildFlagRegenSuffix({
+            scrubberTrip: checkedModel.scrubberTrip,
+            narrationTrip: checkedModel.narrationTrip,
+            recallTrip: checkedModel.recallTrip,
+            recallType,
+            previousStudentTurn: recallCtx.previousStudentTurn,
+            flaggedSentence: fc.current,
+          });
+          const regenRes = await grokChatJson({
+            model: MODEL_FAST,
+            system: `${FLAG_ASK_SYSTEM}\n\n${regenSuffix}`,
+            user: flagUser,
+            reasoningEffort: "none",
+            jsonSchema: flagJsonSchema,
+            timeoutMs: Math.min(FLAG_REGEN_MAX_MS, remainingMs),
+          });
+          regenMs = Date.now() - regenStarted;
+          const regenChecked = checkFlagParas(parseFlagParas(regenRes));
+          if (regenChecked.paras.length && !regenChecked.hardGated) {
+            paras = regenChecked.paras;
+            regenUsed = true;
+            gated = false;
+          } else {
+            gated = checkedModel.scrubberTrip || regenChecked.hardGated || regenChecked.scrubberTrip;
+            paras = [];
+          }
         }
       }
-      const checkedModel = checkFlagParas(modelParas);
-      const gated = checkedModel.blocked;
-      let paras = checkedModel.paras;
       let fallback = false;
       let fallbackReply: string | undefined;
       if (!paras.length) {
@@ -377,10 +470,23 @@ export async function POST(request: Request, ctx: Ctx) {
           reason: fc.reason,
           structureNote: fc.structureNote,
           suggestion: fc.suggestion,
+          current: fc.current,
           prev: fc.prev,
           next: fc.next,
         };
-        let checkedFallback = checkFlagParas([explainFlag(explainInput, body.message)]).paras;
+        const primaryTemplate = recallType
+          ? buildFlagRecallFallback({
+              recallType,
+              previousStudentTurn: recallCtx.previousStudentTurn,
+              earlierStudentStatements: recallCtx.earlierStudentStatements,
+              flaggedSentence: fc.current,
+            })
+          : explainFlag(explainInput, body.message);
+        let checkedFallback = checkFlagParas([primaryTemplate]).paras;
+        if (!checkedFallback.length && wordAsk) {
+          const unquotedBridge = explainFlag({ ...explainInput, current: null, prev: null, next: null }, body.message);
+          checkedFallback = checkFlagParas([unquotedBridge]).paras;
+        }
         if (!checkedFallback.length) {
           checkedFallback = checkFlagParas([FLAG_NEUTRAL_FALLBACK]).paras;
         }
@@ -400,6 +506,9 @@ export async function POST(request: Request, ctx: Ctx) {
         authMs,
         loadMs,
         modelMs,
+        regenAttempted,
+        regenUsed,
+        regenMs,
         persistMs,
         ms: Date.now() - started,
         promptChars: flagUser.length,
