@@ -12,6 +12,7 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { questionOf } from "@/lib/copy/sentences";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import type { FrameworkParagraph } from "@/lib/drafting/framework";
+import { resolveDraftFocusSection } from "@/lib/drafting/resume-beat";
 import type { PortalSection } from "@/lib/papers/load";
 import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
@@ -150,7 +151,14 @@ export function PaperChatBridge({
                 thesis={later?.thesis ?? ""}
                 lessonConcept={null}
                 paragraphs={later?.paragraphs?.length ? later.paragraphs : null}
-                focusSection={later?.focusSection ?? paper.resume?.sectionKey ?? null}
+                focusSection={
+                  later?.focusSection ??
+                  resolveDraftFocusSection({
+                    sections: later?.sections ?? EMPTY_SECTIONS,
+                    drafts: later?.savedDrafts ?? EMPTY_DRAFTS,
+                    resume: paper.resume,
+                  })
+                }
                 paperStage={paper.current_stage}
                 exitHref={`/app/papers/${paperId}/chat`}
                 persistProgress={false}
