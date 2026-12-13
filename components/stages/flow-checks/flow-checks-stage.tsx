@@ -1,18 +1,49 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import {
   FLOW_CLEAN_DECLARATION,
+  FLOW_FORMATTING_QUESTION,
   shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
 import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
+import type { LaterStep } from "@/lib/papers/resume";
 
 const PASTE_BLOCK_ERROR = "Write this in your own words instead of pasting a coaching example.";
+const FLOW_CLEAN_HOLD_REPLY =
+  "No rush. Say yes when you are ready to move on to formatting, or ask me what formatting changes.";
+const FORMATTING_PROMPT_HOLD_REPLY =
+  "No rush. Say yes when you want me to apply formatting, or ask me what it changes.";
+const FORMATTING_CHANGES_EXPLANATION =
+  "Formatting sets up three parts using your saved paper details: a title page (when your style calls for one), in-text citations placed with your sentences from your sources, and a bibliography or references list at the end. Your own words stay yours. Say yes whenever you want me to apply it.";
+
+function isClearAffirmative(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.endsWith("?")) return false;
+  const clean = trimmed
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^(?:(?:yes|yep|yeah|yup|sure|ok|okay)(?:\s+(?:please|i'm ready|im ready|i am ready|ready|go ahead|apply it|apply formatting|let's do it|lets do it))?|i'm ready|im ready|i am ready|go ahead|apply it|apply formatting|let's do it|lets do it|sounds good)$/.test(
+    clean,
+  );
+}
+
+function asksWhatFormattingChanges(raw: string): boolean {
+  const clean = raw.toLowerCase().replace(/\s+/g, " ").trim();
+  return (
+    /\bwhat\b.*\b(change|changes|do|does|add|adds|format|formatting|include|includes)\b/.test(clean) ||
+    /\b(explain|tell me about)\b.*\b(format|formatting|change|changes)\b/.test(clean) ||
+    /\b(title page|bibliography|citations?)\b/.test(clean)
+  );
+}
 
 type UncertainCitationRow = NonNullable<ClientFormattingSummary["uncertainCitations"]>[number];
 const SENTENCE_SLOT_KEY = ("sentence" + "In" + "dex") as keyof UncertainCitationRow;
@@ -73,7 +104,13 @@ type AdvanceAction =
   | "formatting_style"
   | "formatting_opt_in";
 
-export function FlowChecksStage({ paperId }: { paperId: string }) {
+export function FlowChecksStage({
+  paperId,
+  laterStep = null,
+}: {
+  paperId: string;
+  laterStep?: LaterStep | null;
+}) {
   const [session, setSession] = useState<SessionView | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +127,8 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     { title: string; url: string; why: string; citeHint: string }[]
   >([]);
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
-  const autoAdvancedRef = useRef<string | null>(null);
+  const [panelReply, setPanelReply] = useState<string | null>(null);
+  const [promptSending, setPromptSending] = useState(false);
 
   useEffect(() => {
     const hd = session?.formatting?.headingDetails;
@@ -130,6 +168,7 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
         setSession(data);
         setArticleMessage(null);
         setArticleResults([]);
+        setPanelReply(null);
         setDraft("");
       } finally {
         setLoading(false);
@@ -146,8 +185,9 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
     setArticleMessage(null);
     setArticleResults([]);
     setArticleLoading(false);
+    setPanelReply(null);
     setDraft("");
-  }, [session?.flag?.id]);
+  }, [session?.flag?.id, session?.phase]);
 
   const currentFlagId = session?.flag?.id ?? null;
 
@@ -202,29 +242,35 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
       setSession(data);
       setArticleMessage(null);
       setArticleResults([]);
+      setPanelReply(null);
       setDraft("");
     },
     [coachingBlocklist, currentFlagId, draft, paperId],
   );
 
-  // Move straight to the next state once the student's own answers are in (no extra gate clicks).
-  useEffect(() => {
-    if (!session) return;
-    const token = `${session.phase}:${session.formattingStyle ?? ""}`;
-    if (session.phase === "flow_clean") {
-      if (autoAdvancedRef.current === token) return;
-      autoAdvancedRef.current = token;
-      void advance("final_pass_done");
+  async function submitPromptReply(phase: "flow_clean" | "formatting_prompt") {
+    const text = draft.trim();
+    if (!text || promptSending) return;
+    setError(null);
+    if (isClearAffirmative(text)) {
+      setPanelReply(null);
+      setPromptSending(true);
+      try {
+        await advance(phase === "flow_clean" ? "final_pass_done" : "formatting_confirm");
+      } finally {
+        setPromptSending(false);
+      }
       return;
     }
-    if (session.phase === "formatting_prompt") {
-      if (autoAdvancedRef.current === token) return;
-      autoAdvancedRef.current = token;
-      void advance("formatting_confirm");
-      return;
-    }
-    autoAdvancedRef.current = null;
-  }, [advance, session]);
+    setPanelReply(
+      asksWhatFormattingChanges(text)
+        ? FORMATTING_CHANGES_EXPLANATION
+        : phase === "flow_clean"
+          ? FLOW_CLEAN_HOLD_REPLY
+          : FORMATTING_PROMPT_HOLD_REPLY,
+    );
+    setDraft("");
+  }
 
   async function reapplyFormatting() {
     const fmt = session?.formatting;
@@ -340,10 +386,16 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   }
 
   if (loading && !session) {
+    const loadingText =
+      laterStep === "export"
+        ? "Loading export options…"
+        : laterStep === "formatting"
+          ? "Loading formatting…"
+          : "Pau is reading your paper…";
     return (
       <section className="rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
         <p className="text-ds-muted" data-flow-reading>
-          Pau is reading your paper…
+          {loadingText}
         </p>
       </section>
     );
@@ -647,7 +699,13 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
   }
 
   if (session?.phase === "formatting_prompt" || session?.phase === "flow_clean") {
-    const flowNote = session.flowCleanNote ?? session.message ?? FLOW_CLEAN_DECLARATION;
+    const isFormattingPrompt = session.phase === "formatting_prompt";
+    const flowNote = isFormattingPrompt
+      ? (session.flowCleanNote ?? FLOW_CLEAN_DECLARATION)
+      : (session.message ?? FLOW_CLEAN_DECLARATION);
+    const promptQuestion = isFormattingPrompt
+      ? (session.message ?? FLOW_FORMATTING_QUESTION)
+      : "Ready to move on to formatting?";
     return (
       <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-prompt>
         <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
@@ -658,7 +716,39 @@ export function FlowChecksStage({ paperId }: { paperId: string }) {
             Style: {session.formattingStyle}
           </p>
         ) : null}
+        <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
+          {promptQuestion}
+        </p>
+        {panelReply ? (
+          <p
+            className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+            data-flow-pau-reply
+          >
+            {panelReply}
+          </p>
+        ) : null}
+        <label className="block text-sm font-medium text-ds-ink">
+          Your reply to Pau
+          <Textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Reply to Pau (say yes when you're ready, or ask what formatting changes)"
+            className="mt-2"
+            rows={2}
+            data-flow-prompt-reply
+          />
+        </label>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="button"
+            data-flow-prompt-send
+            disabled={!draft.trim() || promptSending}
+            onClick={() => void submitPromptReply(isFormattingPrompt ? "formatting_prompt" : "flow_clean")}
+          >
+            {promptSending ? "Sending…" : "Send"}
+          </Button>
+        </div>
         <FlowPanel title="Export">
           <div className="flex flex-wrap gap-3">
             <a href={`/api/papers/${paperId}/export?format=docx`} className="ds-focus inline-flex">

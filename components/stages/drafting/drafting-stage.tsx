@@ -18,6 +18,7 @@ import {
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
+import { CHAT_REPLY_IN_DRAFT_NOTE, isConversationalReply } from "@/lib/drafting/chat-reply";
 import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
 import { buildLedger, type LedgerInput } from "@/lib/drafting/ledger";
@@ -303,6 +304,7 @@ export function DraftingStage({
   const [error, setError] = useState<string | null>(null);
   const [jumpBack, setJumpBack] = useState<number | null>(null);
   const [decline, setDecline] = useState(false);
+  const [chatReplyNote, setChatReplyNote] = useState<string | null>(null);
   const [example, setExample] = useState<LabeledExample | null>(null);
   const [ideaCursor, setIdeaCursor] = useState(0);
   const [lightNote, setLightNote] = useState<string | null>(null);
@@ -953,12 +955,20 @@ export function DraftingStage({
     if (!current || !draft.trim()) return;
     if (wantsPaperWritten(draft)) {
       setDecline(true);
+      setChatReplyNote(null);
       setExample(null);
       return;
     }
     if (wantsLabeledExample(draft)) {
       setExample(labeledExample(current.kind));
       setDecline(false);
+      setChatReplyNote(null);
+      return;
+    }
+    if (isConversationalReply(draft)) {
+      setChatReplyNote(CHAT_REPLY_IN_DRAFT_NOTE);
+      setDecline(false);
+      setExample(null);
       return;
     }
     const sentence = draft.trim();
@@ -972,6 +982,7 @@ export function DraftingStage({
       return;
     }
     setDecline(false);
+    setChatReplyNote(null);
     const queue = getSentenceSaveQueue();
     const result = await queue.enqueue(sectionKey, sentence, []);
     setDraft((current) =>
@@ -1252,6 +1263,7 @@ export function DraftingStage({
               onDraftChange={(value) => {
                 boxTouched.current = true;
                 setCoachingPasteError(null);
+                setChatReplyNote(null);
                 setCitationArticleResults([]);
                 setCitationArticleMessage(null);
                 setDraft(value);
@@ -1269,6 +1281,11 @@ export function DraftingStage({
                   {coachingPasteError ? (
                     <p className="text-sm text-red-700" data-draft-coaching-paste-block>
                       {coachingPasteError}
+                    </p>
+                  ) : null}
+                  {chatReplyNote ? (
+                    <p className="mt-2 text-sm text-ds-ink" data-draft-chat-reply-note>
+                      {chatReplyNote}
                     </p>
                   ) : null}
                 </>
@@ -1339,6 +1356,7 @@ export function DraftingStage({
                 onChange={(event) => {
                   boxTouched.current = true;
                   setCoachingPasteError(null);
+                  setChatReplyNote(null);
                   setCitationArticleResults([]);
                   setCitationArticleMessage(null);
                   setDraft(event.target.value);
@@ -1467,6 +1485,11 @@ export function DraftingStage({
               </div>
               {checked ? <p className="text-sm text-rw-teal">{current.kind === "intro" ? ROUGH_INTRO_COPY : "Saved as your words. Tighten only if you want to."}</p> : null}
               {decline ? <p className="text-sm">{WRITE_FOR_ME_DECLINE}</p> : null}
+              {chatReplyNote ? (
+                <p className="text-sm" data-draft-chat-reply-note>
+                  {chatReplyNote}
+                </p>
+              ) : null}
               {error ? <p className="text-sm text-red-700">{error}</p> : null}
             </div>
           ) : null}
