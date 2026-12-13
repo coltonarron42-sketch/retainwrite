@@ -23,7 +23,10 @@ import {
 import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
-import { FLOW_CHECKS_SCREEN, studentDraftText } from "@/lib/papers/student-paper";
+import {
+  FLOW_CHECKS_TARGET as FLOW_CHECKS_SCREEN,
+  savedDraftProse as studentDraftText,
+} from "@/lib/papers/student-paper";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
