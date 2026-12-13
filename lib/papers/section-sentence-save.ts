@@ -43,11 +43,22 @@ export function reconcileSentenceStoreWithPlainText(
   plainText: string,
 ): SectionSentenceStore {
   const prose = savedSectionText(plainText);
+  const existing = store.sentences.slice().sort((a, b) => a.order - b.order);
+  if (existing.length > 0 && prose.trim()) {
+    const joined = savedSectionText(
+      sectionPlainTextFromSentenceStore({ v: 1, sentences: existing }),
+    );
+    if (joined.replace(/\s+/g, " ").trim() === prose.replace(/\s+/g, " ").trim()) {
+      return {
+        v: 1,
+        sentences: existing.map((row, order) => ({ ...row, order })),
+      };
+    }
+  }
   const parts = splitSentences(prose);
   if (!parts.length) {
     return prose.trim() ? appendSentenceRecord(emptySentenceStore(), { text: prose.trim(), sourceIdeaIds: [] }) : emptySentenceStore();
   }
-  const existing = store.sentences.slice().sort((a, b) => a.order - b.order);
   const claimedIds = new Set<string>();
   const matchedByPos: ((typeof existing)[number] | null)[] = parts.map((text, pos) => {
     const samePos = existing[pos];
@@ -161,6 +172,45 @@ export function persistedSectionProseForSave(input: {
     fullPlainText: input.fullPlainText,
   });
   return sectionPlainTextFromSentenceStore(store);
+}
+
+/** Replace one sentence slot by position with whitespace-collapsed exact text, keeping ids and links. */
+export function replaceSentenceInStore(
+  store: SectionSentenceStore,
+  sentencePos: number,
+  newSentence: string,
+): { store: SectionSentenceStore; prose: string } {
+  const clean = newSentence.replace(/\s+/g, " ").trim();
+  const ordered = store.sentences
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((row, order) => ({ ...row, order, sourceIdeaIds: [...row.sourceIdeaIds] }));
+  if (!ordered.length) {
+    const nextStore: SectionSentenceStore = clean
+      ? { v: 1, sentences: [{ id: newSentenceId(), text: clean, order: 0, sourceIdeaIds: [] }] }
+      : emptySentenceStore();
+    return { store: nextStore, prose: sectionPlainTextFromSentenceStore(nextStore) };
+  }
+  if (sentencePos < 0 || sentencePos >= ordered.length) {
+    const unchanged: SectionSentenceStore = { v: 1, sentences: ordered };
+    return { store: unchanged, prose: sectionPlainTextFromSentenceStore(unchanged) };
+  }
+  if (!clean) {
+    const kept = ordered
+      .filter((_, pos) => pos !== sentencePos)
+      .map((row, order) => ({ ...row, order }));
+    const nextStore: SectionSentenceStore = { v: 1, sentences: kept };
+    return { store: nextStore, prose: sectionPlainTextFromSentenceStore(nextStore) };
+  }
+  const target = ordered[sentencePos]!;
+  ordered[sentencePos] = {
+    ...target,
+    text: clean,
+    order: sentencePos,
+    sourceIdeaIds: [...target.sourceIdeaIds],
+  };
+  const nextStore: SectionSentenceStore = { v: 1, sentences: ordered };
+  return { store: nextStore, prose: sectionPlainTextFromSentenceStore(nextStore) };
 }
 
 /** After section prose changes (e.g. flow-checks fix), refresh records without losing stable ids/links. */
