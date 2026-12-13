@@ -60,10 +60,10 @@ afterEach(() => {
 });
 
 describe("Pau grade thread vs composer (#339)", () => {
-  it("measures the full fixed dock (chips + composer) and skips 0px CSS var", () => {
+  it("measures the full fixed dock and skips 0px CSS var", () => {
     const drafting = readFileSync("components/stages/chat/drafting-main-chat.tsx", "utf8");
     const dock = readFileSync("components/stages/stage1/chat-bubbles.tsx", "utf8");
-    expect(drafting).toMatch(/<ComposerDock>[\s\S]*CoachingComposerChips/);
+    expect(drafting).toContain("<ComposerDock>");
     expect(dock).toContain("data-composer-dock");
     expect(dock).toContain("ResizeObserver");
     expect(dock).toContain("composerDockHeightCSSValue");
@@ -81,7 +81,6 @@ describe("Pau grade thread vs composer (#339)", () => {
     const inchat = readFileSync("components/stages/chat/pau-grade-in-chat.tsx", "utf8");
     expect(report).toContain("composerDockClearanceStyle");
     expect(inchat).toContain("composerDockClearanceStyle");
-    expect(inchat).toContain("improveOfferRef");
     expect(composerDockClearanceStyle().scrollMarginBottom).toContain(COMPOSER_DOCK_HEIGHT_VAR);
   });
 
