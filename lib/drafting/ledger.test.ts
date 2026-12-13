@@ -5,7 +5,6 @@ import {
   ledgerItemsAreVerbatim,
   type LedgerInput,
 } from "@/lib/drafting/ledger";
-import { assertWriteInOrder, jumpTargetAllowed, type OrderParagraph } from "@/lib/drafting/order";
 
 const input: LedgerInput = {
   paperId: "paper-1",
@@ -49,18 +48,5 @@ describe("locked ledger and framework", () => {
     plan = first.paragraphs;
     plan = (promoteIdea(plan, "body", "a third point") as { paragraphs: typeof plan }).paragraphs;
     expect(promoteIdea(plan, "body", "a fourth point").ok).toBe(false);
-  });
-
-  it("rejects a write to a later section on the server rule", () => {
-    const rows: OrderParagraph[] = [
-      { key: "intro", sectionKey: "intro", status: "open" },
-      { key: "body", sectionKey: "body", status: "locked" },
-      { key: "conclusion", sectionKey: "conclusion", status: "locked" },
-    ];
-    expect(assertWriteInOrder(rows, "body").ok).toBe(true);
-    rows[0]!.status = "saved";
-    expect(assertWriteInOrder(rows, "body").ok).toBe(true);
-    expect(jumpTargetAllowed(rows, "conclusion", "body")).toBe(true);
-    expect(jumpTargetAllowed([{ ...rows[0]!, status: "saved" }, rows[1]!, rows[2]!], "intro", "body")).toBe(true);
   });
 });

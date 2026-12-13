@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import type { DraftSectionRow } from "@/lib/drafting/write-order";
+import type { DraftSectionRow } from "@/lib/papers/student-paper";
 import { lockedIntentTexts } from "@/lib/drafting/section-intents";
 
 /**
