@@ -9,14 +9,13 @@ import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import {
   FLOW_CHECKS_PROGRESS_KEY,
-  flowSentenceSlotKey,
   type FlowFlag,
-  type LocatedSentence,
 } from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
-import { hashSectionSavedText, sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { analysisForOpenPlan, sentenceTextHashes } from "@/lib/flow-checks/sentence-hashes";
 import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { attachCitationCoachingToAnalysis } from "@/lib/server/flow-checks/attach-citation-coaching";
@@ -30,14 +29,6 @@ const bodySchema = z.object({
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
-
-function sentenceTextHashes(sentences: LocatedSentence[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of sentences) {
-    out[flowSentenceSlotKey(row)] = hashSectionSavedText(row.text);
-  }
-  return out;
-}
 
 export async function POST(request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
@@ -89,7 +80,7 @@ export async function POST(request: Request, ctx: Ctx) {
     changedSectionKeys: string[];
     unchangedSentenceKeys: Set<string>;
   } | null = null;
-  const openPlan = planFlowChecksOpen({ analysis, currentHashes });
+  const openPlan = planFlowChecksOpen({ analysis: analysisForOpenPlan(analysis, currentHashes), currentHashes });
   let planChanged = false;
 
   if (openPlan.kind === "full_initial") {
