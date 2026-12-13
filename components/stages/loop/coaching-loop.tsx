@@ -625,9 +625,12 @@ export function CoachingLoop({
       setLiveSentenceRecords(recordsMap);
       setLiveResumeScreen(screen);
       setLiveFlowProgress(flowRaw);
+      const allSections = base?.sections ?? [];
       const confirmedKeys = new Set(
-        (base?.sections ?? []).filter((item) => item.status === "confirmed").map((item) => item.key),
+        allSections.filter((item) => item.status === "confirmed").map((item) => item.key),
       );
+      const allSectionsDone =
+        allSections.length > 0 && allSections.every((item) => item.status === "confirmed");
       const hasDrafts = Object.entries(draftMap).some(
         ([key, val]) => Boolean(val?.trim()) && (confirmedKeys.size === 0 || confirmedKeys.has(key)),
       );
@@ -642,6 +645,7 @@ export function CoachingLoop({
           flowProgressRaw: flowRaw,
           hasDrafts,
           emptySection,
+          allSectionsDone,
         }),
       );
       setPaperWelcomeStage(
@@ -650,6 +654,7 @@ export function CoachingLoop({
           flowProgressRaw: flowRaw,
           hasDraft: Object.keys(draftMap).length > 0,
           emptySection,
+          allSectionsDone,
         }),
       );
       setSessionLoaded(true);

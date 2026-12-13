@@ -41,6 +41,7 @@ const SAMPLE_DONE = "idea 2";
 const SAMPLE_NEXT = "idea 3";
 
 export type PaperWelcomeStage =
+  | "research"
   | "ready"
   | "drafting"
   | "flow_checks"
@@ -60,6 +61,7 @@ export const READY_PAPER_WELCOME = "Every section is locked. The paper is ready 
 
 /** Welcome-back copy per post-lock stage so Pau matches the paper's real stage. */
 export const PAPER_STAGE_WELCOMES: Record<PaperWelcomeStage, string> = {
+  research: "Your paper is in Research. Pick up right here in chat.",
   ready: READY_PAPER_WELCOME,
   drafting: "Every section is locked, and your paper is in Drafting. Pick up where you left off from My Papers.",
   flow_checks: "Every section is locked, and your paper is in Flow checks. Pick up right here in chat.",
@@ -78,15 +80,20 @@ export function resolvePaperWelcomeStage(input: {
   flowProgressRaw?: string | null;
   hasDraft?: boolean;
   emptySection?: boolean;
+  allSectionsDone?: boolean;
 }): PaperWelcomeStage {
   const screen = (input.resumeScreen ?? "").trim();
   const hasFlowRaw = Boolean(input.flowProgressRaw?.trim());
   const flowProgress = hasFlowRaw ? parseFlowProgress(input.flowProgressRaw) : null;
+  const flowReopened = Boolean(
+    flowProgress?.formattingConfirmed && flowProgress.finalPassDone === false,
+  );
 
   if (screen === "pau_grade") return "pau_grade";
-  if (screen === "export") return "export";
-  if (screen === "formatting") return "formatting";
+  if (screen === "export") return flowReopened ? "flow_checks" : "export";
+  if (screen === "formatting") return flowReopened ? "flow_checks" : "formatting";
   if (screen === "flow_checks") {
+    if (flowReopened) return "flow_checks";
     if (flowProgress?.formattingConfirmed && isFormattingExportReady(flowProgress)) return "export";
     if (flowProgress?.finalPassDone) return "formatting";
     return "flow_checks";
@@ -101,12 +108,19 @@ export function resolvePaperWelcomeStage(input: {
     return "drafting";
   }
   if (flowProgress) {
+    if (flowReopened) return "flow_checks";
     if (flowProgress.formattingConfirmed && isFormattingExportReady(flowProgress)) return "export";
     if (flowProgress.finalPassDone) return "formatting";
     if (Object.keys(flowProgress.resolved).length > 0 || flowProgress.reviewSeen) return "flow_checks";
   }
-  if (screen === "ready") return "ready";
+  if (screen === "ready") {
+    if (input.allSectionsDone === true) return "drafting";
+    if (input.allSectionsDone === false) return input.hasDraft ? "drafting" : "research";
+    return "ready";
+  }
   if (input.hasDraft) return "drafting";
+  if (input.allSectionsDone === true) return "drafting";
+  if (input.allSectionsDone === false) return "research";
   return "ready";
 }
 

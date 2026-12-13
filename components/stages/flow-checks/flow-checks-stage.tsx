@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
 import { isConversationalReply } from "@/lib/drafting/chat-reply";
+import { isGradeRequest } from "@/lib/drafting/grade-request";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import {
   FLOW_CLEAN_DECLARATION,
@@ -28,21 +29,8 @@ const GRADE_OPENED_REPLY =
   "Professor Pau's grade is open below. Nothing here changes your current step.";
 const FLAG_CONVERSATIONAL_REPLY =
   "Got it — nothing was saved as a sentence. Write your updated sentence in your own words when you are ready, or choose Skip to move on.";
-
-function isGradeRequest(raw: string): boolean {
-  const clean = raw
-    .toLowerCase()
-    .replace(/[’']/g, "'")
-    .replace(/[^a-z0-9'\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!clean) return false;
-  return (
-    /\b(?:grade\s+(?:my|this|the)\s+paper|grade\s+this|pau'?s\s+grade|get\s+(?:a\s+|my\s+)?grade|check\s+my\s+grade|can\s+you\s+grade|could\s+you\s+grade|will\s+you\s+grade|would\s+you\s+grade|please\s+grade)\b/.test(
-      clean,
-    ) || /^grade\b/.test(clean)
-  );
-}
+const FLAG_ASK_PROSE_REPLY =
+  'Nothing here is saved as a sentence. To update the flagged sentence, type your revision in the "Your updated sentence" box above.';
 
 function localReplyForStep(phase: SessionView["phase"], text: string): string {
   if (phase === "export_step") {
@@ -186,6 +174,7 @@ export function FlowChecksStage({
 }) {
   const [session, setSession] = useState<SessionView | null>(null);
   const [draft, setDraft] = useState("");
+  const [flagAskDraft, setFlagAskDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
@@ -249,6 +238,7 @@ export function FlowChecksStage({
         if (!reconcilingExport) {
           setPanelReply(null);
           setDraft("");
+          setFlagAskDraft("");
         }
       } finally {
         setLoading(false);
@@ -267,6 +257,7 @@ export function FlowChecksStage({
     setArticleLoading(false);
     setPanelReply(null);
     setDraft("");
+    setFlagAskDraft("");
   }, [activeSession?.flag?.id, activeSession?.phase]);
 
   const currentFlagId = activeSession?.flag?.id ?? null;
@@ -324,6 +315,7 @@ export function FlowChecksStage({
       setArticleResults([]);
       setPanelReply(null);
       setDraft("");
+      setFlagAskDraft("");
     },
     [coachingBlocklist, currentFlagId, draft, paperId],
   );
@@ -376,6 +368,27 @@ export function FlowChecksStage({
       return;
     }
     await advance("fix");
+  }
+
+  function submitFlagAskReply() {
+    const text = flagAskDraft.trim();
+    if (!text) return;
+    setError(null);
+    if (isGradeRequest(text)) {
+      setGradeOpen(true);
+      setPanelReply(GRADE_OPENED_REPLY);
+      setFlagAskDraft("");
+      return;
+    }
+    if (isConversationalReply(text)) {
+      setPanelReply(
+        asksWhatFormattingChanges(text) ? FORMATTING_CHANGES_EXPLANATION : FLAG_CONVERSATIONAL_REPLY,
+      );
+      setFlagAskDraft("");
+      return;
+    }
+    setPanelReply(FLAG_ASK_PROSE_REPLY);
+    setFlagAskDraft("");
   }
 
   function submitOtherStepReply(phase: SessionView["phase"]) {
@@ -1076,6 +1089,29 @@ export function FlowChecksStage({
         <Button type="button" variant="outline" data-flow-skip onClick={() => void advance("skip")}>
           Skip
         </Button>
+      </div>
+      <div className="space-y-3 border-t border-ds-border pt-4" data-flow-panel-chat>
+        <label className="block text-sm font-medium text-ds-ink">
+          Ask Pau or reply here
+          <Textarea
+            value={flagAskDraft}
+            onChange={(event) => setFlagAskDraft(event.target.value)}
+            placeholder="Ask Pau a question or reply here (never saved as a sentence)"
+            className="mt-2"
+            rows={2}
+            data-flow-panel-reply
+          />
+        </label>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="button"
+            data-flow-panel-send
+            disabled={!flagAskDraft.trim()}
+            onClick={submitFlagAskReply}
+          >
+            Send
+          </Button>
+        </div>
       </div>
     </section>
     {gradeBlock}
