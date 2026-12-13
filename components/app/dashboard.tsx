@@ -10,7 +10,7 @@ import {
 } from "@/lib/demo/store";
 import { ExportActions } from "@/components/papers/export-actions";
 import { HandGradedExportActions } from "@/components/papers/hand-graded-export-actions";
-import { paperHomeHref, paperListStatus } from "@/lib/papers/status";
+import { paperHomeHref, paperListLaterStatus, paperListStatus } from "@/lib/papers/status";
 import {
   continueDraftTarget as continueDraftingHref,
   continueDraftLabel as continueDraftingLabel,
@@ -23,6 +23,7 @@ type Listed = DemoPaper & {
   empty_titles?: string[];
   draft_sections?: DraftSectionRow[];
   latest_grade_percent?: number | null;
+  flow_progress_raw?: string | null;
   resume?: { screen?: string | null; sectionKey?: string | null } | null;
 };
 
@@ -101,7 +102,9 @@ export function Dashboard({
               No papers yet. Start your first free paper to begin Stage 1 intake.
             </li>
           )}
-          {papers.map((paper) => (
+          {papers.map((paper) => {
+            const statusLabel = paperListLaterStatus(paper);
+            return (
             <li
               key={paper.id}
               className="flex flex-col gap-4 px-6 py-6 sm:flex-row sm:items-center sm:justify-between md:px-8"
@@ -115,14 +118,14 @@ export function Dashboard({
                   {paper.title || "Untitled paper"}
                 </Link>
                 <p className="mt-2 inline-flex flex-wrap items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
-                  {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) }) === "Ready" ? (
+                  {statusLabel === "Ready" ? (
                     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true" className="text-ds-sage">
                       <path d="m5 10.5 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   ) : (
                     <span className="h-2 w-2 rounded-full bg-ds-accent" aria-hidden />
                   )}
-                  {paperListStatus(paper, { hasDraft: paper.has_draft, emptySection: Boolean(paper.empty_titles?.length) })}
+                  {statusLabel}
                   {paper.latest_grade_percent != null ? (
                     <span data-paper-grade> · Pau&apos;s grade: {paper.latest_grade_percent}%</span>
                   ) : null}
@@ -162,7 +165,8 @@ export function Dashboard({
                 </div>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ul>
       </div>
     </main>

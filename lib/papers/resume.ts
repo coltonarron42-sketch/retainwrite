@@ -59,12 +59,14 @@ export function laterStepFor(input: {
   flowProgressRaw?: string | null;
   hasDrafts?: boolean;
   emptySection?: boolean;
+  allSectionsDone?: boolean;
 }): LaterStep | null {
   const stage = typeof input.currentStage === "number" ? input.currentStage : 1;
   const hasFlow = Boolean(input.flowProgressRaw?.trim());
   const hasDrafts = Boolean(input.hasDrafts) || Boolean(input.emptySection);
   const postLock = resumeScreenRank(input.resumeScreen) > 0;
-  if (stage < 3 && !postLock && !hasFlow && !hasDrafts) return null;
+  const readyDone = (input.resumeScreen ?? "").trim() === "ready" && Boolean(input.allSectionsDone);
+  if (stage < 3 && !postLock && !hasFlow && !hasDrafts && !readyDone) return null;
 
   const resolved = resolvePaperWelcomeStage({
     resumeScreen: input.resumeScreen,

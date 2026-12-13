@@ -152,7 +152,8 @@ describe("section recap placement", () => {
     const body = loop.slice(loop.indexOf("async function continueAfterLogic"), loop.indexOf("function continueProductStage"));
     expect(body).toContain("save.openPapers");
     expect(body).toContain("save.resume ?? resumeObj");
-    expect(body).toContain('router.push("/app")');
+    expect(body).not.toContain('router.push("/app")');
+    expect(body).toContain("enterDraftingInChat()");
     expect(loop).toContain("Opening My Papers");
     expect(body).toContain("openMyPapers");
     const papers = body.slice(body.indexOf("openMyPapers({"), body.indexOf("});", body.indexOf("openMyPapers({")) + 3);
@@ -220,7 +221,8 @@ describe("section recap placement", () => {
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     const choice = loop.slice(loop.indexOf("function onRecapChoice"), loop.indexOf("async function onNamedSections"));
     expect(choice).toContain('screen: "ready"');
-    expect(choice).toContain('router.push("/app")');
+    expect(choice).not.toContain('router.push("/app")');
+    expect(choice).toContain("enterDraftingInChat()");
     expect(loop).toContain("recapTeachFor");
     expect(loop).not.toContain("section.concept || section.title");
     expect(loop).toContain("Back to ${sectionInSentence(section.title)}. Your call is below.");

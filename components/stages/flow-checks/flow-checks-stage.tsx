@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
+import { isConversationalReply } from "@/lib/drafting/chat-reply";
 import { textMatchesCoachingExample } from "@/lib/flow-checks/example-paste-guard";
 import {
   FLOW_CLEAN_DECLARATION,
@@ -13,6 +15,7 @@ import {
 import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import type { LaterStep } from "@/lib/papers/resume";
+import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 
 const PASTE_BLOCK_ERROR = "Write this in your own words instead of pasting a coaching example.";
 const FLOW_CLEAN_HOLD_REPLY =
@@ -21,6 +24,74 @@ const FORMATTING_PROMPT_HOLD_REPLY =
   "No rush. Say yes when you want me to apply formatting, or ask me what it changes.";
 const FORMATTING_CHANGES_EXPLANATION =
   "Formatting sets up three parts using your saved paper details: a title page (when your style calls for one), in-text citations placed with your sentences from your sources, and a bibliography or references list at the end. Your own words stay yours. Say yes whenever you want me to apply it.";
+const GRADE_OPENED_REPLY =
+  "Professor Pau's grade is open below. Nothing here changes your current step.";
+const FLAG_CONVERSATIONAL_REPLY =
+  "Got it — nothing was saved as a sentence. Write your updated sentence in your own words when you are ready, or choose Skip to move on.";
+
+function isGradeRequest(raw: string): boolean {
+  const clean = raw
+    .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return false;
+  return (
+    /\b(?:grade\s+(?:my|this|the)\s+paper|grade\s+this|pau'?s\s+grade|get\s+(?:a\s+|my\s+)?grade|check\s+my\s+grade|can\s+you\s+grade|could\s+you\s+grade|will\s+you\s+grade|would\s+you\s+grade|please\s+grade)\b/.test(
+      clean,
+    ) || /^grade\b/.test(clean)
+  );
+}
+
+function localReplyForStep(phase: SessionView["phase"], text: string): string {
+  if (phase === "export_step") {
+    return "Your paper is ready to download as Word or PDF, or copy as plain text above. Tell me if you want Pau's grade or have a question about exporting.";
+  }
+  if (phase === "formatting_style_pick") {
+    return asksWhatFormattingChanges(text)
+      ? FORMATTING_CHANGES_EXPLANATION
+      : "Pick a citation style above (APA, MLA, Chicago, or no preference) and I will apply it next. Nothing you type here is saved as a sentence.";
+  }
+  if (phase === "formatting_opt_in") {
+    return asksWhatFormattingChanges(text)
+      ? FORMATTING_CHANGES_EXPLANATION
+      : "Choose Yes or No above for this formatting part. Nothing you type here is saved as a sentence.";
+  }
+  if (phase === "review") {
+    return "This view is read-only so you can look over your fixed and skipped flags. Choose Back to flow checks when you want to return.";
+  }
+  return "Tell me what you want to do next — nothing you type here is saved as a sentence.";
+}
+
+function provisionalExportSession(paperId: string): SessionView {
+  return {
+    ok: true,
+    phase: "export_step",
+    message: "Your paper is ready to export.",
+    exportChoices: [
+      {
+        id: "docx",
+        label: "Download Word (.docx)",
+        preferred: false,
+        href: `/api/papers/${paperId}/export?format=docx&flowFormatted=1`,
+      },
+      {
+        id: "pdf",
+        label: "Download PDF",
+        preferred: false,
+        href: `/api/papers/${paperId}/export?format=pdf&flowFormatted=1`,
+      },
+      {
+        id: "copy",
+        label: "Copy text",
+        preferred: false,
+        href: null,
+      },
+    ],
+    exportCopyHref: `/api/papers/${paperId}/export?format=plain&flowFormatted=1`,
+  };
+}
 
 function isClearAffirmative(raw: string): boolean {
   const trimmed = raw.trim();
@@ -107,9 +178,11 @@ type AdvanceAction =
 export function FlowChecksStage({
   paperId,
   laterStep = null,
+  initialPauGrade = null,
 }: {
   paperId: string;
   laterStep?: LaterStep | null;
+  initialPauGrade?: PauGradeSeed | null;
 }) {
   const [session, setSession] = useState<SessionView | null>(null);
   const [draft, setDraft] = useState("");
@@ -129,6 +202,10 @@ export function FlowChecksStage({
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
   const [panelReply, setPanelReply] = useState<string | null>(null);
   const [promptSending, setPromptSending] = useState(false);
+  const [gradeOpen, setGradeOpen] = useState(false);
+
+  const activeSession: SessionView | null =
+    session ?? (laterStep === "export" ? provisionalExportSession(paperId) : null);
 
   useEffect(() => {
     const hd = session?.formatting?.headingDetails;
@@ -165,16 +242,19 @@ export function FlowChecksStage({
           setError("Couldn't load flow checks.");
           return;
         }
+        const reconcilingExport = laterStep === "export" && data.phase === "export_step";
         setSession(data);
         setArticleMessage(null);
         setArticleResults([]);
-        setPanelReply(null);
-        setDraft("");
+        if (!reconcilingExport) {
+          setPanelReply(null);
+          setDraft("");
+        }
       } finally {
         setLoading(false);
       }
     },
-    [paperId],
+    [laterStep, paperId],
   );
 
   useEffect(() => {
@@ -187,9 +267,9 @@ export function FlowChecksStage({
     setArticleLoading(false);
     setPanelReply(null);
     setDraft("");
-  }, [session?.flag?.id, session?.phase]);
+  }, [activeSession?.flag?.id, activeSession?.phase]);
 
-  const currentFlagId = session?.flag?.id ?? null;
+  const currentFlagId = activeSession?.flag?.id ?? null;
 
   const advance = useCallback(
     async (
@@ -262,6 +342,12 @@ export function FlowChecksStage({
       }
       return;
     }
+    if (isGradeRequest(text)) {
+      setGradeOpen(true);
+      setPanelReply(GRADE_OPENED_REPLY);
+      setDraft("");
+      return;
+    }
     setPanelReply(
       asksWhatFormattingChanges(text)
         ? FORMATTING_CHANGES_EXPLANATION
@@ -269,6 +355,40 @@ export function FlowChecksStage({
           ? FLOW_CLEAN_HOLD_REPLY
           : FORMATTING_PROMPT_HOLD_REPLY,
     );
+    setDraft("");
+  }
+
+  async function submitFlagReply() {
+    const text = draft.trim();
+    if (!text) return;
+    setError(null);
+    if (isGradeRequest(text)) {
+      setGradeOpen(true);
+      setPanelReply(GRADE_OPENED_REPLY);
+      setDraft("");
+      return;
+    }
+    if (isConversationalReply(text)) {
+      setPanelReply(
+        asksWhatFormattingChanges(text) ? FORMATTING_CHANGES_EXPLANATION : FLAG_CONVERSATIONAL_REPLY,
+      );
+      setDraft("");
+      return;
+    }
+    await advance("fix");
+  }
+
+  function submitOtherStepReply(phase: SessionView["phase"]) {
+    const text = draft.trim();
+    if (!text) return;
+    setError(null);
+    if (isGradeRequest(text)) {
+      setGradeOpen(true);
+      setPanelReply(GRADE_OPENED_REPLY);
+      setDraft("");
+      return;
+    }
+    setPanelReply(localReplyForStep(phase, text));
     setDraft("");
   }
 
@@ -361,11 +481,11 @@ export function FlowChecksStage({
   }
 
   async function copyExportText() {
-    if (!session?.exportCopyHref) return;
+    if (!activeSession?.exportCopyHref) return;
     setError(null);
     setCopyExportState("copying");
     try {
-      const res = await fetch(session.exportCopyHref);
+      const res = await fetch(activeSession.exportCopyHref);
       if (res.status === 409) {
         setError("Finish formatting before you copy or download.");
         setCopyExportState("idle");
@@ -385,13 +505,53 @@ export function FlowChecksStage({
     }
   }
 
-  if (loading && !session) {
+  const gradeBlock = gradeOpen ? (
+    <div className="mt-4" data-flow-pau-grade>
+      <PauGradeInChat paperId={paperId} enabled initialGrade={initialPauGrade} />
+    </div>
+  ) : null;
+
+  function renderPanelChat(phase: SessionView["phase"]) {
+    return (
+      <div className="space-y-3 border-t border-ds-border pt-4" data-flow-panel-chat>
+        {panelReply ? (
+          <p
+            className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+            data-flow-pau-reply
+          >
+            {panelReply}
+          </p>
+        ) : null}
+        <label className="block text-sm font-medium text-ds-ink">
+          Ask Pau or reply here
+          <Textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Ask Pau a question or type what you want to do next"
+            className="mt-2"
+            rows={2}
+            data-flow-panel-reply
+          />
+        </label>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="button"
+            data-flow-panel-send
+            disabled={!draft.trim()}
+            onClick={() => submitOtherStepReply(phase)}
+          >
+            Send
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading && !activeSession) {
     const loadingText =
-      laterStep === "export"
-        ? "Loading export options…"
-        : laterStep === "formatting"
-          ? "Loading formatting…"
-          : "Pau is reading your paper…";
+      laterStep === "formatting"
+        ? "Loading formatting…"
+        : "Pau is reading your paper…";
     return (
       <section className="rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
         <p className="text-ds-muted" data-flow-reading>
@@ -401,36 +561,41 @@ export function FlowChecksStage({
     );
   }
 
-  if (session?.phase === "review") {
+  if (activeSession?.phase === "review") {
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-review>
-        <h2 className="font-display text-2xl text-ds-ink">Review flags</h2>
-        <p className="text-ds-muted">Fixed and skipped flags only. Read-only — you can&apos;t re-edit here.</p>
-        <ul className="space-y-3">
-          {(session.review ?? []).map((row) => (
-            <li key={row.id} className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-sm">
-              <p className="font-medium capitalize">{row.status}</p>
-              <p className="mt-1 text-ds-muted">{row.reason}</p>
-              <p className="mt-2">{row.sentence}</p>
-            </li>
-          ))}
-        </ul>
-        <Button type="button" variant="outline" onClick={() => void load("work")}>
-          Back to flow checks
-        </Button>
-      </section>
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-review>
+          <h2 className="font-display text-2xl text-ds-ink">Review flags</h2>
+          <p className="text-ds-muted">Fixed and skipped flags only. Read-only — you can&apos;t re-edit here.</p>
+          <ul className="space-y-3">
+            {(activeSession.review ?? []).map((row) => (
+              <li key={row.id} className="rounded-lg border border-ds-border bg-ds-surface px-4 py-3 text-sm">
+                <p className="font-medium capitalize">{row.status}</p>
+                <p className="mt-1 text-ds-muted">{row.reason}</p>
+                <p className="mt-2">{row.sentence}</p>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" variant="outline" onClick={() => void load("work")}>
+            Back to flow checks
+          </Button>
+          {renderPanelChat("review")}
+        </section>
+        {gradeBlock}
+      </div>
     );
   }
 
-  if (session?.phase === "export_step") {
-    const fmt = session.formatting;
+  if (activeSession?.phase === "export_step") {
+    const fmt = activeSession.formatting;
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-export-step>
-        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <FlowPanel title="Export">
-          <div className="flex flex-col gap-3">
-            {(session.exportChoices ?? []).map((choice) => {
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-export-step>
+          <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+          <FlowPanel title="Export">
+            <div className="flex flex-col gap-3">
+              {(activeSession.exportChoices ?? []).map((choice) => {
               if (choice.id === "copy") {
                 return (
                   <Button
@@ -625,97 +790,113 @@ export function FlowChecksStage({
             Stay in chat
           </Link>
         </div>
+        {renderPanelChat("export_step")}
       </section>
+      {gradeBlock}
+      </div>
     );
   }
 
-  if (session?.phase === "formatting_style_pick") {
+  if (activeSession?.phase === "formatting_style_pick") {
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-style-pick>
-        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
-        <FlowPanel>
-          <div className="flex flex-wrap gap-3">
-            {(
-              [
-                ["apa", "APA"],
-                ["mla", "MLA"],
-                ["chicago", "Chicago"],
-                ["none", "No preference"],
-              ] as const
-            ).map(([key, label]) => (
-              <Button
-                key={key}
-                type="button"
-                data-flow-formatting-style={key}
-                variant="outline"
-                onClick={() => void advance("formatting_style", { formattingStyle: key })}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </FlowPanel>
-      </section>
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-style-pick>
+          <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
+          <FlowPanel>
+            <div className="flex flex-wrap gap-3">
+              {(
+                [
+                  ["apa", "APA"],
+                  ["mla", "MLA"],
+                  ["chicago", "Chicago"],
+                  ["none", "No preference"],
+                ] as const
+              ).map(([key, label]) => (
+                <Button
+                  key={key}
+                  type="button"
+                  data-flow-formatting-style={key}
+                  variant="outline"
+                  onClick={() => void advance("formatting_style", { formattingStyle: key })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </FlowPanel>
+          {renderPanelChat("formatting_style_pick")}
+        </section>
+        {gradeBlock}
+      </div>
     );
   }
 
-  if (session?.phase === "formatting_opt_in") {
-    const pending = session.pendingFormattingItems ?? [];
+  if (activeSession?.phase === "formatting_opt_in") {
+    const pending = activeSession.pendingFormattingItems ?? [];
     const item = pending[0];
     if (!item) {
       return (
-        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
-          <p className="text-ds-muted">Loading…</p>
-        </section>
+        <div className="space-y-4">
+          <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
+            <p className="text-ds-muted">Loading…</p>
+            {renderPanelChat("formatting_opt_in")}
+          </section>
+          {gradeBlock}
+        </div>
       );
     }
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
-        <p className="text-[16px] leading-[1.6] text-ds-ink">{session.message}</p>
-        <p className="font-display text-xl text-ds-ink" data-flow-formatting-opt-in-item={item}>
-          Add {FORMATTING_ITEM_LABELS[item]}?
-        </p>
-        <FlowPanel>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              data-flow-formatting-opt-in-yes
-              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: true })}
-            >
-              Yes
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              data-flow-formatting-opt-in-no
-              onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: false })}
-            >
-              No
-            </Button>
-          </div>
-        </FlowPanel>
-      </section>
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
+          <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
+          <p className="font-display text-xl text-ds-ink" data-flow-formatting-opt-in-item={item}>
+            Add {FORMATTING_ITEM_LABELS[item]}?
+          </p>
+          <FlowPanel>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                data-flow-formatting-opt-in-yes
+                onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: true })}
+              >
+                Yes
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                data-flow-formatting-opt-in-no
+                onClick={() => void advance("formatting_opt_in", { formattingItem: item, formattingYes: false })}
+              >
+                No
+              </Button>
+            </div>
+          </FlowPanel>
+          {renderPanelChat("formatting_opt_in")}
+        </section>
+        {gradeBlock}
+      </div>
     );
   }
 
-  if (session?.phase === "formatting_prompt" || session?.phase === "flow_clean") {
-    const isFormattingPrompt = session.phase === "formatting_prompt";
+  if (activeSession?.phase === "formatting_prompt" || activeSession?.phase === "flow_clean") {
+    const isFormattingPrompt = activeSession.phase === "formatting_prompt";
     const flowNote = isFormattingPrompt
-      ? (session.flowCleanNote ?? FLOW_CLEAN_DECLARATION)
-      : (session.message ?? FLOW_CLEAN_DECLARATION);
+      ? (activeSession.flowCleanNote ?? FLOW_CLEAN_DECLARATION)
+      : (activeSession.message ?? FLOW_CLEAN_DECLARATION);
     const promptQuestion = isFormattingPrompt
-      ? (session.message ?? FLOW_FORMATTING_QUESTION)
+      ? (activeSession.message ?? FLOW_FORMATTING_QUESTION)
       : "Ready to move on to formatting?";
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-prompt>
-        <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
-          {flowNote}
-        </p>
-        {session.formattingStyle ? (
-          <p className="text-sm text-ds-muted" data-flow-formatting-style-label>
-            Style: {session.formattingStyle}
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-prompt>
+          <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
+            {flowNote}
           </p>
-        ) : null}
+          {activeSession.formattingStyle ? (
+            <p className="text-sm text-ds-muted" data-flow-formatting-style-label>
+              Style: {activeSession.formattingStyle}
+            </p>
+          ) : null}
         <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
           {promptQuestion}
         </p>
@@ -767,22 +948,29 @@ export function FlowChecksStage({
           </div>
         </FlowPanel>
       </section>
+      {gradeBlock}
+      </div>
     );
   }
 
-  const flag = session?.flag;
+  const flag = activeSession?.flag;
   if (!flag) {
     return (
-      <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
-        <p className="text-ds-muted">No open flags right now.</p>
-        <Button type="button" variant="outline" onClick={() => void load("work")}>
-          Refresh
-        </Button>
-      </section>
+      <div className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
+          <p className="text-ds-muted">No open flags right now.</p>
+          <Button type="button" variant="outline" onClick={() => void load("work")}>
+            Refresh
+          </Button>
+          {renderPanelChat(activeSession?.phase ?? "exhausted")}
+        </section>
+        {gradeBlock}
+      </div>
     );
   }
 
   return (
+    <div className="space-y-4">
     <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-flag>
       <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
       <p className="text-ds-ink" data-flow-recommendation>
@@ -861,6 +1049,14 @@ export function FlowChecksStage({
           ) : null}
         </div>
       ) : null}
+      {panelReply ? (
+        <p
+          className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+          data-flow-pau-reply
+        >
+          {panelReply}
+        </p>
+      ) : null}
       <label className="block text-sm font-medium text-ds-ink">
         Your updated sentence
         <Textarea
@@ -874,7 +1070,7 @@ export function FlowChecksStage({
       </label>
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <Button type="button" data-flow-fix disabled={!draft.trim()} onClick={() => void advance("fix")}>
+        <Button type="button" data-flow-fix disabled={!draft.trim()} onClick={() => void submitFlagReply()}>
           Send
         </Button>
         <Button type="button" variant="outline" data-flow-skip onClick={() => void advance("skip")}>
@@ -882,6 +1078,8 @@ export function FlowChecksStage({
         </Button>
       </div>
     </section>
+    {gradeBlock}
+    </div>
   );
 }
 

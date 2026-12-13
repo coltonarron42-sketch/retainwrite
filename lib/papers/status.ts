@@ -1,4 +1,4 @@
-import type { ResumePointer } from "@/lib/papers/resume";
+import { laterStepFor, type ResumePointer } from "@/lib/papers/resume";
 
 /**
  * Eyebrow on Edit this section. A Ready paper keeps the Ready label.
@@ -33,6 +33,31 @@ export function paperListStatus(
   if (paper.current_stage <= 1) return "Assignment";
   if (paper.current_stage === 2) return "Research";
   return "Drafting";
+}
+
+/** My Papers status label that resolves post-lock steps from the flow_checks row. */
+export function paperListLaterStatus(paper: {
+  current_stage: number;
+  resume?: Pick<ResumePointer, "screen"> | null;
+  has_draft?: boolean;
+  empty_titles?: string[];
+  flow_progress_raw?: string | null;
+}): string {
+  const hasDraft = Boolean(paper.has_draft);
+  const emptySection = Boolean(paper.empty_titles?.length);
+  const step = laterStepFor({
+    currentStage: paper.current_stage,
+    resumeScreen: paper.resume?.screen ?? null,
+    flowProgressRaw: paper.flow_progress_raw ?? null,
+    hasDrafts: hasDraft,
+    emptySection,
+  });
+  if (step === "export") return "Export";
+  if (step === "formatting") return "Formatting";
+  if (step === "flow_checks") return "Flow checks";
+  if (step === "pau_grade") return "Pau's grade";
+  if (step === "drafting") return "Drafting";
+  return paperListStatus(paper, { hasDraft, emptySection });
 }
 
 export function fundingLabel(paper: { is_free_paper?: boolean; funded_by?: string | null }): string {

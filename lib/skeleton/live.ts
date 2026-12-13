@@ -3,8 +3,13 @@
 // PC-30: the chats already work out the skeleton (shape view, the student's words, the building
 // state); they publish that here so The Skeleton (rendered once per page, outside the chat) shows
 // exactly the same thing. This is a view of the live state, not a copy that's saved anywhere.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { DraftSentenceRecord } from "@/lib/papers/sentence-records";
+import {
+  draftsRecordFromSharedDocument,
+  sentenceRecordsFromSharedDocument,
+} from "@/lib/papers/shared-document";
+import { useSharedDocument } from "@/lib/papers/use-shared-document";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 import type { PaperSection, SkeletonWords } from "@/lib/skeleton/sections";
 
@@ -46,11 +51,26 @@ function subscribe(l: () => void) {
 }
 
 export function useLiveSkeleton(paperId: string): LiveSkeleton | null {
-  return useSyncExternalStore(
+  const base = useSyncExternalStore(
     subscribe,
     () => store.get(paperId) ?? null,
     () => null,
   );
+  const shared = useSharedDocument(paperId, { skipFetch: true });
+  return useMemo(() => {
+    if (!base) return null;
+    if (!shared.document.sections.length) return base;
+    const sharedDrafts = draftsRecordFromSharedDocument(shared.document);
+    const sharedRecords = sentenceRecordsFromSharedDocument(shared.document);
+    if (!Object.keys(sharedDrafts).length && !Object.keys(sharedRecords).length) {
+      return base;
+    }
+    return {
+      ...base,
+      drafts: { ...(base.drafts ?? {}), ...sharedDrafts },
+      sentenceRecords: { ...(base.sentenceRecords ?? {}), ...sharedRecords },
+    };
+  }, [base, shared.document]);
 }
 
 /** A chat publishes its skeleton while it's on screen. */

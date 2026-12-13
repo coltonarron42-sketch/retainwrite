@@ -24,6 +24,12 @@ import {
   sectionKeyFromContentFieldKey,
   sentenceAutosaveRow,
 } from "@/lib/papers/section-sentence-save";
+import {
+  isSharedDocumentFieldKey,
+  parseSharedDocument,
+  SHARED_DOCUMENT_FIELD_KEY,
+} from "@/lib/papers/shared-document";
+import { mirrorLegacyAutosaveToSharedDocument } from "@/lib/server/papers/shared-document-store";
 
 export const runtime = "nodejs";
 
@@ -112,21 +118,58 @@ export async function GET(_request: Request, ctx: Ctx) {
     tableSentences,
     autosaveRows: rows,
   });
+  const sharedRow = rows.filter((row) => row.field_key === SHARED_DOCUMENT_FIELD_KEY)[0];
+  const sharedDoc = parseSharedDocument(sharedRow?.draft_text ?? null);
+  const draftList = rows
+    // Server-only rows (the ghost script) and reserved shared-doc rows never reach the browser.
+    .filter(
+      (row) =>
+        row.field_key !== "loop_session" &&
+        !isServerOnlyField(row.field_key) &&
+        !isSentenceStorageFieldKey(String(row.field_key ?? "")) &&
+        !isSharedDocumentFieldKey(String(row.field_key ?? "")),
+    )
+    .map((row) => ({
+      fieldKey: row.field_key,
+      text: row.draft_text,
+      submitted: row.submitted,
+      updatedAt: row.updated_at,
+    }));
+
+  if (sharedDoc) {
+    const sharedMs = Date.parse(sharedDoc.updatedAt) || 0;
+    const byKey = new Map(draftList.map((entry, pos) => [entry.fieldKey, pos]));
+    for (const sec of sharedDoc.sections) {
+      const key = `draft:${sec.id}`;
+      const existingPos = byKey.get(key);
+      const existingAt = existingPos !== undefined ? draftList[existingPos]?.updatedAt : null;
+      const existingMs = existingAt ? Date.parse(existingAt) || 0 : 0;
+      if (sharedMs >= existingMs && sec.prose.trim()) {
+        const entry = {
+          fieldKey: key,
+          text: sec.prose,
+          submitted: true,
+          updatedAt: sec.updatedAt,
+        };
+        if (existingPos !== undefined) {
+          draftList[existingPos] = entry;
+        } else {
+          draftList.push(entry);
+        }
+        if (sec.sentences.length) {
+          sentenceRecords[sec.id] = sec.sentences.map((s, pos) => ({
+            id: s.id,
+            text: s.text,
+            order: pos,
+            sourceIdeaIds: [...s.sourceIdeaIds],
+          }));
+        }
+      }
+    }
+  }
+
   return NextResponse.json({
-    drafts: rows
-      // Server-only rows (the ghost script) never reach the browser (Colton t221u).
-      .filter(
-        (row) =>
-          row.field_key !== "loop_session" &&
-          !isServerOnlyField(row.field_key) &&
-          !isSentenceStorageFieldKey(String(row.field_key ?? "")),
-      )
-      .map((row) => ({
-        fieldKey: row.field_key,
-        text: row.draft_text,
-        submitted: row.submitted,
-        updatedAt: row.updated_at,
-      })),
+    drafts: draftList,
     resume: auth.resume,
     session,
     sentenceRecords,
@@ -143,8 +186,12 @@ export async function POST(request: Request, ctx: Ctx) {
   } catch {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
-  // Reserved server-only keys can't be written (or overwritten) from the browser.
-  if (isServerOnlyField(body.fieldKey) || isSentenceStorageFieldKey(body.fieldKey)) {
+  // Reserved server-only and shared-document keys can't be written directly from the browser.
+  if (
+    isServerOnlyField(body.fieldKey) ||
+    isSentenceStorageFieldKey(body.fieldKey) ||
+    isSharedDocumentFieldKey(body.fieldKey)
+  ) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const now = new Date().toISOString();
@@ -263,6 +310,16 @@ export async function POST(request: Request, ctx: Ctx) {
       sectionKey,
       store: sentenceStoreToSync,
       now,
+    });
+  }
+  if (body.submitted && ((sectionKey && isSectionContentSave(body.fieldKey)) || body.fieldKey === "loop_session")) {
+    await mirrorLegacyAutosaveToSharedDocument(auth.supabase, {
+      paperId,
+      userId: auth.userId,
+      sectionKey: sectionKey && isSectionContentSave(body.fieldKey) ? sectionKey : null,
+      prose: sectionKey && isSectionContentSave(body.fieldKey) ? textToSave : undefined,
+      sentenceCommit: body.sentenceCommit,
+      loopSession: body.fieldKey === "loop_session" ? body.session : undefined,
     });
   }
   // PC-32 (Colton t219u): a saved Stage 2/3 session carries the student's newest words; the voice

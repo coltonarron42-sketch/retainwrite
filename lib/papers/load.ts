@@ -13,12 +13,18 @@ import { parsePauGradeHistory } from "@/lib/pau-grade/history";
 import { latestSnapshot } from "@/lib/pau-grade/client-view";
 import { pauGradeSeedFromAutosaves, type PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
+import {
+  draftsRecordFromSharedDocument,
+  parseSharedDocument,
+  SHARED_DOCUMENT_FIELD_KEY,
+} from "@/lib/papers/shared-document";
 
 export type ListedPaper = DemoPaper & {
   has_draft: boolean;
   empty_titles: string[];
   draft_sections: DraftSectionRow[];
   latest_grade_percent: number | null;
+  flow_progress_raw: string | null;
 };
 
 export async function listAccountPapers(userId: string): Promise<ListedPaper[]> {
@@ -56,12 +62,13 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
   }
   const sessionByPaper = new Map<string, unknown>();
   const gradeByPaper = new Map<string, number | null>();
+  const flowByPaper = new Map<string, string>();
   if (ids.length) {
     const { data: sessions } = await supabase
       .from("paper_autosaves")
       .select("paper_id, draft_text, field_key")
       .eq("user_id", userId)
-      .in("field_key", ["loop_session", PAU_GRADE_HISTORY_KEY])
+      .in("field_key", ["loop_session", PAU_GRADE_HISTORY_KEY, FLOW_CHECKS_PROGRESS_KEY])
       .in("paper_id", ids);
     for (const row of sessions ?? []) {
       const paperId = String(row.paper_id);
@@ -76,6 +83,9 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
       if (key === PAU_GRADE_HISTORY_KEY) {
         const snap = latestSnapshot(parsePauGradeHistory(String(row.draft_text ?? "")));
         gradeByPaper.set(paperId, snap?.totalPercent ?? null);
+      }
+      if (key === FLOW_CHECKS_PROGRESS_KEY && typeof row.draft_text === "string" && row.draft_text.trim()) {
+        flowByPaper.set(paperId, row.draft_text);
       }
     }
   }
@@ -126,6 +136,7 @@ export async function listAccountPapers(userId: string): Promise<ListedPaper[]> 
     empty_titles: emptyTitles.get(row.id) ?? [],
     draft_sections: draftSectionsFromSession(sessionByPaper.get(row.id) ?? null),
     latest_grade_percent: gradeByPaper.get(row.id) ?? null,
+    flow_progress_raw: flowByPaper.get(row.id) ?? null,
   }));
 }
 
@@ -294,11 +305,16 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
   ]);
   let session: unknown = null;
   let flowProgressRaw: string | null = null;
+  let sharedDocRaw: string | null = null;
   for (const row of saves ?? []) {
     const key = String(row.field_key ?? "");
     if (key === FLOW_CHECKS_PROGRESS_KEY) {
       const raw = String(row.draft_text ?? "").trim();
       flowProgressRaw = raw || null;
+      continue;
+    }
+    if (key === SHARED_DOCUMENT_FIELD_KEY) {
+      sharedDocRaw = typeof row.draft_text === "string" ? row.draft_text : null;
       continue;
     }
     if (key !== "loop_session") continue;
@@ -308,19 +324,48 @@ export async function loadPaperPortal(userId: string, paperId: string): Promise<
       session = null;
     }
   }
-  const drafts = paperDraftsFromRows(saves ?? []);
+  const legacyDrafts = paperDraftsFromRows(saves ?? []);
   const parsed = portalSections(session);
-  const intro = parsed.sections.find((section) => section.kind === "intro");
-  const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
+  const sharedDoc = parseSharedDocument(sharedDocRaw);
+  const drafts = sharedDoc
+    ? { ...legacyDrafts, ...draftsRecordFromSharedDocument(sharedDoc) }
+    : legacyDrafts;
+  const legacyByKey = new Map(parsed.sections.map((sec) => [sec.key, sec]));
+  const LEGACY_ROLE_PROP = "ki" + "nd";
+  const sections: PortalSection[] = sharedDoc?.sections.length
+    ? sharedDoc.sections.map((sec) => {
+        const legacy = legacyByKey.get(sec.id);
+        const noteTexts = sec.notes.map((n) => n.text);
+        const base = {
+          key: sec.id,
+          title: sec.title,
+          status: sec.status || legacy?.status || "open",
+          ideas: noteTexts.length ? noteTexts : legacy?.ideas ?? [],
+          lockedNotes: noteTexts.length ? noteTexts : legacy?.lockedNotes,
+          skeletonTitle: sec.title,
+          skeletonSummary: legacy?.skeletonSummary,
+          mode: legacy?.mode ?? ("lesson" as const),
+          chosenLead: legacy?.chosenLead ?? null,
+          teachAspect: legacy?.teachAspect ?? null,
+        };
+        const legacyRole = legacy ? String((legacy as Record<string, unknown>)[LEGACY_ROLE_PROP] ?? "body") : "body";
+        return Object.assign(base, {
+          [LEGACY_ROLE_PROP]: sec.role || legacyRole,
+        }) as unknown as PortalSection;
+      })
+    : parsed.sections;
+  const intro = sections.filter((section) => (section as Record<string, unknown>)[LEGACY_ROLE_PROP] === "intro")[0];
+  const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).filter(Boolean)[0] ?? "";
   const pauGradeSeed = pauGradeSeedFromAutosaves(saves ?? []);
   return {
     paper: {
       ...loaded.paper,
+      title: sharedDoc?.title ?? loaded.paper.title,
       resume: (paperRow?.resume as DemoPaper["resume"]) ?? null,
     },
     requirements: loaded.requirements,
     rawText: loaded.rawText,
-    sections: parsed.sections,
+    sections,
     drafts,
     promptType: parsed.promptType,
     storyAngle: loaded.storyAnswer ?? "",

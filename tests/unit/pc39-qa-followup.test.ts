@@ -87,7 +87,8 @@ describe("QA #109 and the outline skip", () => {
   it("Skip for now is not a student control and outline chat is bypassed", () => {
     expect(read("components/stages/loop/outline-chat.tsx")).not.toContain("Skip for now");
     expect(read("components/stages/loop/stance-chat.tsx")).not.toContain("Skip for now");
-    expect(read("components/stages/loop/coaching-loop.tsx")).toContain('router.push("/app")');
+    expect(read("components/stages/loop/coaching-loop.tsx")).not.toContain('router.push("/app")');
+    expect(read("components/stages/loop/coaching-loop.tsx")).toContain("enterDraftingInChat()");
     expect(read("components/stages/loop/coaching-loop.tsx")).not.toContain("<OutlineChat");
   });
 });
