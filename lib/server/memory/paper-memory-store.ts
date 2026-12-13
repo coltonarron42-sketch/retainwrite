@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { INTAKE_PAST_KEY } from "@/lib/chat/past-chat";
+import { CHAT_LOG_KEY } from "@/lib/coaching/chat-log";
+import { FLOW_CHECKS_FORMATTING_KEY } from "@/lib/flow-checks/types";
 import {
   buildPaperMemorySnapshot,
   CONVERSATION_MEMORY_KEY,
@@ -18,6 +21,31 @@ import { PAPER_CONTEXT_FIELD, parseContext, type PaperContext } from "@/lib/stag
 
 const MAX_CAS_ATTEMPTS = 8;
 type AutosaveRow = { field_key: string; draft_text: string; updated_at?: string | null };
+
+export type PreloadedConversationRow = { draft_text: string; updated_at: string } | null;
+export type PreloadedPaperRow = {
+  id: string;
+  title?: string | null;
+  assignment_prompt?: string | null;
+  required_length?: string | null;
+  citation_style?: string | null;
+} | null;
+
+const FLAG_AUTOSAVE_EXACT_KEYS = [
+  CONVERSATION_MEMORY_KEY,
+  PAPER_CONTEXT_FIELD,
+  SHARED_DOCUMENT_FIELD_KEY,
+  "loop_session",
+  CHAT_LOG_KEY,
+  INTAKE_PAST_KEY,
+  "stage1:stance_early",
+  FLOW_CHECKS_FORMATTING_KEY,
+] as const;
+
+const FLAG_AUTOSAVE_OR_FILTER = [
+  `field_key.in.(${FLAG_AUTOSAVE_EXACT_KEYS.join(",")})`,
+  "field_key.like.draft:%",
+].join(",");
 
 function monotonicIso(prevUpdatedAt: string | null): string {
   const prevMs = prevUpdatedAt ? Date.parse(prevUpdatedAt) : NaN;
@@ -48,20 +76,46 @@ export async function loadPaperMemory(
     query?: string | null;
     sectionKey?: string | null;
     flagId?: string | null;
+    flagMode?: boolean;
+    disableFlagNarrowing?: boolean;
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
   },
-): Promise<{ snapshot: PaperMemorySnapshot; block: string; legacyCtx: PaperContext }> {
-  const { paperId, userId, query, sectionKey, flagId, maxChars, recentCap, skipShape, excludeText } = input;
-  const isFlag = Boolean(flagId?.trim());
+): Promise<{
+  snapshot: PaperMemorySnapshot;
+  block: string;
+  legacyCtx: PaperContext;
+  paperRow: PreloadedPaperRow;
+  conversationRow: PreloadedConversationRow;
+}> {
+  const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText } = input;
+  const isFlag = Boolean(flagId?.trim()) || Boolean(flagMode);
+  const useNarrowFlag = isFlag && !disableFlagNarrowing;
+
+  const basePaperQuery = supabase
+    .from("papers")
+    .select("id, title, assignment_prompt, required_length, citation_style")
+    .eq("id", paperId);
+  const paperQuery = userId && useNarrowFlag ? basePaperQuery.eq("user_id", userId) : basePaperQuery;
+
+  const baseSavesQuery = supabase
+    .from("paper_autosaves")
+    .select("field_key, draft_text, updated_at")
+    .eq("paper_id", paperId);
+  const savesQuery = useNarrowFlag
+    ? typeof (baseSavesQuery as { or?: unknown }).or === "function"
+      ? (baseSavesQuery as unknown as { or: (expr: string) => typeof baseSavesQuery }).or(FLAG_AUTOSAVE_OR_FILTER)
+      : baseSavesQuery.in("field_key", [...FLAG_AUTOSAVE_EXACT_KEYS])
+    : baseSavesQuery;
+
   const [paperRes, assignmentRes, filesRes, intakeRes, savesRes, tableSentences, shapeBlock] = await Promise.all([
-    supabase.from("papers").select("title, assignment_prompt, required_length, citation_style").eq("id", paperId).maybeSingle(),
+    paperQuery.maybeSingle(),
     supabase.from("assignments").select("raw_text, requirements, story_angle").eq("paper_id", paperId).maybeSingle(),
     isFlag ? Promise.resolve({ data: [] }) : supabase.from("assignment_files").select("filename, mime").eq("paper_id", paperId),
-    supabase.from("intake_answers").select("question_text, answer_text, created_at").eq("paper_id", paperId),
-    supabase.from("paper_autosaves").select("field_key, draft_text, updated_at").eq("paper_id", paperId),
+    useNarrowFlag ? Promise.resolve({ data: [] }) : supabase.from("intake_answers").select("question_text, answer_text, created_at").eq("paper_id", paperId),
+    savesQuery,
     userId && !isFlag ? loadPaperDraftSentences(supabase, { paperId, userId }).catch(() => ({})) : Promise.resolve({}),
     skipShape ? Promise.resolve("") : readShapeBlock(paperId),
   ]);
@@ -72,6 +126,7 @@ export async function loadPaperMemory(
   const sharedRow = byKey(SHARED_DOCUMENT_FIELD_KEY);
   const revisionsRow = byKey(SHARED_DOCUMENT_REVISIONS_KEY);
   const loopRow = byKey("loop_session");
+  const convRow = byKey(CONVERSATION_MEMORY_KEY);
   const legacyCtx = parseContext(byKey(PAPER_CONTEXT_FIELD)?.draft_text ?? null);
   const sentenceRecords = mergeAutosaveSentenceRecords({ tableSentences, autosaveRows });
 
@@ -92,9 +147,30 @@ export async function loadPaperMemory(
     });
   }
 
+  const rawPaper = (paperRes.data ?? null) as {
+    id?: string | null;
+    title?: string | null;
+    assignment_prompt?: string | null;
+    required_length?: string | null;
+    citation_style?: string | null;
+  } | null;
+  const paperRow: PreloadedPaperRow = rawPaper
+    ? {
+        id: typeof rawPaper.id === "string" && rawPaper.id ? rawPaper.id : paperId,
+        title: rawPaper.title ?? null,
+        assignment_prompt: rawPaper.assignment_prompt ?? null,
+        required_length: rawPaper.required_length ?? null,
+        citation_style: rawPaper.citation_style ?? null,
+      }
+    : null;
+  const conversationRow: PreloadedConversationRow =
+    convRow && typeof convRow.updated_at === "string"
+      ? { draft_text: convRow.draft_text, updated_at: convRow.updated_at }
+      : null;
+
   const snapshot = buildPaperMemorySnapshot({
     paperId,
-    paper: (paperRes.data ?? null) as { title?: string | null; assignment_prompt?: string | null; required_length?: string | null; citation_style?: string | null } | null,
+    paper: rawPaper,
     assignment: (assignmentRes.data ?? null) as { raw_text?: string | null; requirements?: unknown; story_angle?: unknown } | null,
     assignmentFiles: Array.isArray(filesRes.data) ? (filesRes.data as { filename?: string | null; mime?: string | null }[]) : [],
     intakeAnswers: Array.isArray(intakeRes.data) ? (intakeRes.data as { question_text?: string | null; answer_text?: string | null; created_at?: string | null }[]) : [],
@@ -103,7 +179,13 @@ export async function loadPaperMemory(
     revisions,
     shapeBlock,
   });
-  return { snapshot, block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText }), legacyCtx };
+  return {
+    snapshot,
+    block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText }),
+    legacyCtx,
+    paperRow,
+    conversationRow,
+  };
 }
 
 export async function loadPaperMemoryBlock(
@@ -114,24 +196,34 @@ export async function loadPaperMemoryBlock(
     query?: string | null;
     sectionKey?: string | null;
     flagId?: string | null;
+    flagMode?: boolean;
+    disableFlagNarrowing?: boolean;
     maxChars?: number;
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
   },
-): Promise<{ ctx: PaperContext; block: string; snapshot: PaperMemorySnapshot }> {
-  const { snapshot, block, legacyCtx } = await loadPaperMemory(supabase, {
+): Promise<{
+  ctx: PaperContext;
+  block: string;
+  snapshot: PaperMemorySnapshot;
+  paperRow: PreloadedPaperRow;
+  conversationRow: PreloadedConversationRow;
+}> {
+  const { snapshot, block, legacyCtx, paperRow, conversationRow } = await loadPaperMemory(supabase, {
     paperId,
     userId: opts?.userId,
     query: opts?.query,
     sectionKey: opts?.sectionKey,
     flagId: opts?.flagId,
+    flagMode: opts?.flagMode,
+    disableFlagNarrowing: opts?.disableFlagNarrowing,
     maxChars: opts?.maxChars,
     recentCap: opts?.recentCap,
     skipShape: opts?.skipShape,
     excludeText: opts?.excludeText,
   });
-  return { ctx: legacyCtx, block, snapshot };
+  return { ctx: legacyCtx, block, snapshot, paperRow, conversationRow };
 }
 
 export async function appendConversationTurns(
@@ -139,10 +231,11 @@ export async function appendConversationTurns(
   input: {
     paperId: string;
     userId: string;
+    existingRow?: PreloadedConversationRow;
     turns: readonly { id?: string; who: "student" | "pau"; text: string; channel: MemoryChannel; sectionKey?: string | null; flagId?: string | null; at?: string }[];
   },
 ): Promise<ConversationMemoryStore> {
-  const { paperId, userId, turns } = input;
+  const { paperId, userId, turns, existingRow } = input;
   const cleaned = turns
     .map((t, slot) => ({
       id: t.id?.trim() || makeTurnId(t.who, slot),
@@ -156,12 +249,21 @@ export async function appendConversationTurns(
     .filter((t) => t.text.length > 0);
 
   if (!cleaned.length) {
+    if (existingRow !== undefined) {
+      return parseConversationMemory(existingRow?.draft_text ?? null);
+    }
     const { data: row } = await supabase.from("paper_autosaves").select("draft_text").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
     return parseConversationMemory(row?.draft_text ?? null);
   }
 
   for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
-    const { data: row } = await supabase.from("paper_autosaves").select("draft_text, updated_at").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
+    let row: { draft_text?: string; updated_at?: string } | null;
+    if (attempt === 0 && existingRow !== undefined) {
+      row = existingRow;
+    } else {
+      const { data } = await supabase.from("paper_autosaves").select("draft_text, updated_at").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
+      row = (data ?? null) as { draft_text?: string; updated_at?: string } | null;
+    }
     const prev = parseConversationMemory(row?.draft_text ?? null);
     const nextNow = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
     const stamped: ConversationTurn[] = cleaned.map((t) => ({ ...t, at: t.at || nextNow }));

@@ -14,7 +14,7 @@ import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
-import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
+import { appendConversationTurns, type PreloadedConversationRow } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
 import {
   buildFlagRecallContext,
@@ -32,6 +32,7 @@ import {
   hasFlagNarrationOrThirdPerson,
   isFlagCoachingAsk,
   isFlagWordOrStarterAsk,
+  selectBridgeFamilies,
   type FlagExplainInput,
 } from "@/lib/flow-checks/flag-ask-coach";
 import { flagTypeLabel, humanizeFlagLabels } from "@/lib/flow-checks/reasons";
@@ -155,6 +156,7 @@ export async function POST(request: Request, ctx: Ctx) {
   let ghost: GhostScript | null = null;
   let authedSupabase: Awaited<ReturnType<typeof createClient>> | null = null;
   let authedUserId: string | null = null;
+  let preloadedConversationRow: PreloadedConversationRow | undefined = undefined;
   const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
   const authStarted = Date.now();
   const demoSession = await getDemoSession();
@@ -170,23 +172,44 @@ export async function POST(request: Request, ctx: Ctx) {
     const activeFlagId = body.flagContext?.id?.trim() || null;
     const isFlagTurn = Boolean(body.flagContext);
     const loadStarted = Date.now();
-    const [{ data: paper }, loaded, g] = await Promise.all([
-      supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle(),
+    const [paperQueryRes, loaded, g] = await Promise.all([
+      isFlagTurn
+        ? Promise.resolve(null)
+        : supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle(),
       loadPauContextBlock(supabase, paperId, {
         userId,
         query: body.message,
         sectionKey: memorySectionKey,
         ...(isFlagTurn
-          ? { flagId: activeFlagId, maxChars: 2400, recentCap: 8, skipShape: true, excludeText: body.message }
+          ? { flagId: activeFlagId, flagMode: true, maxChars: 1500, recentCap: 7, skipShape: true, excludeText: body.message }
           : {}),
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
     ]);
+    let paper: { id: string } | null = null;
+    if (isFlagTurn) {
+      if (loaded && Object.prototype.hasOwnProperty.call(loaded, "paperRow")) {
+        paper = loaded.paperRow ? { id: loaded.paperRow.id } : null;
+      } else {
+        const fallbackPaperRes = await supabase
+          .from("papers")
+          .select("id")
+          .eq("id", paperId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        paper = fallbackPaperRes.data ?? null;
+      }
+    } else {
+      paper = paperQueryRes?.data ?? null;
+    }
     loadMs = Date.now() - loadStarted;
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
     paperCtx = loaded?.ctx ?? null;
     memoryTurns = loaded?.snapshot?.allTurns ?? [];
+    if (loaded && Object.prototype.hasOwnProperty.call(loaded, "conversationRow")) {
+      preloadedConversationRow = loaded.conversationRow ?? null;
+    }
     const pair = loaded?.ctx ? fitPairFromContext(loaded.ctx as never) : null;
     leader = pair?.leader ?? null;
     style = pair?.style ?? null;
@@ -236,6 +259,7 @@ export async function POST(request: Request, ctx: Ctx) {
     await appendConversationTurns(authedSupabase, {
       paperId,
       userId: authedUserId,
+      ...(preloadedConversationRow !== undefined ? { existingRow: preloadedConversationRow } : {}),
       turns,
     }).catch(() => undefined);
     return Date.now() - persistStarted;
@@ -333,15 +357,27 @@ export async function POST(request: Request, ctx: Ctx) {
           : recallType === "reason_care"
             ? "recall_student_statement"
             : null;
+      const flagMeta = {
+        ...(fc.id ? { id: fc.id } : {}),
+        type: fc.type,
+        reason: fc.reason,
+        ...(fc.sectionTitle ? { sectionTitle: fc.sectionTitle } : {}),
+        ...(fc.sectionKey ? { sectionKey: fc.sectionKey } : {}),
+        ...(fc.structureNote != null ? { structureNote: fc.structureNote } : {}),
+        ...(fc.suggestion != null ? { suggestion: fc.suggestion } : {}),
+        ...(fc.leadIn != null ? { leadIn: fc.leadIn } : {}),
+        ...(fc.exampleSentence != null ? { exampleSentence: fc.exampleSentence } : {}),
+      };
       const flagUser = JSON.stringify({
         flagged_sentence: fc.current,
         sentence_before: fc.prev ?? null,
         sentence_after: fc.next ?? null,
-        flag: fc,
+        flag: flagMeta,
         flag_label: flagTypeLabel(fc.type),
         student_question: body.message,
         section: body.section ?? fc.sectionTitle ?? "",
         ...(turnFocus ? { turn_focus: turnFocus } : {}),
+        ...(wordAsk ? { bridge_family_focus: selectBridgeFamilies(fc.prev ?? "", fc.current) } : {}),
         ...(recallType ? { previous_student_turn: recallCtx.previousStudentTurn } : {}),
         ...(recallType === "reason_care" && recallCtx.earlierStudentStatements.length
           ? { earlier_student_statements: recallCtx.earlierStudentStatements }
