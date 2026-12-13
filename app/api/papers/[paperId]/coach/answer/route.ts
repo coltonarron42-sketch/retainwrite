@@ -33,7 +33,7 @@ import { ghostGuidance, ghostLeakCheck, type GhostScript } from "@/lib/ghost/scr
 import { backfillGhost, readGhost } from "@/lib/server/ghost/store";
 import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
 import { fitPairFromContext } from "@/lib/stage2/fit-check";
-import { leaderAcross } from "@/lib/stage1/lock-in";
+import { leaderAcross } from "@/lib/stage1/north-turns";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
 import { gateParas } from "@/lib/coach/prose-gate";
 import { groundParas, refTokens } from "@/lib/coach/grounding";

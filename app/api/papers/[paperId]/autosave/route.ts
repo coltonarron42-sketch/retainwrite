@@ -5,9 +5,6 @@ import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
-import { validateSectionDraftAutosave } from "@/lib/papers/coaching-draft-save-block";
-import { loadCoachingPasteBlocklist } from "@/lib/papers/load-coaching-paste-blocklist";
-import { autosaveResumeAllowed } from "@/lib/stages/gate-guard";
 import {
   isSentenceStorageFieldKey,
   sectionSentencesKey,
@@ -149,15 +146,6 @@ export async function POST(request: Request, ctx: Ctx) {
   if (isServerOnlyField(body.fieldKey) || isSentenceStorageFieldKey(body.fieldKey)) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
-  const coachingBlocklist = await loadCoachingPasteBlocklist(paperId, auth.userId);
-  const draftGuard = validateSectionDraftAutosave({
-    fieldKey: body.fieldKey,
-    text: body.text,
-    blocklist: coachingBlocklist,
-  });
-  if (!draftGuard.ok) {
-    return NextResponse.json({ error: draftGuard.error }, { status: 400 });
-  }
   const now = new Date().toISOString();
   let textToSave = body.text;
   let sentenceRowWrite: ReturnType<typeof sentenceAutosaveRow> | null = null;
@@ -240,14 +228,11 @@ export async function POST(request: Request, ctx: Ctx) {
       .then(({ error }) => ({ label: row.fieldKey, error })),
   );
   if (body.resume) {
-    // Autosave never moves the paper's stage (preserved gates); only the progress
-    // route can, after the student's explicit confirm. The pointer moves within it.
-    const resumeHere = autosaveResumeAllowed(body.resume.stage, auth.currentStage);
     writes.push(
       auth.supabase
         .from("papers")
         .update({
-          ...(resumeHere ? { resume: body.resume } : {}),
+          resume: body.resume,
           updated_at: now,
         })
         .eq("id", paperId)
