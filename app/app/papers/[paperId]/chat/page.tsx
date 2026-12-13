@@ -27,9 +27,11 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
     let initialPaper = loaded.paper;
     let later: LaterStageChatProps | null = null;
     let laterStep: LaterStep | null = null;
+    let memoryRecap: string | null = null;
     if (loaded.paper.current_stage >= 2) {
       const portal = await loadPaperPortal(access.session.id, paperId, loaded);
       if (portal) {
+        memoryRecap = portal.memoryRecap ?? null;
         const hasStoredFlowAnalysis =
           portal.hasStoredFlowAnalysis !== undefined
             ? portal.hasStoredFlowAnalysis
@@ -110,6 +112,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
             },
             sections: normalized,
             flowChecksOpen,
+            initialFlagTurns: portal.flagAskTurns,
           };
         }
       }
@@ -125,6 +128,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
         storyAnswer={loaded.storyAnswer}
         later={later}
         laterStep={laterStep}
+        memoryRecap={memoryRecap}
       />
     );
   }
