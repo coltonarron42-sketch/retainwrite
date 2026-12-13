@@ -12,7 +12,7 @@ import * as S from "@/lib/voice/speech";
 import { setChatPref } from "@/lib/voice/prefs";
 import { SIGNATURE_QUIP, STAGE2_QUIPS, quipFor } from "@/lib/coach/quips";
 import { fillWelcome, WELCOME_BACK_LINES, WELCOME_BACK_TEMPLATES } from "@/lib/coach/welcome-back";
-import type { LoopLine } from "@/lib/stages/stance-turn";
+import type { LoopLine } from "@/lib/chat/turn-recorder";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = function () {};

@@ -4,7 +4,7 @@ import { finalizeLogicCheck, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCh
 import { vaguePushInsteadOfSave } from "@/lib/coaching/thin";
 import { needsModel, rulesStanceIntent } from "@/lib/stages/stance-intent";
 import { readyPaperTurn, resumeLine, sectionResume } from "@/components/stages/loop/stance-chat";
-import type { LoopLine } from "@/lib/stages/stance-turn";
+import type { LoopLine } from "@/lib/chat/turn-recorder";
 
 const SHEET = "History 201. Explain how the New Deal expanded federal power.";
 
