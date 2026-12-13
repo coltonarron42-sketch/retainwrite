@@ -14,6 +14,8 @@ import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
+import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
+import { flagTypeLabel, humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import {
   BACKGROUND_LABEL,
   COACH_ANSWER_STRUCTURED,
@@ -59,7 +61,7 @@ const RETRY_INSTRUCTION =
   "Your previous draft read too much like a finished paper. Answer the student's question again, still directly and specifically: if they asked about a leader, give concrete facts about what that leader actually did (actions, decisions, habits), from paper_context or clearly labelled as general background, never invented. Use your own plain, conversational words. Don't phrase anything as a thesis, topic sentence or paper line.";
 
 const FLAG_ASK_SYSTEM =
-  "You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence for the student. Answer the student's question directly about THIS specific flag using its type, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Explain clearly why this spot was flagged and what the student can check or adjust in their own words. Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {\"paras\": string[]}.";
+  "You are Professor Pau coaching a student during Flow Checks. Coaching only: never write, rewrite, or supply a replacement sentence for the student. Answer the student's question directly about THIS specific flag using its plain-English flag_label, reason, flagged sentence, surrounding context, structure note, suggestion, and paper_context. Always refer to the flag in plain language (never output raw internal code names or underscore labels). Explain clearly why this spot was flagged and what the student can check or adjust in their own words. Never talk about the Formatting step, title pages, or bibliography setup. Keep your reply to 1-2 short plain paragraphs and at most 1 brief follow-up question. Return JSON {\"paras\": string[]}.";
 
 /**
  * Stages 1-3 typed: Pau's free-form turns (PC-31, Colton t207u). Her new
@@ -132,15 +134,24 @@ export async function POST(request: Request, ctx: Ctx) {
   let style: string | null = null;
   let readings: ReadingRef[] = [];
   let ghost: GhostScript | null = null;
+  let authedSupabase: Awaited<ReturnType<typeof createClient>> | null = null;
+  let authedUserId: string | null = null;
+  const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
   if (!(await getDemoSession()) && hasSupabaseConfig()) {
     const supabase = await createClient();
     const { data: claims } = await supabase.auth.getClaims();
     const userId = typeof claims?.claims?.sub === "string" ? claims.claims.sub : null;
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    authedSupabase = supabase;
+    authedUserId = userId;
     // #79: Stages 2-3 also read the hidden ghost script (Colton t221u): guidance only, gated below.
     const [{ data: paper }, loaded, g] = await Promise.all([
       supabase.from("papers").select("id").eq("id", paperId).eq("user_id", userId).maybeSingle(),
-      loadPauContextBlock(supabase, paperId).catch(() => null),
+      loadPauContextBlock(supabase, paperId, {
+        userId,
+        query: body.message,
+        sectionKey: memorySectionKey,
+      }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
     ]);
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -154,6 +165,30 @@ export async function POST(request: Request, ctx: Ctx) {
     // No ghost yet (it failed or timed out at Stage 1): build it in the background (capped).
     if (body.stage >= 2 && !g) after(() => backfillGhost(supabase, paperId, userId));
   }
+
+  const persistTypedTurns = async (replyParas: string[], flagId?: string | null) => {
+    if (!authedSupabase || !authedUserId || !replyParas.length) return;
+    await appendConversationTurns(authedSupabase, {
+      paperId,
+      userId: authedUserId,
+      turns: [
+        {
+          who: "student",
+          text: body.message,
+          channel: "typed",
+          sectionKey: memorySectionKey,
+          flagId: flagId ?? null,
+        },
+        {
+          who: "pau",
+          text: replyParas.join("\n\n"),
+          channel: "typed",
+          sectionKey: memorySectionKey,
+          flagId: flagId ?? null,
+        },
+      ],
+    }).catch(() => undefined);
+  };
 
   const streaming = body.stream === true;
   const compute = async (emit: (line: string) => void) => {
@@ -234,6 +269,7 @@ export async function POST(request: Request, ctx: Ctx) {
       const fc = body.flagContext;
       const flagUser = JSON.stringify({
         flag: fc,
+        flag_label: flagTypeLabel(fc.type),
         student_question: body.message,
         section: body.section ?? fc.sectionTitle ?? "",
         paper_context: block,
@@ -257,7 +293,7 @@ export async function POST(request: Request, ctx: Ctx) {
       let paras: string[] = [];
       if (res.ok) {
         try {
-          paras = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras);
+          paras = cleanPauParas((JSON.parse(res.text) as { paras?: unknown }).paras).map(humanizeFlagLabels);
         } catch {
           paras = [];
         }
@@ -286,6 +322,7 @@ export async function POST(request: Request, ctx: Ctx) {
         gated,
         streamed: streaming,
       });
+      await persistTypedTurns(paras, fc.id ?? null);
       const spokenText = paras.length ? spokenFrom(paras) : "";
       return {
         paras,
@@ -723,6 +760,7 @@ export async function POST(request: Request, ctx: Ctx) {
       streamed: streaming,
       ghost: ghostInfo.on,
     });
+    await persistTypedTurns(paras);
     // Voice on: the relay speaks exactly these words (signed for this paper), so research turns run here with tools and the voice says the result.
     const spokenText = paras.length ? spokenFrom(paras) : "";
     const spoken = spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null;

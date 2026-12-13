@@ -33,6 +33,7 @@ export type LaterStageChatProps = {
   assignmentCard: { title: string; subtitle: string } | null;
   sections: PortalSection[];
   flowChecksOpen: boolean;
+  initialFlagTurns?: Record<string, { id: string; who: "student" | "pau"; text: string }[]>;
 };
 
 type Props = {
@@ -45,6 +46,7 @@ type Props = {
   storyAnswer?: string | null;
   later?: LaterStageChatProps | null;
   laterStep?: LaterStep | null;
+  memoryRecap?: string | null;
 };
 
 const EMPTY_FACTS: { key: string; status?: string | null; ideas?: string[] | null }[] = [];
@@ -62,6 +64,7 @@ export function PaperChatBridge({
   storyAnswer = null,
   later = null,
   laterStep = null,
+  memoryRecap = null,
 }: Props) {
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(() => initialPaper ?? undefined);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
@@ -133,6 +136,7 @@ export function PaperChatBridge({
                 paperId={paperId}
                 laterStep={effectiveLaterStep}
                 initialPauGrade={later?.initialPauGrade ?? null}
+                initialFlagTurns={later?.initialFlagTurns ?? null}
               />
             ) : (
               <DraftingStage
@@ -181,6 +185,7 @@ export function PaperChatBridge({
             stage={2}
             paperStage={effectivePaperStage}
             laterStep={effectiveLaterStep}
+            memoryRecap={memoryRecap}
             onEnterLaterStep={(step) => setEnteredLaterStep(step)}
             assignmentPrompt={paper.assignment_prompt}
             confirmedTopic={initialRequirements?.topic.value ?? null}

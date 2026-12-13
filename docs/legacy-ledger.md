@@ -18,8 +18,8 @@ Rules:
 | `app/api/papers/[paperId]/assignment/followup/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
-| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared-document keys, mirroring submitted saves, and keeping hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route supporting flag-specific coaching context (`flagContext`) backed by paper context and coaching-only guards. |
+| `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using Phase 2 relevance-retrieved memory, flagContext with human flag labels, and shared typed turn persistence. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -48,7 +48,7 @@ Rules:
 | `app/api/papers/route.ts` | A | PENDING |  |
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
-| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route eliminating duplicate DB loads, resolving focus section via `resolveDraftFocusSection`, and avoiding redundant flow-analysis reads. |
+| `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route eliminating duplicate DB loads, using resolveDraftFocusSection, and passing SSR memoryRecap and initialFlagTurns. |
 | `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus. |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
 | `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels and action copy via paperLaterStep and paperListLaterStatus. |
@@ -64,10 +64,10 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel resolving fallback focus section via `resolveDraftFocusSection` alongside Pau grade seed. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | One active later panel using resolveDraftFocusSection and forwarding memoryRecap to CoachingLoop and initialFlagTurns to FlowChecksStage. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
-| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving authoritative shared-document sentence records including emptied sections, slot-level sentence undo ops, safe post-delete navigation, and honest save-error toast status. |
+| `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | Living Skeleton dock preserving shared-document sentence records, slot-level undo, safe navigation, and staying anchored on the edited section across refreshes. |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | REWRITTEN | Auto-saving Skeleton editor committing exact-character sentence ops including empty-to-delete, capturing priorSentences for undo, and showing Saved only after 2xx ok:true acknowledgement. |
 | `components/stages/chat-log.tsx` | C | PENDING |  |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
@@ -77,13 +77,13 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel answering flag Ask questions from THAT flag via `/coach/answer` with `explainFlagLocally` fallback and zero Formatting bleed. |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber passing allSectionsDone into welcome and later-step resolvers (debt remains). |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel answering flag Ask questions from THAT flag via /coach/answer with appended persisted replies, human flag labels, and zero Formatting bleed. |
+| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
-| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with lock buttons removed and ref write moved to effect. |
+| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn. |
 | `components/stages/source-hint.tsx` | C | PENDING |  |
 | `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat keeping hesitation and bridge saves (import fix only, debt remains). |
 | `components/stages/stage1/chat-bubbles.tsx` | A | KEPT | Chat bubble layout with updated PAU_DISPLAY_NAME import. |
@@ -106,7 +106,7 @@ Rules:
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
 | `lib/coach/effort.ts` | A | PENDING |  |
 | `lib/coach/pau-prompt.ts` | A | PENDING |  |
-| `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back stage resolver handling reopened flow checks, allSectionsDone, and chat-first post-lock copy. |
+| `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back resolver supporting memory-grounded days-away recaps alongside post-lock step resolution. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
 | `lib/coaching/citation-coaching.ts` | A | PENDING |  |
 | `lib/coaching/connectors.ts` | C | PENDING |  |
@@ -198,7 +198,7 @@ Rules:
 | `lib/flow-checks/progress.ts` | C | PENDING |  |
 | `lib/flow-checks/reading-backfill.ts` | A | KEPT | Reading backfill helper with updated neutral turn-type import. |
 | `lib/flow-checks/reading-details.ts` | C | PENDING |  |
-| `lib/flow-checks/reasons.ts` | A | PENDING |  |
+| `lib/flow-checks/reasons.ts` | A | REWRITTEN | Flow Check flag reason, coaching view, and human-readable flag label helpers. |
 | `lib/flow-checks/session-view.ts` | C | KEPT | Formatting session view helper with updated neutral export imports. |
 | `lib/flow-checks/source-text.ts` | A | PENDING |  |
 | `lib/flow-checks/types.ts` | A | REWRITTEN | Flow Check analysis types recording citationCoachingAttached for idempotent cache reuse. |
@@ -209,7 +209,7 @@ Rules:
 | `lib/papers/draft-resume.test.ts` | C test | PENDING |  |
 | `lib/papers/draft-resume.ts` | C | PENDING |  |
 | `lib/papers/draft-sections.ts` | A | KEPT | Draft section parser with updated neutral section-row import. |
-| `lib/papers/load.ts` | A | REWRITTEN | Parallelized paper and portal loader reusing preloaded rows and exposing `hasStoredFlowAnalysis` from the single autosave fetch. |
+| `lib/papers/load.ts` | A | REWRITTEN | Parallelized paper and portal loader deriving memoryRecap, flagAskTurns, and hasStoredFlowAnalysis from one autosave fetch. |
 | `lib/papers/local-draft.ts` | A | PENDING |  |
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |
@@ -258,7 +258,7 @@ Rules:
 | `lib/server/hiddenDraft/guard.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/purge.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
-| `lib/server/paper-context/store.ts` | A | PENDING |  |
+| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified Phase 2 memory retrieval with monotonic CAS writes. |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
 | `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store forwarding per-op opIds and skipping all writes when a retry resolves as duplicate:true. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |

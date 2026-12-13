@@ -29,6 +29,7 @@ import {
   parseSharedDocument,
   SHARED_DOCUMENT_FIELD_KEY,
 } from "@/lib/papers/shared-document";
+import { isConversationMemoryFieldKey } from "@/lib/memory/paper-memory";
 import { mirrorLegacyAutosaveToSharedDocument } from "@/lib/server/papers/shared-document-store";
 
 export const runtime = "nodejs";
@@ -127,7 +128,8 @@ export async function GET(_request: Request, ctx: Ctx) {
         row.field_key !== "loop_session" &&
         !isServerOnlyField(row.field_key) &&
         !isSentenceStorageFieldKey(String(row.field_key ?? "")) &&
-        !isSharedDocumentFieldKey(String(row.field_key ?? "")),
+        !isSharedDocumentFieldKey(String(row.field_key ?? "")) &&
+        !isConversationMemoryFieldKey(String(row.field_key ?? "")),
     )
     .map((row) => ({
       fieldKey: row.field_key,
@@ -190,7 +192,8 @@ export async function POST(request: Request, ctx: Ctx) {
   if (
     isServerOnlyField(body.fieldKey) ||
     isSentenceStorageFieldKey(body.fieldKey) ||
-    isSharedDocumentFieldKey(body.fieldKey)
+    isSharedDocumentFieldKey(body.fieldKey) ||
+    isConversationMemoryFieldKey(body.fieldKey)
   ) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }

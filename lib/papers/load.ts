@@ -18,6 +18,13 @@ import {
   parseSharedDocument,
   SHARED_DOCUMENT_FIELD_KEY,
 } from "@/lib/papers/shared-document";
+import {
+  buildMemoryWelcomeRecap,
+  buildPaperMemorySnapshot,
+  CONVERSATION_MEMORY_KEY,
+  flagAskTurnsFromMemory,
+  parseConversationMemory,
+} from "@/lib/memory/paper-memory";
 
 export type ListedPaper = DemoPaper & {
   has_draft: boolean;
@@ -270,6 +277,8 @@ export type PaperPortal = {
   pauGradeSeed: PauGradeSeed | null;
   flowProgressRaw: string | null;
   hasStoredFlowAnalysis?: boolean;
+  memoryRecap?: string | null;
+  flagAskTurns?: Record<string, { id: string; who: "student" | "pau"; text: string }[]>;
 };
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
@@ -386,6 +395,29 @@ export async function loadPaperPortal(
   const intro = sections.filter((section) => (section as Record<string, unknown>)[LEGACY_ROLE_PROP] === "intro")[0];
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).filter(Boolean)[0] ?? "";
   const pauGradeSeed = pauGradeSeedFromAutosaves(saves ?? []);
+  const normalizedSaves = (saves ?? []).map((row) => ({
+    field_key: String(row.field_key ?? ""),
+    draft_text: String(row.draft_text ?? ""),
+  }));
+  const memoryRow = normalizedSaves.filter((row) => row.field_key === CONVERSATION_MEMORY_KEY)[0] ?? null;
+  const flagAskTurns = flagAskTurnsFromMemory(parseConversationMemory(memoryRow?.draft_text));
+  const memorySnapshot = buildPaperMemorySnapshot({
+    paperId,
+    paper: {
+      title: sharedDoc?.title ?? loaded.paper.title,
+      assignment_prompt: loaded.paper.assignment_prompt,
+      required_length: loaded.paper.required_length,
+      citation_style: loaded.paper.citation_style,
+    },
+    assignment: {
+      raw_text: loaded.rawText,
+      requirements: loaded.requirements,
+      story_angle: loaded.storyAnswer ? { text: loaded.storyAnswer } : null,
+    },
+    autosaveRows: normalizedSaves,
+    sharedDoc,
+  });
+  const memoryRecap = buildMemoryWelcomeRecap(memorySnapshot);
   return {
     paper: {
       ...loaded.paper,
@@ -402,5 +434,7 @@ export async function loadPaperPortal(
     pauGradeSeed,
     flowProgressRaw,
     hasStoredFlowAnalysis,
+    memoryRecap,
+    flagAskTurns,
   };
 }

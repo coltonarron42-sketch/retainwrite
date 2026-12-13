@@ -14,6 +14,40 @@ const BASE: Record<FlowFlagType, string> = {
   citation_claim: "This sentence may need a citation from your sources.",
 };
 
+const FLAG_LABELS: Record<FlowFlagType, string> = {
+  transition: "transition",
+  thesis_support: "thesis connection",
+  repeated_idea: "repeated idea",
+  choppy_order: "sentence order",
+  logic_fit: "logic flow",
+  intro_conclusion: "intro-to-conclusion match",
+  citation_count: "source coverage",
+  citation_claim: "citation",
+};
+
+const RAW_FLAG_TYPE_PATTERNS: [RegExp, string][] = [
+  [/\bcitation_?claim\b/gi, FLAG_LABELS.citation_claim],
+  [/\bcitation_?count\b/gi, FLAG_LABELS.citation_count],
+  [/\bthesis_?support\b/gi, FLAG_LABELS.thesis_support],
+  [/\brepeated_?idea\b/gi, FLAG_LABELS.repeated_idea],
+  [/\bchoppy_?order\b/gi, FLAG_LABELS.choppy_order],
+  [/\blogic_?fit\b/gi, FLAG_LABELS.logic_fit],
+  [/\bintro_?conclusion\b/gi, FLAG_LABELS.intro_conclusion],
+];
+
+export function flagTypeLabel(type: string): string {
+  const clean = type.trim().toLowerCase() as FlowFlagType;
+  return FLAG_LABELS[clean] ?? "writing";
+}
+
+export function humanizeFlagLabels(text: string): string {
+  let out = text;
+  for (const [pattern, label] of RAW_FLAG_TYPE_PATTERNS) {
+    out = out.replace(pattern, label);
+  }
+  return out;
+}
+
 export function reasonForFlagType(type: FlowFlagType): string {
   return BASE[type];
 }

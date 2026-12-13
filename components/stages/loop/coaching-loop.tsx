@@ -236,6 +236,8 @@ type Props = {
   paperStage?: number;
   /** Real post-lock step when the paper already has later work. */
   laterStep?: LaterStep | null;
+  /** Days-away memory recap from server paper state (no stage labels). */
+  memoryRecap?: string | null;
   /** Stay in chat for a later-step paper instead of leaving for /app. */
   onEnterLaterStep?: (step: LaterStep) => void;
   assignmentPrompt: string | null;
@@ -342,6 +344,7 @@ export function CoachingLoop({
   stage,
   paperStage,
   laterStep = null,
+  memoryRecap = null,
   onEnterLaterStep,
   assignmentPrompt,
   confirmedTopic = null,
@@ -2171,6 +2174,7 @@ export function CoachingLoop({
           skeleton={skeleton}
           earlier={stage1Past}
           paperWelcomeStage={paperWelcomeStage}
+          memoryRecap={memoryRecap}
           paperId={paperId}
           intro={{
             heading: stageLessonHeader(subject, lesson.statement),
