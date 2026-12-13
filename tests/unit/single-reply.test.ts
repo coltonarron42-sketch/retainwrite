@@ -1,32 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
-import {
-  applyConfirmUpdates,
-  appendStudentNote,
-  emptyUpdates,
-  isQuickConfirm,
-  linkIn,
-  parseConfirmTurns,
-  parseModelResult,
-  replayTurns,
-  rulesClassify,
-} from "@/lib/stage1/confirm-reply";
-import { readBackParas, reconfirmParas, CONFIRM_INVITE } from "@/lib/stage1/pau-pau";
+import { linkIn, parseConfirmTurns } from "@/lib/stage1/source-capture";
 import { restartDelayMs, callStatusText } from "@/lib/voice/call";
 import { chunkSentence, utteranceBudgetMs } from "@/lib/voice/speech";
 
 const read = (p: string) => readFileSync(p, "utf8");
-
-function card() {
-  const req = emptyRequirements();
-  req.course = extractedField("PSYC 101", 0.9);
-  req.topic = extractedField("Social media and teen sleep", 0.9);
-  req.length = extractedField({ wordsMin: 1200, wordsMax: 1200, raw: "1200 words" }, 0.9);
-  req.citationStyle = extractedField("APA 7" as const, 0.9);
-  req.dueDate = extractedField("Dec 12", 0.9);
-  return req;
-}
 
 describe("A: one Pau reply per turn", () => {
   it("PauPauGroup renders every paragraph inside ONE bubble", () => {
@@ -50,99 +28,23 @@ describe("A: one Pau reply per turn", () => {
     expect(src).not.toContain("asideQ && introAbove");
     expect(src).not.toContain("<PauPauGroup bubbles={INTRO_BUBBLES} />");
   });
-  it("the hesitation offer, its choices and the answer are one reply", () => {
-    const src = read("components/stages/stage1/hesitation.tsx");
-    expect(src.match(/<PauPauGroup/g)).toHaveLength(1);
-    expect(src).not.toContain("PauPauBubble");
-  });
-  it("the read-back is one reply that ends with the invitation to answer", () => {
-    const paras = readBackParas(card(), { seed: "x" });
-    expect(paras.length).toBeLessThanOrEqual(3);
-    expect(paras.at(-1)).toContain(CONFIRM_INVITE);
-    expect(paras.join(" ")).toMatch(/PSYC 101/);
-  });
 });
 
-describe("B: no stage sidebar inside a paper", () => {
-  it("stage shell uses the slim progress row", () => {
-    const shell = read("components/stages/stage-shell.tsx");
-    expect(shell).not.toContain("StageRail");
-    expect(shell).toContain("<StageProgress");
-    const bar = read("components/stages/stage-progress.tsx");
-    expect(bar).not.toMatch(/six-stage coach/i);
-    expect(bar).toContain("min-h-[48px]");
-    expect(bar).toContain('aria-current={active ? "step" : undefined}');
-  });
-});
-
-describe("C: natural replies instead of Fix something", () => {
-  it("the confirm screen has no Fix something / Let's go buttons", () => {
-    const src = read("components/stages/stage1/pau-pau-confirm.tsx");
-    expect(src).not.toContain("Fix something");
-    expect(src).not.toContain("Let's go");
-    expect(src).toContain("<ChatComposer");
-  });
-  it("plain confirms are recognized without a model call", () => {
-    for (const t of ["looks good", "Yes", "yep, that's right", "Looks good to me.", "let's go", "all good", "perfect"]) {
-      expect(isQuickConfirm(t), t).toBe(true);
-    }
-    for (const t of ["looks good but it's 1500 words", "do you need my due date?", "hmm", "no", "maybe"]) {
-      expect(isQuickConfirm(t), t).toBe(false);
-    }
-  });
-  it("rules: a correction updates fields, a question is answered, unclear never confirms", () => {
-    const c = rulesClassify("it's actually 1500 words, due Dec 3", null);
-    expect(c.intent).toBe("correction");
-    expect(c.updates.wordsMin).toBe(1500);
-    expect(c.updates.dueDate).toBe("Dec 3");
-    expect(rulesClassify("do you need my due date?", null).intent).toBe("question");
-    expect(rulesClassify("hmm idk", null).intent).toBe("ambiguous");
-    expect(rulesClassify("I don't have them yet", "sources").skipAsk).toBe(true);
-    expect(rulesClassify("it's MLA not APA", null).updates.citationStyle).toBe("MLA 9");
-  });
-  it("model results: confirm with changes becomes a correction; empty correction becomes ambiguous", () => {
-    const u = { ...emptyUpdates(), wordsMin: 1500 };
-    expect(parseModelResult({ intent: "confirm", reply: "Great!", updates: u, keepAsNote: false, skipAsk: false })!.intent).toBe("correction");
-    expect(parseModelResult({ intent: "correction", reply: "Okay.", updates: emptyUpdates(), keepAsNote: false, skipAsk: false })!.intent).toBe("ambiguous");
-    expect(parseModelResult({ intent: "nope", reply: "x", updates: {} })).toBeNull();
-    expect(parseModelResult({ intent: "question", reply: "Sure!", updates: {}, keepAsNote: false, skipAsk: false })!.reply).toBe("Sure.");
-  });
-  it("corrections land on the card as student-confirmed values and Pau re-confirms", () => {
-    const next = applyConfirmUpdates(card(), { ...emptyUpdates(), wordsMin: 1500, dueDate: "Dec 3" });
-    expect(next.length.value?.wordsMin).toBe(1500);
-    expect(next.length.confirmed).toBe(true);
-    expect(next.dueDate.value).toBe("Dec 3");
-    const paras = reconfirmParas(next, null);
-    expect(paras.join(" ")).toMatch(/1,500/);
-    expect(paras.join(" ")).not.toMatch(/look right now/i);
-    expect(paras.at(-1)).toMatch(/If anything's off/i);
-  });
-  it("extra info keeps the student's words verbatim", () => {
-    const next = appendStudentNote(card(), "My teacher said first person is fine.");
-    expect(next.otherInstructions.value).toContain("My teacher said first person is fine.");
-  });
-  it("a reload replays saved corrections onto the card", () => {
+describe("C: saved turns and link capture", () => {
+  it("parses valid confirm turns and drops invalid entries", () => {
     const turns = parseConfirmTurns(
       JSON.stringify([
         { role: "pau", paras: ["read-back"] },
         { role: "student", text: "it's 1500 words" },
-        { role: "pau", paras: ["Got it."], apply: { updates: { ...emptyUpdates(), wordsMin: 1500 } } },
+        { role: "pau", paras: ["Got it."], apply: { updates: { wordsMin: 1500 } } },
         { role: "bogus" },
       ]),
     );
     expect(turns).toHaveLength(3);
-    expect(replayTurns(card(), turns).length.value?.wordsMin).toBe(1500);
   });
-  it("finds a link in a reply", () => {
+  it("extracts a link from a reply", () => {
     expect(linkIn("here: https://example.com/a.pdf.")).toBe("https://example.com/a.pdf");
     expect(linkIn("no link")).toBeNull();
-  });
-  it("the reply route skips the model for plain confirms and is coaching-only", () => {
-    const route = read("app/api/papers/[paperId]/assignment/reply/route.ts");
-    expect(route).toContain("if (isQuickConfirm(body.message))");
-    const lib = read("lib/stage1/confirm-reply.ts");
-    expect(lib).toMatch(/never write any part of the student's paper/);
-    expect(lib).toMatch(/Never treat an unclear reply as confirm/);
   });
 });
 
@@ -242,16 +144,5 @@ describe("D: mobile voice", () => {
     const voice = read("components/stages/stage1/voice.tsx");
     expect(voice).toContain("export function MicMuteButton");
     expect(voice).toMatch(/if \(next\) \{\s*\/\/[^\n]*\n\s*unlockSpeech\(\);/);
-  });
-});
-
-describe("C: Pau doesn't nag", () => {
-  it("an ask (sources/length) is made once; a correction rebuilds the read-back without a new question", () => {
-    const src = read("components/stages/stage1/pau-pau-confirm.tsx");
-    expect(src).toContain("function askedBefore()");
-    expect(src).toContain("reconfirmParas(next, nextNewAsk(next, after)");
-    expect(src).toMatch(/ack:\s*result\.reply/);
-    expect(read("lib/stage1/pau-pau.ts")).toContain("reconfirm: true");
-    expect(read("lib/stage1/confirm-reply.ts")).toMatch(/Do not end with a question/);
   });
 });

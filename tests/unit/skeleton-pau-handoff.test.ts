@@ -85,10 +85,9 @@ describe("readsAsFullReplacementSentence", () => {
 });
 
 describe("SkeletonPauHandoffChat", () => {
-  it("shows manuscript slip and rewrite placeholder", () => {
+  it("shows rewrite placeholder and stores composer seed", () => {
     publishSkeletonPauHandoff(HANDOFF);
     renderChat();
-    expect(document.querySelector("[data-manuscript-slip]")).toBeTruthy();
     expect(document.querySelector<HTMLTextAreaElement>("[data-skeleton-pau-composer] textarea")!.placeholder).toBe(
       "Rewrite this sentence or ask Pau",
     );

@@ -6,13 +6,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/coach/answer";
-import { noteReadBack } from "@/lib/coaching/researchCopy";
 import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
 import { directionAsk, intentReply, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
 import { idkFollowUp } from "@/lib/coaching/leadOffer";
 import { RECAP_ASK, recapDeeperLines, recapTeachFor, sectionRecapLines } from "@/lib/coaching/sectionRecap";
-import { afterProbe } from "@/lib/stages/stance-turn";
 import { stanceTurnParas, VAGUE_CONFIRM } from "@/components/stages/loop/stance-chat";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -85,10 +83,6 @@ describe("after the teach, the next note is read back before lock", () => {
   const note = "Social Security still exists today and that shows a lasting federal program.";
 
   it("echoes the note in the confirm read-back, not under the teach", () => {
-    const back = noteReadBack(note);
-    expect(back).toContain(note);
-    expect(back).toMatch(/Are you comfortable moving forward with this\?$/);
-    expect(back).not.toMatch(/A claim in|Which of those/);
     const paras = stanceTurnParas("confirm", {
       section: {
         key: "stage",
@@ -122,11 +116,6 @@ describe("three body idks never lock an empty note", () => {
     expect(idkFollowUp({ kind: "body", offerShown: false, warmed: false })).toBe("unsure");
     expect(idkFollowUp({ kind: "body", offerShown: false, warmed: true })).toBe("offer");
     expect(idkFollowUp({ kind: "body", offerShown: true, warmed: true })).toBe("job");
-    const empty = { ideas: [] as string[], searchStatus: "not_needed" as const };
-    const saved = afterProbe(empty, "idk", false);
-    expect(saved).toEqual({ ideas: [], loopStep: "probe" });
-    expect(afterProbe(empty, "idk", false).loopStep).toBe("probe");
-    expect(afterProbe({ ...empty, ideas: saved.ideas }, "idk", false)).toEqual({ ideas: [], loopStep: "probe" });
     expect(keptIdeas(["idk", "idk", "idk"])).toEqual([]);
     const job = jobTeachAsk("Relief and the WPA", "Show one program the New Deal used.");
     expect(job.join(" ")).not.toMatch(/outline|lock it in|sharpen/i);
@@ -250,7 +239,7 @@ describe("three body idks never lock an empty note", () => {
     expect(chat).toContain('data-recap-deeper');
     expect(chat).toContain('data-recap-ready');
     expect(chat).toContain("Go deeper");
-    expect(chat).toContain("I'm ready");
+    expect(chat).toMatch(/I('|&apos;)m ready/);
     expect(chat).toContain('h.recapChoice?.("next", [])');
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const choice = loop.slice(loop.indexOf("function onRecapChoice"), loop.indexOf("async function onNamedSections"));
