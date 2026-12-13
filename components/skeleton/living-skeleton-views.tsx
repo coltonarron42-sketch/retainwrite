@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { NEEDS_ATTENTION } from "@/lib/coaching/researchCopy";
 import {
   compareIdeasDisplay,
   LABEL_EDIT,
@@ -39,7 +38,7 @@ export function CheckBadge() {
   );
 }
 
-export function AttentionLabel({ label = NEEDS_ATTENTION }: { label?: string }) {
+export function AttentionLabel({ label = "needs attention" }: { label?: string }) {
   return (
     <span
       className="mt-1.5 inline-flex items-center gap-1.5 font-sans text-[14px] font-medium text-[#FEC100]"
