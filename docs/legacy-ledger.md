@@ -63,7 +63,7 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting DraftingStage and in-chat FlowChecksStage whenever a paper has a later step. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Chat bridge mounting only FlowChecksStage for flow, formatting, or export steps and DraftingStage otherwise. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with continue-drafting bridge link and inline section view. |
 | `components/skeleton/living-skeleton-views.tsx` | A | KEPT | Living Skeleton section views with updated neutral label import. |
 | `components/skeleton/skeleton-dock.tsx` | A | KEPT | Living Skeleton overlay dock with updated neutral label import. |
@@ -74,9 +74,9 @@ Rules:
 | `components/stages/chat/pau-grade-in-chat.tsx` | C | REWRITTEN | Pau Grade chat panel with deleted improve-walk UI removed. |
 | `components/stages/chat/pau-grade-report-card.tsx` | A | PENDING |  |
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
-| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation inside /chat without pushing to /app. |
+| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Restored in-chat Flow checks and Formatting until phase 9/10. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | In-chat Flow checks, Formatting, and Export panel advancing only on explicit student replies with no mount auto-advance. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Coaching loop shell with early branches keeping later-step papers in chat without /app exits or stage-2 resume writes (debt remains). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
