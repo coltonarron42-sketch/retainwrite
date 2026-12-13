@@ -254,7 +254,8 @@ describe("three body idks never lock an empty note", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     const choice = loop.slice(loop.indexOf("function onRecapChoice"), loop.indexOf("async function onNamedSections"));
     expect(choice).toContain('screen: "ready"');
-    expect(choice).toContain('router.push("/app")');
+    expect(choice).not.toContain('router.push("/app")');
+    expect(choice).toContain("enterDraftingInChat()");
   });
 });
 
