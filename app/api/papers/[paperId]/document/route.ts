@@ -81,6 +81,7 @@ const patchBodySchema = z.object({
   baseVersion: z.number().int().min(0),
   actor: z.enum(["student", "pau"]),
   ops: z.array(opSchema).min(1).max(50),
+  opIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
 
 async function authorizePaper(paperId: string) {
@@ -158,6 +159,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       baseVersion: body.baseVersion,
       actor: body.actor,
       ops: body.ops as SharedDocumentOp[],
+      ...(body.opIds ? { opIds: body.opIds } : {}),
     });
 
     if (!result.ok) {
@@ -192,6 +194,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       ok: true,
       merged: result.merged,
       studentWon: result.studentWon,
+      ...(result.duplicate ? { duplicate: true } : {}),
       document: result.document,
       version: result.version,
     });

@@ -22,6 +22,7 @@ Rules:
 | `app/api/papers/[paperId]/coach/answer/route.ts` | A | KEPT | Coach Q&A route with updated import path. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
+| `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
 | `app/api/papers/[paperId]/draft/citation-coach/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/draft/readback/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/export/route.ts` | A | PENDING |  |
@@ -217,9 +218,11 @@ Rules:
 | `lib/papers/section-sentence-save.ts` | A | REWRITTEN | Sentence store reconciliation preserving authoritative stored boundaries when prose matches and offering slot replacement. |
 | `lib/papers/section-text-hash.ts` | A | KEPT | Section text hash helper with updated neutral draft import. |
 | `lib/papers/sentence-records.ts` | A | PENDING |  |
+| `lib/papers/shared-document.ts` | A | REWRITTEN | Canonical shared paper document model with per-op opIds deduplication across revisions and duplicate:true no-op results. |
 | `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
+| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document sync store tagging queued ops with persistent client opIds, sending opIds in single-flight PATCH batches, and honoring duplicate:true acknowledgements. |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |
 | `lib/pau-grade/citation-audit.ts` | A | PENDING |  |
 | `lib/pau-grade/client-view.ts` | C | PENDING |  |
@@ -257,6 +260,7 @@ Rules:
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
 | `lib/server/paper-context/store.ts` | A | PENDING |  |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
+| `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store forwarding per-op opIds and skipping all writes when a retry resolves as duplicate:true. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |
 | `lib/server/pau-grade/deliverable-store.ts` | A | PENDING |  |
 | `lib/server/pau-grade/generate-deliverable.ts` | A | PENDING |  |
@@ -459,6 +463,7 @@ Rules:
 | `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc39-t302.test.ts` | C test | PENDING |  |
+| `tests/unit/prc-slot-save-order.test.ts` | A test | KEPT | Unit tests verifying single-flight serialization, per-op opIds idempotency across retries and reload, route pass-through, and honest save status text. |
 | `tests/unit/qa-0116.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-0306.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-0603.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |

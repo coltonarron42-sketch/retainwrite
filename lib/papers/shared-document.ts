@@ -72,6 +72,7 @@ export type SharedDocumentRevision = {
   title: string | null;
   sections: SharedDocumentSection[];
   touchedTargets?: string[];
+  opIds?: string[];
 };
 
 export type SharedDocumentOp =
@@ -100,6 +101,7 @@ export type ApplyPatchSuccess = {
   ok: true;
   merged: boolean;
   studentWon: boolean;
+  duplicate?: boolean;
   document: SharedPaperDocument;
   revisions: SharedDocumentRevision[];
   version: number;
@@ -568,13 +570,57 @@ export function applyDocumentPatch(input: {
   baseVersion: number;
   actor: DocumentActor;
   ops: SharedDocumentOp[];
+  opIds?: string[];
   now?: string;
 }): ApplyPatchResult {
   const { current, revisions, baseVersion, actor, ops } = input;
   const now = input.now ?? new Date().toISOString();
 
+  // 0. Per-op idempotency: drop ops already recorded in revisions or duplicated in this batch.
+  let activeOps = ops;
+  let appliedOpIds: string[] | undefined;
+  if (Array.isArray(input.opIds) && input.opIds.length > 0) {
+    const seenOpIds = new Set<string>();
+    for (const rev of revisions) {
+      if (Array.isArray(rev.opIds)) {
+        for (const id of rev.opIds) {
+          if (typeof id === "string" && id.length > 0) seenOpIds.add(id);
+        }
+      }
+    }
+    const keptOps: SharedDocumentOp[] = [];
+    const keptOpIds: string[] = [];
+    for (let pos = 0; pos < ops.length; pos += 1) {
+      const op = ops[pos]!;
+      const opId = input.opIds[pos];
+      if (typeof opId === "string" && opId.length > 0) {
+        if (seenOpIds.has(opId)) continue;
+        seenOpIds.add(opId);
+        keptOpIds.push(opId);
+      }
+      keptOps.push(op);
+    }
+    if (keptOps.length === 0 && ops.length > 0) {
+      return {
+        ok: true,
+        merged: false,
+        studentWon: false,
+        duplicate: true,
+        document: current,
+        revisions,
+        version: current.version,
+        touchedSectionIds: [],
+        titleChanged: false,
+      };
+    }
+    activeOps = keptOps;
+    if (keptOpIds.length > 0) {
+      appliedOpIds = keptOpIds;
+    }
+  }
+
   // 1. Hard authorship guard: Pau may never edit, rewrite, or delete student prose.
-  if (actor === "pau" && ops.some(isPauForbiddenOp)) {
+  if (actor === "pau" && activeOps.some(isPauForbiddenOp)) {
     return {
       ok: false,
       reason: "pau_cannot_edit_student_prose",
@@ -583,7 +629,7 @@ export function applyDocumentPatch(input: {
     };
   }
 
-  const incomingTargets = ops.map(targetForOp);
+  const incomingTargets = activeOps.map(targetForOp);
   const concurrent = baseVersion < current.version;
   const intervening = concurrent
     ? revisions.filter((rev) => rev.version >= baseVersion && rev.version < current.version)
@@ -593,7 +639,7 @@ export function applyDocumentPatch(input: {
   // 2. Pau precedence check: never overwrite student-authored title or student-touched section/target.
   if (actor === "pau") {
     const conflicts: string[] = [];
-    for (const op of ops) {
+    for (const op of activeOps) {
       const target = targetForOp(op);
       if (op.type === "set_title" && current.titleUpdatedBy === "student") {
         conflicts.push("title");
@@ -645,7 +691,7 @@ export function applyDocumentPatch(input: {
   const touchedSectionIds = new Set<string>();
   let titleChanged = false;
 
-  for (const op of ops) {
+  for (const op of activeOps) {
     switch (op.type) {
       case "set_title": {
         const clean = typeof op.title === "string" && op.title.trim() ? op.title.trim() : null;
@@ -914,10 +960,11 @@ export function applyDocumentPatch(input: {
     version: current.version,
     at: now,
     actor,
-    summary: summarizePatch(actor, ops),
+    summary: summarizePatch(actor, activeOps),
     title: current.title,
     sections: cloneSections(current.sections),
     touchedTargets: [...new Set(incomingTargets)],
+    ...(appliedOpIds ? { opIds: appliedOpIds } : {}),
   };
   const nextRevisions = [...revisions, snapshot].slice(-MAX_SHARED_DOCUMENT_REVISIONS);
 

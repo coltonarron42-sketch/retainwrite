@@ -274,10 +274,11 @@ export async function patchSharedDocument(
     baseVersion: number;
     actor: DocumentActor;
     ops: SharedDocumentOp[];
+    opIds?: string[];
     mirrorToLegacy?: boolean;
   },
 ): Promise<ApplyPatchResult | { ok: false; error: "cas_exhausted" }> {
-  const { paperId, userId, baseVersion, actor, ops, mirrorToLegacy = true } = input;
+  const { paperId, userId, baseVersion, actor, ops, opIds, mirrorToLegacy = true } = input;
 
   for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
     const state = await readSharedDocState(supabase, { paperId, userId });
@@ -289,10 +290,15 @@ export async function patchSharedDocument(
       baseVersion,
       actor,
       ops,
+      opIds,
       now: nextNow,
     });
 
     if (!applied.ok) {
+      return applied;
+    }
+
+    if (applied.duplicate) {
       return applied;
     }
 
