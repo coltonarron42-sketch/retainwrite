@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -185,11 +185,136 @@ type AdvanceAction =
 
 type FlagAskTurn = { id: string; who: "student" | "pau"; text: string };
 
+type FlagReplyItem = {
+  id: string;
+  text: string;
+  totalMs?: number;
+  ttfbMs?: number;
+};
+
+type AskResourceTiming = {
+  dnsMs?: number;
+  connectMs?: number;
+  tlsMs?: number;
+  requestStartMs?: number;
+  responseStartMs?: number;
+  responseEndMs?: number;
+};
+
+type AskTimingSample = {
+  clickToFetchMs: number;
+  ttfbMs: number;
+  bodyMs: number;
+  renderMs: number;
+  totalMs: number;
+  resource?: AskResourceTiming;
+};
+
+type GlobalWithAskTimings = typeof globalThis & {
+  __rwAskTimings?: AskTimingSample[];
+};
+
+const MAX_RECORDED_ASK_TIMINGS = 20;
+
+function hasPerformanceApi(): boolean {
+  try {
+    return (
+      typeof globalThis !== "undefined" &&
+      typeof globalThis.performance === "object" &&
+      globalThis.performance !== null &&
+      typeof globalThis.performance.now === "function"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function safePerfNow(): number | null {
+  if (!hasPerformanceApi()) return null;
+  try {
+    return globalThis.performance.now();
+  } catch {
+    return null;
+  }
+}
+
+function safePerfMark(name: string): void {
+  if (!hasPerformanceApi()) return;
+  try {
+    if (typeof globalThis.performance.mark === "function") {
+      globalThis.performance.mark(name);
+    }
+  } catch {
+    // Ignore minimal environments without User Timing marks.
+  }
+}
+
+function clampTimingMs(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(120_000, Math.round(raw)));
+}
+
+function readLatestAskResourceTiming(pathMatch: string): AskResourceTiming | undefined {
+  if (!hasPerformanceApi()) return undefined;
+  try {
+    if (typeof globalThis.performance.getEntriesByType !== "function") return undefined;
+    const entries = globalThis.performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+    if (!Array.isArray(entries) || entries.length === 0) return undefined;
+    let matched: PerformanceResourceTiming | null = null;
+    for (let pos = entries.length - 1; pos >= 0; pos -= 1) {
+      const entry = entries[pos];
+      if (entry && typeof entry.name === "string" && entry.name.includes(pathMatch)) {
+        matched = entry;
+        break;
+      }
+    }
+    if (!matched) return undefined;
+    const out: AskResourceTiming = {};
+    if (Number.isFinite(matched.domainLookupEnd - matched.domainLookupStart)) {
+      out.dnsMs = clampTimingMs(matched.domainLookupEnd - matched.domainLookupStart);
+    }
+    if (Number.isFinite(matched.connectEnd - matched.connectStart)) {
+      out.connectMs = clampTimingMs(matched.connectEnd - matched.connectStart);
+    }
+    if (
+      typeof matched.secureConnectionStart === "number" &&
+      matched.secureConnectionStart > 0 &&
+      Number.isFinite(matched.connectEnd - matched.secureConnectionStart)
+    ) {
+      out.tlsMs = clampTimingMs(matched.connectEnd - matched.secureConnectionStart);
+    }
+    if (Number.isFinite(matched.requestStart)) out.requestStartMs = clampTimingMs(matched.requestStart);
+    if (Number.isFinite(matched.responseStart)) out.responseStartMs = clampTimingMs(matched.responseStart);
+    if (Number.isFinite(matched.responseEnd)) out.responseEndMs = clampTimingMs(matched.responseEnd);
+    return Object.keys(out).length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function scheduleAfterTwoPaints(cb: () => void): void {
+  try {
+    const raf =
+      typeof globalThis.requestAnimationFrame === "function" ? globalThis.requestAnimationFrame : null;
+    if (raf) {
+      raf(() => {
+        raf(() => {
+          cb();
+        });
+      });
+      return;
+    }
+  } catch {
+    // Fallback below.
+  }
+  globalThis.setTimeout(cb, 0);
+}
+
 function seedFlagReplies(
   initialFlagTurns?: Record<string, FlagAskTurn[]> | null,
-): Record<string, { id: string; text: string }[]> {
+): Record<string, FlagReplyItem[]> {
   if (!initialFlagTurns) return {};
-  const seeded: Record<string, { id: string; text: string }[]> = {};
+  const seeded: Record<string, FlagReplyItem[]> = {};
   for (const [flagId, turns] of Object.entries(initialFlagTurns)) {
     const pauReplies = turns
       .filter((t) => t.who === "pau" && t.text.trim())
@@ -228,22 +353,57 @@ export function FlowChecksStage({
   >([]);
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
   const [panelReply, setPanelReply] = useState<string | null>(null);
-  const [flagReplies, setFlagReplies] = useState<Record<string, { id: string; text: string }[]>>(() =>
+  const [flagReplies, setFlagReplies] = useState<Record<string, FlagReplyItem[]>>(() =>
     seedFlagReplies(initialFlagTurns),
   );
   const [promptSending, setPromptSending] = useState(false);
+  const prevAskTimingRef = useRef<AskTimingSample | null>(null);
+  const lastReplyItemRef = useRef<HTMLParagraphElement | null>(null);
+  const pendingScrollReplyIdRef = useRef<string | null>(null);
 
-  const appendFlagReply = useCallback((flagId: string, rawText: string) => {
-    const clean = humanizeFlagLabels(rawText.trim());
-    if (!clean) return;
-    setFlagReplies((prev) => {
-      const list = prev[flagId] ?? [];
-      return {
-        ...prev,
-        [flagId]: [...list, { id: `${flagId}:${list.length}:${Date.now()}`, text: clean }],
-      };
-    });
-  }, []);
+  const appendFlagReply = useCallback(
+    (flagId: string, rawText: string, timing?: { totalMs?: number; ttfbMs?: number }): string | null => {
+      const clean = humanizeFlagLabels(rawText.trim());
+      if (!clean) return null;
+      const replyId = `${flagId}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`;
+      pendingScrollReplyIdRef.current = replyId;
+      setFlagReplies((prev) => {
+        const list = prev[flagId] ?? [];
+        return {
+          ...prev,
+          [flagId]: [
+            ...list,
+            {
+              id: replyId,
+              text: clean,
+              ...(timing?.totalMs !== undefined ? { totalMs: timing.totalMs } : {}),
+              ...(timing?.ttfbMs !== undefined ? { ttfbMs: timing.ttfbMs } : {}),
+            },
+          ],
+        };
+      });
+      return replyId;
+    },
+    [],
+  );
+
+  const updateFlagReplyTiming = useCallback(
+    (flagId: string, replyId: string, timing: { totalMs: number; ttfbMs: number }) => {
+      setFlagReplies((prev) => {
+        const list = prev[flagId];
+        if (!list?.length) return prev;
+        let changed = false;
+        const nextList = list.map((item) => {
+          if (item.id !== replyId) return item;
+          if (item.totalMs === timing.totalMs && item.ttfbMs === timing.ttfbMs) return item;
+          changed = true;
+          return { ...item, totalMs: timing.totalMs, ttfbMs: timing.ttfbMs };
+        });
+        return changed ? { ...prev, [flagId]: nextList } : prev;
+      });
+    },
+    [],
+  );
   const [flagAskSending, setFlagAskSending] = useState(false);
   const [gradeOpen, setGradeOpen] = useState(false);
 
@@ -315,6 +475,22 @@ export function FlowChecksStage({
   }, [activeSession?.flag?.id, activeSession?.phase]);
 
   const currentFlagId = activeSession?.flag?.id ?? null;
+
+  useEffect(() => {
+    if (!pendingScrollReplyIdRef.current) return;
+    const el = lastReplyItemRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    pendingScrollReplyIdRef.current = null;
+    try {
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } catch {
+      try {
+        el.scrollIntoView({ block: "nearest" });
+      } catch {
+        // Ignore minimal environments where scrollIntoView throws.
+      }
+    }
+  }, [flagReplies, currentFlagId]);
 
   const advance = useCallback(
     async (
@@ -442,10 +618,26 @@ export function FlowChecksStage({
       setFlagAskDraft("");
       return;
     }
+    const perfActive = hasPerformanceApi();
+    const tClick = perfActive ? safePerfNow() : null;
+    if (perfActive) safePerfMark("rw-ask-click");
+    const prevTiming = prevAskTimingRef.current;
+    const clientTiming = prevTiming
+      ? {
+          clickToFetchMs: clampTimingMs(prevTiming.clickToFetchMs),
+          ttfbMs: clampTimingMs(prevTiming.ttfbMs),
+          bodyMs: clampTimingMs(prevTiming.bodyMs),
+          renderMs: clampTimingMs(prevTiming.renderMs),
+          totalMs: clampTimingMs(prevTiming.totalMs),
+        }
+      : undefined;
     setFlagAskSending(true);
     setFlagAskDraft("");
+    const askUrl = `/api/papers/${paperId}/coach/answer`;
     try {
-      const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
+      const tFetchStart = perfActive ? safePerfNow() : null;
+      if (perfActive) safePerfMark("rw-ask-fetch-start");
+      const res = await fetch(askUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -468,11 +660,16 @@ export function FlowChecksStage({
             leadIn: flag.leadIn,
             exampleSentence: flag.exampleSentence,
           },
+          ...(clientTiming ? { clientTiming } : {}),
         }),
       });
+      const tHeaders = perfActive ? safePerfNow() : null;
+      if (perfActive) safePerfMark("rw-ask-headers");
       const data = res.ok
         ? ((await res.json().catch(() => null)) as { paras?: string[]; fallbackReply?: string } | null)
         : null;
+      const tBody = perfActive ? safePerfNow() : null;
+      if (perfActive) safePerfMark("rw-ask-body");
       const parasReply = Array.isArray(data?.paras)
         ? data.paras
             .map((p) => String(p).trim())
@@ -482,10 +679,44 @@ export function FlowChecksStage({
       const fallbackReply =
         typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
       const serverReply = parasReply || fallbackReply;
-      appendFlagReply(
+      const hasMarks =
+        perfActive && tClick !== null && tFetchStart !== null && tHeaders !== null && tBody !== null;
+      const clickToFetchMs = hasMarks ? clampTimingMs(tFetchStart - tClick) : 0;
+      const ttfbMs = hasMarks ? clampTimingMs(tHeaders - tFetchStart) : 0;
+      const bodyMs = hasMarks ? clampTimingMs(tBody - tHeaders) : 0;
+      const prePaintTotalMs = hasMarks ? clampTimingMs(tBody - tClick) : 0;
+      const replyId = appendFlagReply(
         flag.id,
         serverReply || `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`,
+        hasMarks ? { totalMs: prePaintTotalMs, ttfbMs } : undefined,
       );
+      if (hasMarks && replyId) {
+        scheduleAfterTwoPaints(() => {
+          try {
+            const tPaint = safePerfNow() ?? tBody;
+            safePerfMark("rw-ask-paint");
+            const renderMs = clampTimingMs(tPaint - tBody);
+            const totalMs = clampTimingMs(tPaint - tClick);
+            const resource = readLatestAskResourceTiming("/coach/answer");
+            const sample: AskTimingSample = {
+              clickToFetchMs,
+              ttfbMs,
+              bodyMs,
+              renderMs,
+              totalMs,
+              ...(resource ? { resource } : {}),
+            };
+            prevAskTimingRef.current = sample;
+            const globalRef = globalThis as GlobalWithAskTimings;
+            const prevList = Array.isArray(globalRef.__rwAskTimings) ? globalRef.__rwAskTimings : [];
+            globalRef.__rwAskTimings = [...prevList, sample].slice(-MAX_RECORDED_ASK_TIMINGS);
+            console.info("[ask-timing]", sample);
+            updateFlagReplyTiming(flag.id, replyId, { totalMs, ttfbMs });
+          } catch {
+            // Never disrupt Ask UI on timing capture failure.
+          }
+        });
+      }
     } catch {
       appendFlagReply(flag.id, `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`);
     } finally {
@@ -678,7 +909,7 @@ export function FlowChecksStage({
 
   if (activeSession?.phase === "review") {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-review>
           <h2 className="font-display text-2xl text-ds-ink">Review flags</h2>
           <p className="text-ds-muted">Fixed and skipped flags only. Read-only — you can&apos;t re-edit here.</p>
@@ -704,7 +935,7 @@ export function FlowChecksStage({
   if (activeSession?.phase === "export_step") {
     const fmt = activeSession.formatting;
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-export-step>
           <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
@@ -914,7 +1145,7 @@ export function FlowChecksStage({
 
   if (activeSession?.phase === "formatting_style_pick") {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-style-pick>
           <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
           <FlowPanel>
@@ -951,7 +1182,7 @@ export function FlowChecksStage({
     const item = pending[0];
     if (!item) {
       return (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
           <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
             <p className="text-ds-muted">Loading…</p>
             {renderPanelChat("formatting_opt_in")}
@@ -961,7 +1192,7 @@ export function FlowChecksStage({
       );
     }
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
           <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
           <p className="font-display text-xl text-ds-ink" data-flow-formatting-opt-in-item={item}>
@@ -1002,7 +1233,7 @@ export function FlowChecksStage({
       ? (activeSession.message ?? FLOW_FORMATTING_QUESTION)
       : "Ready to move on to formatting?";
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-prompt>
           <p className="text-[16px] leading-[1.6] text-ds-ink" data-flow-flow-clean>
             {flowNote}
@@ -1071,7 +1302,7 @@ export function FlowChecksStage({
   const flag = activeSession?.flag;
   if (!flag) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
         <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel>
           <p className="text-ds-muted">No open flags right now.</p>
           <Button type="button" variant="outline" onClick={() => void load("work")}>
@@ -1085,7 +1316,7 @@ export function FlowChecksStage({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
     <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-flag>
       <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ds-muted">{flag.sectionTitle}</p>
       <p className="text-ds-ink" data-flow-recommendation>
@@ -1166,11 +1397,14 @@ export function FlowChecksStage({
       ) : null}
       {(flagReplies[flag.id]?.length ?? 0) > 0 ? (
         <div className="space-y-2" data-flow-pau-reply>
-          {(flagReplies[flag.id] ?? []).map((item) => (
+          {(flagReplies[flag.id] ?? []).map((item, pos, list) => (
             <p
               key={item.id}
+              ref={pos === list.length - 1 ? lastReplyItemRef : undefined}
               className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
               data-flow-pau-reply-item
+              data-ask-total-ms={item.totalMs !== undefined ? String(item.totalMs) : undefined}
+              data-ask-ttfb-ms={item.ttfbMs !== undefined ? String(item.ttfbMs) : undefined}
             >
               {item.text}
             </p>
