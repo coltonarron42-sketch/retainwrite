@@ -18,7 +18,10 @@ import {
 import { exportPaperTitle } from "@/lib/assignment/paper-title";
 import { headingInstructorForFormatting, trustedInstructorName } from "@/lib/assignment/instructor";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
-import { CONFIRM_CHAT_FIELD, parseConfirmTurns } from "@/lib/stage1/source-capture";
+import {
+  INTAKE_CHAT_KEY as CONFIRM_CHAT_FIELD,
+  readConfirmTurns as parseConfirmTurns,
+} from "@/lib/stage1/source-capture";
 import type { loadPaperPortal } from "@/lib/papers/load";
 
 type Portal = NonNullable<Awaited<ReturnType<typeof loadPaperPortal>>>;

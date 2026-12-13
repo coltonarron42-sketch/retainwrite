@@ -1,6 +1,6 @@
 // SOP: coaching only, never generate submission text
 
-import { studentDraftText } from "@/lib/papers/student-paper";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 
