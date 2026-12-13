@@ -14,6 +14,7 @@ import { DsButton } from "@/components/ui/ds-button";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
 import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
+import { isBriefYes as isQuickConfirm } from "@/lib/chat/loop-steps";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
 import { LiveTurns } from "@/components/stages/loop/live-turns";
 import { appendSpoken, asideSpoken, AsideVoice, sideAnswerParas, isControlPhrase, isSaidToCoach, questionsRendered, Stage1VoicePacer, stage1VoiceScreen, withoutNote } from "@/lib/stage1/voice-turn";
@@ -44,16 +45,20 @@ import {
   type ReadbackPlain,
 } from "@/lib/stage1/paper-context";
 import {
-  CONFIRM_CHAT_FIELD,
-  parseConfirmTurns,
-  trimTurns,
+  INTAKE_CHAT_KEY as CONFIRM_CHAT_FIELD,
+  readConfirmTurns as parseConfirmTurns,
+  capConfirmTurns as trimTurns,
+  confirmRequirementField as markFieldConfirmed,
+  clearRequirementField as markNotSpecified,
   type ConfirmTurn,
 } from "@/lib/stage1/source-capture";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
+import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel } from "@/components/chat/history-drawer";
+import { INTAKE_PAST_KEY as STAGE1_PAST_KEY, readPastLines as parsePastLines, type PastLine } from "@/lib/chat/past-chat";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { openSkeleton, usePublishSkeleton } from "@/lib/skeleton/live";
-import { COACH_NAME } from "@/lib/config";
+import { PAU_DISPLAY_NAME as COACH_NAME } from "@/lib/config";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -119,7 +124,7 @@ import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
 import { displayWork, namedWorksFrom } from "@/lib/stage1/readings";
 import { usePasteMeta } from "@/lib/hooks/use-paste-meta";
 import { persistField } from "@/lib/papers/persist";
-import { STAGE1_PAST_KEY, parsePastLines, useTurnRecorder, type PastLine } from "@/lib/chat/turn-recorder";
+import { useTurnRecorder } from "@/lib/chat/turn-recorder";
 import { clearLocalDraft, newerDraftText, readLocalDraft, writeLocalDraft } from "@/lib/papers/local-draft";
 import { ASSIGNMENT_DRAFT_FIELD, reattachNote, restoreAssignmentDraft, serializeAssignmentDraft } from "@/lib/stage1/assignment-draft";
 import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
@@ -140,35 +145,26 @@ import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture"
 import { cn, wordCount } from "@/lib/utils";
 import { Check, Info } from "lucide-react";
 import { ChatHeader, ReplayButton, SpeakNew, useStopSpeechOnUnmount } from "@/components/stages/stage1/voice";
+import {
+  SPARK_DECLINED,
+  SPARK_OFF,
+  SparkExchange,
+  loadSparks,
+  saveSparks,
+  useHesitation,
+  type SparkTurn,
+} from "@/components/stages/stage1/hesitation";
 import { setChatPref, useChatPrefs } from "@/lib/voice/prefs";
+import { SPARK_OFFER } from "@/lib/stage1/spark";
 import { checklistLabel } from "@/lib/stage1/reading-label";
-import { studentTurns, leaderAcross, yesWithMore } from "@/lib/stage1/north-turns";
+import {
+  uniqueStudentTexts as studentTurns,
+  extractNamedLeader as leaderAcross,
+  parseAffirmationTail as yesWithMore,
+} from "@/lib/stage1/north-turns";
 import { isRichStory, proposalReply, reflectParas, reflectStory, storySummaryParas, storyWho, type StoryReflect } from "@/lib/stage1/story-reflect";
 import type { SpeakItem } from "@/lib/voice/speech";
 import { dsCaption, dsEyebrow, dsH1, dsInput, dsLink, dsSelect, dsTextarea } from "@/lib/ds/classes";
-
-function markFieldConfirmed<T>(field: Field<T>, edits?: Partial<Field<T>>): Field<T> {
-  return {
-    ...field,
-    ...edits,
-    confirmed: true,
-    source:
-      edits?.value !== undefined && edits.value !== field.value
-        ? "student_edited"
-        : field.source === "missing"
-          ? "student_entered"
-          : field.source,
-  };
-}
-
-function markNotSpecified<T>(_field: Field<T>): Field<T> {
-  return {
-    value: null,
-    confidence: 0,
-    source: "student_entered",
-    confirmed: true,
-  };
-}
 
 type Screen =
   | "upload"
@@ -732,6 +728,7 @@ export function AssignmentIntake({
     }, 800);
     return () => window.clearInterval(t);
   }, [northstarPending, briefCall]);
+  /** The field-by-field editor behind Pau's "Fix something". */
   const [editingDetails, setEditingDetails] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(confirming);
@@ -1153,7 +1150,13 @@ export function AssignmentIntake({
           ? "Reading your assignment. Your skeleton starts building the moment you confirm the details."
           : "Share your assignment and I'll sketch your skeleton right away.",
   });
-  const focusTools = null;
+  const focusTools = (
+    <>
+      <FocusBar onPast={() => setPanel("past")} hasPast={Boolean(sentMessage) || confirmTurns.length > 0 || answers.length > 0} />
+      {panel === "past" ? <PastChatPanel lines={stage1PastLines()} onClose={() => setPanel(null)} /> : null}
+    </>
+  );
+  // Round 4 #3: Past chat is a recording of the bubbles as they rendered (lib/chat/turn-recorder).
   function stage1PastLines(): PastLine[] {
     return recordedPast;
   }
@@ -1279,10 +1282,44 @@ export function AssignmentIntake({
     setForceRecover(null);
   }, [forceRecover]);
 
+  // Step 4: read-aloud and hesitation help (both optional, saved per user).
   useStopSpeechOnUnmount();
   const chatPrefs = useChatPrefs();
-  void chatPrefs;
-  void setChatPref;
+  // Spark exchanges by question id, kept for this user + paper so they stay in
+  // the thread and each question is offered at most once (also after reload).
+  const [sparks, setSparks] = useState<Record<string, SparkTurn>>({});
+  const sparksRef = useRef(sparks);
+  useEffect(() => {
+    const loaded = loadSparks(paperId);
+    sparksRef.current = loaded;
+    setSparks(loaded);
+  }, [paperId]);
+  const updateSpark = (qid: string, turn: SparkTurn) => {
+    const next = { ...sparksRef.current, [qid]: turn };
+    sparksRef.current = next;
+    setSparks(next);
+    saveSparks(paperId, next);
+  };
+  const hesitationKey =
+    screen === "coaching" && editReturn === null
+      ? qIndex < 0
+        ? "stance_early"
+        : coachingPlan[qIndex] && coachingPlan[qIndex].kind !== "background"
+          ? coachingPlan[qIndex].id
+          : null
+      : null;
+  useHesitation({
+    questionKey: hesitationKey,
+    text: draftAnswer,
+    // A send empties the box: that's not a hesitation (QA round 6: the spark showed up right after a side question).
+    resetKey: `${qaAsides.length}:${answers.length}:${pendingSaid ?? ""}:${queuedSaid ?? ""}:${submitting ? 1 : 0}`,
+    enabled:
+      Boolean(hesitationKey) && !shortStage1 && !submitting && !chatPrefs.sparkOff && !(hesitationKey && sparks[hesitationKey]) && !(hesitationKey === "stance_early" && (shortEcho || stanceTries.length)),
+    onHesitate: (key) => {
+      if (sparksRef.current[key] || chatPrefs.sparkOff) return;
+      updateSpark(key, { status: "offer" });
+    },
+  });
 
   // Grok Voice on Stage 1 (Colton t159u): the same relay as Stage 2, only while
   // the paper is in Stage 1. Spoken words go through the typed paths (same
@@ -1332,7 +1369,7 @@ export function AssignmentIntake({
   useEffect(() => {
     if (!stage1Json || stage1Json === stage1Sent.current || stage1Json.length > 49_000) return;
     const last = stage1Thread.at(-1);
-    const urgent = false;
+    const urgent = last?.who === "you" && isQuickConfirm(last.text);
     const t = window.setTimeout(() => {
       stage1Sent.current = stage1Json;
       void persistField(paperId, { fieldKey: CHAT_LOG_KEY, text: stage1Json });
@@ -1765,7 +1802,9 @@ export function AssignmentIntake({
       try {
         const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             requirements: confirmed,
             aiPolicyAck: ack || undefined,
@@ -3018,7 +3057,7 @@ export function AssignmentIntake({
                   {error}
                 </p>
               ) : null}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex gap-3 flex-wrap">
                 <DsButton
                   type="button"
                   disabled={confirming || startingStance}
