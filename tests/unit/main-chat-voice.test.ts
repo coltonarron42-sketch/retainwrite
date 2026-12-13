@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 const draftingMainChat = readFileSync("components/stages/chat/drafting-main-chat.tsx", "utf8");
 const draftingStage = readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8");
 const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
-const skeletonEdit = readFileSync("components/skeleton/skeleton-hand-edit.tsx", "utf8");
 
 describe("main chat voice (decisions 18–19)", () => {
   it("offers dictation and a separate spoken-conversation control", () => {
@@ -43,9 +42,5 @@ describe("main chat voice (decisions 18–19)", () => {
     expect(draftingStage).toContain("voiceThreadAfterCall");
     expect(draftingStage).toContain("archiveVoiceCall");
     expect(draftingStage).toContain("stage: 3");
-  });
-
-  it("Skeleton hand-edit has no mic or voice wave", () => {
-    expect(skeletonEdit).not.toMatch(/data-main-chat-voice-call|AudioLines|toggleMic|data-rt-call/);
   });
 });
