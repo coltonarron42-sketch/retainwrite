@@ -1,7 +1,8 @@
 // SOP: coaching only, never generate submission text.
 
 import { wordCount } from "@/lib/utils";
-import { OUTSIDE_THE_BOX } from "@/lib/coaching/researchCopy";
+
+const OUTSIDE_THE_BOX = "Outside the box";
 
 /** Code-built skeleton titles and ≤12-word decision summaries (spec §9). */
 

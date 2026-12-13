@@ -4,7 +4,9 @@
 // straight to "search" for body sections, so a logic warning that only ran on
 // Yes, lock it in never appeared. These helpers are what that handler calls.
 
-import { afterProbe } from "@/lib/stages/stance-turn";
+import { keptIdeas, probeForThinNote } from "@/lib/coaching/thin";
+import { unsureReply } from "@/lib/stages/stance-intent";
+import { replaceClaim } from "@/lib/coaching/logicRevision";
 
 export type ProbeLogicResult = { result: { tier: "pass" | "moderate" | "strong" } };
 
@@ -42,7 +44,14 @@ export function probeSubmitTransition(
   replacing: boolean,
   logic: ProbeLogicResult | null,
 ): ProbeSubmitStep {
-  return applyProbeLogic(afterProbe(section, idea, replacing), logic);
+  if (probeForThinNote(idea) || unsureReply(idea)) {
+    return applyProbeLogic({ ideas: keptIdeas(section.ideas), loopStep: "probe" }, logic);
+  }
+  const ideas = replacing ? replaceClaim(section.ideas, idea) : [...keptIdeas(section.ideas), idea];
+  if (!keptIdeas(ideas).length) {
+    return applyProbeLogic({ ideas: keptIdeas(section.ideas), loopStep: "probe" }, logic);
+  }
+  return applyProbeLogic({ ideas, loopStep: "confirm" }, logic);
 }
 
 /**

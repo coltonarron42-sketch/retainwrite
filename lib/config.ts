@@ -1,4 +1,5 @@
 export const SITE_URL = "https://www.retainwrite.com";
+export const COACH_NAME = "Pau";
 /** Stage specs override the build prompt hello@ address. */
 export const EMAIL_FROM = "RetainWrite Coach <coach@send.retainwrite.com>";
 export const PRICES = { single: 900, pack3: 1500, audio: 199 } as const; // cents, USD

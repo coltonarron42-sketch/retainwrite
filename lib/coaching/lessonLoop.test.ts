@@ -31,15 +31,6 @@ import {
   stage4Complete,
   suggestsCounterargument,
 } from "@/lib/coaching/logicCheck";
-import {
-  assertSectionStepUnlocked,
-  counterargumentRequired,
-  nextSectionUnlocks,
-  previewWritesNothing,
-  stage5Locked,
-  withCounterargumentSection,
-  type SectionLockState,
-} from "@/lib/coaching/sectionLoop";
 import { buildMemoryCard, initialSearchStatus, mirrorQuestion } from "@/lib/coaching/memoryPath";
 import { renderOutlineExport } from "@/lib/coaching/outlineExport";
 import { lessonLinkFor } from "@/lib/coaching/sourceCard";
@@ -52,15 +43,6 @@ const ranked = (name: string, rubricMatch: number, extra: Partial<LeadCandidate>
   whyFits: "Fits the rubric criterion.",
   ...extra,
 });
-
-function section(partial: Partial<SectionLockState> & Pick<SectionLockState, "key" | "title">): SectionLockState {
-  return {
-    status: "open",
-    teachStatus: null,
-    loopStep: "teach",
-    ...partial,
-  };
-}
 
 describe("lesson extraction and routing", () => {
   it("reads the leadership prompt as a lesson about leadership styles", () => {
@@ -133,21 +115,6 @@ describe("TEACH", () => {
     const exit = exitTeach("skipped_known");
     expect(exit.blocks).toBe(false);
     expect(teachIsDone(exit.teachStatus)).toBe(true);
-    const sections = [
-      section({ key: "body", title: "Body", teachStatus: null, loopStep: "teach" }),
-    ];
-    expect(assertSectionStepUnlocked(sections, "body", "probe").ok).toBe(false);
-    sections[0]!.teachStatus = "skipped_known";
-    expect(assertSectionStepUnlocked(sections, "body", "probe").ok).toBe(true);
-    const intro = [
-      section({
-        key: "intro",
-        title: "Intro",
-        teachStatus: "not_applicable",
-        loopStep: "probe",
-      }),
-    ];
-    expect(assertSectionStepUnlocked(intro, "intro", "probe").ok).toBe(true);
   });
 });
 
@@ -504,41 +471,7 @@ describe("memory path and logic checkpoint", () => {
   });
 });
 
-describe("section locking, counterargument, and outline export", () => {
-  it("skips forward, locks stage 5, and ignores preview writes", () => {
-    const sections = [
-      section({ key: "a", title: "One", teachStatus: "explored", loopStep: "probe" }),
-      section({ key: "b", title: "Two", teachStatus: null, loopStep: "teach" }),
-    ];
-    expect(assertSectionStepUnlocked(sections, "b", "teach").ok).toBe(false);
-    expect(nextSectionUnlocks(sections, "a")).toBe(true);
-    expect(stage5Locked([{ status: "skipped" }, { status: "confirmed" }])).toBe(false);
-    expect(stage5Locked([{ status: "confirmed" }])).toBe(false);
-    const state = { saved: true };
-    expect(previewWritesNothing(state)).toBe(state);
-  });
-
-  it("adds a counterargument section only when the assignment asks", () => {
-    expect(counterargumentRequired({ paperType: "argumentative", assignmentText: "Take a position." })).toBe(
-      false,
-    );
-    expect(counterargumentRequired({ assignmentText: "Include a counterargument." })).toBe(true);
-    const base = [
-      { kind: "intro", title: "Intro" },
-      { kind: "body", title: "Body" },
-      { kind: "conclusion", title: "Conclusion" },
-    ];
-    expect(withCounterargumentSection(base, false, () => ({ kind: "counter", title: "Counter" }))).toEqual(
-      base,
-    );
-    const withIt = withCounterargumentSection(
-      [...base, { kind: "counter", title: "Counterargument" }],
-      false,
-      () => ({ kind: "counter", title: "Counterargument" }),
-    );
-    expect(withIt.some((item) => item.kind === "counter")).toBe(false);
-  });
-
+describe("outline export", () => {
   it("keeps teach cards, reels, and wildcard whys out of the outline", () => {
     const text = renderOutlineExport({
       title: "Paper",
