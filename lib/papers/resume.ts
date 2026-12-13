@@ -25,7 +25,7 @@ export function continueHref(paper: {
     if (paper.resume?.screen) params.set("screen", paper.resume.screen);
   }
   const query = params.toString();
-  return `/app/papers/${paper.id}/stage/${safeStage}${query ? `?${query}` : ""}`;
+  return `/app/papers/${paper.id}/chat${query ? `?${query}` : ""}`;
 }
 
 export const DRAFT_SAVE_DELAY_MS = 2000;
