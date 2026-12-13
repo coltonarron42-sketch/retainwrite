@@ -1,4 +1,4 @@
-import { studentDraftText } from "@/lib/papers/student-paper";
+import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
 
 export function openSectionTitles(
   sections: { key: string; title: string; status?: string | null }[],
