@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized flag labels, pair-varied bridge coaching, explain-first flag ordering, clientPrev timing logs, and Server-Timing header. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized flag labels, pair-varied bridge coaching, explain-first flag ordering, clipped same_flag_last_student_turn on follow-ups, clientPrev timing logs, and Server-Timing header. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -29,7 +29,7 @@ Rules:
 | `app/api/papers/[paperId]/flow-checks/advance/route.ts` | C | REWRITTEN | Flow Check advance route applying fixes via authoritative slot replacement, mirroring exact sentences to the shared document, and re-attaching citation coaching so cleared citation flags drop. |
 | `app/api/papers/[paperId]/flow-checks/citation-articles/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/flow-checks/formatting/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | REWRITTEN | Flow Check open route reusing persisted flags cleanly and re-attaching citation coaching before incremental progress reconciliation. |
+| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | REWRITTEN | Flow Check open route computing per-sentence hashes, reusing persisted flags cleanly, scoping incremental rechecks to changed sentences, and re-attaching citation coaching before progress reconciliation. |
 | `app/api/papers/[paperId]/hidden-draft/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/answers/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/brief/route.ts` | C | PENDING |  |
@@ -51,15 +51,15 @@ Rules:
 | `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route eliminating duplicate DB loads, using resolveDraftFocusSection, and passing SSR memoryRecap and initialFlagTurns. |
 | `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus. |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
-| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels and action copy via paperLaterStep and paperListLaterStatus. |
+| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels, action copy via paperLaterStep/paperListLaterStatus, and neutral empty-state copy without stage labels. |
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
 | `components/billing/checkout-options.tsx` | A | KEPT | Checkout return link updated to /app/papers/[paperId]/chat. |
-| `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer and section-tools bar kept for chat bridge. |
+| `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer with Earlier heading and null-rendering ChatToolsBar export preserved for chat bridge. |
 | `components/checker/checker-tool.tsx` | C | PENDING |  |
 | `components/coaching/lead-batch.tsx` | C | KEPT | Research lead batch UI with updated neutral copy imports. |
-| `components/coaching/memory-triggers.tsx` | C | PENDING |  |
+| `components/coaching/memory-triggers.tsx` | C | DELETED | Dead legacy memory-triggers UI deleted (zero live callers, zero tests). |
 | `components/coaching/source-summary-card.tsx` | C | KEPT | Source summary card with updated neutral copy imports. |
-| `components/coaching/teach-card.tsx` | C | PENDING |  |
+| `components/coaching/teach-card.tsx` | C | DELETED | Dead legacy teach-card UI deleted (zero live callers, zero tests). |
 | `components/coaching/voice-note.tsx` | C | PENDING |  |
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, setting --rw-dock-h to 0px while mounted, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
@@ -191,7 +191,7 @@ Rules:
 | `lib/flow-checks/flow-formatting-context.ts` | A | KEPT-BRIDGE | Formatting context plus neutral export-option view helpers. |
 | `lib/flow-checks/formatting-stage.ts` | A | PENDING |  |
 | `lib/flow-checks/formatting.ts` | A | PENDING |  |
-| `lib/flow-checks/incremental-analysis.ts` | A | PENDING |  |
+| `lib/flow-checks/incremental-analysis.ts` | A | REWRITTEN | Incremental Flow Checks merge/reconcile preserving flags and resolutions on untouched sentence slots inside changed sections. |
 | `lib/flow-checks/open-plan.ts` | C | PENDING |  |
 | `lib/flow-checks/paper-sentences.ts` | A | KEPT | Paper sentence flattener with updated neutral draft imports. |
 | `lib/flow-checks/paraphrase-overlap.ts` | C | PENDING |  |
@@ -201,7 +201,7 @@ Rules:
 | `lib/flow-checks/reasons.ts` | A | REWRITTEN | Flow Check flag reason, coaching view, and human-readable flag label helpers normalizing space, hyphen, and underscore raw flag types. |
 | `lib/flow-checks/session-view.ts` | C | KEPT | Formatting session view helper with updated neutral export imports. |
 | `lib/flow-checks/source-text.ts` | A | PENDING |  |
-| `lib/flow-checks/types.ts` | A | REWRITTEN | Flow Check analysis types recording citationCoachingAttached for idempotent cache reuse. |
+| `lib/flow-checks/types.ts` | A | REWRITTEN | Flow Check analysis types recording optional sentenceHashes, flowSentenceSlotKey, and citationCoachingAttached for stable incremental rechecks and cache reuse. |
 | `lib/intake/reading-source-check-sync.ts` | A | PENDING |  |
 | `lib/intake/source-text-storage.ts` | A | PENDING |  |
 | `lib/papers/account.ts` | A | PENDING |  |
