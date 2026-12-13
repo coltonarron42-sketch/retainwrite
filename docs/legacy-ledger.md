@@ -19,17 +19,17 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using Phase 2 relevance-retrieved memory, flagContext with human flag labels, and shared typed turn persistence. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route routing flag word/starter asks to the flag coach, loading flag-prioritized Recent conversation memory, and coaching recall/reflection/starter turns without ghostwriting. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
 | `app/api/papers/[paperId]/draft/citation-coach/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/draft/readback/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/export/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/flow-checks/advance/route.ts` | C | REWRITTEN | Flow Check advance route applying fixes via authoritative slot replacement and mirroring exact sentences to the shared document. |
+| `app/api/papers/[paperId]/flow-checks/advance/route.ts` | C | REWRITTEN | Flow Check advance route applying fixes via authoritative slot replacement, mirroring exact sentences to the shared document, and re-attaching citation coaching so cleared citation flags drop. |
 | `app/api/papers/[paperId]/flow-checks/citation-articles/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/flow-checks/formatting/route.ts` | A | PENDING |  |
-| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | REWRITTEN | Flow Check open route reusing persisted flags and citation coaching cleanly when section text is unchanged. |
+| `app/api/papers/[paperId]/flow-checks/open/route.ts` | C | REWRITTEN | Flow Check open route reusing persisted flags cleanly and re-attaching citation coaching before incremental progress reconciliation. |
 | `app/api/papers/[paperId]/hidden-draft/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/answers/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/brief/route.ts` | C | PENDING |  |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel answering flag Ask questions from THAT flag via /coach/answer with appended persisted replies, human flag labels, and zero Formatting bleed. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel sending every non-grade, non-short-ack flag Ask turn to /coach/answer with flagContext, appended persisted replies, human flag labels, and zero saves. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
@@ -108,7 +108,7 @@ Rules:
 | `lib/coach/pau-prompt.ts` | A | PENDING |  |
 | `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back resolver supporting memory-grounded days-away recaps alongside post-lock step resolution. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
-| `lib/coaching/citation-coaching.ts` | A | PENDING |  |
+| `lib/coaching/citation-coaching.ts` | A | REWRITTEN | Citation coaching counters and sentence checks counting distinct in-text citations alongside listed required readings. |
 | `lib/coaching/connectors.ts` | C | PENDING |  |
 | `lib/coaching/exampleLeads.test.ts` | C test | PENDING |  |
 | `lib/coaching/exampleLeads.ts` | C | PENDING |  |
@@ -247,7 +247,7 @@ Rules:
 | `lib/server/ai-checker/bootstrap-claim.ts` | A | KEPT | AI-checker claim bootstrap with updated neutral stage-row import. |
 | `lib/server/flow-checks/attach-citation-coaching.ts` | A | PENDING |  |
 | `lib/server/flow-checks/build-session-view.ts` | C | PENDING |  |
-| `lib/server/flow-checks/paper-context.ts` | A | PENDING |  |
+| `lib/server/flow-checks/paper-context.ts` | A | REWRITTEN | Flow Check paper context loader reading shared_document prose with fresher legacy draft overlay. |
 | `lib/server/flow-checks/persist-source-text-cache.ts` | A | PENDING |  |
 | `lib/server/flow-checks/resolve-source-texts.ts` | A | PENDING |  |
 | `lib/server/flow-checks/run-analysis.ts` | A | PENDING |  |
