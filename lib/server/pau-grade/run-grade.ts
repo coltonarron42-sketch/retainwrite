@@ -18,7 +18,7 @@ import { lookupModeledSectionRow, type ModeledSectionRow } from "@/lib/pau-grade
 import { enrichPauGradeSnapshot } from "@/lib/pau-grade/enrich-snapshot";
 import { rollupSectionScores } from "@/lib/pau-grade/rollup";
 import type { PauGradeSnapshot, PauGradeSectionResult } from "@/lib/pau-grade/types";
-import { studentDraftText } from "@/lib/drafting/write-order";
+import { studentDraftText } from "@/lib/papers/student-paper";
 
 const MEETS_BAR = 85;
 
@@ -184,6 +184,7 @@ async function gradeWithModel(input: GradeModelInput): Promise<PauGradeSnapshot 
   }
 
   try {
+    // eslint-disable-next-line prefer-const
     let { sectionResults, indexFallbacks, missingRows } = sectionResultsFromModeledRows(input, first.sections);
     let modelReasoning = first.reasoning;
 
