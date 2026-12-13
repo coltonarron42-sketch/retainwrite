@@ -5,7 +5,7 @@ import { normalizeReadingTitleKey, normalizeSavedReading } from "@/lib/flow-chec
 import { readingsFromSourcesMessage } from "@/lib/stage1/source-capture";
 import { isAuthorOnlyCaptureTitle, mergeProvidedReadings } from "@/lib/stage1/reading-merge";
 import type { ProvidedReading } from "@/lib/assignment/schema";
-import type { ConfirmTurn } from "@/lib/stage1/confirm-reply";
+import type { ConfirmTurn } from "@/lib/stage1/source-capture";
 
 function isUrlTitle(title: string): boolean {
   return /^https?:\/\//i.test(title.trim());

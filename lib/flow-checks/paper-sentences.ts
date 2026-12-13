@@ -1,8 +1,26 @@
 // SOP: coaching only, never generate submission text
 
-import { draftingSectionOrder, studentDraftText, type DraftSectionRow } from "@/lib/drafting/write-order";
+import {
+  studentDraftText,
+  type DraftSectionRow,
+} from "@/lib/papers/student-paper";
+import { sectionKindOf } from "@/lib/drafting/section-kind";
 import { splitSentences } from "@/lib/text/sentences";
 import type { LocatedSentence } from "@/lib/flow-checks/types";
+
+export function draftingSectionOrder(sections: DraftSectionRow[]): DraftSectionRow[] {
+  const locked = sections.filter((s) => (s.status ?? "confirmed") === "confirmed" && s.key.trim());
+  const bodies: DraftSectionRow[] = [];
+  const intro: DraftSectionRow[] = [];
+  const conclusion: DraftSectionRow[] = [];
+  for (const row of locked) {
+    const role = sectionKindOf(row.kind);
+    if (role === "intro") intro.push(row);
+    else if (role === "conclusion") conclusion.push(row);
+    else bodies.push(row);
+  }
+  return [...bodies, ...intro, ...conclusion];
+}
 
 export function flattenPaperSentences(input: {
   sections: DraftSectionRow[];
