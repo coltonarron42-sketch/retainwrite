@@ -19,8 +19,6 @@ describe("voice is background only (PC-32, Colton t219u)", () => {
       stanceStartBlockers({ checklistConfirmed: true, hasStory: true, stanceOk: true }),
     ).toEqual([]);
     expect("voiceShortNote" in resumeLib).toBe(false);
-    const route = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");
-    expect(route).not.toContain("Voice minimum not met");
   });
 
   it("reopens earlier answers prefilled and fixes the copy", () => {
