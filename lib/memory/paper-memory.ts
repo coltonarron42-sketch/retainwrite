@@ -438,7 +438,8 @@ function selectRecentConversationTurns(
     afterSection > 0
       ? allTurns.filter((t) => pickOtherStudent(t)).slice(-afterSection)
       : [];
-  return [...sameFlag, ...sameSection, ...rest];
+  const selected = new Set([...sameFlag, ...sameSection, ...rest].map((t) => t.id));
+  return allTurns.filter((t) => selected.has(t.id));
 }
 
 function formatRecentTurnLines(turns: readonly ConversationTurn[], firstPerson = false): string[] {

@@ -97,7 +97,7 @@ export function Dashboard({
         <ul className="mt-8 divide-y divide-ds-border rounded-[10px] border border-ds-border bg-ds-surface shadow-ds-card">
           {papers.length === 0 && (
             <li className="p-8 text-[16px] leading-[1.6] text-ds-muted">
-              No papers yet. Start your first free paper to begin Stage 1 intake.
+              No papers yet. Start your first free paper to begin.
             </li>
           )}
           {papers.map((paper) => {

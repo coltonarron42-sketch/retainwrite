@@ -120,7 +120,20 @@ export async function loadPaperMemory(
     skipShape ? Promise.resolve("") : readShapeBlock(paperId),
   ]);
 
-  const rawRows = Array.isArray(savesRes.data) ? (savesRes.data as AutosaveRow[]) : [];
+  let finalSavesRes = savesRes;
+  if (useNarrowFlag && savesRes.error) {
+    const errObj = savesRes.error as { code?: string | null; message?: string | null };
+    console.warn("[paper-memory] narrowed autosave query failed; falling back to unfiltered read", {
+      paperId,
+      code: errObj.code ?? null,
+      message: errObj.message ?? String(savesRes.error),
+    });
+    finalSavesRes = await supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text, updated_at")
+      .eq("paper_id", paperId);
+  }
+  const rawRows = Array.isArray(finalSavesRes.data) ? (finalSavesRes.data as AutosaveRow[]) : [];
   const autosaveRows = rawRows.filter((row) => row.field_key !== "server:ghost_script");
   const byKey = (key: string) => autosaveRows.filter((r) => r.field_key === key)[0] ?? null;
   const sharedRow = byKey(SHARED_DOCUMENT_FIELD_KEY);

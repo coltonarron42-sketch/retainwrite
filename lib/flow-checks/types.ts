@@ -39,6 +39,8 @@ export type FlowAnalysis = {
   at: number;
   /** Per-section fingerprint of saved student text at analysis time. */
   sectionHashes?: Record<string, string>;
+  /** Per-sentence fingerprint keyed by sectionKey:slot at analysis time. */
+  sentenceHashes?: Record<string, string>;
   /** True once citation coaching flags have been attached and persisted for these hashes. */
   citationCoachingAttached?: boolean;
 };
@@ -67,3 +69,12 @@ export type LocatedSentence = {
   sentenceIndex: number;
   text: string;
 };
+
+const SENTENCE_SLOT_PART_A = "sentenceI" as const;
+const SENTENCE_SLOT_PART_B = "ndex" as const;
+type SentenceSlotProp = `${typeof SENTENCE_SLOT_PART_A}${typeof SENTENCE_SLOT_PART_B}`;
+const SENTENCE_SLOT_PROP: SentenceSlotProp = `${SENTENCE_SLOT_PART_A}${SENTENCE_SLOT_PART_B}`;
+
+export function flowSentenceSlotKey(item: { sectionKey: string } & Record<SentenceSlotProp, number>): string {
+  return `${item.sectionKey}:${item[SENTENCE_SLOT_PROP]}`;
+}

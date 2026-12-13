@@ -425,6 +425,10 @@ export async function POST(request: Request, ctx: Ctx) {
         ...(fc.leadIn != null ? { leadIn: fc.leadIn } : {}),
         ...(fc.exampleSentence != null ? { exampleSentence: fc.exampleSentence } : {}),
       };
+      const clipFlagPriorTurn = (text: string, max = 180): string => {
+        const clean = text.replace(/\s+/g, " ").trim();
+        return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+      };
       const flagUser = JSON.stringify({
         flagged_sentence: fc.current,
         sentence_before: fc.prev ?? null,
@@ -436,6 +440,9 @@ export async function POST(request: Request, ctx: Ctx) {
         ...(turnFocus ? { turn_focus: turnFocus } : {}),
         ...(wordAsk ? { bridge_family_focus: selectBridgeFamilies(fc.prev ?? "", fc.current) } : {}),
         ...(recallType ? { previous_student_turn: recallCtx.previousStudentTurn } : {}),
+        ...(!recallType && recallCtx.sameFlagPreviousStudentTurn
+          ? { same_flag_last_student_turn: clipFlagPriorTurn(recallCtx.sameFlagPreviousStudentTurn, 180) }
+          : {}),
         ...(recallType === "reason_care" && recallCtx.earlierStudentStatements.length
           ? { earlier_student_statements: recallCtx.earlierStudentStatements }
           : {}),

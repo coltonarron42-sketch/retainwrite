@@ -169,7 +169,7 @@ export function classifyFlagRecallAsk(message: string): FlagRecallType | null {
     return "reason_care";
   }
   if (
-    /\b(?:what\s+did\s+i\s+(?:just\s+)?ask|what\s+did\s+i\s+just\s+say|what\s+did\s+i\s+say\s+(?:a\s+minute\s+ago|earlier|before|just\s+now|last)|what\s+was\s+my\s+(?:last|previous|recent)\s+(?:question|message|ask))\b/i.test(clean)
+    /\b(?:what\s+did\s+i\s+(?:just\s+)?(?:ask|tell\s+you)|what\s+did\s+i\s+just\s+say|what\s+did\s+i\s+say\s+(?:a\s+minute\s+ago|earlier|before|just\s+now|last)|what\s+was\s+my\s+(?:last|previous|recent)\s+(?:question|message|ask)|(?:do\s+you\s+)?remember\s+what\s+i\s+(?:just\s+)?(?:said|told(?:\s+you)?|asked(?:\s+you)?|mentioned|shared)|what\s+i\s+just\s+(?:said|told(?:\s+you)?|asked(?:\s+you)?|mentioned|shared)|my\s+(?:last|previous|earlier|recent)\s+(?:point|comment|note|reason|question|message|ask))\b/i.test(clean)
   ) {
     return "previous_turn";
   }
@@ -184,9 +184,10 @@ export function buildFlagRecallContext(
   const currNorm = normCompare(currentMessage);
   const flagKey = activeFlagId?.trim() || null;
   const priorStudent = allTurns.filter((t) => t.who === "student" && t.text.trim().length > 0 && normCompare(t.text) !== currNorm);
-  const previousStudentTurn = priorStudent.length ? priorStudent[priorStudent.length - 1]!.text.trim() : null;
   const sameFlagTurns = flagKey ? priorStudent.filter((t) => t.flagId === flagKey) : [];
   const sameFlagPreviousStudentTurn = sameFlagTurns.length ? sameFlagTurns[sameFlagTurns.length - 1]!.text.trim() : null;
+  const anyPreviousStudentTurn = priorStudent.length ? priorStudent[priorStudent.length - 1]!.text.trim() : null;
+  const previousStudentTurn = sameFlagPreviousStudentTurn ?? anyPreviousStudentTurn;
   const personalStmts: string[] = [];
   const otherStmts: string[] = [];
   const seen = new Set<string>();

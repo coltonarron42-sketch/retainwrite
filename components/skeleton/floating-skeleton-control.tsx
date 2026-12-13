@@ -13,6 +13,66 @@ type Props = {
 
 const KEYBOARD_HIDE_RATIO = 0.6;
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+function isExternalTextEntryTarget(target: EventTarget | null): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  if (target.closest("[data-skeleton-panel]")) return false;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA") return true;
+  if (tag === "INPUT") {
+    const inputType = (target.getAttribute("type") ?? "text").trim().toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  if ((target as HTMLElement).isContentEditable === true) return true;
+  const editableAttr = target.getAttribute("contenteditable");
+  if (editableAttr !== null && editableAttr.toLowerCase() !== "false") return true;
+  return Boolean(
+    target.closest('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'),
+  );
+}
+
+function usePhoneInputFocusHidden(active: boolean): boolean {
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    if (!active || typeof document === "undefined") {
+      setHidden(false);
+      return;
+    }
+    setHidden(isExternalTextEntryTarget(document.activeElement));
+    const handleFocusIn = (ev: FocusEvent) => {
+      setHidden(isExternalTextEntryTarget(ev.target ?? document.activeElement));
+    };
+    const handleFocusOut = (ev: FocusEvent) => {
+      if (ev.relatedTarget !== null) {
+        setHidden(isExternalTextEntryTarget(ev.relatedTarget));
+        return;
+      }
+      setHidden(false);
+    };
+    document.addEventListener("focusin", handleFocusIn);
+    document.addEventListener("focusout", handleFocusOut);
+    return () => {
+      document.removeEventListener("focusin", handleFocusIn);
+      document.removeEventListener("focusout", handleFocusOut);
+    };
+  }, [active]);
+
+  return hidden;
+}
+
 function DocumentIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -82,9 +142,10 @@ export function FloatingSkeletonControl({
   buttonRef,
 }: Props) {
   const phoneKb = usePhoneKeyboardMetrics(!isDesktop && !isOpen);
+  const phoneInputFocused = usePhoneInputFocusHidden(!isDesktop && !isOpen);
 
   if (isOpen) return null;
-  if (!isDesktop && phoneKb.hidden) return null;
+  if (!isDesktop && (phoneKb.hidden || phoneInputFocused)) return null;
 
   const isNeutral = state === "neutral";
   const hasNewDot = state === "new";

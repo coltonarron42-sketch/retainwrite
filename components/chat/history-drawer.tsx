@@ -20,7 +20,7 @@ export type { PastLine };
 function applyStage1Heading(lines: PastLine[]): PastLine[] {
   return lines.map((entry, pos) => ({
     ...entry,
-    heading: pos === 0 ? "Stage 1 · Getting started" : null,
+    heading: pos === 0 ? "Earlier" : null,
   }));
 }
 
@@ -139,47 +139,12 @@ export function ChatHistoryDrawer({
   );
 }
 
-export function ChatToolsBar({
-  onPast,
-  hasPast,
-  menu,
-}: {
+export function ChatToolsBar(props: {
   onSkeleton?: () => void;
   onPast: () => void;
   hasPast: boolean;
   menu?: ReactNode;
 }) {
-  if (!menu && !hasPast) return null;
-  return (
-    <div
-      className="mt-2 flex flex-wrap items-start gap-2"
-      data-focus-bar
-    >
-      {hasPast ? (
-        <button
-          type="button"
-          className="ds-focus rounded-full border border-ds-border px-3 py-1 text-[13px] font-semibold text-ds-ink"
-          data-past-chat-open
-          onClick={onPast}
-        >
-          Past chat
-        </button>
-      ) : null}
-      {menu ? (
-        <details
-          className="w-full sm:w-auto"
-          data-section-tools
-        >
-          <summary
-            className="ds-focus inline-block cursor-pointer rounded-full border border-ds-border px-3 py-1 text-[13px] font-semibold text-ds-ink"
-          >
-            Section tools
-          </summary>
-          <div className="mt-2 rounded-ds border border-ds-border p-3 bg-ds-surface">
-            {menu}
-          </div>
-        </details>
-      ) : null}
-    </div>
-  );
+  void props;
+  return null;
 }

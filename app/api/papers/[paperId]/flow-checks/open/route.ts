@@ -3,14 +3,20 @@ import { z } from "zod";
 import {
   mergeIncrementalFlowAnalysis,
   reconcileFlowProgressForIncrementalRecheck,
+  unchangedSentenceKeysInSections,
 } from "@/lib/flow-checks/incremental-analysis";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
-import { FLOW_CHECKS_PROGRESS_KEY, type FlowFlag } from "@/lib/flow-checks/types";
+import {
+  FLOW_CHECKS_PROGRESS_KEY,
+  flowSentenceSlotKey,
+  type FlowFlag,
+  type LocatedSentence,
+} from "@/lib/flow-checks/types";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
 import { planFlowChecksOpen } from "@/lib/flow-checks/open-plan";
-import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { hashSectionSavedText, sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { readFlowAnalysis, writeFlowAnalysis, writeFlowProgress } from "@/lib/server/flow-checks/store";
 import { flowPaperContextFromSaves } from "@/lib/server/flow-checks/paper-context";
 import { attachCitationCoachingToAnalysis } from "@/lib/server/flow-checks/attach-citation-coaching";
@@ -24,6 +30,14 @@ const bodySchema = z.object({
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
+
+function sentenceTextHashes(sentences: LocatedSentence[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of sentences) {
+    out[flowSentenceSlotKey(row)] = hashSectionSavedText(row.text);
+  }
+  return out;
+}
 
 export async function POST(request: Request, ctx: Ctx) {
   const { paperId } = await ctx.params;
@@ -67,21 +81,31 @@ export async function POST(request: Request, ctx: Ctx) {
   const paperCtx = flowPaperContextFromSaves(session, saveRows);
   const { sentences, thesis, sectionKinds, sections, drafts } = paperCtx;
   const currentHashes = sectionTextHashes(sections, drafts);
+  const currentSentenceHashes = sentenceTextHashes(sentences);
 
   let analysis = await readFlowAnalysis(paperId, user.id);
-  let incrementalRecheck: { priorFlags: FlowFlag[]; changedSectionKeys: string[] } | null = null;
+  let incrementalRecheck: {
+    priorFlags: FlowFlag[];
+    changedSectionKeys: string[];
+    unchangedSentenceKeys: Set<string>;
+  } | null = null;
   const openPlan = planFlowChecksOpen({ analysis, currentHashes });
   let planChanged = false;
 
   if (openPlan.kind === "full_initial") {
     analysis = await runFlowAnalysis({ sentences, thesis, sectionKinds }, { modelTimeoutMs: 8_000 });
-    analysis = { ...analysis, sectionHashes: currentHashes };
+    analysis = { ...analysis, sectionHashes: currentHashes, sentenceHashes: currentSentenceHashes };
     planChanged = true;
   } else if (openPlan.kind === "backfill_hashes") {
-    analysis = { ...analysis!, sectionHashes: currentHashes };
+    analysis = { ...analysis!, sectionHashes: currentHashes, sentenceHashes: currentSentenceHashes };
     planChanged = true;
   } else if (openPlan.kind === "incremental") {
     const priorFlags = analysis!.flags;
+    const unchangedSentenceKeys = unchangedSentenceKeysInSections(
+      analysis!.sentenceHashes,
+      currentSentenceHashes,
+      openPlan.changedSectionKeys,
+    );
     const newFlags = await runFlowAnalysisForSections(
       { sentences, thesis, sectionKinds },
       openPlan.changedSectionKeys,
@@ -92,9 +116,15 @@ export async function POST(request: Request, ctx: Ctx) {
       newFlags,
       changedSectionKeys: openPlan.changedSectionKeys,
       currentHashes,
+      currentSentenceHashes,
+      unchangedSentenceKeys,
       sentences,
     });
-    incrementalRecheck = { priorFlags, changedSectionKeys: openPlan.changedSectionKeys };
+    incrementalRecheck = {
+      priorFlags,
+      changedSectionKeys: openPlan.changedSectionKeys,
+      unchangedSentenceKeys,
+    };
     planChanged = true;
   }
 
@@ -125,6 +155,7 @@ export async function POST(request: Request, ctx: Ctx) {
       priorFlags: incrementalRecheck.priorFlags,
       mergedFlags: analysis.flags,
       changedSectionKeys: incrementalRecheck.changedSectionKeys,
+      unchangedSentenceKeys: incrementalRecheck.unchangedSentenceKeys,
     });
     await writeFlowProgress(paperId, user.id, progress);
   }
