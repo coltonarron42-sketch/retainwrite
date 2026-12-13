@@ -20,6 +20,7 @@ export type SkeletonUndoSnapshot = {
   sectionKey: string;
   sectionTitle: string;
   priorProse: string;
+  priorSentences?: string[];
 };
 
 export function SkeletonSectionRead({
@@ -196,7 +197,7 @@ export function SkeletonHandEditPane({
         { immediate },
       );
     }
-    onSaved({ sectionKey, sectionTitle, priorProse: prior }, next);
+    onSaved({ sectionKey, sectionTitle, priorProse: prior, priorSentences: [...baseSentences] }, next);
   }
 
   function handleChange(nextValue: string) {
@@ -215,7 +216,7 @@ export function SkeletonHandEditPane({
     onBack();
   }
 
-  const syncNote = shared.saving ? "Saving…" : "Saved automatically";
+  const syncNote = shared.saving ? "Saving…" : shared.saveError ? "Not saved" : "Saved automatically";
 
   if (variant === "living") {
     const isEditMode = mode.kind === "edit";
@@ -413,24 +414,32 @@ export function SkeletonUndoToast({
   onUndo,
   onDismiss,
   tone = "default",
+  saveError = null,
 }: {
   snapshot: SkeletonUndoSnapshot;
   onUndo: () => void;
   onDismiss: () => void;
   tone?: "default" | "dark";
+  saveError?: string | null;
 }) {
   const dark = tone === "dark";
+  const hasError = Boolean(saveError);
   return (
     <div
-      role="status"
+      role={hasError ? "alert" : "status"}
       className={
         dark
           ? "mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#2A4430] bg-[#162B1A] px-4 py-3 text-[14px] text-[#F1F5F1]"
           : "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ds-border bg-white px-4 py-3 text-sm text-ds-ink shadow-ds-card"
       }
       data-skeleton-undo-toast
+      data-skeleton-save-error={hasError ? "true" : undefined}
     >
-      <span>Saved in {snapshot.sectionTitle}.</span>
+      <span className={hasError ? (dark ? "text-[#FEC100]" : "text-red-700") : undefined}>
+        {hasError
+          ? `Not saved in ${snapshot.sectionTitle}. ${saveError}`
+          : `Saved in ${snapshot.sectionTitle}.`}
+      </span>
       <span className="flex gap-4">
         <button
           type="button"

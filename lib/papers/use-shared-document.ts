@@ -15,6 +15,11 @@ import {
 } from "@/lib/papers/shared-document";
 
 const AUTO_SAVE_DEBOUNCE_MS = 600;
+const MAX_OPS_PER_PATCH = 50;
+const RETRY_DELAY_MS = 2000;
+const SAVE_RETRYING_ERROR = "Not saved yet; retrying automatically.";
+const SAVE_REJECTED_ERROR =
+  "That change wasn't saved. Your text is still on screen; edit it again to retry.";
 
 type SharedDocSnapshot = {
   document: SharedPaperDocument;
@@ -293,86 +298,217 @@ export function applySharedDocumentOps(
   return applied.document;
 }
 
-async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
-  const existingTimer = timers.get(paperId);
-  if (existingTimer) {
-    clearTimeout(existingTimer);
-    timers.delete(paperId);
-  }
-  const current = entries.get(paperId);
-  if (!current || current.demoMode || current.pendingOps.length === 0) {
-    return true;
-  }
+function isRetryableStatus(status: number): boolean {
+  return status >= 500 || status === 408 || status === 409 || status === 429;
+}
 
-  const batch = [...current.pendingOps];
-  const baseVersion = Math.max(0, current.document.version - batch.length);
-  const cleared: SharedDocSnapshot = {
-    ...current,
-    pendingOps: [],
-    saving: true,
-    saveError: null,
-  };
-  entries.set(paperId, cleared);
-  writeLocalEnvelope(paperId, cleared);
-  notify();
+function scheduleRetryFlush(paperId: string): void {
+  const priorTimer = timers.get(paperId);
+  if (priorTimer) clearTimeout(priorTimer);
+  timers.set(
+    paperId,
+    setTimeout(() => {
+      timers.delete(paperId);
+      void flushSharedDocument(paperId);
+    }, RETRY_DELAY_MS),
+  );
+}
 
+async function refreshDocumentFromServer(paperId: string): Promise<void> {
   try {
-    const res = await fetch(`/api/papers/${paperId}/document`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        baseVersion,
-        actor: "student",
-        ops: batch,
-      }),
-      keepalive,
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    const res = await fetch(`/api/papers/${paperId}/document`, { cache: "no-store" });
+    if (!res.ok) return;
     const data = (await res.json()) as { ok?: boolean; document?: SharedPaperDocument };
+    if (!data?.document) return;
     const latest = entries.get(paperId);
-    if (!latest) return true;
-    let reconciledDoc = data.document ?? latest.document;
-    // Replay any ops typed while the PATCH was in flight so live typing is never clobbered.
+    if (!latest) return;
+    let nextDoc = data.document;
     if (latest.pendingOps.length > 0) {
       const replayed = applyDocumentPatch({
-        current: reconciledDoc,
+        current: nextDoc,
         revisions: latest.revisions,
-        baseVersion: reconciledDoc.version,
+        baseVersion: nextDoc.version,
         actor: "student",
         ops: latest.pendingOps,
       });
-      if (replayed.ok) reconciledDoc = replayed.document;
+      if (replayed.ok) nextDoc = replayed.document;
     }
-    const done: SharedDocSnapshot = {
+    const synced: SharedDocSnapshot = {
       ...latest,
-      document: reconciledDoc,
-      saving: false,
-      saveError: null,
+      document: nextDoc,
       hydrated: true,
     };
-    entries.set(paperId, done);
-    writeLocalEnvelope(paperId, done);
+    entries.set(paperId, synced);
+    writeLocalEnvelope(paperId, synced);
     notify();
-    if (done.pendingOps.length > 0) {
-      void flushSharedDocument(paperId);
+  } catch {
+    // Keep current error state if offline.
+  }
+}
+
+async function runFlush(paperId: string, keepalive: boolean): Promise<boolean> {
+  const first = entries.get(paperId);
+  if (!first || first.demoMode || first.pendingOps.length === 0) {
+    const existingTimer = timers.get(paperId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      timers.delete(paperId);
     }
     return true;
-  } catch {
-    const latest = entries.get(paperId);
-    if (latest) {
-      const restored: SharedDocSnapshot = {
-        ...latest,
-        pendingOps: [...batch, ...latest.pendingOps],
-        saving: false,
-        saveError: "Saved locally; will sync automatically.",
-      };
-      entries.set(paperId, restored);
-      writeLocalEnvelope(paperId, restored);
-      notify();
+  }
+
+  let serverBaseVersion = Math.max(0, first.document.version - first.pendingOps.length);
+
+  while (true) {
+    const existingTimer = timers.get(paperId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      timers.delete(paperId);
     }
-    return false;
+    const current = entries.get(paperId);
+    if (!current || current.demoMode || current.pendingOps.length === 0) {
+      return true;
+    }
+
+    const batch = current.pendingOps.slice(0, MAX_OPS_PER_PATCH);
+    const remaining = current.pendingOps.slice(MAX_OPS_PER_PATCH);
+    const baseVersion = serverBaseVersion;
+    const inProgress: SharedDocSnapshot = {
+      ...current,
+      pendingOps: remaining,
+      saving: true,
+      saveError: null,
+    };
+    entries.set(paperId, inProgress);
+    writeLocalEnvelope(paperId, inProgress);
+    notify();
+
+    try {
+      const res = await fetch(`/api/papers/${paperId}/document`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          baseVersion,
+          actor: "student",
+          ops: batch,
+        }),
+        keepalive,
+      });
+      if (!res.ok) {
+        const latest = entries.get(paperId);
+        if (isRetryableStatus(res.status)) {
+          if (latest) {
+            const restored: SharedDocSnapshot = {
+              ...latest,
+              pendingOps: [...batch, ...latest.pendingOps],
+              saving: false,
+              saveError: SAVE_RETRYING_ERROR,
+            };
+            entries.set(paperId, restored);
+            writeLocalEnvelope(paperId, restored);
+            notify();
+          }
+          if (!keepalive) scheduleRetryFlush(paperId);
+          return false;
+        }
+        if (latest) {
+          const rejected: SharedDocSnapshot = {
+            ...latest,
+            saving: false,
+            saveError: SAVE_REJECTED_ERROR,
+          };
+          entries.set(paperId, rejected);
+          writeLocalEnvelope(paperId, rejected);
+          notify();
+        }
+        await refreshDocumentFromServer(paperId);
+        return false;
+      }
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        document?: SharedPaperDocument;
+        version?: number;
+      };
+      const latest = entries.get(paperId);
+      if (!latest) return true;
+
+      if (data.ok === false) {
+        let reconciledDoc = data.document ?? latest.document;
+        if (latest.pendingOps.length > 0) {
+          const replayed = applyDocumentPatch({
+            current: reconciledDoc,
+            revisions: latest.revisions,
+            baseVersion: reconciledDoc.version,
+            actor: "student",
+            ops: latest.pendingOps,
+          });
+          if (replayed.ok) reconciledDoc = replayed.document;
+        }
+        const rejected: SharedDocSnapshot = {
+          ...latest,
+          document: reconciledDoc,
+          saving: false,
+          saveError: SAVE_REJECTED_ERROR,
+          hydrated: true,
+        };
+        entries.set(paperId, rejected);
+        writeLocalEnvelope(paperId, rejected);
+        notify();
+        if (!data.document) {
+          await refreshDocumentFromServer(paperId);
+        }
+        return false;
+      }
+
+      const confirmedVersion =
+        typeof data.document?.version === "number"
+          ? data.document.version
+          : typeof data.version === "number"
+            ? data.version
+            : baseVersion + 1;
+      serverBaseVersion = confirmedVersion;
+
+      let reconciledDoc = data.document ?? latest.document;
+      // Replay any ops typed while the PATCH was in flight so live typing is never clobbered.
+      if (latest.pendingOps.length > 0) {
+        const replayed = applyDocumentPatch({
+          current: reconciledDoc,
+          revisions: latest.revisions,
+          baseVersion: reconciledDoc.version,
+          actor: "student",
+          ops: latest.pendingOps,
+        });
+        if (replayed.ok) reconciledDoc = replayed.document;
+      }
+      const hasMore = latest.pendingOps.length > 0;
+      const done: SharedDocSnapshot = {
+        ...latest,
+        document: reconciledDoc,
+        saving: hasMore,
+        saveError: null,
+        hydrated: true,
+      };
+      entries.set(paperId, done);
+      writeLocalEnvelope(paperId, done);
+      notify();
+      if (!hasMore) return true;
+    } catch {
+      const latest = entries.get(paperId);
+      if (latest) {
+        const restored: SharedDocSnapshot = {
+          ...latest,
+          pendingOps: [...batch, ...latest.pendingOps],
+          saving: false,
+          saveError: SAVE_RETRYING_ERROR,
+        };
+        entries.set(paperId, restored);
+        writeLocalEnvelope(paperId, restored);
+        notify();
+      }
+      if (!keepalive) scheduleRetryFlush(paperId);
+      return false;
+    }
   }
 }
 

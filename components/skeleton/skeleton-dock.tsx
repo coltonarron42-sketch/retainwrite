@@ -61,6 +61,7 @@ import {
 } from "@/lib/skeleton/living-nav";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import {
+  buildSentenceUndoOps,
   draftsRecordFromSharedDocument,
   sentenceRecordsFromSharedDocument,
 } from "@/lib/papers/shared-document";
@@ -89,7 +90,6 @@ type Fetched = { view: SkeletonView | null; building: boolean; words: SkeletonWo
 
 type UndoState = SkeletonUndoSnapshot & {
   priorRecords?: DraftSentenceRecord[];
-  priorVersion?: number;
 };
 
 const BUILDING = "Building your skeleton…";
@@ -285,16 +285,22 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
 
   async function undoLastHandSave() {
     if (!undo) return;
-    const canRestoreRev =
-      undo.priorVersion !== undefined &&
-      shared.revisions.some((rev) => rev.version === undo.priorVersion);
-    applySharedDocumentOps(
-      paperId,
-      canRestoreRev
-        ? [{ type: "restore_revision", targetVersion: undo.priorVersion! }]
-        : [{ type: "set_section_prose", sectionId: undo.sectionKey, prose: undo.priorProse }],
-      { immediate: true, demoMode },
-    );
+    const sharedSec = shared.document.sections.filter((s) => s.id === undo.sectionKey)[0];
+    const currentSentences = sharedSec?.sentences.length
+      ? sharedSec.sentences
+          .slice()
+          .sort((a, b) => a.order - b.order)
+          .map((s) => s.text)
+      : (sentenceRecords[undo.sectionKey]?.map((r) => r.text) ?? []);
+    const priorSentences = undo.priorSentences ?? undo.priorRecords?.map((r) => r.text) ?? [];
+    const ops = buildSentenceUndoOps({
+      sectionId: undo.sectionKey,
+      priorSentences,
+      currentSentences,
+    });
+    if (ops.length > 0) {
+      applySharedDocumentOps(paperId, ops, { immediate: true, demoMode });
+    }
     setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [undo.sectionKey]: undo.priorProse }));
     setFetchedRecords((prev) => {
       const base = prev ?? sentenceRecords;
@@ -340,6 +346,7 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
               <SkeletonUndoToast
                 snapshot={undo}
                 tone="dark"
+                saveError={shared.saveError}
                 onUndo={() => void undoLastHandSave()}
                 onDismiss={() => setUndo(null)}
               />
@@ -347,12 +354,11 @@ export function SkeletonDock({ paperId, paperStage, demoMode = false, titlePage 
           }
           onSaved={(snapshot, nextProse) => {
             const priorRecords = sentenceRecords[snapshot.sectionKey];
-            const priorVersion = Math.max(0, shared.document.version - 1);
             setFetchedDrafts((prev) => ({ ...(prev ?? drafts), [snapshot.sectionKey]: nextProse }));
             setUndo((prev) =>
               prev && prev.sectionKey === snapshot.sectionKey
                 ? prev
-                : { ...snapshot, priorRecords, priorVersion },
+                : { ...snapshot, priorRecords },
             );
           }}
           onEditWithPau={({ sectionKey, sectionTitle, sectionProse, sentencePos, sentenceText, composerSeed }) => {
