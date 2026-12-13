@@ -2,12 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
 import {
-  SkeletonHandEditPane,
-  SkeletonUndoToast,
-  type SkeletonHandMode,
-  type SkeletonUndoSnapshot,
-} from "@/components/skeleton/skeleton-hand-edit";
+  buildWorkspaceSections,
+  resolveSkeletonSyncStatus,
+} from "@/lib/skeleton/floating-state";
 import {
   applyDocumentPatch,
   createEmptySharedDocument,
@@ -390,7 +389,7 @@ describe("hotfix #401 bug 2: chunked PATCH, failure classification, server re-re
     expect(snap.document.sections[0]?.sentences[0]?.text).toBe("Server kept sentence.");
   });
 
-  it("SkeletonHandEditPane and SkeletonUndoToast never claim Saved while saveError is active", async () => {
+  it("SkeletonWorkspacePanel never claims All changes saved while saveError is active", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -407,29 +406,35 @@ describe("hotfix #401 bug 2: chunked PATCH, failure classification, server re-re
       sections: [{ id: "body", title: "Body", role: "body", status: "confirmed", prose: "Original sentence." }],
     });
 
-    const editMode = { ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 0 } as SkeletonHandMode;
+    function PanelHarness({ saveErrorOverride }: { saveErrorOverride?: string | null }) {
+      const shared = useSharedDocument(PAPER_ID, { skipFetch: true });
+      const sections = buildWorkspaceSections({ sharedDoc: shared.document });
+      const syncStatus = resolveSkeletonSyncStatus({
+        saving: shared.saving,
+        saveError: saveErrorOverride !== undefined ? saveErrorOverride : shared.saveError,
+        pendingCount: shared.pendingOps.length,
+      });
+      return createElement(SkeletonWorkspacePanel, {
+        mode: "desktop",
+        paperId: PAPER_ID,
+        sharedDoc: shared.document,
+        sections,
+        syncStatus,
+        onClose: vi.fn(),
+      });
+    }
+
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: "Original sentence.",
-          mode: editMode,
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(PanelHarness));
     });
 
-    // Healthy default state keeps exact "Saved automatically"
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe(
-      "Saved automatically",
+    // Healthy default state shows "All changes saved"
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe(
+      "All changes saved",
     );
 
     // Trigger failed flush -> saveError set
@@ -442,44 +447,20 @@ describe("hotfix #401 bug 2: chunked PATCH, failure classification, server re-re
       await flushSharedDocument(PAPER_ID);
     });
 
-    const statusText = host.querySelector("[data-skeleton-autosave-status]")?.textContent ?? "";
+    const statusText = host.querySelector("[data-skeleton-sync-status]")?.textContent ?? "";
     expect(statusText).toMatch(/not saved/i);
-    expect(statusText).not.toMatch(/saved automatically/i);
+    expect(statusText).not.toMatch(/all changes saved/i);
 
-    // SkeletonUndoToast with and without saveError
-    const snapshot: SkeletonUndoSnapshot = {
-      sectionKey: "body",
-      sectionTitle: "Body",
-      priorProse: "Original sentence.",
-      priorSentences: ["Original sentence."],
-    };
-
+    // Explicit retrying error also keeps sync status honest
     await act(async () => {
       root!.render(
-        createElement(SkeletonUndoToast, {
-          snapshot,
-          onUndo: vi.fn(),
-          onDismiss: vi.fn(),
-          tone: "dark",
+        createElement(PanelHarness, {
+          saveErrorOverride: "Not saved yet; retrying automatically.",
         }),
       );
     });
-    expect(host.querySelector("[data-skeleton-undo-toast]")?.textContent).toContain("Saved in Body.");
-
-    await act(async () => {
-      root!.render(
-        createElement(SkeletonUndoToast, {
-          snapshot,
-          onUndo: vi.fn(),
-          onDismiss: vi.fn(),
-          tone: "dark",
-          saveError: "Not saved yet; retrying automatically.",
-        }),
-      );
-    });
-    const failedToastText = host.querySelector("[data-skeleton-undo-toast]")?.textContent ?? "";
-    expect(failedToastText).toContain("Not saved in Body.");
-    expect(failedToastText).toContain("Not saved yet; retrying automatically.");
-    expect(failedToastText).not.toContain("Saved in Body.");
+    const retryStatus = host.querySelector("[data-skeleton-sync-status]")?.textContent ?? "";
+    expect(retryStatus).toBe("Not saved");
+    expect(retryStatus).not.toMatch(/all changes saved/i);
   });
 });

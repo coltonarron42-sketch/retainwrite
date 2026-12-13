@@ -2,10 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
 import {
-  SkeletonHandEditPane,
-  type SkeletonHandMode,
-} from "@/components/skeleton/skeleton-hand-edit";
+  buildWorkspaceSections,
+  resolveSkeletonSyncStatus,
+} from "@/lib/skeleton/floating-state";
 import {
   applyDocumentPatch,
   createEmptySharedDocument,
@@ -146,10 +147,6 @@ function setTextareaValue(el: HTMLTextAreaElement, value: string) {
   )!.set!;
   setter.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-function makeEditMode(slot: number): SkeletonHandMode {
-  return { ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: slot } as SkeletonHandMode;
 }
 
 type FailAfterCommit = "none" | "status500" | "network";
@@ -718,36 +715,45 @@ describe("PR C (#404): idempotent per-op slot save order", () => {
       sections: [{ id: "body", title: "Body", role: "body", status: "confirmed", prose: "S1. S2." }],
     });
 
+    function PanelHarness() {
+      const shared = useSharedDocument(PAPER_ID, { skipFetch: true });
+      return createElement(SkeletonWorkspacePanel, {
+        mode: "desktop",
+        paperId: PAPER_ID,
+        sharedDoc: shared.document,
+        sections: buildWorkspaceSections({ sharedDoc: shared.document }),
+        syncStatus: resolveSkeletonSyncStatus({
+          saving: shared.saving,
+          saveError: shared.saveError,
+          pendingCount: shared.pendingOps.length,
+        }),
+        onClose: vi.fn(),
+      });
+    }
+
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: "S1. S2.",
-          mode: makeEditMode(1),
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(PanelHarness));
     });
 
-    const input = host.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+    });
+
+    const input = host.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       input.focus();
       setTextareaValue(input, "S2 clean edit.");
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Not saved");
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("Saving…");
 
     act(() => {
       input.blur();
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saving…");
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("Saving…");
 
     expect(sentBodies).toHaveLength(1);
     expect(Array.isArray(sentBodies[0]?.opIds)).toBe(true);
@@ -762,23 +768,27 @@ describe("PR C (#404): idempotent per-op slot save order", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
 
-    // A 2xx ok:true response with duplicate:true also acknowledges and shows Saved
+    // A 2xx ok:true response with duplicate:true also acknowledges and shows All changes saved
     await act(async () => {
-      input.focus();
-      setTextareaValue(input, "S2 duplicate ack.");
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Not saved");
+    const input2 = host.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
+    await act(async () => {
+      input2.focus();
+      setTextareaValue(input2, "S2 duplicate ack.");
+    });
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("Saving…");
     act(() => {
-      input.blur();
+      input2.blur();
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saving…");
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("Saving…");
     await act(async () => {
       resolvePatch(new Response(JSON.stringify({ ok: true, duplicate: true, version: 2 }), { status: 200 }));
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(host.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+    expect(host.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
   });
 });

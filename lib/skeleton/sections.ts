@@ -4,6 +4,14 @@
 // and the student's saved section notes); nothing here stores or invents content.
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
 import { decisionLineFromNotes } from "@/lib/coaching/skeletonRow";
+import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
+import {
+  isSentenceStorageFieldKey,
+  parseSectionSentenceStore,
+  stripSentenceIdeaLinks,
+  type DraftSentenceRecord,
+} from "@/lib/papers/sentence-records";
+import { savedSectionText } from "@/lib/papers/student-paper";
 import type { SkeletonView } from "@/lib/skeleton/shape";
 
 export type SkeletonGroup = "intro" | "body" | "conclusion";
@@ -345,5 +353,122 @@ export function shortDirection(text: string | null | undefined, max = 240): stri
   }
   const t = out.join(" ");
   return t ? (t.length > max ? `${t.slice(0, max).replace(/\s+\S*$/, "")}…` : t) : null;
+}
+
+function anyDraftTextPresent(
+  drafts: Record<string, string> | null | undefined,
+  sentenceRecords: Record<string, DraftSentenceRecord[]> | null | undefined,
+): boolean {
+  if (drafts) {
+    for (const val of Object.values(drafts)) {
+      if (savedSectionText(val).length > 0) return true;
+    }
+  }
+  if (sentenceRecords) {
+    for (const list of Object.values(sentenceRecords)) {
+      if (Array.isArray(list) && list.some((row) => row.text.trim().length > 0)) return true;
+    }
+  }
+  return false;
+}
+
+const POST_DRAFTING_SCREENS = new Set(["flow_checks", "formatting", "export", "pau_grade"]);
+
+/**
+ * True when the paper has moved past active drafting (Flow checks, formatting,
+ * export, Pau's grade, or a ready paper with saved draft prose).
+ */
+export function isPaperPastDrafting(input: {
+  paperStage?: number | null;
+  resumeScreen?: string | null;
+  flowProgressRaw?: string | null;
+  drafts?: Record<string, string> | null;
+  sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
+}): boolean {
+  const screen = (input.resumeScreen ?? "").trim();
+  if (POST_DRAFTING_SCREENS.has(screen)) return true;
+  if (Boolean(input.flowProgressRaw?.trim())) return true;
+  if (typeof input.paperStage === "number" && input.paperStage >= 6) return true;
+  if (screen === "ready" && anyDraftTextPresent(input.drafts, input.sentenceRecords)) return true;
+  return false;
+}
+
+/** Extract the raw flow_checks progress JSON string from an autosave payload. */
+export function flowProgressRawFromAutosavePayload(payload: {
+  drafts?:
+    | {
+        fieldKey?: string | null;
+        field_key?: string | null;
+        text?: string | null;
+        draft_text?: string | null;
+      }[]
+    | null;
+} | null | undefined): string | null {
+  for (const row of payload?.drafts ?? []) {
+    const fieldKey = String(row.fieldKey ?? row.field_key ?? "");
+    if (fieldKey === FLOW_CHECKS_PROGRESS_KEY) {
+      const raw = String(row.text ?? row.draft_text ?? "").trim();
+      return raw || null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extract sentence-to-idea links from GET /api/papers/[paperId]/autosave payload.
+ * Uses server-loaded sentenceRecords for trusted links; any raw draft:{sectionKey}:sentences
+ * sibling records always have their links stripped to [].
+ */
+export function sentenceRecordsFromAutosavePayload(payload: {
+  sentenceRecords?: Record<string, DraftSentenceRecord[]> | null;
+  drafts?:
+    | {
+        fieldKey?: string | null;
+        field_key?: string | null;
+        text?: string | null;
+        draft_text?: string | null;
+        updatedAt?: string | null;
+        updated_at?: string | null;
+      }[]
+    | null;
+} | null | undefined): Record<string, DraftSentenceRecord[]> {
+  const out: Record<string, DraftSentenceRecord[]> = {};
+  if (payload?.sentenceRecords) {
+    for (const [key, list] of Object.entries(payload.sentenceRecords)) {
+      if (!key || !Array.isArray(list) || !list.length) continue;
+      out[key] = list
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((rec) => ({
+          id: rec.id,
+          text: rec.text,
+          order: rec.order,
+          sourceIdeaIds: [...rec.sourceIdeaIds],
+        }));
+    }
+  }
+  for (const row of payload?.drafts ?? []) {
+    const fieldKey = String(row.fieldKey ?? row.field_key ?? "");
+    if (!isSentenceStorageFieldKey(fieldKey)) continue;
+    const secKey = fieldKey.slice("draft:".length, -":sentences".length);
+    if (!secKey) continue;
+    const parsed = parseSectionSentenceStore(row.text ?? row.draft_text ?? null);
+    if (!parsed?.sentences.length) continue;
+    const stripped = stripSentenceIdeaLinks(parsed.sentences);
+    const trusted = out[secKey];
+    if (!trusted?.length) {
+      out[secKey] = stripped;
+      continue;
+    }
+    const linksById = new Map<string, string[]>();
+    for (const rec of trusted) {
+      linksById.set(rec.id, [...rec.sourceIdeaIds]);
+    }
+    out[secKey] = stripped.map((rec) => ({
+      ...rec,
+      sourceIdeaIds: linksById.get(rec.id) ?? [],
+    }));
+  }
+  return out;
 }
 

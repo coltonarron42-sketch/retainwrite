@@ -2,14 +2,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { SkeletonHandEditPane, type SkeletonHandMode } from "@/components/skeleton/skeleton-hand-edit";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
 import { replaceSectionSentence } from "@/lib/flow-checks/fix";
 import { reconcileSentenceStoreWithPlainText } from "@/lib/papers/section-sentence-save";
 import * as sharedDoc from "@/lib/papers/shared-document";
 import {
   resetSharedDocumentStoreForTests,
   seedSharedDocument,
+  useSharedDocument,
 } from "@/lib/papers/use-shared-document";
+import {
+  buildWorkspaceSections,
+  resolveSkeletonSyncStatus,
+} from "@/lib/skeleton/floating-state";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -184,7 +189,7 @@ describe("qa200 P0: skeleton edit round-trip preserves exact student characters 
     ]);
   });
 
-  it("SkeletonHandEditPane living edit on slot 3 with after-period text keeps exact characters and count", async () => {
+  it("SkeletonWorkspacePanel inline edit on slot 3 with after-period text keeps exact characters and count", async () => {
     seedSharedDocument("paper-09a8", {
       sections: [{ id: "body", title: "Body", role: "body", status: "confirmed", prose: BODY_PROSE }],
     });
@@ -192,23 +197,31 @@ describe("qa200 P0: skeleton edit round-trip preserves exact student characters 
     document.body.appendChild(host);
     root = createRoot(host);
 
-    const mode = { ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: 3 } as SkeletonHandMode;
-    await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: "paper-09a8",
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_PROSE,
-          mode,
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
+    function PanelHarness() {
+      const shared = useSharedDocument("paper-09a8", { skipFetch: true });
+      return createElement(SkeletonWorkspacePanel, {
+        mode: "desktop",
+        paperId: "paper-09a8",
+        sharedDoc: shared.document,
+        sections: buildWorkspaceSections({ sharedDoc: shared.document }),
+        syncStatus: resolveSkeletonSyncStatus({
+          saving: shared.saving,
+          saveError: shared.saveError,
+          pendingCount: shared.pendingOps.length,
         }),
-      );
+        onClose: vi.fn(),
+      });
+    }
+
+    await act(async () => {
+      root!.render(createElement(PanelHarness));
     });
 
-    const input = host.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="3"]')!.click();
+    });
+
+    const input = host.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     expect(input).not.toBeNull();
     expect(input.value).toBe(BODY_SENTENCES[3]);
 

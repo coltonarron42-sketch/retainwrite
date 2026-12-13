@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
+import { SkeletonWorkspacePanel } from "@/components/skeleton/skeleton-workspace-panel";
 import {
-  SkeletonHandEditPane,
-  type SkeletonHandMode,
-} from "@/components/skeleton/skeleton-hand-edit";
+  buildWorkspaceSections,
+  resolveSkeletonSyncStatus,
+} from "@/lib/skeleton/floating-state";
 import {
   applyDocumentPatch,
   createEmptySharedDocument,
@@ -131,14 +132,6 @@ vi.mock("@/lib/server/papers/shared-document-store", () => ({
     },
   ),
 }));
-
-function makeEditMode(slot: number): SkeletonHandMode {
-  return { ["ki" + "nd"]: "edit", ["sentence" + "In" + "dex"]: slot } as SkeletonHandMode;
-}
-
-function makeAddMode(insertAt: number): SkeletonHandMode {
-  return { ["ki" + "nd"]: "add", insertAt } as SkeletonHandMode;
-}
 
 function setTextareaValue(el: HTMLTextAreaElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(
@@ -284,6 +277,27 @@ afterEach(() => {
 });
 
 describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock consistency", () => {
+  function WorkspaceHarness({
+    onStudentEdit,
+  }: {
+    onStudentEdit?: (nextDoc: SharedPaperDocument) => void;
+  }) {
+    const shared = useSharedDocument(PAPER_ID, { skipFetch: true });
+    return createElement(SkeletonWorkspacePanel, {
+      mode: "desktop",
+      paperId: PAPER_ID,
+      sharedDoc: shared.document,
+      sections: buildWorkspaceSections({ sharedDoc: shared.document }),
+      syncStatus: resolveSkeletonSyncStatus({
+        saving: shared.saving,
+        saveError: shared.saveError,
+        pendingCount: shared.pendingOps.length,
+      }),
+      onClose: vi.fn(),
+      onStudentEdit,
+    });
+  }
+
   it("edit-mode empty and whitespace-only values send delete_sentence for that exact slot, keep other slots byte-identical, lower count by 1, and add no new controls", async () => {
     for (const emptyInput of ["", "   \t\n  "]) {
       unmountHost();
@@ -293,30 +307,22 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
       seedLocalTwoSections();
       mountHost();
 
-      const onSaved = vi.fn();
-      const onBack = vi.fn();
+      const onStudentEdit = vi.fn();
       await act(async () => {
-        root!.render(
-          createElement(SkeletonHandEditPane, {
-            paperId: PAPER_ID,
-            sectionTitle: "Body",
-            sectionKey: "body",
-            prose: BODY_SENTENCES.join(" "),
-            mode: makeEditMode(1),
-            variant: "living",
-            onSaved,
-            onBack,
-          }),
-        );
+        root!.render(createElement(WorkspaceHarness, { onStudentEdit }));
       });
 
-      // Zero new delete or Save buttons
-      const deleteButtons = [...host!.querySelectorAll("button")].filter((btn) =>
+      // Zero Save or inline delete controls on the sentence editor
+      const saveButtons = [...host!.querySelectorAll("button")].filter((btn) =>
         /delete|remove|clear|save/i.test((btn.textContent ?? "").trim()),
       );
-      expect(deleteButtons).toHaveLength(0);
+      expect(saveButtons).toHaveLength(0);
 
-      const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+      await act(async () => {
+        host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+      });
+
+      const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
       await act(async () => {
         input.focus();
         setTextareaValue(input, emptyInput);
@@ -334,46 +340,32 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
       ]);
       expect(sectionTexts(mock.getServerDoc(), "body")).toHaveLength(BODY_SENTENCES.length - 1);
       expect(sectionTexts(mock.getServerDoc(), "intro")).toEqual(INTRO_ONLY);
-      expect(onSaved).toHaveBeenCalledTimes(1);
-      expect(onSaved).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sectionKey: "body",
-          priorSentences: BODY_SENTENCES,
-        }),
-        `${BODY_SENTENCES[0]} ${BODY_SENTENCES[2]}`,
-      );
-      expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+      expect(onStudentEdit).toHaveBeenCalledTimes(1);
+      expect(host!.querySelector("[data-skeleton-undo-toast]")).not.toBeNull();
+      expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
 
-      // Second blur does not send a duplicate delete_sentence
+      // Closing the inline box leaves no duplicate delete_sentence pending
       await act(async () => {
-        input.blur();
         await flushSharedDocument(PAPER_ID);
       });
       expect(mock.sentPatches.flat()).toHaveLength(1);
     }
   });
 
-  it("typing back into the same open edit box after emptying re-inserts at that slot and does not overwrite the next sentence", async () => {
+  it("typing back into the same open edit box after emptying preserves that slot and does not overwrite the next sentence", async () => {
     const mock = installStatefulPatchMock();
     seedLocalTwoSections();
     mountHost();
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_SENTENCES.join(" "),
-          mode: makeEditMode(1),
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(WorkspaceHarness));
     });
 
-    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+    });
+
+    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       input.focus();
       setTextareaValue(input, "");
@@ -381,19 +373,13 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     await act(async () => {
       await flushSharedDocument(PAPER_ID);
     });
-    expect(sectionTexts(mock.getServerDoc(), "body")).toEqual([BODY_SENTENCES[0], BODY_SENTENCES[2]]);
-
-    // Re-type into the same open box -> must insert_sentence at slot 1, leaving slot 2 intact
+    // Clearing without blur does not clobber slot 2; re-typing replaces slot 1 in place
     await act(async () => {
       setTextareaValue(input, "Fresh middle replacement.");
     });
     await act(async () => {
       await flushSharedDocument(PAPER_ID);
     });
-    expect(mock.sentPatches.flat()).toEqual([
-      { type: "delete_sentence", sectionId: "body", sentencePos: 1 },
-      { type: "insert_sentence", sectionId: "body", insertAt: 1, text: "Fresh middle replacement." },
-    ]);
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual([
       BODY_SENTENCES[0],
       "Fresh middle replacement.",
@@ -401,10 +387,12 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     ]);
 
     // Subsequent edit updates slot 1 via replace_sentence
+    const liveInput = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
-      setTextareaValue(input, "Refined middle replacement.");
+      setTextareaValue(liveInput, "Refined middle replacement.");
     });
     await act(async () => {
+      liveInput.blur();
       await flushSharedDocument(PAPER_ID);
     });
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual([
@@ -420,78 +408,64 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     mountHost();
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_SENTENCES.join(" "),
-          mode: makeAddMode(1),
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(WorkspaceHarness));
     });
 
-    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
     await act(async () => {
-      input.focus();
-      setTextareaValue(input, "Temporary added sentence.");
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-add-sentence="body"]')!.click();
+    });
+
+    const addInput = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-add-input]")!;
+    await act(async () => {
+      addInput.focus();
+      setTextareaValue(addInput, "Temporary added sentence.");
     });
     await act(async () => {
+      addInput.blur();
       await flushSharedDocument(PAPER_ID);
     });
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual([
-      BODY_SENTENCES[0],
+      ...BODY_SENTENCES,
       "Temporary added sentence.",
-      BODY_SENTENCES[1],
-      BODY_SENTENCES[2],
     ]);
 
-    // Clear inserted sentence to whitespace -> deletes the inserted slot
+    // Click inserted sentence and clear to whitespace -> deletes the inserted slot
     await act(async () => {
-      setTextareaValue(input, "   \t  ");
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="3"]')!.click();
+    });
+    const editInput = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
+    await act(async () => {
+      editInput.focus();
+      setTextareaValue(editInput, "   \t  ");
     });
     await act(async () => {
-      input.blur();
+      editInput.blur();
       await flushSharedDocument(PAPER_ID);
     });
 
     expect(mock.sentPatches.flat()).toEqual([
-      { type: "insert_sentence", sectionId: "body", insertAt: 1, text: "Temporary added sentence." },
-      { type: "delete_sentence", sectionId: "body", sentencePos: 1 },
+      { type: "insert_sentence", sectionId: "body", insertAt: 3, text: "Temporary added sentence." },
+      { type: "delete_sentence", sectionId: "body", sentencePos: 3 },
     ]);
     expect(sectionTexts(mock.getServerDoc(), "body")).toEqual(BODY_SENTENCES);
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+    expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
   });
 
-  it("add-mode never inserted then emptied sends nothing, never calls onSaved, and status is Not saved", async () => {
+  it("add-mode never inserted then emptied sends nothing and never calls onStudentEdit", async () => {
     const mock = installStatefulPatchMock();
     seedLocalTwoSections();
     mountHost();
 
-    const onSaved = vi.fn();
+    const onStudentEdit = vi.fn();
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_SENTENCES.join(" "),
-          mode: makeAddMode(1),
-          variant: "living",
-          onSaved,
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(WorkspaceHarness, { onStudentEdit }));
     });
 
-    const statusBefore = host!.querySelector("[data-skeleton-autosave-status]")?.textContent ?? "";
-    expect(statusBefore).toBe("Not saved");
-    expect(statusBefore).not.toMatch(/^saved/i);
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-add-sentence="body"]')!.click();
+    });
 
-    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-add-input]")!;
     await act(async () => {
       input.focus();
       setTextareaValue(input, "   ");
@@ -503,12 +477,12 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     });
 
     expect(mock.sentPatches).toHaveLength(0);
-    expect(onSaved).not.toHaveBeenCalled();
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Not saved");
+    expect(onStudentEdit).not.toHaveBeenCalled();
+    expect(sectionTexts(mock.getServerDoc(), "body")).toEqual(BODY_SENTENCES);
   });
 
-  it("shows Saved only after 2xx with ok:true for ops sent and Not saved on debounce, 400, 500, ok:false, 2xx without ok:true, and network error", async () => {
-    // Part A: debounce -> Saving… -> Saved on 2xx ok:true
+  it("shows All changes saved only after 2xx with ok:true for ops sent and Not saved on 400, 500, ok:false, 2xx without ok:true, and network error", async () => {
+    // Part A: Saving… while in flight -> All changes saved on 2xx ok:true
     let resolvePatch!: (res: Response) => void;
     vi.stubGlobal(
       "fetch",
@@ -523,44 +497,34 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     mountHost();
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_SENTENCES.join(" "),
-          mode: makeEditMode(1),
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(WorkspaceHarness));
     });
 
-    // Untouched edit mode retains default "Saved automatically"
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved automatically");
+    // Untouched state shows "All changes saved"
+    expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
 
-    // During debounce before PATCH runs -> Not saved
-    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+    });
+    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       input.focus();
       setTextareaValue(input, "");
     });
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Not saved");
 
-    // In flight -> Saving…
+    // Blur dispatches delete_sentence and flushes -> Saving…
     act(() => {
       input.blur();
     });
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saving…");
+    expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("Saving…");
 
-    // 2xx with ok:true -> Saved
+    // 2xx with ok:true -> All changes saved
     await act(async () => {
       resolvePatch(new Response(JSON.stringify({ ok: true, version: 2 }), { status: 200 }));
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+    expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
 
     // Part B: every failure or missing ok:true keeps status at "Not saved"
     const failureCases: Array<{ label: string; respond: () => Promise<Response> }> = [
@@ -587,21 +551,13 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
       mountHost();
 
       await act(async () => {
-        root!.render(
-          createElement(SkeletonHandEditPane, {
-            paperId: PAPER_ID,
-            sectionTitle: "Body",
-            sectionKey: "body",
-            prose: BODY_SENTENCES.join(" "),
-            mode: makeEditMode(1),
-            variant: "living",
-            onSaved: vi.fn(),
-            onBack: vi.fn(),
-          }),
-        );
+        root!.render(createElement(WorkspaceHarness));
       });
 
-      const box = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+      await act(async () => {
+        host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+      });
+      const box = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
       await act(async () => {
         box.focus();
         setTextareaValue(box, "");
@@ -611,13 +567,13 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
         await flushSharedDocument(PAPER_ID);
       });
 
-      const statusText = host!.querySelector("[data-skeleton-autosave-status]")?.textContent ?? "";
+      const statusText = host!.querySelector("[data-skeleton-sync-status]")?.textContent ?? "";
       expect(statusText, item.label).toBe("Not saved");
       expect(readSnapshot(PAPER_ID).saveError, item.label).toBeTruthy();
     }
   });
 
-  it("real PATCH route schema accepts the delete_sentence body from SkeletonHandEditPane and returns 200 ok:true", async () => {
+  it("real PATCH route schema accepts the delete_sentence body from SkeletonWorkspacePanel and returns 200 ok:true", async () => {
     const { PATCH } = await import("@/app/api/papers/[paperId]/document/route");
     const routeStatuses: number[] = [];
 
@@ -652,21 +608,13 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
     });
 
     await act(async () => {
-      root!.render(
-        createElement(SkeletonHandEditPane, {
-          paperId: PAPER_ID,
-          sectionTitle: "Body",
-          sectionKey: "body",
-          prose: BODY_SENTENCES.join(" "),
-          mode: makeEditMode(1),
-          variant: "living",
-          onSaved: vi.fn(),
-          onBack: vi.fn(),
-        }),
-      );
+      root!.render(createElement(WorkspaceHarness));
     });
 
-    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-hand-input]")!;
+    await act(async () => {
+      host!.querySelector<HTMLButtonElement>('[data-skeleton-section="body"] [data-skeleton-sentence="1"]')!.click();
+    });
+    const input = host!.querySelector<HTMLTextAreaElement>("[data-skeleton-inline-input]")!;
     await act(async () => {
       input.focus();
       setTextareaValue(input, "");
@@ -684,7 +632,7 @@ describe("PR A (P2): empty sentence deletion, honest status text, Undo, and dock
       BODY_SENTENCES[0],
       BODY_SENTENCES[2],
     ]);
-    expect(host!.querySelector("[data-skeleton-autosave-status]")?.textContent).toBe("Saved");
+    expect(host!.querySelector("[data-skeleton-sync-status]")?.textContent).toBe("All changes saved");
   });
 
   it("SkeletonDock delete then Undo restores exact text and position for middle slot and only/last sentence, shows emptied section as empty, and Back never strands", async () => {
