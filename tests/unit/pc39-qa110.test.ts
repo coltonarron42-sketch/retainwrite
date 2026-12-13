@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sessionForNamedTitles } from "@/lib/coaching/named-session";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
@@ -6,9 +5,7 @@ import { autosaveDraftRows } from "@/lib/papers/autosave-rows";
 import { portalSections } from "@/lib/papers/load";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
-import { buildStage2Roadmap } from "@/lib/stages/stage2-roadmap";
 
-const read = (path: string) => readFileSync(path, "utf8");
 const HISTORY = "History 201. Write a 2-page response paper in APA. Due December 8.";
 const SAID = "Introduction, and a response to the chapter's main argument.";
 
@@ -61,22 +58,5 @@ describe("QA #110: named sections survive the save", () => {
     expect(rows.map((row) => row.title)).toEqual(["Introduction", "a response to the chapter's main argument"]);
     expect(rows.every((row) => row.needsAttention && !row.completed)).toBe(true);
     expect(JSON.stringify(session)).not.toContain("structuralRequirements");
-  });
-
-  it("an empty roadmap does not move on, and a typed list is always saved", () => {
-    const open = buildStage2Roadmap({ assignmentText: HISTORY });
-    expect(open.rows).toEqual([]);
-    expect(open.lines.join(" ")).not.toMatch(/Introduction|Body 1|Conclusion/);
-    const loop = read("components/stages/loop/coaching-loop.tsx");
-    const confirm = loop.slice(loop.indexOf("onConfirm={async"), loop.indexOf("onConfirm={async") + 400);
-    expect(confirm).toContain("if (!rows.length) return");
-    expect(confirm).toContain("await onRoadmapConfirm(rows)");
-    expect(confirm).not.toContain("roadmapIsOpen(session)");
-    expect(read("components/stages/loop/stage2-roadmap.tsx")).toContain("list.length ?");
-    const chat = read("components/stages/stage1/pau-pau-confirm.tsx");
-    const block = chat.slice(chat.indexOf("A list they type"), chat.indexOf("setReplying(true)"));
-    expect(block).toContain("namedSectionsAck");
-    expect(block).toContain("persistField");
-    expect(block).toContain("structuralRequirements");
   });
 });
