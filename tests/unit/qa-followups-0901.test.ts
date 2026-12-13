@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withYear } from "@/lib/copy/due-date";
 import { __resetSpeech, armSpeech, takeNew } from "@/lib/voice/speech";
+
+const read = (p: string) => readFileSync(p, "utf8");
 
 describe("2: due date year helper", () => {
   it("due dates get the year of the next upcoming occurrence", () => {
@@ -11,6 +14,22 @@ describe("2: due date year helper", () => {
     expect(withYear("December 3rd", now)).toBe("December 3, 2026");
     expect(withYear("12/3", now)).toBe("Dec 3, 2026");
     expect(withYear("Dec 3, 2027", now)).toBe("Dec 3, 2027");
+  });
+});
+
+describe("3: the hesitation offer folds into the current reply", () => {
+  it("renders inline inside the question's bubble, never as its own bubble", () => {
+    const src = read("components/stages/stage1/assignment-intake.tsx");
+    const turn = src.slice(src.indexOf("{/* Pau's current turn. */}"));
+    const group = turn.slice(0, turn.indexOf("</PauPauGroup>"));
+    expect(group).not.toContain("{askKids(q)}");
+    const kids = src.slice(src.indexOf("const askKids = "), src.indexOf("const introAbove = Boolean("));
+    expect(kids).not.toContain("SparkExchange");
+    expect(src).not.toContain("<SparkExchange");
+    expect(src).not.toMatch(/\{isCurrent \? null : sparkFor\(item\.id\)\}\n\s*<EchoBubble/);
+    const hes = read("components/stages/stage1/hesitation.tsx");
+    expect(hes).toContain("if (inline) {");
+    expect(hes).toContain('className="space-y-2 border-t border-ds-border pt-3 text-ds-text"');
   });
 });
 

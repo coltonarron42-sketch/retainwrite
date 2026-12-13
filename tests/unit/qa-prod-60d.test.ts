@@ -8,6 +8,7 @@ import { studentNoteRoute } from "@/lib/coaching/thin";
 import { teachRequest } from "@/lib/coaching/teach";
 import { paperListStatus } from "@/lib/papers/status";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
+import { pickSectionTurn as stanceTurnFor } from "@/lib/chat/loop-steps";
 
 const SHEET = "History 201. Explain how the New Deal expanded federal power.";
 const SKY = "The sky is green and that proves the New Deal expanded federal power.";
@@ -88,6 +89,12 @@ describe("QA prod 60d3249", () => {
       materials: [],
     });
     expect(empty.candidates).toEqual([]);
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: "search", status: "open", hasLogic: false, logicRevealed: false },
+        { hasCard: false, personalized: true, hasBatch: false },
+      ),
+    ).toBe("probe");
     const loop = readFileSync("components/stages/loop/coaching-loop.tsx", "utf8");
     const accept = loop.slice(loop.indexOf("function onAcceptLeads"), loop.indexOf("function onDeclineLeads"));
     expect(accept).toContain("storedLeadCandidates");
@@ -121,6 +128,12 @@ describe("QA prod 60d3249", () => {
     expect(lines[0]).toMatch(/^Servant leadership covers /);
     expect(lines[1]).toBe("A way of leading that puts other people's growth and needs ahead of the leader's status.");
     expect(lines[1]).not.toContain("whole assignment prompt");
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: "confirmed", status: "confirmed", hasLogic: false, logicRevealed: false, recap: "ask" },
+        { hasCard: false, personalized: false, hasBatch: false },
+      ),
+    ).toBe("recap");
     expect(
       resumeCoachingIndex(
         [

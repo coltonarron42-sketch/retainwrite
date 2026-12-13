@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { resumeLine, sectionResume } from "@/components/stages/loop/stance-chat";
+import { concatLines as appendLines } from "@/lib/chat/loop-steps";
 import { setLocalUser } from "@/lib/local/user-scope";
 import { __resetSpeech, currentTurn, takeNew, takeVisitOpener } from "@/lib/voice/speech";
 import { callStatusText } from "@/lib/voice/call";
@@ -22,6 +23,8 @@ describe("#1 the canned resume line is said once per section", () => {
     expect(sectionResume(t, "body", "Body", false)).toEqual([]);
     // Another section still gets its own line once.
     expect(sectionResume(t, "conclusion", "Conclusion", false)).toEqual([resumeLine("Conclusion", false)]);
+    // An empty turn adds no blank line to the transcript.
+    expect(appendLines(t, [{ k: "body", who: "pau", text: "" }, { k: "body", who: "you", text: "x" }])).toHaveLength(3);
   });
   it("Stage 2 uses it and never sends paras[0] undefined", () => {
     const chat = read("components/stages/loop/stance-chat.tsx");

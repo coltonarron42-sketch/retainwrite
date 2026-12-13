@@ -4,12 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, confirmedStudentPaste, isPasteReadBack, pasteOffers, stage1Log } from "@/lib/coaching/chat-log";
+import { formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
 
-const noteReadBack = (note: string) => `Your note: ${note} Are you comfortable moving forward with this?`;
-
 describe("QA #193 #194 #196 paste and section naming", () => {
-  it("#193 keeps Begin coaching enabled and wires stance paste", () => {
+  it("#193 keeps Begin coaching enabled and does not auto-advance on typed looks good", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).not.toContain("holdBeginForPaste");
     expect(intake).toContain("setStancePaste(offer.text)");
