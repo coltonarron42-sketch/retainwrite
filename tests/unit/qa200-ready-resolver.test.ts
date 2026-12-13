@@ -130,7 +130,7 @@ describe("qa200 (a): ready copy and labels share one resolver with allSectionsDo
       drafts: {},
       resume: { stage: 2, screen: "ready", sectionKey: "conclusion" },
     });
-    expect(href).toBe("/app/papers/797a9d08/chat?mode=coach&section=body");
+    expect(href).toBe("/app/papers/797a9d08/chat?mode=coach&section=conclusion");
   });
 
   it("never labels or welcomes an unlocked paper (allSectionsDone false) as Ready", () => {
