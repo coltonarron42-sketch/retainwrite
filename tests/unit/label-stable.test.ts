@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readingNames } from "@/lib/copy/name-case";
-import { checklistLabel, readingFields } from "@/lib/stage1/lock-in";
+import { checklistLabel, readingFields } from "@/lib/stage1/reading-label";
 import { informedAffirm, requirementLines } from "@/lib/stage1/north-turns";
 import { projectSkeleton, shapeFromModel, shapeSigOf, type ShapeOutline } from "@/lib/skeleton/shape";
 import { bodyPlan, coverReadings, fitBodies, fixTitles, requiredReadings, varyTitles } from "@/lib/skeleton/tidy";

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asOnSheet, checklistLabel, readingFields } from "@/lib/stage1/lock-in";
+import { asOnSheet, checklistLabel, readingFields } from "@/lib/stage1/reading-label";
 import { requirementLines } from "@/lib/stage1/north-turns";
 import { lowerTitle, readingNames, restoreNames } from "@/lib/copy/name-case";
 import { projectSkeleton, shapeFromModel, shapeSigOf, withNameCase, withNameCaseView } from "@/lib/skeleton/shape";
