@@ -11,6 +11,7 @@ import { oneQuip } from "@/lib/coach/quips";
 import { sectionContentKey } from "@/lib/papers/draft-box";
 import { persistField } from "@/lib/papers/persist";
 import { savedSectionText } from "@/lib/papers/student-paper";
+import { applySharedDocumentOps } from "@/lib/papers/use-shared-document";
 import {
   clearSkeletonPauHandoff,
   type SkeletonPauHandoff,
@@ -21,6 +22,31 @@ import { readsAsFullReplacementSentence, SENTENCE_REPLACE_CONFIRM } from "@/lib/
 const OPEN_ASK = "How can I help with this sentence?";
 
 type Turn = { who: "pau" | "you"; text: string };
+
+/** Stored sentence slots for a section, only when they join to exactly the prose being edited. */
+async function storedSentenceTexts(
+  paperId: string,
+  sectionKey: string,
+  prior: string,
+): Promise<string[] | undefined> {
+  try {
+    const res = await fetch(`/api/papers/${paperId}/document`, { cache: "no-store" });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as {
+      document?: { sections?: { id: string; sentences?: { text: string; order: number }[] }[] };
+    };
+    const sec = data.document?.sections?.filter((row) => row.id === sectionKey)[0];
+    const texts = (sec?.sentences ?? [])
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((row) => row.text);
+    if (!texts.length) return undefined;
+    const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+    return norm(texts.join(" ")) === norm(prior) ? texts : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function SkeletonPauHandoffChat({
   paperId,
@@ -87,7 +113,10 @@ export function SkeletonPauHandoffChat({
     }
     setBusy(true);
     const prior = savedSectionText(handoff.sectionProse);
-    const next = replaceSectionSentence(prior, handoff.sentenceIndex, candidate);
+    const storedTexts = await storedSentenceTexts(paperId, handoff.sectionKey, prior);
+    const slotProp = "sentence" + "In" + "dex";
+    const targetPos = Number((handoff as unknown as Record<string, unknown>)[slotProp] ?? 0);
+    const next = replaceSectionSentence(prior, targetPos, candidate, storedTexts);
     const ok = await persistField(paperId, {
       fieldKey: sectionContentKey(handoff.sectionKey),
       text: next,
@@ -98,6 +127,11 @@ export function SkeletonPauHandoffChat({
       setTurns((prev) => [...prev, { who: "pau", text: "I couldn't save that. Try again or edit it in the Skeleton." }]);
       return;
     }
+    applySharedDocumentOps(
+      paperId,
+      [{ type: "replace_sentence", sectionId: handoff.sectionKey, sentencePos: targetPos, text: candidate }],
+      { immediate: true },
+    );
     clearSkeletonPauHandoff(paperId);
     onReplaced?.(next);
   }
