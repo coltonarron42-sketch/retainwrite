@@ -17,6 +17,12 @@ import { offersLeadsByDefault } from "@/lib/coaching/leadPolicy";
 import { assembleLeadBatch } from "@/lib/coaching/leadBatch";
 import { RESEARCH_LEADS_MAX_PER_PAPER } from "@/lib/config";
 import { decisionLineFromNotes, skeletonDecisionSummary, skeletonDecisionTitle, skeletonSummaryWordCountOk } from "@/lib/coaching/skeletonRow";
+import {
+  ATTENTION_TAG as NEEDS_ATTENTION,
+  formatSectionTeach as sectionTeachLine,
+  pickSectionTurn as stanceTurnFor,
+  stepAfterProbe as afterProbe,
+} from "@/lib/chat/loop-steps";
 import { afterContinueAnyway, probeSubmitTransition } from "@/lib/coaching/probeLogic";
 import { stanceTurnParas } from "@/components/stages/loop/stance-chat";
 import { paperSectionsFromLoop, resolveSkeletonRows } from "@/lib/skeleton/sections";
@@ -67,7 +73,7 @@ describe("Stage 2 locked loop", () => {
       purpose: "You'll need a clear idea.",
     });
     const text = paras.join(" ");
-    expect(paras[0]).toMatch(/example|evidence|body/i);
+    expect(paras[0]).toBe(sectionTeachLine("Body"));
     expect(paras).toContain(LESSON_PROBE_OPENER);
     expect(paras.filter((p) => p === LESSON_PROBE_OPENER)).toHaveLength(1);
     expect(text).not.toMatch(/What's your idea/i);
@@ -77,7 +83,15 @@ describe("Stage 2 locked loop", () => {
     expect(src).not.toContain("Skip this section for now");
   });
 
-  it("leads are offered only when requested", () => {
+  it("summarize is its own turn, not confirm", () => {
+    expect(stanceTurnFor({ mode: "lesson", loopStep: "summarize", status: "open", hasLogic: false, logicRevealed: false }, { hasCard: true, personalized: true, hasBatch: true })).toBe("summarize");
+    expect(stanceTurnFor({ mode: "lesson", loopStep: "select", status: "open", hasLogic: false, logicRevealed: false }, { hasCard: true, personalized: true, hasBatch: true })).toBe("select");
+    expect(stanceTurnFor({ mode: "lesson", loopStep: "confirm", status: "open", hasLogic: false, logicRevealed: false }, { hasCard: true, personalized: true, hasBatch: true })).toBe("confirm");
+  });
+
+  it("after a probe, intro/memory skip leads and go to confirm; body lesson goes to search", () => {
+    expect(afterProbe({ ideas: [], searchStatus: "not_needed" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
+    expect(afterProbe({ ideas: [], searchStatus: "required" }, "Later start times help teens sleep and focus in first period.", false).loopStep).toBe("confirm");
     expect(offersLeadsByDefault({ kind: "intro", mode: "lesson" })).toBe(false);
     expect(offersLeadsByDefault({ kind: "body", mode: "lesson" })).toBe(false);
     expect(offersLeadsByDefault({ kind: "body", mode: "lesson", requested: true })).toBe(true);
@@ -125,6 +139,7 @@ describe("Pattern 2 skeleton rows", () => {
     expect(rows[0]?.decisionSummary).toBe("hook");
     expect(rows[1]?.needsAttention).toBe(true);
     expect(rows[1]?.completed).toBe(false);
+    expect(NEEDS_ATTENTION).toMatch(/needs attention/i);
     expect(read("components/skeleton/skeleton-dock.tsx")).toContain("s.completed");
     expect(read("components/skeleton/skeleton-dock.tsx")).toContain("NEEDS_ATTENTION");
   });
@@ -204,7 +219,7 @@ describe("QA #106: every section opens with one-line teach plus the locked probe
       seed: "x",
       index: 1,
     });
-    expect(paras[0]).toMatch(/example|evidence|body/i);
+    expect(paras[0]).toBe(sectionTeachLine("Body paragraphs with evidence"));
     expect(paras).toContain(LESSON_PROBE_OPENER);
     expect(paras.join(" ")).not.toMatch(/Which of these could you build this section around/);
     expect(read("components/stages/loop/coaching-loop.tsx")).toMatch(/loopStep: "probe"/);
@@ -280,6 +295,12 @@ describe("QA #103: the probe-submit path shows the warning on that turn", () => 
     expect(step.loopStep).toBe("logic_check");
     expect(step.logicRevealed).toBe(true);
     expect(step.ideas).toContain(GREEN);
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: true, logicRevealed: step.logicRevealed },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("logic_result");
     const next = afterContinueAnyway();
     expect(next.loopStep).toBe("confirm");
     expect(next.status).toBe("open");
@@ -292,6 +313,12 @@ describe("QA #103: the probe-submit path shows the warning on that turn", () => 
     const step = probeSubmitTransition({ ideas: [], searchStatus: "required" }, CLEAN, false, clean);
     expect(step.showWarning).toBe(false);
     expect(step.loopStep).toBe("confirm");
+    expect(
+      stanceTurnFor(
+        { mode: "lesson", loopStep: step.loopStep, status: "open", hasLogic: false, logicRevealed: false },
+        { hasCard: false, personalized: true, hasBatch: true },
+      ),
+    ).toBe("confirm");
   });
 
   it("wires the live onProbeSave handler through applyProbeLogic, not only the lock path", () => {

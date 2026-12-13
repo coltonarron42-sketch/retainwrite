@@ -8,6 +8,7 @@ import { labeledExample, wantsLabeledExample, wantsPaperWritten } from "@/lib/dr
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
 import { sectionLookAhead } from "@/lib/stages/section-lookahead";
+import { stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 import { buildStage1CoachingPlan } from "@/lib/stage1/coaching-plan";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -57,6 +58,7 @@ describe("QA #118 idea, warning, claim, skeleton", () => {
     expect(isOwnIdeaLead(idea, [idea])).toBe(true);
     expect(isOwnIdeaLead(`You wrote “${idea}” — what evidence would back this up?`, [idea])).toBe(true);
     expect(isOwnIdeaLead("What evidence would back up your point in your body?", [idea])).toBe(false);
+    expect(afterProbe({ ideas: [], searchStatus: "required" }, idea, false).loopStep).toBe("confirm");
   });
 
   it("your notes and the decision line keep the locked sentence, including the comma clause", () => {
@@ -80,6 +82,8 @@ describe("QA #118 idea, warning, claim, skeleton", () => {
 describe("stage 1 gates and homepage", () => {
   it("a new paper still has an empty coaching plan", () => {
     expect(buildStage1CoachingPlan([])).toEqual([]);
+    const complete = read("app/api/papers/[paperId]/intake/complete/route.ts");
+    expect(complete).not.toContain("pctx.northstar === false && stance?.answerText.trim()");
     expect(read("app/api/papers/[paperId]/intake/story-pick/route.ts")).not.toContain("Write at least 15 words");
   });
 

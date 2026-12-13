@@ -25,6 +25,7 @@ import { COACH_ANSWER_SYSTEM, cleanCoachAnswer } from "@/lib/coach/answer";
 import { lessonKindLabel } from "@/lib/coaching/lesson";
 import { searchWhere, sourceSearchDirections } from "@/lib/coaching/exampleLeads";
 import { contradictsThesis, finalizeLogicCheck, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
+import { hasSubstantiveNote as substantiveNote } from "@/lib/chat/loop-steps";
 import { outlineGap, outlineMap, outlinePoints } from "@/lib/stages/outline-map";
 
 const src = (p: string) => readFileSync(p, "utf8");
@@ -216,7 +217,10 @@ describe("7:11 (a) the logic check names a contradiction", () => {
 });
 
 describe("7:11 (b) a new substantive reply is saved, not turned away", () => {
-  it("stance chat checks substantiveNote before saving over confirm/logic turns", () => {
+  it("substantiveNote", () => {
+    expect(substantiveNote("The reader needs to know GM was losing ground to Tesla before Barra took over in 2014.")).toBe(true);
+    expect(substantiveNote("yes")).toBe(false);
+    expect(substantiveNote("what should the intro say?")).toBe(false);
     expect(src("components/stages/loop/stance-chat.tsx")).toContain('(kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text)');
   });
 });
