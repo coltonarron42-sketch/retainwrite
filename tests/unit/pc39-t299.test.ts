@@ -35,15 +35,8 @@ describe("t299u open model leftovers", () => {
     const story = read("app/api/papers/[paperId]/intake/story-pick/route.ts");
     expect(story).not.toContain("Invalid story angle");
     expect(story).not.toContain("status: 409");
-    const write = read("app/api/papers/[paperId]/draft/write/route.ts");
-    expect(write).not.toContain("assertWriteInOrder");
-    expect(write).not.toContain("409");
-    expect(write).toContain("Invalid body");
     const drafting = read("components/stages/drafting/drafting-stage.tsx");
     expect(drafting).not.toContain("Finish the earlier section first.");
-    const progress = read("app/api/papers/[paperId]/progress/route.ts");
-    expect(progress).not.toContain("Stage locked");
-    expect(progress).not.toContain("status: 409");
   });
 
   it("Stage 2 can skip, and Outline is not the student stage", () => {

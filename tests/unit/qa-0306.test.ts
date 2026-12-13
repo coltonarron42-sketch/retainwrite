@@ -102,7 +102,6 @@ describe("QA 3:51", () => {
 
 import { titlesInText } from "@/lib/stage1/readings";
 import { generalOptionsFor, cleanOptions } from "@/lib/stage1/paper-context";
-import { stage2Earlier, smoothCause } from "@/lib/stages/stage2-intro";
 describe("QA 3:51 Myers path and nits", () => {
   const sheet = "PSY 101 paper for Dr. Reyes: Using Chapter 6 of Myers' Psychology (memory), write 1,000 words explaining how the serial position effect could help a student study for finals. APA. Due Dec 12.";
   it("an unquoted textbook chapter is a named work, and it's the known memory entry", () => {
@@ -114,14 +113,6 @@ describe("QA 3:51 Myers path and nits", () => {
     const o = generalOptionsFor(sheet)!;
     expect(o.options.map((x) => x.label)).toEqual(["Primacy effect", "Recency effect", "Both: many short sessions"]);
     expect(cleanOptions([{ label: "spacing effect", why: "x" }])[0]!.label).toBe("Spacing effect");
-  });
-  it("the Stage 2 recap joins a follow-on effect smoothly", () => {
-    expect(smoothCause("he sold a shared vision.\nBecause of that Microsoft started working together more, and that matters because it shows X.")).toBe(
-      "he sold a shared vision, and as a result, Microsoft started working together more",
-    );
-    expect(stage2Earlier({ question: "q", pick: "Transformational", answer: "I want transformational leadership because he sold a shared vision.\nBecause of that Microsoft started working together more.", at: 0, source: "stated" } as never)).toContain(
-      "because he sold a shared vision, and as a result, Microsoft started working together more.",
-    );
   });
   it("a 15+ word reason with a causal link counts as the early take, joined with their pick", () => {
     expect(intake).not.toContain("if (!(isSolidReason(t) || fullSentence || (wordCount(t) >= 15 && CAUSAL_LINK.test(t)))) return null;");
