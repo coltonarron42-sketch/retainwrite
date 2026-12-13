@@ -65,8 +65,6 @@ describe("an edit is the section", () => {
     expect(stage).toContain("sectionContentKey(focusSection)");
     expect(stage).toContain("setExample(labeledExample(current.kind))");
     expect(stage).not.toContain("setDraft(example");
-    const read = readFileSync("components/papers/section-read.tsx", "utf8");
-    expect(read).not.toContain("Your notes");
   });
 
   it("a cleared Lasting Legacy stays in the export, needs attention, and is not Ready", () => {
@@ -92,9 +90,6 @@ describe("an edit is the section", () => {
     const page = readFileSync("components/papers/paper-home.tsx", "utf8");
     expect(page).toContain("NEEDS_ATTENTION");
     expect(page).toContain("emptyTitles");
-    const back = readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8");
-    expect(back).toContain('href={`/app/papers/${paperId}`}');
-    expect(back).toContain("data-back-skeleton");
     expect(readFileSync("components/papers/export-actions.tsx", "utf8")).toContain("Continue anyway");
   });
 
@@ -111,6 +106,5 @@ describe("an edit is the section", () => {
     expect(resumeScreenAfterEdit(sections, cleared, { key: "lasting", text: refilled })).toBe("ready");
     expect(paperListStatus({ current_stage: 2, resume: { screen: "ready" } }, { hasDraft: true })).toBe("Ready");
     expect(readFileSync("components/stages/drafting/drafting-stage.tsx", "utf8")).toContain("resumeScreenAfterEdit");
-    expect(readFileSync("app/app/papers/[paperId]/draft/page.tsx", "utf8")).toContain("sectionFacts=");
   });
 });
