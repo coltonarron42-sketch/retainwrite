@@ -114,6 +114,8 @@ type Props = {
   initialPauGrade?: import("@/lib/pau-grade/seed-from-autosaves").PauGradeSeed | null;
   /** Pinned assignment card in main chat (draft path). */
   assignmentCard?: { title: string; subtitle: string } | null;
+  /** Optional hook to reveal the in-chat flow checks panel without leaving /chat. */
+  onOpenFlowChecks?: () => void;
 };
 
 type Saved = Record<string, string[]>;
@@ -177,6 +179,7 @@ export function DraftingStage({
   hasStoredFlowAnalysis = false,
   initialPauGrade = null,
   assignmentCard = null,
+  onOpenFlowChecks,
 }: Props & { persist?: boolean }) {
   const router = useRouter();
   const ledger = useMemo(
@@ -659,7 +662,12 @@ export function DraftingStage({
         resume: { stage: paperStage, sectionKey, screen: FLOW_CHECKS_SCREEN },
       });
     }
-    router.push(`/app/papers/${paperId}`);
+    onOpenFlowChecks?.();
+    if (typeof router.refresh === "function") {
+      router.refresh();
+    } else {
+      router.push(`/app/papers/${paperId}/chat`);
+    }
   }
 
   const current = plan[index];

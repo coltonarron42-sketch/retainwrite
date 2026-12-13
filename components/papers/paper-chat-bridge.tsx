@@ -4,12 +4,33 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AssignmentIntake } from "@/components/stages/stage1/assignment-intake";
 import { CoachingLoop } from "@/components/stages/loop/coaching-loop";
+import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
+import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
 import { Button } from "@/components/ui/button";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { questionOf } from "@/lib/copy/sentences";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
+import type { FrameworkParagraph } from "@/lib/drafting/framework";
+import type { PortalSection } from "@/lib/papers/load";
+import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { needsTitlePage } from "@/lib/skeleton/sections";
+
+export type LaterStageChatProps = {
+  promptType: "lesson" | "personal_experience" | "mixed";
+  storyAngle: string;
+  thesis: string;
+  paragraphs: FrameworkParagraph[];
+  focusSection: string | null;
+  savedContent?: string | null;
+  sectionFacts: { key: string; status?: string | null; ideas?: string[] | null }[];
+  savedDrafts: Record<string, string | null | undefined>;
+  hasStoredFlowAnalysis: boolean;
+  initialPauGrade: PauGradeSeed | null;
+  assignmentCard: { title: string; subtitle: string } | null;
+  sections: PortalSection[];
+  flowChecksOpen: boolean;
+};
 
 type Props = {
   paperId: string;
@@ -19,7 +40,13 @@ type Props = {
   initialRequirements?: AssignmentRequirements | null;
   initialRawText?: string;
   storyAnswer?: string | null;
+  later?: LaterStageChatProps | null;
 };
+
+const EMPTY_FACTS: { key: string; status?: string | null; ideas?: string[] | null }[] = [];
+const EMPTY_DRAFTS: Record<string, string | null | undefined> = {};
+const EMPTY_SECTIONS: PortalSection[] = [];
+const EMPTY_BLOCKED: string[] = [];
 
 export function PaperChatBridge({
   paperId,
@@ -29,8 +56,10 @@ export function PaperChatBridge({
   initialRequirements = null,
   initialRawText = "",
   storyAnswer = null,
+  later = null,
 }: Props) {
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(undefined);
+  const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
 
   useEffect(() => {
     if (initialPaper) {
@@ -55,13 +84,55 @@ export function PaperChatBridge({
     );
   }
 
-  const showCoach = openCoach || paper.current_stage >= 2;
-  const activeStage = showCoach ? 2 : 1;
+  const isLaterStage = paper.current_stage >= 3;
+  const showCoach = !isLaterStage && (openCoach || paper.current_stage >= 2);
+  const activeStage = isLaterStage ? paper.current_stage : showCoach ? 2 : 1;
+  const resumeScreen = paper.resume?.screen ?? null;
+  const flowByScreen =
+    resumeScreen === "flow_checks" ||
+    resumeScreen === "formatting" ||
+    resumeScreen === "export";
+  const showFlowChecks = isLaterStage && Boolean(later?.flowChecksOpen || flowChecksRevealed || flowByScreen);
 
   return (
     <div className="flex min-h-[70vh] flex-1 flex-col">
       <div className="min-w-0 flex-1 px-6 pb-12 pt-2 md:px-16">
-        {showCoach ? (
+        {isLaterStage ? (
+          <div className="mx-auto w-full max-w-[760px] space-y-6 font-ds-sans">
+            {showFlowChecks ? <FlowChecksStage paperId={paperId} /> : null}
+            <DraftingStage
+              paperId={paperId}
+              persist={!demoMode}
+              assignmentCard={
+                later?.assignmentCard ?? {
+                  title: paper.title?.trim() || "Your assignment",
+                  subtitle: paper.required_length?.trim()
+                    ? `Assignment · ${paper.required_length.trim()}`
+                    : "Assignment",
+                }
+              }
+              promptType={later?.promptType ?? "mixed"}
+              storyAngle={later?.storyAngle ?? storyAnswer ?? ""}
+              thesis={later?.thesis ?? ""}
+              lessonConcept={null}
+              paragraphs={later?.paragraphs?.length ? later.paragraphs : null}
+              focusSection={later?.focusSection ?? paper.resume?.sectionKey ?? null}
+              paperStage={paper.current_stage}
+              exitHref={`/app/papers/${paperId}/chat`}
+              persistProgress={false}
+              keepReady={false}
+              savedContent={later?.savedContent}
+              sectionFacts={later?.sectionFacts ?? EMPTY_FACTS}
+              savedDrafts={later?.savedDrafts ?? EMPTY_DRAFTS}
+              blockedCoachingExamples={EMPTY_BLOCKED}
+              stageLabel="Drafting"
+              hasStoredFlowAnalysis={Boolean(later?.hasStoredFlowAnalysis)}
+              initialPauGrade={later?.initialPauGrade ?? null}
+              sections={later?.sections ?? EMPTY_SECTIONS}
+              onOpenFlowChecks={() => setFlowChecksRevealed(true)}
+            />
+          </div>
+        ) : showCoach ? (
           <CoachingLoop
             paperId={paperId}
             stage={2}
