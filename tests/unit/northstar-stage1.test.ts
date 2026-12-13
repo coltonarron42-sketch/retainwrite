@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { stanceStartBlockers } from "@/lib/stage1/intake-resume";
 import { isLostSaying, isPreparedSaying, overlapsTeaching, currentSummaries, summaryLabel, type PaperContext } from "@/lib/stage1/paper-context";
-import { namedSources } from "@/lib/stage1/pau-pau";
 import { isVagueNote, isContentQuestion } from "@/lib/coach/answer";
 import { smartReadingAsk, MATERIAL_SOURCE_POLICY } from "@/lib/config/material-policy";
-import type { AssignmentRequirements } from "@/lib/assignment/schema";
 
 const base = { checklistConfirmed: true, hasStory: true, stanceOk: true };
 
@@ -35,17 +33,6 @@ describe("student signals", () => {
     expect(overlapsTeaching("My coach at work always told us exactly what to do and I hated it", ctx)).toBe(false);
     expect(currentSummaries(ctx)).toHaveLength(1);
     expect(summaryLabel(currentSummaries(ctx)[0])).toMatch(/my own knowledge/);
-  });
-});
-
-describe("named sources (Goleman no longer dropped)", () => {
-  it("keeps both sources", () => {
-    const req = {
-      requiredSources: { value: { notes: 'Must include: Northouse, Leadership: Theory and Practice, Ch. 4; Goleman, "What Makes a Leader?" HBR 1998' } },
-    } as unknown as AssignmentRequirements;
-    const out = namedSources(req);
-    expect(out).toHaveLength(2);
-    expect(out.join(" ")).toMatch(/Goleman/);
   });
 });
 

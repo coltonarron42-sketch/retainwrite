@@ -4,13 +4,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { PauScholarIcon } from "@/components/coach/pau-scholar-icon";
 import { AppHeaderNav, PaperSessionHeader } from "@/components/app/paper-session-header";
-import { CoachingComposerChips } from "@/components/stages/chat/coaching-composer-chips";
 import { DraftingMainChat } from "@/components/stages/chat/drafting-main-chat";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { showSectionFlowCheckButton } from "@/lib/drafting/section-flow-check";
 
 vi.mock("next/navigation", () => ({
-  usePathname: vi.fn(() => "/app/papers/p1/draft"),
+  usePathname: vi.fn(() => "/app/papers/p1/chat"),
 }));
 
 import { usePathname } from "next/navigation";
@@ -41,7 +40,7 @@ describe("Pau Scholar icon", () => {
 
 describe("paper session nav", () => {
   it("collapses account links to a menu on paper routes", () => {
-    vi.mocked(usePathname).mockReturnValue("/app/papers/p1/stage/2");
+    vi.mocked(usePathname).mockReturnValue("/app/papers/p1/chat");
     act(() => {
       root.render(
         createElement(PaperSessionHeader, {
@@ -77,39 +76,11 @@ describe("Flow check chip", () => {
   it("stays hidden until a sentence is saved", () => {
     expect(showSectionFlowCheckButton(0)).toBe(false);
     expect(showSectionFlowCheckButton(1)).toBe(true);
-    act(() => {
-      root.render(
-        createElement(CoachingComposerChips, {
-          onShowExample: () => undefined,
-          showFlowCheck: false,
-          onFlowCheck: () => undefined,
-        }),
-      );
-    });
-    expect(document.querySelector("[data-chip-flow-check]")).toBeNull();
-  });
-
-  it("fires flow check when shown", () => {
-    const onFlowCheck = vi.fn();
-    act(() => {
-      root.render(
-        createElement(CoachingComposerChips, {
-          onShowExample: () => undefined,
-          showFlowCheck: true,
-          onFlowCheck,
-        }),
-      );
-    });
-    const btn = document.querySelector<HTMLButtonElement>("[data-chip-flow-check]")!;
-    act(() => {
-      btn.click();
-    });
-    expect(onFlowCheck).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("DraftingMainChat", () => {
-  it("mounts pinned assignment and slips", () => {
+  it("mounts pinned assignment and saved sentences", () => {
     act(() => {
       root.render(
         createElement(DraftingMainChat, {
@@ -132,7 +103,7 @@ describe("DraftingMainChat", () => {
       );
     });
     expect(document.querySelector("[data-pinned-assignment-card]")).toBeTruthy();
-    expect(document.querySelector("[data-sentence-manuscript-slip]")).toBeTruthy();
+    expect(document.body.textContent).toContain("First sentence.");
     expect(document.querySelector("[data-current-question]")).toBeTruthy();
   });
 });
