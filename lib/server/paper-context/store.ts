@@ -7,7 +7,15 @@ import {
   type PaperContext,
 } from "@/lib/stage1/paper-context";
 import { loadVoicePieces } from "@/lib/server/voice/capture";
+import { loadPaperMemoryBlock } from "@/lib/server/memory/paper-memory-store";
 import { priorVoiceLine, voiceLineFrom } from "@/lib/style/voice-capture";
+
+function monotonicIso(prevUpdatedAt: string | null | undefined): string {
+  const prevMs = prevUpdatedAt ? Date.parse(prevUpdatedAt) : NaN;
+  const nowMs = Date.now();
+  const nextMs = Number.isFinite(prevMs) ? Math.max(nowMs, prevMs + 1) : nowMs;
+  return new Date(nextMs).toISOString();
+}
 
 /**
  * Server read/write of the paper-level context (RLS: the student's own client).
@@ -43,7 +51,7 @@ export async function writePaperContext(
       .maybeSingle();
     const prev = parseContext(row?.draft_text ?? null);
     const next = { ...update(prev), v: 1 as const };
-    const now = new Date().toISOString();
+    const now = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
     if (!row) {
       const { error } = await supabase.from("paper_autosaves").insert({
         paper_id: paperId,
@@ -70,10 +78,17 @@ export async function writePaperContext(
     await new Promise((r) => setTimeout(r, 20 + Math.floor(Math.random() * 60)));
   }
   // Never fail the student's step on contention: last-resort plain write (the old behavior).
-  const prev = await readPaperContext(supabase, paperId);
+  const { data: fallbackRow } = await supabase
+    .from("paper_autosaves")
+    .select("draft_text, updated_at")
+    .eq("paper_id", paperId)
+    .eq("field_key", PAPER_CONTEXT_FIELD)
+    .maybeSingle();
+  const prev = parseContext(fallbackRow?.draft_text ?? null);
   const next = { ...update(prev), v: 1 as const };
+  const fallbackNow = monotonicIso(typeof fallbackRow?.updated_at === "string" ? fallbackRow.updated_at : null);
   const { error } = await supabase.from("paper_autosaves").upsert(
-    { paper_id: paperId, user_id: userId, field_key: PAPER_CONTEXT_FIELD, draft_text: JSON.stringify(next), submitted: true, updated_at: new Date().toISOString() },
+    { paper_id: paperId, user_id: userId, field_key: PAPER_CONTEXT_FIELD, draft_text: JSON.stringify(next), submitted: true, updated_at: fallbackNow },
     { onConflict: "paper_id,field_key" },
   );
   if (error) throw new Error(`paper_context save: ${error.code ?? error.message}`);
@@ -154,45 +169,11 @@ async function readShapeBlock(paperId: string): Promise<string> {
   }
 }
 
-/* ------------------------- PC-31: Pau's full context ------------------------- */
-
-const clipTo = (s: string, n: number) => {
-  const t = s.replace(/\s+/g, " ").trim();
-  return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}…` : t;
-};
-
-/**
- * PC-31 (Colton t207u): what Pau always has in context on the typed path: the
- * standard block (read-back, summaries, decision, early take, angle, locked points,
- * the paper's shape) plus the uploaded source text (excerpts, by title), the
- * leader they picked, and every saved section idea (not only locked ones).
- */
-export function pauExtrasBlock(ctx: PaperContext, sections: SavedSection[]): string {
-  const lines: string[] = [];
-  if (ctx.leader?.pick) lines.push(`Their real person/leader (their pick): ${clipTo(ctx.leader.pick, 80)}. Why, in their words: "${clipTo(ctx.leader.answer, 220)}"`);
-  if (ctx.decision?.pick) lines.push(`North star (where the paper is headed): ${clipTo(ctx.decision.pick, 80)}${ctx.leader?.pick ? `, with ${clipTo(ctx.leader.pick, 60)} as the example` : ""}.`);
-  for (const s of sections) {
-    const ideas = (s.ideas ?? []).map((i) => i.trim()).filter(Boolean);
-    if (ideas.length) lines.push(`Saved ideas for ${s.title ?? "a section"} (${s.status === "confirmed" ? "locked" : "in progress"}, their words): ${clipTo(ideas.slice(-4).join(" | "), 260)}`);
-  }
-  for (const r of (ctx.readings ?? []).slice(-2)) {
-    if (r.text?.trim()) lines.push(`Uploaded reading "${clipTo(r.title, 80)}" (their actual text, excerpt; quote or cite only what's here): ${clipTo(r.text, 1400)}`);
-  }
-  if (!lines.length) return "";
-  return `# More you know about this paper (their material; build on it, never re-ask)\n${lines.map((l) => `- ${l}`).join("\n")}`;
-}
-
-export async function loadPauContextBlock(supabase: SupabaseClient, paperId: string): Promise<{ ctx: PaperContext; block: string }> {
-  const [base, sess] = await Promise.all([
-    loadPaperContextBlock(supabase, paperId),
-    supabase.from("paper_autosaves").select("draft_text").eq("paper_id", paperId).eq("field_key", "loop_session").maybeSingle(),
-  ]);
-  let sections: SavedSection[] = [];
-  try {
-    sections = ((JSON.parse(sess.data?.draft_text ?? "{}") as { sections?: SavedSection[] }).sections ?? []).slice(0, 8);
-  } catch {
-    sections = [];
-  }
-  const extra = pauExtrasBlock(base.ctx, sections);
-  return { ctx: base.ctx, block: [base.block, extra].filter(Boolean).join("\n") };
+export async function loadPauContextBlock(
+  supabase: SupabaseClient,
+  paperId: string,
+  opts?: { userId?: string | null; query?: string | null; sectionKey?: string | null },
+): Promise<{ ctx: PaperContext; block: string }> {
+  const { ctx, block } = await loadPaperMemoryBlock(supabase, paperId, opts);
+  return { ctx, block };
 }
