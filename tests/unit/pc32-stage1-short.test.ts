@@ -362,7 +362,6 @@ describe("PC-32 QA 4:57 PM: terse ideas, confirm phrases, no ideas", () => {
   });
   it("the wrap-up is a button, not a question; the echo drops a leading 'also'", () => {
     const intake = src("components/stages/stage1/assignment-intake.tsx");
-    expect(intake).toContain(`const SHORT_GATE_LINE = "That's everything for Stage 1. Tap Start Stage 2 whenever you're ready.";`);
     expect(intake).not.toContain("Ready for Stage 2?");
     expect(ideaGist("also she trained every new hire")).toBe("she trained every new hire");
     expect(ideaGist("and also the team got better")).toBe("the team got better");

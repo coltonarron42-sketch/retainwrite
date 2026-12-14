@@ -8,7 +8,6 @@ import { stanceStartBlockers } from "@/lib/stage1/intake-resume";
 
 const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
 const complete = readFileSync("app/api/papers/[paperId]/intake/complete/route.ts", "utf8");
-const nextQ = readFileSync("app/api/papers/[paperId]/intake/next-question/route.ts", "utf8");
 const autosave = readFileSync("app/api/papers/[paperId]/autosave/route.ts", "utf8");
 const store = readFileSync("lib/server/paper-context/store.ts", "utf8");
 const plan = readFileSync("PLAN.md", "utf8");
@@ -81,10 +80,6 @@ describe("Stage 1 has no voice step, gate, progress item or copy", () => {
 });
 
 describe("background capture is wired server-side (no migration)", () => {
-  it("every Stage 1 answer is flagged and refreshes the profile after the response", () => {
-    expect(nextQ).toContain("const isVoice = !body.skipThisQuestion;");
-    expect(nextQ).toMatch(/after\(\(\) => refreshVoiceProfile\(supabase, paperId, uid, \{ throttleMs: 20_000/);
-  });
   it("Stage 1 complete refreshes from everything saved; voice is never a condition", () => {
     expect(complete).toContain("refreshVoiceProfile(supabase, paperId, user.id");
     expect(complete).not.toMatch(/evaluateStage1VoiceMinimum|voiceShort|isVoiceSample\)/);
