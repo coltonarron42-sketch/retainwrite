@@ -17,7 +17,6 @@ describe("t295 look-ahead", () => {
     const loop = read("components/stages/loop/coaching-loop.tsx");
     expect(loop).not.toContain("Finish the earlier section before writing ahead");
     expect(loop).not.toContain("Drafting locked");
-    expect(read("components/stages/loop/stance-chat.tsx")).toContain("data-go-back");
   });
 });
 

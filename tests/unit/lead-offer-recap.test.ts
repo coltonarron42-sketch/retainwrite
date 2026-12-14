@@ -7,7 +7,6 @@ import { sectionLockTransition } from "@/lib/coach/welcome-back";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { withoutAlertReadBack } from "@/lib/coaching/probeLogic";
 import {
-  formatNoteReadBack as noteReadBack,
   stampLineIds as assignLineIds,
   combineTranscript as mergeTranscript,
 } from "@/lib/chat/loop-steps";
@@ -310,7 +309,7 @@ describe("red card log leftovers", () => {
     expect(alert?.anchorId).not.toMatch(/^t:intro:\d+$/);
     const kept = stampLogicAlert(alert, { tier: "moderate", reason: moderateReason }, "t:intro:2");
     expect(kept).toEqual(alert);
-    const readBack = noteReadBack(nextClaim);
+    const readBack = `Your note: ${nextClaim} Are you comfortable moving forward with this?`;
     const written = withoutAlertReadBack(
       [
         { who: "pau", text: readBack },
