@@ -344,7 +344,7 @@ describe("v3-p2 flag coach turns (#408)", () => {
     },
   });
 
-  it("a. personal statement in Ask box reaches /coach/answer (never canned prose reply); short ack stays local; grade opens grade; zero saves", async () => {
+  it("a. personal statement in Ask box reaches /coach/answer (never canned prose reply); short ack goes to Pau too; grade opens grade; zero saves", async () => {
     const net = stubStage({ ok: true, phase: "flag", flag: transitionFlag }, () =>
       new Response(
         JSON.stringify({
@@ -385,13 +385,14 @@ describe("v3-p2 flag coach turns (#408)", () => {
     await act(async () => setBox(askBox, "ok"));
     await act(async () => askSend.click());
     await flush();
-    expect(net.coachBodies).toHaveLength(1);
-    expect(host.querySelector("[data-flow-pau-reply]")?.textContent ?? "").toContain("Got it");
+    expect(net.coachBodies).toHaveLength(2);
+    expect(net.coachBodies[1]).toMatchObject({ message: "ok" });
+    expect(host.querySelector("[data-flow-pau-reply]")?.textContent ?? "").not.toContain("Got it — nothing was saved");
 
     await act(async () => setBox(askBox, "Grade my paper"));
     await act(async () => askSend.click());
     await flush();
-    expect(net.coachBodies).toHaveLength(1);
+    expect(net.coachBodies).toHaveLength(2);
     expect(host.querySelector("[data-flow-pau-grade]")).not.toBeNull();
     expect(net.advanceBodies).toEqual([]);
     expect(net.autosaveCalls).toEqual([]);

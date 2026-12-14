@@ -383,7 +383,7 @@ describe("PR #408b Flow Check flag Ask persistence, reload, recall, word-level c
     expect(JSON.stringify(db.paper_draft_sentences)).toBe(beforeSentences);
   });
 
-  it("Case 2 (QA #1): gated fallbacks (assertCoachingOnly & ghostLeakCheck) return fallbackReply and persist, write-request declines persist, offline shows Not saved", async () => {
+  it("Case 2 (QA #1): gated fallbacks (assertCoachingOnly & ghostLeakCheck) return fallbackReply and persist, write-request declines persist, offline shows the honest error", async () => {
     // 2a. Rewrite blocked by untouched assertCoachingOnly -> paras: [], fallbackReply returned & persisted
     grokQueue.push({ ok: true, model: "grok-4.3", text: JSON.stringify({ paras: ["Here is a revised version: According to the Belmont Report, clinical trials require informed consent."] }) });
     const rewriteRes = await postFlagDirect("What does this flag mean?");
@@ -436,8 +436,8 @@ describe("PR #408b Flow Check flag Ask persistence, reload, recall, word-level c
     await mountFlowStage();
     await sendAskMessage("Why is this flagged?");
     expect(renderedReplies()).toHaveLength(1);
-    expect(renderedReplies()[0]).toContain("citation from your sources");
-    expect(renderedReplies()[0]).toContain("Not saved");
+    expect(renderedReplies()[0]).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
+    expect(renderedReplies()[0]).not.toContain("citation from your sources");
   });
 
   it("Case 3 (QA #3): word-level bridge prompt names 6 families with zero connector words, post-filter replaces supplied words, coaching help reaches flag coach", async () => {

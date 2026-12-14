@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 describe("hotfix 395: FlowChecksStage never auto-advances or formats on mount", () => {
-  it("waits at flow_clean on mount, answers questions locally, and calls final_pass_done only on typed yes", async () => {
+  it("waits at flow_clean on mount, sends questions to Pau, and calls final_pass_done only on typed yes", async () => {
     const advanceBodies: Record<string, unknown>[] = [];
     const formattingCalls: string[] = [];
 
@@ -127,9 +127,9 @@ describe("hotfix 395: FlowChecksStage never auto-advances or formats on mount", 
     expect(advanceBodies).toEqual([]);
     const pauReply = panel!.querySelector("[data-flow-pau-reply]");
     expect(pauReply).not.toBeNull();
-    expect(pauReply!.textContent).toMatch(/title page/i);
-    expect(pauReply!.textContent).toMatch(/citation/i);
-    expect(pauReply!.textContent).toMatch(/bibliography/i);
+    // North Star: the question goes to Pau; with no model reply the honest error shows, not a canned explanation.
+    expect(pauReply!.textContent).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
+    expect(pauReply!.textContent).not.toMatch(/title page/i);
 
     await act(async () => {
       setTextareaValue(box!, "Yes, I'm ready.");
@@ -146,7 +146,7 @@ describe("hotfix 395: FlowChecksStage never auto-advances or formats on mount", 
     );
   });
 
-  it("waits at formatting_prompt on mount, answers questions locally, and calls formatting_confirm only on typed yes", async () => {
+  it("waits at formatting_prompt on mount, sends questions to Pau, and calls formatting_confirm only on typed yes", async () => {
     const advanceBodies: Record<string, unknown>[] = [];
     const formattingCalls: string[] = [];
 
@@ -234,9 +234,9 @@ describe("hotfix 395: FlowChecksStage never auto-advances or formats on mount", 
     expect(advanceBodies).toEqual([]);
     const pauReply = panel!.querySelector("[data-flow-pau-reply]");
     expect(pauReply).not.toBeNull();
-    expect(pauReply!.textContent).toMatch(/title page/i);
-    expect(pauReply!.textContent).toMatch(/citation/i);
-    expect(pauReply!.textContent).toMatch(/bibliography/i);
+    // North Star: the question goes to Pau; with no model reply the honest error shows, not a canned explanation.
+    expect(pauReply!.textContent).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
+    expect(pauReply!.textContent).not.toMatch(/title page/i);
 
     await act(async () => {
       setTextareaValue(box!, "not yet");
@@ -246,7 +246,8 @@ describe("hotfix 395: FlowChecksStage never auto-advances or formats on mount", 
     });
     await flush();
     expect(advanceBodies).toEqual([]);
-    expect(panel!.querySelector("[data-flow-pau-reply]")?.textContent).toMatch(/no rush/i);
+    expect(panel!.querySelector("[data-flow-pau-reply]")?.textContent).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
+    expect(panel!.querySelector("[data-flow-pau-reply]")?.textContent).not.toMatch(/no rush/i);
 
     await act(async () => {
       setTextareaValue(box!, "Yes, I'm ready.");

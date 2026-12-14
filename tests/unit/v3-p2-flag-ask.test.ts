@@ -205,21 +205,21 @@ describe("v3-p2 flag Ask box (#398 item 1)", () => {
     expect(net.autosaveCalls).toEqual([]);
   });
 
-  it("falls back to explainFlagLocally on citation_count Why question when /coach/answer fails, never Formatting or prose-box copy", async () => {
+  it("shows the honest error on a citation_count Why question when /coach/answer fails, never Formatting, canned or prose-box copy", async () => {
     const net = stubStage({ ok: true, phase: "flag", flag: citationCountFlag }, () =>
       new Response(JSON.stringify({ error: "busy" }), { status: 500 }),
     );
     const reply = await mountAndSend("[data-flow-panel-reply]", "[data-flow-panel-send]", "Why do I need a citation here?");
     expect(net.coachBodies).toHaveLength(1);
     expect(net.coachBodies[0]?.flagContext).toMatchObject({ id: "flag-cite-count", type: "citation_count", reason: citationCountFlag.reason });
-    expect(reply).toContain("three cited sources");
+    expect(reply).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     expect(reply).not.toContain(FORMATTING_LEAK);
     expect(reply).not.toContain("Your updated sentence");
     expect(net.advanceBodies).toEqual([]);
     expect(net.autosaveCalls).toEqual([]);
   });
 
-  it("answers thesis_support and transition flags about THAT flag with zero Formatting copy", async () => {
+  it("shows the honest error, not a canned flag explanation, when the model returns nothing", async () => {
     const thesisLocal = explainFlagLocally(thesisFlag, "What does this flag mean?");
     expect(thesisLocal).toContain("central claim about worker autonomy");
     expect(thesisLocal).not.toContain(FORMATTING_LEAK);
@@ -230,14 +230,19 @@ describe("v3-p2 flag Ask box (#398 item 1)", () => {
 
     const net = stubStage({ ok: true, phase: "flag", flag: thesisFlag }, () => new Response(JSON.stringify({ paras: [] }), { status: 200 }));
     const reply = await mountAndSend("[data-flow-panel-reply]", "[data-flow-panel-send]", "What does this flag mean?");
-    expect(reply).toContain("worker autonomy");
+    expect(reply).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
+    expect(reply).not.toContain("worker autonomy");
     expect(reply).not.toContain(FORMATTING_LEAK);
     expect(net.advanceBodies).toEqual([]);
   });
 
-  it("never emits Formatting copy when the updated-sentence box receives a flag question", async () => {
-    const net = stubStage({ ok: true, phase: "flag", flag: transitionFlag });
+  it("sends a flag question typed in the updated-sentence box to Pau, with no Formatting or canned copy", async () => {
+    const net = stubStage({ ok: true, phase: "flag", flag: transitionFlag }, () =>
+      new Response(JSON.stringify({ paras: ["This flag is about how commute savings lead into fewer sick days. What ties the two?"] }), { status: 200 }),
+    );
     const reply = await mountAndSend("[data-flow-edit]", "[data-flow-fix]", "What does this flag mean?");
+    expect(net.coachBodies).toHaveLength(1);
+    expect(net.coachBodies[0]).toMatchObject({ message: "What does this flag mean?", flagContext: { id: transitionFlag.id } });
     expect(reply).toContain("commute savings lead into fewer sick days");
     expect(reply).not.toContain(FORMATTING_LEAK);
     expect(net.advanceBodies).toEqual([]);
@@ -245,10 +250,10 @@ describe("v3-p2 flag Ask box (#398 item 1)", () => {
 
   it("keeps Formatting explanation on formatting_prompt and formatting_style_pick steps", async () => {
     stubStage({ ok: true, phase: "formatting_prompt", message: "Ready for correct formatting?", flowCleanNote: "Your flow looks clean." });
-    expect(await mountAndSend("[data-flow-prompt-reply]", "[data-flow-prompt-send]", "What does formatting change?", "formatting")).toContain(FORMATTING_LEAK);
+    expect(await mountAndSend("[data-flow-prompt-reply]", "[data-flow-prompt-send]", "What does formatting change?", "formatting")).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     unmount();
     stubStage({ ok: true, phase: "formatting_style_pick", message: "Pick a citation style." });
-    expect(await mountAndSend("[data-flow-panel-reply]", "[data-flow-panel-send]", "What does formatting change?", "formatting")).toContain(FORMATTING_LEAK);
+    expect(await mountAndSend("[data-flow-panel-reply]", "[data-flow-panel-send]", "What does formatting change?", "formatting")).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
   });
 
   it("POST /coach/answer accepts flagContext, passes flag + paper_context, enforces assertCoachingOnly, and declines write-it-for-me", async () => {

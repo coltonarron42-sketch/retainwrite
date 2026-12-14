@@ -22,38 +22,11 @@ import type { LaterStep } from "@/lib/papers/resume";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 
 const PASTE_BLOCK_ERROR = "Write this in your own words instead of pasting a coaching example.";
-const FLOW_CLEAN_HOLD_REPLY =
-  "No rush. Say yes when you are ready to move on to formatting, or ask me what formatting changes.";
-const FORMATTING_PROMPT_HOLD_REPLY =
-  "No rush. Say yes when you want me to apply formatting, or ask me what it changes.";
-const FORMATTING_CHANGES_EXPLANATION =
-  "Formatting sets up three parts using your saved paper details: a title page (when your style calls for one), in-text citations placed with your sentences from your sources, and a bibliography or references list at the end. Your own words stay yours. Say yes whenever you want me to apply it.";
 const GRADE_OPENED_REPLY =
   "Professor Pau's grade is open below. Nothing here changes your current step.";
-const FLAG_CONVERSATIONAL_REPLY =
-  "Got it — nothing was saved as a sentence. Write your updated sentence in your own words when you are ready, or choose Skip to move on.";
-const UNSAVED_CLIENT_FALLBACK_NOTE =
-  "(Not saved — check your connection and ask again if you want Pau to remember this.)";
+// North Star: no canned coaching lines. When the model gives no reply, a short honest error instead.
+const ASK_REPLY_FAILURE = "Sorry, I couldn't answer that just now. Please send it again in a moment.";
 
-function localReplyForStep(phase: SessionView["phase"], text: string): string {
-  if (phase === "export_step") {
-    return "Your paper is ready to download as Word or PDF, or copy as plain text above. Tell me if you want Pau's grade or have a question about exporting.";
-  }
-  if (phase === "formatting_style_pick") {
-    return asksWhatFormattingChanges(text)
-      ? FORMATTING_CHANGES_EXPLANATION
-      : "Pick a citation style above (APA, MLA, Chicago, or no preference) and I will apply it next. Nothing you type here is saved as a sentence.";
-  }
-  if (phase === "formatting_opt_in") {
-    return asksWhatFormattingChanges(text)
-      ? FORMATTING_CHANGES_EXPLANATION
-      : "Choose Yes or No above for this formatting part. Nothing you type here is saved as a sentence.";
-  }
-  if (phase === "review") {
-    return "This view is read-only so you can look over your fixed and skipped flags. Choose Back to flow checks when you want to return.";
-  }
-  return "Tell me what you want to do next — nothing you type here is saved as a sentence.";
-}
 
 function provisionalExportSession(paperId: string): SessionView {
   return {
@@ -98,14 +71,6 @@ function isClearAffirmative(raw: string): boolean {
   );
 }
 
-function asksWhatFormattingChanges(raw: string): boolean {
-  const clean = raw.toLowerCase().replace(/\s+/g, " ").trim();
-  return (
-    /\bwhat\b.*\b(change|changes|do|does|add|adds|format|formatting|include|includes)\b/.test(clean) ||
-    /\b(explain|tell me about)\b.*\b(format|formatting|change|changes)\b/.test(clean) ||
-    /\b(title page|bibliography|citations?)\b/.test(clean)
-  );
-}
 
 function isShortFlagAck(raw: string): boolean {
   const trimmed = raw.trim();
@@ -565,6 +530,22 @@ export function FlowChecksStage({
     [coachingBlocklist, currentFlagId, draft, paperId],
   );
 
+  /** Asks Pau in the continuous chat (later Flow Check steps have no flag) and returns her reply, or the honest error. */
+  async function askPauInChat(text: string): Promise<string> {
+    try {
+      const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "answer", stage: 3, message: text.slice(0, 2000), continuous: true }),
+      });
+      const data = res.ok ? ((await res.json().catch(() => null)) as { paras?: string[] } | null) : null;
+      const reply = Array.isArray(data?.paras) ? data.paras.map((p) => String(p).trim()).filter(Boolean).join("\n\n") : "";
+      return reply || ASK_REPLY_FAILURE;
+    } catch {
+      return ASK_REPLY_FAILURE;
+    }
+  }
+
   async function submitPromptReply(phase: "flow_clean" | "formatting_prompt") {
     const text = draft.trim();
     if (!text || promptSending) return;
@@ -585,14 +566,55 @@ export function FlowChecksStage({
       setDraft("");
       return;
     }
-    setPanelReply(
-      asksWhatFormattingChanges(text)
-        ? FORMATTING_CHANGES_EXPLANATION
-        : phase === "flow_clean"
-          ? FLOW_CLEAN_HOLD_REPLY
-          : FORMATTING_PROMPT_HOLD_REPLY,
-    );
+    // Anything but a clear yes goes to Pau, who answers in her own words.
     setDraft("");
+    setPromptSending(true);
+    try {
+      setPanelReply(await askPauInChat(text));
+    } finally {
+      setPromptSending(false);
+    }
+  }
+
+  /** Asks Pau (the Flow Check coach) and returns her reply, or the honest error when there is none. */
+  async function askPauAboutFlag(flag: FlagView, text: string): Promise<string> {
+    try {
+      const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "answer",
+          stage: 3,
+          section: flag.sectionKey,
+          message: text,
+          ask: flag.reason,
+          flagContext: {
+            id: flag.id,
+            type: flag.type,
+            reason: flag.reason,
+            sectionTitle: flag.sectionTitle,
+            sectionKey: flag.sectionKey,
+            current: flag.context.current,
+            prev: flag.context.prev ?? null,
+            next: flag.context.next ?? null,
+            structureNote: flag.structureNote,
+            suggestion: flag.suggestion,
+            leadIn: flag.leadIn,
+            exampleSentence: flag.exampleSentence,
+          },
+        }),
+      });
+      const data = res.ok
+        ? ((await res.json().catch(() => null)) as { paras?: string[]; fallbackReply?: string } | null)
+        : null;
+      const parasReply = Array.isArray(data?.paras)
+        ? data.paras.map((p) => String(p).trim()).filter(Boolean).join("\n\n")
+        : "";
+      const fallbackReply = typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
+      return parasReply || fallbackReply || ASK_REPLY_FAILURE;
+    } catch {
+      return ASK_REPLY_FAILURE;
+    }
   }
 
   async function submitFlagReply() {
@@ -607,11 +629,15 @@ export function FlowChecksStage({
       return;
     }
     if (isConversationalReply(text) || isFlagRewriteAsk(text)) {
+      // A question, a short reply or a rewrite ask in the fix box goes to Pau, who answers in her own words.
       const flag = activeSession?.flag;
-      const reply = isShortFlagAck(text) || !flag ? FLAG_CONVERSATIONAL_REPLY : explainFlagLocally(flag, text);
-      if (flag) appendFlagReply(flag.id, reply);
-      else setPanelReply(reply);
       setDraft("");
+      if (flag) {
+        const reply = await askPauAboutFlag(flag, text);
+        appendFlagReply(flag.id, reply);
+      } else {
+        setPanelReply(ASK_REPLY_FAILURE);
+      }
       return;
     }
     await advance("fix");
@@ -629,8 +655,13 @@ export function FlowChecksStage({
       return;
     }
     if (isShortFlagAck(text)) {
-      appendFlagReply(flag.id, FLAG_CONVERSATIONAL_REPLY);
       setFlagAskDraft("");
+      setFlagAskSending(true);
+      try {
+        appendFlagReply(flag.id, await askPauAboutFlag(flag, text));
+      } finally {
+        setFlagAskSending(false);
+      }
       return;
     }
     const perfActive = hasPerformanceApi();
@@ -702,7 +733,7 @@ export function FlowChecksStage({
       const prePaintTotalMs = hasMarks ? clampTimingMs(tBody - tClick) : 0;
       const replyId = appendFlagReply(
         flag.id,
-        serverReply || `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`,
+        serverReply || ASK_REPLY_FAILURE,
         hasMarks ? { totalMs: prePaintTotalMs, ttfbMs } : undefined,
       );
       if (hasMarks && replyId) {
@@ -733,13 +764,13 @@ export function FlowChecksStage({
         });
       }
     } catch {
-      appendFlagReply(flag.id, `${explainFlagLocally(flag, text)}\n\n${UNSAVED_CLIENT_FALLBACK_NOTE}`);
+      appendFlagReply(flag.id, ASK_REPLY_FAILURE);
     } finally {
       setFlagAskSending(false);
     }
   }
 
-  function submitOtherStepReply(phase: SessionView["phase"]) {
+  async function submitOtherStepReply() {
     const text = draft.trim();
     if (!text) return;
     setError(null);
@@ -749,8 +780,8 @@ export function FlowChecksStage({
       setDraft("");
       return;
     }
-    setPanelReply(localReplyForStep(phase, text));
     setDraft("");
+    setPanelReply(await askPauInChat(text));
   }
 
   async function reapplyFormatting() {
@@ -872,7 +903,7 @@ export function FlowChecksStage({
     </div>
   ) : null;
 
-  function renderPanelChat(phase: SessionView["phase"]) {
+  function renderPanelChat() {
     return (
       <div className="space-y-3 border-t border-ds-border pt-4" data-flow-panel-chat>
         {panelReply ? (
@@ -899,7 +930,7 @@ export function FlowChecksStage({
             type="button"
             data-flow-panel-send
             disabled={!draft.trim()}
-            onClick={() => submitOtherStepReply(phase)}
+            onClick={() => void submitOtherStepReply()}
           >
             Send
           </Button>
@@ -940,7 +971,7 @@ export function FlowChecksStage({
           <Button type="button" variant="outline" onClick={() => void load("work")}>
             Back to flow checks
           </Button>
-          {renderPanelChat("review")}
+          {renderPanelChat()}
         </section>
         {gradeBlock}
       </div>
@@ -1151,7 +1182,7 @@ export function FlowChecksStage({
             Stay in chat
           </Link>
         </div>
-        {renderPanelChat("export_step")}
+        {renderPanelChat()}
       </section>
       {gradeBlock}
       </div>
@@ -1185,7 +1216,7 @@ export function FlowChecksStage({
               ))}
             </div>
           </FlowPanel>
-          {renderPanelChat("formatting_style_pick")}
+          {renderPanelChat()}
         </section>
         {gradeBlock}
       </div>
@@ -1200,7 +1231,7 @@ export function FlowChecksStage({
         <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
           <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-formatting-opt-in>
             <p className="text-ds-muted">Loading…</p>
-            {renderPanelChat("formatting_opt_in")}
+            {renderPanelChat()}
           </section>
           {gradeBlock}
         </div>
@@ -1232,7 +1263,7 @@ export function FlowChecksStage({
               </Button>
             </div>
           </FlowPanel>
-          {renderPanelChat("formatting_opt_in")}
+          {renderPanelChat()}
         </section>
         {gradeBlock}
       </div>
@@ -1334,7 +1365,7 @@ export function FlowChecksStage({
           <Button type="button" variant="outline" onClick={() => void load("work")}>
             Refresh
           </Button>
-          {renderPanelChat(activeSession?.phase ?? "exhausted")}
+          {renderPanelChat()}
         </section>
         {gradeBlock}
       </div>
