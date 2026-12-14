@@ -5,6 +5,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { recentConversationForPrompt } from "@/lib/coach/continuous-progress";
+import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type Turn = { who: "student" | "pau"; text: string };
 
@@ -64,4 +65,31 @@ export function captureInputFor(input: Parameters<typeof replyInputFor>[0]): Rec
     conversation: full.conversation,
     student_message: full.student_message,
   };
+}
+
+const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * What the app has already saved from the student's last few messages, and where it went. Pau reads this beside the
+ * Skeleton, so she can tell that words they gave her a moment ago are already on the page and work with them instead
+ * of asking for them again (#475). Facts only; nothing here tells her what to say.
+ */
+export function savedFromRecentMessages(
+  doc: SharedPaperDocument | null | undefined,
+  turns: Turn[],
+  count = 3,
+): { section: string; as: "sentence" | "idea note"; text: string }[] {
+  if (!doc) return [];
+  const recent = turns.filter((t) => t.who === "student").slice(-count).map((t) => norm(t.text)).filter(Boolean);
+  if (!recent.length) return [];
+  const fromMessages = (text: string) => {
+    const n = norm(text);
+    return n.split(" ").length >= 3 && recent.some((m) => m === n || m.includes(n));
+  };
+  const out: { section: string; as: "sentence" | "idea note"; text: string }[] = [];
+  for (const sec of doc.sections.slice().sort((a, b) => a.order - b.order)) {
+    for (const x of sec.sentences) if (fromMessages(x.text)) out.push({ section: sec.title, as: "sentence", text: x.text });
+    for (const n of sec.notes) if (!n.addressed && fromMessages(n.text)) out.push({ section: sec.title, as: "idea note", text: n.text });
+  }
+  return out;
 }
