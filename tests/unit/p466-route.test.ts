@@ -487,8 +487,7 @@ describe("P466: a paper with a ghost script still streams, and still never shows
     expect(deltaText(evs)).not.toMatch(/concealed dosage/);
     expect(finalOf(evs).join(" ")).not.toMatch(/concealed dosage/);
     expect(finalOf(evs).join(" ")).toContain("What does it look like in class?");
-    // Bookkeeping now starts beside the reply (#467), so the redo is not always the second call.
-    expect(grokCalls.some((c) => /too much like a finished paper/.test(c.system))).toBe(true);
+    expect(grokCalls[1]!.system).toMatch(/too much like a finished paper/);
     expect(evs.filter((e) => e.type === "reset").length).toBe(1);
   });
 

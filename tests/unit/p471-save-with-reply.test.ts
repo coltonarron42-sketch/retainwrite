@@ -4,8 +4,8 @@ import { buildContinuousCaptureSystem, parseContinuousTurnOutput, planContinuous
 import { fetchPauAnswer } from "@/lib/coach/pau-stream-client";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
-// #467: the student's sentence landed seconds after Pau's reply, because the bookkeeping call waited for her
-// reply to finish. Saving the student's words is app work (North Star NS-23), so it now starts with the reply.
+// #472: saving beside her reply put sentences in the wrong section, so the save reads her final words again.
+// The Skeleton update still goes out the moment the save finishes (#467).
 
 const doc = {
   v: 1, paperId: "p", version: 1, title: "t", titleUpdatedBy: "pau",
@@ -31,63 +31,36 @@ const base = (call: ModelCall, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe("#467: the bookkeeping call starts with Pau's reply, not after it", () => {
-  it("is sent before her reply has finished", async () => {
+describe("#472: the save runs after Pau's reply and reads her final words", () => {
+  it("is sent only after her reply, with pau_reply in its context", async () => {
     const order: string[] = [];
-    let finishReply: () => void = () => undefined;
-    const replyDone = new Promise<void>((r) => (finishReply = r));
-    const call: ModelCall = async (a) => {
-      if (a.schema) {
-        order.push("capture start");
-        finishReply();
-        return { ok: true, text: captureJson };
-      }
-      order.push("reply start");
-      await replyDone;
-      order.push("reply end");
-      return { ok: true, text: "Good line." };
-    };
-    const out = await runContinuousTurn(base(call));
-    expect(order).toEqual(["reply start", "capture start", "reply end"]);
-    expect(out.payload.paragraphIntent).toBe("paper_sentence");
-  });
-
-  it("hands the saved result to onCapture as soon as it is ready, before her reply is announced", async () => {
-    const events: string[] = [];
-    let finishReply: () => void = () => undefined;
-    const replyDone = new Promise<void>((r) => (finishReply = r));
-    const call: ModelCall = async (a) => {
-      if (a.schema) return { ok: true, text: captureJson };
-      await replyDone;
-      return { ok: true, text: "Good line." };
-    };
-    const run = runContinuousTurn(
-      base(call, {
-        onCapture: (p: { paragraphIntent: string }) => {
-          events.push(`capture:${p.paragraphIntent}`);
-          finishReply();
-        },
-        onReply: () => void events.push("reply"),
-      }),
-    );
-    await run;
-    expect(events).toEqual(["capture:paper_sentence", "reply"]);
-  });
-
-  it("reads the same context Pau reads and does not wait on her words", async () => {
     let captureUser = "";
     const call: ModelCall = async (a) => {
       if (a.schema) {
+        order.push("capture");
         captureUser = a.user;
         return { ok: true, text: captureJson };
       }
-      return { ok: true, text: "Good line." };
+      order.push("reply");
+      await new Promise((r) => setTimeout(r, 5));
+      return { ok: true, text: "That works as your thesis." };
     };
-    await runContinuousTurn(base(call, { captureUser: { conversation: [{ who: "pau", text: "Write the first sentence." }], student_message: SENTENCE } }));
-    const sent = JSON.parse(captureUser) as Record<string, unknown>;
-    expect(sent.conversation).toEqual([{ who: "pau", text: "Write the first sentence." }]);
-    expect("pau_reply" in sent).toBe(false);
-    expect(Object.keys(sent).at(-1)).toBe("student_message");
+    const out = await runContinuousTurn(base(call));
+    expect(order).toEqual(["reply", "capture"]);
+    expect((JSON.parse(captureUser) as { pau_reply: string[] }).pau_reply).toEqual(["That works as your thesis."]);
+    expect(out.payload.paragraphIntent).toBe("paper_sentence");
+  });
+
+  it("hands the saved result to onCapture the moment it is ready, after her reply is announced", async () => {
+    const events: string[] = [];
+    const call: ModelCall = async (a) => (a.schema ? { ok: true, text: captureJson } : { ok: true, text: "Good line." });
+    await runContinuousTurn(
+      base(call, {
+        onCapture: (p: { paragraphIntent: string; paras: string[] }) => void events.push(`capture:${p.paragraphIntent}`),
+        onReply: () => void events.push("reply"),
+      }),
+    );
+    expect(events).toEqual(["reply", "capture:paper_sentence"]);
   });
 
   it("still saves the student's sentence when Pau's reply fails", async () => {
@@ -97,8 +70,8 @@ describe("#467: the bookkeeping call starts with Pau's reply, not after it", () 
     expect(out.payload.paragraphIntent).toBe("paper_sentence");
   });
 
-  it("the bookkeeping instructions no longer depend on her reply", () => {
-    expect(buildContinuousCaptureSystem()).not.toMatch(/pau_reply/);
+  it("the bookkeeping instructions tell it to follow her reply", () => {
+    expect(buildContinuousCaptureSystem()).toMatch(/pau_reply/);
   });
 });
 
@@ -133,5 +106,37 @@ describe("#470: a line the bookkeeping could not classify is kept as an idea not
     expect(planned.studentOps).toEqual([]);
     const notes = planned.pauOps.filter((o) => o.type === "set_section_notes") as { notes: { text: string }[] }[];
     expect(notes.flatMap((o) => o.notes.map((n) => n.text))).toEqual([message]);
+  });
+});
+
+describe("#470: a vague line is an idea note on a paper that already has notes, too", () => {
+  const withNote = {
+    ...doc,
+    sections: [{ ...(doc as unknown as { sections: object[] }).sections[0], notes: [{ id: "n1", text: "Rest matters for learning.", addressed: false, tone: "idea", updatedAt: "", updatedBy: "student" }] }],
+  } as unknown as SharedPaperDocument;
+  const message = "Something about how the day feels when you are tired, I think.";
+  const textsOf = (updates: object[]) => {
+    const planned = planContinuousDocumentOps({
+      doc: withNote,
+      studentMessage: message,
+      payload: parseContinuousTurnOutput({ paras: ["ok"], paragraphIntent: "brainstorm_note", targetSectionId: "intro", noteUpdates: updates }),
+    });
+    const ops = planned.pauOps.filter((o) => o.type === "set_section_notes") as { notes: { text: string }[] }[];
+    return ops.flatMap((o) => o.notes.map((n) => n.text));
+  };
+
+  it("a note update that only settles an older note does not stand in for the line", () => {
+    expect(textsOf([{ action: "settle_direction", sectionId: "intro", noteId: "n1", text: "" }])).toContain(message);
+  });
+
+  it("a note update with no text does not stand in for the line", () => {
+    expect(textsOf([{ action: "add_idea", sectionId: "intro", noteId: "", text: "" }])).toContain(message);
+    expect(textsOf([{ action: "replace_direction", sectionId: "intro", noteId: "", text: "  " }])).toContain(message);
+  });
+
+  it("when the bookkeeping already saved the idea in its own text, the line is not saved twice", () => {
+    const texts = textsOf([{ action: "add_idea", sectionId: "intro", noteId: "", text: "Tiredness changes how the school day feels." }]);
+    expect(texts).toContain("Tiredness changes how the school day feels.");
+    expect(texts).not.toContain(message);
   });
 });
