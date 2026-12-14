@@ -71,6 +71,8 @@ export function buildFlowSessionView(input: {
   formatting?: FlowFormattingResult | null;
   paperId?: string;
   formattingContext?: ReturnType<typeof flowFormattingContext>;
+  /** Skeleton sections with none of the student's writing; the paper is never called clean while any exist. */
+  emptySections?: string[];
 }) {
   const flags = flowFlagsForSession(input.analysis.flags, input.sentences);
   const ctx = input.formattingContext;
@@ -143,6 +145,24 @@ export function buildFlowSessionView(input: {
   if (phase === "review") {
     base.review = reviewItems(flags, input.progress, input.sentences);
     base.readOnly = true;
+  }
+
+  const empty = input.emptySections ?? [];
+  const CLEAN_PHASES = ["flow_clean", "final_pass", "formatting_style_pick", "formatting_opt_in", "formatting_prompt", "formatting_result", "export_step"];
+  if (empty.length > 0 && CLEAN_PHASES.includes(phase)) {
+    const names = empty.length === 1 ? `the ${empty[0]}` : `the ${empty.slice(0, -1).join(", the ")} and the ${empty[empty.length - 1]}`;
+    const verb = empty.length === 1 ? "has" : "have";
+    const cap = `${names[0]!.toUpperCase()}${names.slice(1)}`;
+    const emptyView: Record<string, unknown> = {
+      ok: true,
+      phase: "flow_clean",
+      flagCount: flags.length,
+      resolvedCount: Object.keys(input.progress.resolved).length,
+      emptySections: empty,
+      message: `${cap} ${verb} none of your writing yet, so I can only check what's there. Want to go back and add it?`,
+      review: reviewItems(flags, input.progress, input.sentences),
+    };
+    return clientSafeFlowChecksPayload(emptyView);
   }
 
   return clientSafeFlowChecksPayload(base);

@@ -4,6 +4,7 @@
  * is kept only when the Skeleton or the student's own messages really contain it.
  * Deterministic, no model calls. // SOP: coaching only, never generate submission text
  */
+import { GROUNDING } from "@/lib/coach/prose-gate.config";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 import { splitSentences } from "@/lib/text/sentences";
 
@@ -55,4 +56,57 @@ export function groundSkeletonClaims(input: {
     if (kept.length) out.push(kept.join(" "));
   }
   return out;
+}
+
+/**
+ * The "I don't have your copy, so here's the general idea:" label belongs on claims about a reading we
+ * lack. When the line is built from the assignment, the paper context and the student's own words, the
+ * label is noise (QA n=234), so it is dropped. A claim that nothing known supports keeps it.
+ */
+export function dropGroundedReadingLabel(paras: string[], knownText: string): string[] {
+  const known = new Set(words(knownText).map(stem));
+  return paras.map((para) => {
+    if (!para.startsWith(GROUNDING.prefix)) return para;
+    const rest = para.slice(GROUNDING.prefix.length).trim();
+    const claimed = [...new Set(words(rest))];
+    if (claimed.length < 4) return para;
+    const supported = claimed.filter((w) => known.has(stem(w))).length;
+    return supported / claimed.length >= 0.5 ? rest : para;
+  });
+}
+
+const EARLIER_LINE =
+  /\b(?:my|the|that|our)\s+(?:earlier|previous|last|first)\s+(?:lines?|sentences?|points?|ideas?|notes?|paragraphs?)\b|\b(?:earlier|before|previously)\b[^.?!]{0,40}\bi\s+(?:said|wrote|mentioned|noted|told you|gave)\b|\bi\s+(?:already\s+)?(?:said|wrote|mentioned|noted|told you)\s+(?:earlier|before)\b/i;
+
+/**
+ * A student who points at "my earlier line about X" when no such line exists gets a gentle, plain correction
+ * instead of agreement (P2 #440). Checks the Skeleton and the student's earlier messages.
+ */
+export function missingEarlierLine(input: {
+  message: string;
+  doc: SharedPaperDocument | null | undefined;
+  priorStudentTexts: string[];
+}): string[] | null {
+  if (!EARLIER_LINE.test(input.message)) return null;
+  const topic = /\b(?:about|regarding|covering)\s+([^.?!,;]{3,80})/i.exec(input.message)?.[1]?.trim();
+  if (!topic) return null;
+  const claimed = [...new Set(words(topic))];
+  if (!claimed.length) return null;
+  const known = new Set<string>();
+  const add = (t: string) => {
+    for (const w of words(t)) known.add(stem(w));
+  };
+  for (const t of input.priorStudentTexts) add(t);
+  for (const sec of input.doc?.sections ?? []) {
+    add(sec.prose);
+    for (const s of sec.sentences) add(s.text);
+    for (const n of sec.notes) add(n.text);
+  }
+  const supported = claimed.filter((w) => known.has(stem(w))).length;
+  if (supported / claimed.length >= 0.5) return null;
+  const shown = topic.split(/\s+/).slice(0, 8).join(" ");
+  return [
+    `I don't see an earlier line about ${shown} in your Skeleton or in what you've told me so far, and that's okay.`,
+    "Want to tell me that idea now, in your own words?",
+  ];
 }
