@@ -178,6 +178,8 @@ const clientTimingSchema = z.object({
   bodyMs: z.number().finite().optional(),
   renderMs: z.number().finite().optional(),
   totalMs: z.number().finite().optional(),
+  /** Continuous chat: when the browser showed her first words, for the turn before this one (#466). */
+  firstTextMs: z.number().finite().optional(),
 });
 
 function clampClientTimingMs(val: number): number {
@@ -1002,6 +1004,47 @@ export async function POST(request: Request, ctx: Ctx) {
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
+    // Saves what the bookkeeping call found. It runs as soon as that call answers, often while Pau is still
+    // writing, and the saved Skeleton goes to the chat right away, so it updates with her reply (#467).
+    const applyTurn = async (payload: ContinuousTurnPayload | null): Promise<void> => {
+      const corrections = extractAssignmentCorrections({
+        message: body.message,
+        modelPatch: payload?.assignmentPatch ?? null,
+      });
+      if (authedSupabase && authedUserId && activeDoc) {
+        const applied = await applyContinuousTurnSideEffects(authedSupabase, {
+          paperId,
+          userId: authedUserId,
+          sharedDoc: activeDoc,
+          assignmentRow: preloadedAssignmentRow,
+          studentMessage: body.message,
+          sectionHint: body.section ?? null,
+          focusSectionId: focusSectionIdForTurn,
+          payload,
+          corrections,
+        });
+        docUpdated = applied.docUpdated;
+        if (applied.docUpdated) turnDocument = applied.document;
+        updatedTitle = applied.updatedTitle;
+        correctedFields = applied.correctedFields;
+      } else if (activeDoc && payload) {
+        const planned = planContinuousDocumentOps({
+          doc: activeDoc,
+          studentMessage: body.message,
+          sectionHint: body.section ?? null,
+          focusSectionId: focusSectionIdForTurn,
+          payload,
+        });
+        demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
+        docUpdated = planned.studentOps.length + planned.pauOps.length > 0;
+        updatedTitle = planned.nextTitle;
+        correctedFields = corrections.correctedFields;
+      } else {
+        correctedFields = corrections.correctedFields;
+      }
+      if (docUpdated && turnDocument) sendEvent({ type: "document", docUpdated: true, document: turnDocument });
+    };
+    let applying: Promise<void> | null = null;
     let forceFlowCheck = false;
     const contStats = { usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null as string | null };
     // Where the wait for her first word goes: before the model call (sign-in, loading the paper) or in the model itself.
@@ -1114,6 +1157,9 @@ export async function POST(request: Request, ctx: Ctx) {
               },
             }
           : {}),
+        onCapture: (saved: ContinuousTurnPayload) => {
+          applying = applyTurn(saved).catch(() => undefined);
+        },
         stats: contStats,
       });
       continuousPayload = run.payload;
@@ -1308,7 +1354,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ...(path.startsWith("continuous")
         ? continuousLogFields(contStats)
         : continuousLogFields({ usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null })),
-      ...(prepMs !== null ? { prepMs, firstTextMs } : {}),
+      ...(prepMs !== null ? { prepMs, firstTextMs, ...(clientPrev ? { clientPrev } : {}) } : {}),
       // Every request logs its path and total time, so a slow turn outside the chat path is visible too.
       requestPath: path,
       totalMs: Date.now() - started,
@@ -1316,43 +1362,7 @@ export async function POST(request: Request, ctx: Ctx) {
     if (path.startsWith("continuous")) {
       serverTimingHeader = formatContinuousServerTiming({ authMs, loadMs, modelMs: contStats.modelMs, totalMs: Date.now() - started });
     }
-    if (isContinuous) {
-      const corrections = extractAssignmentCorrections({
-        message: body.message,
-        modelPatch: continuousPayload?.assignmentPatch ?? null,
-      });
-      if (authedSupabase && authedUserId && activeDoc) {
-        const applied = await applyContinuousTurnSideEffects(authedSupabase, {
-          paperId,
-          userId: authedUserId,
-          sharedDoc: activeDoc,
-          assignmentRow: preloadedAssignmentRow,
-          studentMessage: body.message,
-          sectionHint: body.section ?? null,
-          focusSectionId: focusSectionIdForTurn,
-          payload: continuousPayload,
-          corrections,
-        });
-        docUpdated = applied.docUpdated;
-        if (applied.docUpdated) turnDocument = applied.document;
-        updatedTitle = applied.updatedTitle;
-        correctedFields = applied.correctedFields;
-      } else if (activeDoc && continuousPayload) {
-        const planned = planContinuousDocumentOps({
-          doc: activeDoc,
-          studentMessage: body.message,
-          sectionHint: body.section ?? null,
-          focusSectionId: focusSectionIdForTurn,
-          payload: continuousPayload,
-        });
-        demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
-        docUpdated = planned.studentOps.length + planned.pauOps.length > 0;
-        updatedTitle = planned.nextTitle;
-        correctedFields = corrections.correctedFields;
-      } else {
-        correctedFields = corrections.correctedFields;
-      }
-    }
+    if (isContinuous) await (applying ?? applyTurn(continuousPayload));
 
     // If a later check changed words the chat already showed, show the final words, so the chat, the saved turn and the answer match.
     const shownInChat = repliedToChat as string[] | null;
@@ -1422,7 +1432,9 @@ export async function POST(request: Request, ctx: Ctx) {
   return new Response(stream, {
     headers: {
       "content-type": "application/x-ndjson; charset=utf-8",
-      "cache-control": "no-store",
+      // #466: no CDN compression or transform, which held small lines back and sent some replies whole at the end.
+      "cache-control": "no-store, no-transform",
+      "content-encoding": "none",
       "x-accel-buffering": "no",
     },
   });

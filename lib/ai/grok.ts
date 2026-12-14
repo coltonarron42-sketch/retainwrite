@@ -90,6 +90,8 @@ export async function grokChatTextStream(
           { role: "user", content: opts.user },
         ],
         stream: true,
+        // The last chunk carries usage, so the log shows how much of her prompt was already cached.
+        stream_options: { include_usage: true },
         ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
         reasoning_effort: effort,
       } as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,

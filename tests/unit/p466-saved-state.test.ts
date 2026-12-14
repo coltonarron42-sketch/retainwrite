@@ -28,13 +28,10 @@ describe("what Pau is told about the page", () => {
 describe("what the bookkeeping does with her words", () => {
   const cap = buildContinuousCaptureSystem();
 
-  it("places the sentence when her reply treats it as theirs (as before)", () => {
-    expect(cap).toMatch(/treats the line as one of their sentences, it is one/i);
-  });
-
-  it("does not place a line her reply hands back for the student to reword or add themselves", () => {
-    expect(cap).toMatch(/hands the line back/i);
-    expect(cap).toMatch(/reword|add it themselves/i);
-    expect(cap).toMatch(/not placed/i);
+  // #467: the save runs beside her reply, so it reads the same turn she reads instead of her words.
+  it("places a sentence the coach asked for, judging the turn the way she does", () => {
+    expect(cap).toMatch(/the way the coach would/i);
+    expect(cap).toMatch(/asked for a sentence and the student sends one, it is one of their sentences/i);
+    expect(cap).not.toMatch(/pau_reply/);
   });
 });

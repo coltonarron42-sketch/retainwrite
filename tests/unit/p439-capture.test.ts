@@ -101,7 +101,7 @@ describe("P1 #439: student statements are never dropped", () => {
     expect(notesOf(planned)).toEqual([{ sectionId: "summary-paragraph-of-professiona", texts: [message] }]);
   });
 
-  it("clarify still saves nothing", () => {
+  it("#470: a line that is unclear is kept as an idea note, never dropped", () => {
     const payload = parseContinuousTurnOutput({ paras: ["Do you want that as a note?"], paragraphIntent: "clarify" });
     const planned = planContinuousDocumentOps({
       doc: doc(),
@@ -109,7 +109,8 @@ describe("P1 #439: student statements are never dropped", () => {
       payload,
       sectionHint: SUMMARY,
     });
-    expect(planned.pauOps).toEqual([]);
+    expect(planned.studentOps).toEqual([]);
+    expect(notesOf(planned).flatMap((n) => n.texts)).toContain("Kozol uses kids' stories to argue that segregation is still real in America today.");
   });
 
   it("an unresolved target falls back to the section the student is in, not the first section", () => {
