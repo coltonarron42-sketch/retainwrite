@@ -209,7 +209,8 @@ export async function generateIntakeOpening(input: {
     facts.dueDate ? `Due date: ${facts.dueDate}` : null,
     facts.requiredSources ? `Required sources: ${facts.requiredSources}` : null,
     facts.rubricNames.length ? `Rubric criteria: ${facts.rubricNames.join("; ")}` : null,
-    facts.sectionTitles.length ? `Skeleton sections built: ${facts.sectionTitles.join(", ")}` : null,
+    facts.sectionTitles.length ? `Skeleton sections built, in the paper's order (all empty so far): ${facts.sectionTitles.join(", ")}` : null,
+    facts.sectionTitles.length ? `Where the paper starts: ${facts.sectionTitles[0]}${input.outlineSections.some((x) => /thesis/i.test(x.title) || x.role === "intro") ? " (the introduction is where the student's thesis goes)" : ""}.` : null,
     facts.requiredTitle ? `Required title (use verbatim): ${facts.requiredTitle}` : null,
     facts.aiPolicyRestricted
       ? `AI policy heads-up (weave naturally, never block): ${AI_POLICY_NOTICE}`
@@ -223,7 +224,7 @@ export async function generateIntakeOpening(input: {
     model: MODEL_FAST,
     system: OPENING_SYSTEM,
     user: `${promptLines}\n\nReturn JSON with:
-- "openingMessage": Pau's single continuous opening reply summarizing only stated facts, noting the Skeleton is built, inviting correction, and ending with ONE assignment-specific opening coaching question.
+- "openingMessage": Pau's opening reply to the student, in her own words.
 - "provisionalTitle": short 2-8 word provisional paper title (or the exact required title if one was stated).
 - "ask": 1-2 plain sentences describing what the assignment asks (addressed to "you").
 - "mustInclude": 2-4 short phrases from the sheet.

@@ -32,7 +32,7 @@ import {
   sectionAfterClosed,
   sectionInFocusFor,
 } from "@/lib/coach/continuous-progress";
-import { runContinuousTurn } from "@/lib/coach/continuous-run";
+import { CONTINUOUS_REPLY_FAILURE, runContinuousTurn } from "@/lib/coach/continuous-run";
 import { createStreamGate } from "@/lib/coach/stream-gate";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
@@ -49,29 +49,20 @@ import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shar
 import { applyContinuousTurnSideEffects } from "@/lib/server/coach/continuous-apply";
 import {
   buildFlagRecallContext,
-  buildFlagRecallFallback,
   buildFlagRegenSuffix,
-  buildFlagRewriteDeclineReply,
-  endFlagReplyWithQuestion,
-  FLAG_RECALL_FOLLOW_UP,
   classifyFlagRecallAsk,
   containsSuppliedBridgeWord,
-  explainFlag,
   FLAG_ASK_SYSTEM,
   FLAG_DIRECT_ANSWER_INSTRUCTION,
   FLAG_EXPLAIN_ORDER_INSTRUCTION,
-  FLAG_NEUTRAL_FALLBACK,
   FLAG_REGEN_MAX_MS,
   FLAG_REGEN_MIN_MS,
   FLAG_REGEN_TOTAL_BUDGET_MS,
   hasBadFlagRecallReply,
   hasFlagNarrationOrThirdPerson,
-  isFlagCoachingAsk,
   isFlagExplainAsk,
-  isFlagRewriteAsk,
   isFlagWordOrStarterAsk,
   selectBridgeFamilies,
-  type FlagExplainInput,
 } from "@/lib/flow-checks/flag-ask-coach";
 import { flagTypeLabel, humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import {
@@ -95,7 +86,6 @@ import { backfillGhost, readGhost } from "@/lib/server/ghost/store";
 import { fitPairFromContext } from "@/lib/stage2/fit-check";
 import { extractNamedLeader as leaderAcross } from "@/lib/stage1/north-turns";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
-import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
 import { earlierContentFor, isResendAsk, replyReturnsContent } from "@/lib/coach/resend-ask";
 import { gateParas } from "@/lib/coach/prose-gate";
 import { groundParas, refTokens } from "@/lib/coach/grounding";
@@ -104,7 +94,6 @@ import { signSpoken, spokenFrom } from "@/lib/coach/spoken-sign";
 import type { PaperContext } from "@/lib/stage1/paper-context";
 import { askedStyle, knownExamplesFor, researchCloser } from "@/lib/coach/known-examples";
 import {
-  HANDOFF_EMPTY_REPLY,
   HANDOFF_FOCUS_SYSTEM,
   dropHandoffTemplateParas,
   skeletonHandoffUserPrompt,
@@ -368,16 +357,9 @@ export async function POST(request: Request, ctx: Ctx) {
     // A write-it-for-me request goes to the model like any other turn: Pau declines in her own words and teaches, and
     // the paste and thesis checks below redo a reply that hands over paper text. No fixed decline line (audit A2).
     // Only the Flow Check flag Ask box (its own coach and tests) still answers a whole-prose request with its fixed line.
-    if (body.flagContext && isWriteRequest(body.message) && !isFlagCoachingAsk(body.message)) {
-      const paras = writeRequestReply(body.section ?? "", body.message);
-      const flagId = body.flagContext.id?.trim() || null;
-      const persistMs = await persistTypedTurns(paras, flagId, true);
-      const totalMs = Date.now() - started;
-      serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
-      console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: totalMs, ...(clientPrev ? { clientPrev } : {}), ok: true, writeRequest: true });
-      const spokenText = spokenFrom(paras);
-      return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
-    }
+    // A2: a write-it-for-me ask in the Flow Check Ask box also goes to the model, so Pau declines in her own words.
+    // The flag checks below still block and redo a reply that hands over rewritten text.
+
     // #327: Skeleton handoff. The focus sentence is the whole task. Skip paper_context,
     // stance rows, ghost guidance, and the structured reading-point answer template.
     if (body.focus) {
@@ -417,7 +399,8 @@ export async function POST(request: Request, ctx: Ctx) {
         }
       }
       if (paras.some((p) => !assertCoachingOnly(p).ok)) paras = [];
-      if (!paras.length) paras = [HANDOFF_EMPTY_REPLY];
+      // A17: no canned coaching line when the model gives nothing; a short honest error instead.
+      if (!paras.length) paras = [...CONTINUOUS_REPLY_FAILURE];
       console.info("[coach-answer]", {
         mode: "answer",
         asked: body.mode,
@@ -441,55 +424,9 @@ export async function POST(request: Request, ctx: Ctx) {
       const fc = body.flagContext;
       const flagId = fc.id?.trim() || null;
       const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
-      if (isFlagRewriteAsk(body.message)) {
-        const rewriteInput: FlagExplainInput = {
-          type: fc.type,
-          reason: fc.reason,
-          structureNote: fc.structureNote,
-          suggestion: fc.suggestion,
-          current: fc.current,
-          prev: fc.prev,
-          next: fc.next,
-        };
-        let rewriteReply = buildFlagRewriteDeclineReply(rewriteInput);
-        if (
-          !assertCoachingOnly(rewriteReply).ok ||
-          (ghost && !ghostLeakCheck(rewriteReply, ghost, flagAllowed, body.message).ok)
-        ) {
-          rewriteReply = buildFlagRewriteDeclineReply({ ...rewriteInput, current: null });
-        }
-        const paras = [rewriteReply];
-        const persistMs = await persistTypedTurns(paras, flagId, true);
-        const totalMs = Date.now() - started;
-        serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
-        console.info("[coach-answer]", {
-          mode: "reframe",
-          asked: body.mode,
-          path: "flag-ask",
-          flagType: fc.type,
-          stage: body.stage,
-          effort: "none",
-          authMs,
-          loadMs,
-          modelMs: 0,
-          persistMs,
-          ms: totalMs,
-          ...(clientPrev ? { clientPrev } : {}),
-          ok: true,
-          rewriteAsk: true,
-          gated: false,
-          streamed: streaming,
-        });
-        const spokenText = spokenFrom(paras);
-        return {
-          paras,
-          sources: [] as ResearchSource[],
-          mode: "reframe" as const,
-          effort: "none" as const,
-          gated: false,
-          spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
-        };
-      }
+      // A2: a rewrite ask in the Flow Check Ask box goes to the model too, so Pau declines in her own words.
+      // The flag checks below still block and redo a reply that hands over rewritten text.
+
       emit(STATUS_ROTATION.think[0]!);
       const wordAsk = isFlagWordOrStarterAsk(body.message);
       const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
@@ -656,43 +593,14 @@ export async function POST(request: Request, ctx: Ctx) {
           }
         }
       }
+      // A17: when the model and its redo both fail, no template reply. The student keeps their text and sees a short honest error.
       let fallback = false;
-      let fallbackReply: string | undefined;
       if (!paras.length) {
         fallback = true;
-        const explainInput: FlagExplainInput = {
-          type: fc.type,
-          reason: fc.reason,
-          structureNote: fc.structureNote,
-          suggestion: fc.suggestion,
-          current: fc.current,
-          prev: fc.prev,
-          next: fc.next,
-        };
-        const primaryTemplate = recallType
-          ? buildFlagRecallFallback({
-              recallType,
-              previousStudentTurn: recallCtx.previousStudentTurn,
-              earlierStudentStatements: recallCtx.earlierStudentStatements,
-              flaggedSentence: fc.current,
-            })
-          : explainFlag(explainInput, body.message);
-        let checkedFallback = checkFlagParas([primaryTemplate]).paras;
-        if (!checkedFallback.length && wordAsk) {
-          const unquotedBridge = explainFlag({ ...explainInput, current: null, prev: null, next: null }, body.message);
-          checkedFallback = checkFlagParas([unquotedBridge]).paras;
-        }
-        if (!checkedFallback.length) {
-          checkedFallback = checkFlagParas([FLAG_NEUTRAL_FALLBACK]).paras;
-        }
-        const safeFallback = checkedFallback.length ? checkedFallback : [FLAG_NEUTRAL_FALLBACK];
-        if (gated) fallbackReply = safeFallback.join("\n\n");
-        else paras = safeFallback;
+        paras = [...CONTINUOUS_REPLY_FAILURE];
       }
-      const followUp = recallType ? FLAG_RECALL_FOLLOW_UP : undefined;
-      paras = endFlagReplyWithQuestion(paras, fc.type, followUp);
-      if (fallbackReply) fallbackReply = endFlagReplyWithQuestion(fallbackReply.split("\n\n"), fc.type, followUp).join("\n\n");
-      const persistedParas = paras.length ? paras : fallbackReply ? [fallbackReply] : [];
+      // A14: whether a Flow Check reply ends with a question is Pau's judgment; code no longer adds or moves one.
+      const persistedParas = paras;
       const persistMs = await persistTypedTurns(persistedParas, flagId, true);
       const totalMs = Date.now() - started;
       serverTimingHeader = formatServerTimingHeader({
@@ -727,7 +635,6 @@ export async function POST(request: Request, ctx: Ctx) {
       const spokenText = persistedParas.length ? spokenFrom(persistedParas) : "";
       return {
         paras,
-        ...(fallbackReply ? { fallbackReply } : {}),
         ...(fallback ? { fallback: true } : {}),
         sources: [] as ResearchSource[],
         mode: "answer" as const,

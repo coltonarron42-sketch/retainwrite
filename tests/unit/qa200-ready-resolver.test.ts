@@ -85,7 +85,7 @@ describe("qa200 (a): ready copy and labels share one resolver with allSectionsDo
     expect(stage).toBe("drafting");
 
     const welcome = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, stage), 0).line;
-    expect(welcome).toContain("Drafting");
+    expect(welcome).not.toMatch(/locked|Drafting|Stage/i);
     expect(welcome).not.toContain("ready on My Papers");
     expect(welcome).not.toBe(READY_PAPER_WELCOME);
 

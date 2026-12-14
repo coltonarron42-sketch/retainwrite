@@ -111,8 +111,9 @@ describe("MUST-FIX 2: write-it-for-me for any section, and one question per repl
     expect(r[0]!.match(/\?/g)).toHaveLength(1);
     expect(writeRequestReply("Body 1", "Can you write my thesis?")[0]).toMatch(/what your thesis says/);
     const route = fs.readFileSync("app/api/papers/[paperId]/coach/answer/route.ts", "utf8");
-    // A2: only the Flow Check flag Ask box keeps the fixed line; the chats answer through the model.
-    expect(route).toContain("if (body.flagContext && isWriteRequest(body.message)");
+    // North Star A2: every write-it-for-me ask, including the Flow Check Ask box, is answered by the model.
+    expect(route).not.toContain("isWriteRequest(body.message)");
+    expect(route).not.toContain("writeRequestReply(");
     expect(route).not.toContain("if (isWriteRequest(body.message)) {");
   });
   it("collapses stacked asks to one question on every coach answer", () => {

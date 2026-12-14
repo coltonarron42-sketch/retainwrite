@@ -52,7 +52,7 @@ describe("realtime relay", () => {
     const types = upstream.map((e) => e.type);
     expect(types.filter((t) => t === "session.update")).toHaveLength(1);
     expect(JSON.stringify(upstream)).not.toContain("EssayBot");
-    expect(JSON.stringify(upstream)).toContain("Look who's back");
+    expect(JSON.stringify(upstream)).toContain("Welcome back");
     expect(upBinary).toEqual([4800]);
     expect(JSON.stringify(got)).not.toContain("SECRET");
 

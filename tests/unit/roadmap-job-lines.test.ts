@@ -22,11 +22,11 @@ describe("coaching reads the stored section job", () => {
 
 describe("next stop transition", () => {
   it("does not put an extra the before a student-named title", () => {
-    const template = WELCOME_BACK_TEMPLATES.find((line) => line.includes("Next stop"));
-    expect(template).toBeTruthy();
-    const line = fillWelcome(template!, { done: "Introduction", next: sectionLabel("Relief and the WPA") });
-    expect(line).toContain("Next stop: Relief and the WPA.");
-    expect(line).not.toContain("Next stop: the Relief");
+    // North Star A10: the welcome-back line no longer says "Next stop"; the section label still adds no extra "the".
+    expect(WELCOME_BACK_TEMPLATES.some((line) => line.includes("Next stop"))).toBe(false);
+    expect(sectionLabel("Relief and the WPA")).toBe("Relief and the WPA");
+    const line = fillWelcome(WELCOME_BACK_TEMPLATES[0]!, { done: "Introduction", next: sectionLabel("Relief and the WPA") });
+    expect(line).toContain("Relief and the WPA is next");
     expect(sectionLabel("Introduction")).toBe("the Introduction");
   });
 });

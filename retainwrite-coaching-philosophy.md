@@ -2,7 +2,7 @@
 
 > **Historical reference (Dec 14, 2026).** This document describes the earlier staged flow. The [North Star](docs/north-star.md) is the guiding reference and wins wherever this file conflicts with it. Do not build from this file without checking it against the North Star. This file is no longer the governing document.
 
-> **Superseded (Colton t268u, t295u, t297u, t298u, t299u):** the six-stage path, the stance interview, the writing-sample / paste-voice baseline, the early take, and every gate below are not the current product. The current path is the assignment and a clear summary, a section roadmap, one section at a time, then a draft from locked ideas. A light logic note never blocks. Skip, look ahead, and come back are allowed. PLAN.md wins over the older rules in this file.
+> **Superseded (Colton t268u, t295u, t297u, t298u, t299u):** the six-stage path, the stance interview, the writing-sample / paste-voice baseline, the early take, and every gate below are not the current product. The current product is one continuous conversation with Pau beside a living Skeleton the student can open and edit anytime; see the North Star. A light logic note never blocks. Skip, look ahead, and come back are allowed. The North Star wins over this file.
 
 **Version:** v1.7 · Nov 20, 2026 (adds a pointer to project operating rules, including the no-idle bot rule, t69; earlier: appendix interaction design layer and hidden-draft scaffold across the pipeline, t57, updated with Colton's t58 decisions; earlier: hybrid voice-note threshold, t51, and gentle memory-trigger guideline, t52; earlier: Stage 2 brainstorm t47, gentle Stage 6 voice nudge t48; earlier: LOGIC CHECKPOINT t41/t42, paste-everywhere t44/t45; his text in sections 1–4 is unchanged) · Author: Colton Simmons (owner)
 
@@ -48,7 +48,7 @@ When the student reaches drafting, feed them back section by section, sentence b
 
 ### A.1 Historical loop table
 
-The table below is historical (t299u, t301u). It is not the current product. The current path is the assignment and a clear summary, a section roadmap, one section at a time, then a draft from locked ideas.
+The table below is historical (t299u, t301u). It is not the current product. The current product is one continuous conversation with Pau beside a living Skeleton the student can open and edit anytime; see the North Star.
 
 | Loop step | Where it lives | What the student sees |
 |---|---|---|

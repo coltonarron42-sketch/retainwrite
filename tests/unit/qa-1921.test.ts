@@ -164,7 +164,7 @@ describe("grouped playback", () => {
     m.speak(["Restored turn one. Restored turn two."]);
     await tick(20);
     expect(calls).toEqual([]);
-    const welcome = WELCOME_BACK_LINES[2];
+    const welcome = WELCOME_BACK_LINES[0];
     m.speak([welcome]);
     await tick(40);
     expect(calls.length).toBeGreaterThan(0);
