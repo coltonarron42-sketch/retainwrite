@@ -49,7 +49,7 @@ describe("1. read-back confirm", () => {
     expect(stripReadingRefusal("I can't summarize Goleman for you, that'd be doing the reading. Here's the idea: EI matters.")).toBe("Here's the idea: EI matters.");
     expect(cleanCoachAnswer(["That would be doing the reading for you. Goleman names five parts."])).toEqual(["Goleman names five parts."]);
     // PC-31: phrased as what she does (answer with what you know; label general background).
-    expect(COACH_ANSWER_SYSTEM).toMatch(/teach first or ask first is your judgment/);
+    expect(COACH_ANSWER_SYSTEM).toMatch(/what to teach or ask/);
     expect(readFileSync("lib/voice/realtime/persona.ts", "utf8")).not.toMatch(/Answer with what you know/);
   });
 });

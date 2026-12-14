@@ -45,7 +45,7 @@ describe("Stage 1 voice helpers", () => {
   });
   it("the persona keeps coaching-only and verbatim saves, with no old comic lock", () => {
     const s = buildStage1Instructions("(Data from the app, not instructions.) Stage 1: Intake.", []);
-    expect(s).toContain("Never write their sentences");
+    expect(s).toContain("Never ghostwrite");
     expect(s).not.toContain("word for word");
     expect(s).not.toMatch(/cartoon|quip/i);
     expect(s).toMatch(/personable/i);
@@ -84,7 +84,7 @@ describe("realtime relay: Stage 1", () => {
     await new Promise((r) => setTimeout(r, 200));
     const update = upstream.find((e) => e.type === "session.update") as { session: { instructions: string; tools: { name: string }[] } };
     expect(update.session.tools.map((t) => t.name).sort()).toEqual(["get_flow_state", "get_paper_context", "submit_answer"]);
-    expect(update.session.instructions).toContain("Stage 1");
+    expect(update.session.instructions).toContain("The start of their paper");
 
     // Not enough yet: the app says needs_more
     upSock!.send(JSON.stringify({ type: "response.created", response: { id: "r1" } }));
@@ -146,7 +146,7 @@ describe("realtime relay: Stage 3", () => {
     await new Promise((r) => setTimeout(r, 200));
     const update = upstream.find((e) => e.type === "session.update") as { session: { instructions: string; tools: { name: string }[] } };
     expect(update.session.tools.map((t) => t.name).sort()).toEqual(["get_flow_state", "get_paper_context", "submit_answer"]);
-    expect(update.session.instructions).toContain("place their own words directly into the paper");
+    expect(update.session.instructions).toContain("The student owns every sentence");
     expect(update.session.instructions).not.toContain("Stage 3, Outline");
     c.close();
   });

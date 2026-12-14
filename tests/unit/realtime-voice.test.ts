@@ -37,8 +37,8 @@ describe("Grok Voice realtime PoC", () => {
 
   it("instructions lock coaching-only rules ahead of the state", () => {
     const s = buildInstructions("Stage 2: Stance.");
-    expect(s.indexOf("Keep the student focused on their paper")).toBeGreaterThanOrEqual(0);
-    expect(s.indexOf("# Current state")).toBeGreaterThan(s.indexOf("Keep the student focused on their paper"));
+    expect(s.indexOf("helping the student finish their own paper")).toBeGreaterThanOrEqual(0);
+    expect(s.indexOf("# Current state")).toBeGreaterThan(s.indexOf("helping the student finish their own paper"));
     expect(s).not.toContain("# How you work with the app");
   });
 });
