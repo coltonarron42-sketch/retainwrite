@@ -20,6 +20,7 @@ import {
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
+import { continuousLogFields, formatContinuousServerTiming } from "@/lib/coach/continuous-log";
 import { groundSkeletonClaims } from "@/lib/coach/skeleton-claims";
 import { sectionHasWriting } from "@/lib/papers/active-section";
 import {
@@ -991,6 +992,7 @@ export async function POST(request: Request, ctx: Ctx) {
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
     let forceFlowCheck = false;
+    const contStats = { usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null as string | null };
     if (!paras.length && isContinuous) {
       // "Let's do Flow Check" always starts it, whatever a model call would have said (#442).
       const flowAsk = flowCheckAsk({ message: body.message, doc: activeDoc });
@@ -1019,7 +1021,10 @@ export async function POST(request: Request, ctx: Ctx) {
         recent_pau_replies: recentPauTexts,
         conversation: recentConversationForPrompt(memoryTurns),
       });
+      contStats.promptChars = contSys.length + contUser.length;
       const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
+        const callStarted = Date.now();
+        contStats.calls += 1;
         const res = await grokChatJson({
           model: MODEL_FAST,
           system: extra ? `${contSys}\n\n${extra}` : contSys,
@@ -1028,10 +1033,15 @@ export async function POST(request: Request, ctx: Ctx) {
           jsonSchema: { name: "continuous_coach_turn", schema: CONTINUOUS_COACH_SCHEMA },
           timeoutMs,
         });
-        if (!res.ok) return null;
+        contStats.modelMs += Date.now() - callStarted;
+        if (!res.ok) {
+          contStats.failure = res.reason;
+          return null;
+        }
         try {
           return parseContinuousTurnOutput(JSON.parse(res.text));
         } catch {
+          contStats.failure = "bad_output";
           return null;
         }
       };
@@ -1054,6 +1064,7 @@ export async function POST(request: Request, ctx: Ctx) {
         ghostInfo.blocked = true;
         ghostInfo.rule = first.rule;
         path += "→retry";
+        contStats.retried = true;
         const retryPayload = await contOnce(contEffort, chatMs, RETRY_INSTRUCTION);
         const retryParas = retryPayload ? cleanContParas(retryPayload.paras) : [];
         const g2 = retryParas.length && ghost ? ghostGate(retryParas) : null;
@@ -1068,6 +1079,8 @@ export async function POST(request: Request, ctx: Ctx) {
       }
 
       if (!paras.length) {
+        contStats.usedFallback = true;
+        contStats.failure ??= "empty_reply";
         const detCorr = extractAssignmentCorrections({ message: body.message });
         const fb = fallbackContinuousTurn({
           message: body.message,
@@ -1267,7 +1280,11 @@ export async function POST(request: Request, ctx: Ctx) {
       ok: paras.length > 0,
       streamed: streaming,
       ghost: ghostInfo.on,
+      ...(path.startsWith("continuous") ? continuousLogFields(contStats) : {}),
     });
+    if (path.startsWith("continuous")) {
+      serverTimingHeader = formatContinuousServerTiming({ authMs, loadMs, modelMs: contStats.modelMs, totalMs: Date.now() - started });
+    }
     if (isContinuous) {
       const corrections = extractAssignmentCorrections({
         message: body.message,
