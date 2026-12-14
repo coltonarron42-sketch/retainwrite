@@ -255,9 +255,11 @@ export function ContinuousCoachChat({
   }, [demoMode, paperId, turns]);
 
   // Hydrate conversation history from /autosave when no SSR turns were supplied.
+  // A seeded recap alone does not count as history: past turns come first, the recap after them.
   useEffect(() => {
     if (demoMode || hydratedAutosaveRef.current) return;
-    if (turnsRef.current.length > 0) {
+    const onlyRecap = (list: ContinuousChatTurn[]) => list.every((t) => t.id === "memory_recap");
+    if (!onlyRecap(turnsRef.current)) {
       hydratedAutosaveRef.current = true;
       return;
     }
@@ -279,46 +281,34 @@ export function ContinuousCoachChat({
           }
         }
         const parsedMem = parseConversationMemory(convRaw);
-        const memTurns = parsedMem.turns
+        let history: ContinuousChatTurn[] = parsedMem.turns
           .filter((t) => !t.flagId && t.text.trim().length > 0)
           .map((t) => normalizeTurn({ id: t.id, who: t.who, text: t.text }));
 
-        if (memTurns.length > 0) {
-          setTurns((prev) => (prev.length > 0 ? prev : memTurns));
-          return;
+        if (history.length === 0) {
+          const legacyTranscript = Array.isArray(data.session?.transcript)
+            ? (data.session?.transcript as { who?: string; text?: string }[])
+            : [];
+          for (const row of legacyTranscript) {
+            const text = typeof row?.text === "string" ? row.text.trim() : "";
+            if (!text) continue;
+            const who = row.who === "you" || row.who === "student" ? "student" : "pau";
+            history.push(normalizeTurn({ id: `legacy_${history.length}`, who, text }));
+          }
         }
 
-        const openingText = parseContext(ctxRaw).openingCoachingTurn?.text?.trim();
-        if (openingText) {
-          setTurns((prev) =>
-            prev.length > 0
-              ? prev
-              : [normalizeTurn({ id: "opening_turn", who: "pau", text: openingText })],
-          );
-          return;
+        if (history.length === 0) {
+          const openingText = parseContext(ctxRaw).openingCoachingTurn?.text?.trim();
+          if (openingText) history = [normalizeTurn({ id: "opening_turn", who: "pau", text: openingText })];
         }
 
-        if (memoryRecap?.trim()) {
-          setTurns((prev) =>
-            prev.length > 0
-              ? prev
-              : [normalizeTurn({ id: "memory_recap", who: "pau", text: memoryRecap.trim() })],
-          );
-          return;
-        }
-
-        const legacyTranscript = Array.isArray(data.session?.transcript)
-          ? (data.session?.transcript as { who?: string; text?: string }[])
-          : [];
-        const projected: ContinuousChatTurn[] = [];
-        for (const row of legacyTranscript) {
-          const text = typeof row?.text === "string" ? row.text.trim() : "";
-          if (!text) continue;
-          const who = row.who === "you" || row.who === "student" ? "student" : "pau";
-          projected.push(normalizeTurn({ id: `legacy_${projected.length}`, who, text }));
-        }
-        if (projected.length > 0) {
-          setTurns((prev) => (prev.length > 0 ? prev : projected));
+        const recap = memoryRecap?.trim();
+        const next =
+          recap && !history.some((t) => t.who === "pau" && t.text.trim() === recap)
+            ? [...history, normalizeTurn({ id: "memory_recap", who: "pau", text: recap })]
+            : history;
+        if (next.length > 0) {
+          setTurns((prev) => (onlyRecap(prev) ? next : prev));
         }
       })
       .catch(() => undefined);

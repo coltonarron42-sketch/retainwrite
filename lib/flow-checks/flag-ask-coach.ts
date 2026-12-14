@@ -25,7 +25,10 @@ type FlagRecallContext = {
 };
 
 export const FLAG_ASK_SYSTEM =
-  'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; ground your coaching in the real shift between sentence_before and flagged_sentence, choose the 2-3 best-fitting relationship families for this pair from the pool (addition, contrast, cause and effect, example, sequence, and concession) rather than reciting all six mechanically, vary your opening and closing question to fit those two lines, tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise explain plainly why flagged_sentence was flagged and what to adjust in their own words. Use plain flag language (never raw code names, underscore labels, or space-separated type labels like "citation claim"). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
+  'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; ground your coaching in the real shift between sentence_before and flagged_sentence, choose the 2-3 best-fitting relationship families for this pair from the pool (addition, contrast, cause and effect, example, sequence, and concession) rather than reciting all six mechanically, vary your opening and closing question to fit those two lines, tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise answer student_question directly first, tailored to the specific question they asked about flagged_sentence (do not repeat a generic explanation of why it was flagged unless they asked for one), then connect back to one concrete adjustment they can make in their own words. Use plain flag language (never raw code names, underscore labels, or space-separated type labels like "citation claim"). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
+
+export const FLAG_DIRECT_ANSWER_INSTRUCTION =
+  "Direct-answer rule: your first sentence must answer student_question directly rather than repeating the flag's reason verbatim. Address the exact angle the student asked about, keep it tied to flagged_sentence, and end with at most one brief question.";
 
 export const FLAG_NEUTRAL_FALLBACK =
   "Look at why this sentence was flagged, then adjust the wording in your own words. Which part feels clearest to change first?";
@@ -33,8 +36,37 @@ export const FLAG_NEUTRAL_FALLBACK =
 const FLAG_WHOLE_PROSE_WRITE =
   /\bfor me\b|\b(?:write|draft|rewrite|compose|type up)\s+(?:me\s+)?(?:the|my|this|that|an?|it|one)\s+(?:\w+\s+){0,2}(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b|\b(?:give|send|hand|show)\s+me\s+(?:the|my|an?|a full|a whole|this|that)\s+(?:whole\s+|full\s+)?(?:sentence(?!\s+starter)|paragraph|thesis|intro(?:duction)?|conclusion|essay|paper|section|body)\b/i;
 
-const FLAG_WORD_OR_STARTER_ASK =
-  /\b(?:word|words|phrase|phrases|starter|starters|connector|connectors|lead-?in|bridge\s+opening|transition\s+opening)\b/i;
+const FLAG_BRIDGE_TERM_ASK =
+  /\b(?:starter|starters|connector|connectors|lead-?in|bridge\s+opening|transition\s+opening|(?:bridge|transition|opening|linking|connecting)\s+(?:word|words|phrase|phrases))\b/i;
+
+const FLAG_REQUEST_WORD_OR_PHRASE =
+  /\b(?:give|suggest|recommend|pick|use|try|start|open|begin|need|want|what|which)\b[^.?!]{0,35}\b(?:word|words|phrase|phrases)\b/i;
+
+const FLAG_NON_BRIDGE_WORD_QUESTION =
+  /\b(?:in\s+my\s+own\s+words|word\s+count|how\s+many\s+words|what\s+does\s+(?:the\s+|this\s+|that\s+)?(?:word|phrase)\b|which\s+(?:word|words|phrase|phrases)\s+(?:needs?|should\s+i\s+(?:cut|drop|remove|cite|keep|change))|(?:cut|drop|remove|shorten|delete)\s+(?:some\s+|a\s+few\s+|these\s+|the\s+)?(?:word|words|phrase|phrases))\b/i;
+
+const FLAG_REWRITE_TARGET =
+  "(?:it|this|that|(?:this|that|the|my)\\s+(?:sentence|line|part|claim|flag))";
+
+const FLAG_REWRITE_FOR_ME_RE =
+  /\b(?:rewrite|reword|rephrase|paraphrase|revise|edit|polish|fix|change|improve|redo|clean\s+up|do)\b[^.?!]{0,40}\bfor\s+me\b/i;
+
+const FLAG_REWRITE_DIRECT_RE = new RegExp(
+  `^(?:(?:can|could|would|will)\\s+you\\s+|please\\s+|pls\\s+|just\\s+|hey\\s+pau,?\\s+|pau,?\\s+)*(?:please\\s+|just\\s+)*(?:rewrite|reword|rephrase|paraphrase|fix)\\s+${FLAG_REWRITE_TARGET}\\b`,
+  "i",
+);
+
+const FLAG_SOURCE_QUESTION_RE =
+  /\b(?:cite|citation|source|sources|study|studies|report|article|website|news|book|journal|author|page\s+number|apa|mla|chicago|common\s+knowledge|government|federal|cdc|nih)\b/i;
+
+const FLAG_STRUCTURE_QUESTION_RE =
+  /\b(?:split|two\s+sentences|shorter|shorten|longer|combine|merge|move|order|cut|delete|remove|trim|too\s+long)\b/i;
+
+const FLAG_THESIS_QUESTION_RE =
+  /\b(?:thesis|main\s+claim|argument|central\s+point|topic\s+sentence)\b/i;
+
+const FLAG_CLARITY_QUESTION_RE =
+  /\b(?:clear|clearer|confusing|vague|strong|tone|formal|informal|mean|meaning)\b/i;
 
 const FLAG_HELP_COACHING_ASK =
   /\bhelp\s+me\s+(?:make|fix|improve|clarify|connect|tighten|strengthen|bridge)\s+(?:this|my|the)\s+(?:sentence|line|bridge|transition|claim|part)\b/i;
@@ -65,14 +97,23 @@ const DIRECT_SHORT_BRIDGE_RE = new RegExp(
 
 export function isFlagWordOrStarterAsk(message: string): boolean {
   const clean = message.replace(/\s+/g, " ").trim();
-  return FLAG_WORD_OR_STARTER_ASK.test(clean) && !FLAG_WHOLE_PROSE_WRITE.test(clean);
+  if (!clean || FLAG_WHOLE_PROSE_WRITE.test(clean) || FLAG_NON_BRIDGE_WORD_QUESTION.test(clean)) {
+    return false;
+  }
+  return FLAG_BRIDGE_TERM_ASK.test(clean) || FLAG_REQUEST_WORD_OR_PHRASE.test(clean);
+}
+
+export function isFlagRewriteAsk(message: string): boolean {
+  const clean = message.replace(/\s+/g, " ").trim();
+  if (!clean || isFlagCoachingAsk(clean)) return false;
+  return FLAG_REWRITE_FOR_ME_RE.test(clean) || FLAG_REWRITE_DIRECT_RE.test(clean);
 }
 
 export const FLAG_EXPLAIN_ORDER_INSTRUCTION =
   "Explain-first order: your first sentence must say in plain first-person words what the flag's reason says about THIS flagged_sentence (using flag.reason and flagged_sentence), then at most one sentence on what to look at, then one brief question. Do not open with source searching, hunting for articles, or citation steps.";
 
 const FLAG_EXPLAIN_ASK_RE =
-  /\b(?:what\s+does\s+(?:this|that)\s+flag\s+mean|why\s+(?:was|is)\s+(?:this|that|it)\s+flagged|why\s+did\s+(?:you|this)\s+flag|what\s+is\s+(?:this|that)(?:\s+flag)?\s+about|explain(?:\s+(?:this|that|the)(?:\s+flag)?)?)\b/i;
+  /\b(?:what\s+does\s+(?:this|that)\s+flag\s+mean|why\s+(?:was|is)\s+(?:this|that|it)\s+flagged|why\s+did\s+(?:you|this)\s+flag|what\s+is\s+(?:this|that)(?:\s+flag)?\s+about)\b|(?:^|\b(?:please|can\s+you|could\s+you)\s+)explain(?:\s+(?:this|that|the)(?:\s+flag)?)?\s*[.?!]*$|\bexplain\s+(?:this|that|the)\s+flag\b/i;
 
 export function isFlagExplainAsk(message: string): boolean {
   const clean = message.replace(/\s+/g, " ").trim();
@@ -333,8 +374,19 @@ function buildBridgeTemplate(prevLine: string, currLine: string, skipCue: string
   return `${singleLead} I will not hand over a word to paste in; place a choice of your own between those two sentences and read both aloud together to hear whether the link fits what you mean. Which relationship links these two sentences?${skipCue}`;
 }
 
-export function buildFlagRegenSuffix(opts: { scrubberTrip: boolean; narrationTrip: boolean; recallTrip: boolean; recallType: FlagRecallType | null; previousStudentTurn: string | null; flaggedSentence: string }): string {
-  const parts = [`Correction for retry: speak directly to the student in first person ("I" and "you"); never refer to yourself in third person, never mention a log or memory, and anchor strictly to flagged_sentence ("${clipShort(opts.flaggedSentence, 100)}").`];
+export function buildFlagRegenSuffix(opts: {
+  scrubberTrip: boolean;
+  narrationTrip: boolean;
+  recallTrip: boolean;
+  recallType: FlagRecallType | null;
+  previousStudentTurn: string | null;
+  flaggedSentence: string;
+  studentQuestion?: string;
+}): string {
+  const askCue = opts.studentQuestion?.trim()
+    ? ` Answer student_question directly ("${clipShort(opts.studentQuestion, 100)}") rather than repeating a generic flag summary.`
+    : "";
+  const parts = [`Correction for retry: speak directly to the student in first person ("I" and "you"); never refer to yourself in third person, never mention a log or memory, and anchor strictly to flagged_sentence ("${clipShort(opts.flaggedSentence, 100)}").${askCue}`];
   if (opts.scrubberTrip) parts.push("Your draft supplied a specific connector or starter word. Do NOT give, quote, or list any connector word, transition word, phrase, or starter; choose only the 2-3 best-fitting relationship families for sentence_before and flagged_sentence from the pool (addition, contrast, cause and effect, example, sequence, concession) instead of listing all six mechanically, vary your opening and closing question for that pair, tell them to try their own word between sentence_before and flagged_sentence and read both aloud together, and ask one question about which relationship links the two sentences.");
   if (opts.narrationTrip) parts.push("Your draft narrated past exchanges or restated the student's question instead of coaching directly. Drop all recap or restatement and answer the student directly in first person.");
   if (opts.recallTrip) {
@@ -347,6 +399,74 @@ export function buildFlagRegenSuffix(opts: { scrubberTrip: boolean; narrationTri
   return parts.join(" ");
 }
 
+function rewriteDeclineTeachingPair(flagType: string): { lesson: string; question: string } {
+  if (flagType === "citation_count") {
+    return {
+      lesson: "your draft needs enough distinct named sources to meet the assignment's source coverage",
+      question: "Which claim in this section can you tie to another source from your notes?",
+    };
+  }
+  if (flagType === "citation_claim") {
+    return {
+      lesson: "a specific claim needs a named source so a reader can verify where it comes from",
+      question: "Which source from your notes backs up this point?",
+    };
+  }
+  if (flagType === "thesis_support") {
+    return {
+      lesson: "a body detail works best when the reader can see how it supports your main claim",
+      question: "How does this detail strengthen your main argument?",
+    };
+  }
+  if (flagType === "transition") {
+    return {
+      lesson: "a clear bridge signals how this thought connects to the line beside it",
+      question: "What relationship links the previous sentence to this one?",
+    };
+  }
+  if (flagType === "repeated_idea") {
+    return {
+      lesson: "each sentence should add a fresh detail or sharpen the point rather than repeating an earlier line",
+      question: "What new detail or sharper angle do you want this sentence to carry?",
+    };
+  }
+  if (flagType === "choppy_order") {
+    return {
+      lesson: "ordering ideas step by step helps the reader follow your reasoning without abrupt jumps",
+      question: "Which piece of this thought should come first so the flow reads smoothly?",
+    };
+  }
+  if (flagType === "logic_fit") {
+    return {
+      lesson: "the reader needs to see the reasoning step connecting your evidence to this conclusion",
+      question: "What step in your reasoning links your evidence to this claim?",
+    };
+  }
+  if (flagType === "intro_conclusion") {
+    return {
+      lesson: "your opening promise and your closing takeaway should line up cleanly",
+      question: "How can you bring this sentence closer to what you set up at the other end of your paper?",
+    };
+  }
+  return {
+    lesson: "focusing on the exact gap named by the flag lets you revise while keeping your own voice",
+    question: "Which part of this sentence do you want to adjust first in your own words?",
+  };
+}
+
+export function buildFlagRewriteDeclineReply(flag: FlagExplainInput): string {
+  const cleanReason = humanizeFlagLabels(flag.reason.replace(/\?/g, ".").trim().replace(/[.!?]+$/, ""));
+  const rawCurr = (flag.context?.current ?? flag.current ?? "").replace(/["“”]/g, "").replace(/\?/g, "").trim();
+  const currClip = rawCurr ? clipShort(rawCurr, 110).replace(/[.!?]+$/, "") : "";
+  const { lesson, question } = rewriteDeclineTeachingPair(flag.type);
+  const decline = "I won't rewrite this sentence for you because every sentence in your paper needs to stay yours.";
+  const reasonLead = cleanReason || "this spot needs a closer revision";
+  const teach = currClip
+    ? `On your sentence (${currClip}), the flag notes: ${reasonLead} — ${lesson}.`
+    : `On this flagged spot, the flag notes: ${reasonLead} — ${lesson}.`;
+  return humanizeFlagLabels(`${decline} ${teach} ${question}`);
+}
+
 export function explainFlag(flag: FlagExplainInput, question?: string): string {
   const reason = humanizeFlagLabels(flag.reason.trim().replace(/[.!?]+$/, ""));
   const note = humanizeFlagLabels((flag.structureNote ?? flag.suggestion ?? "").trim().replace(/[.!?]+$/, ""));
@@ -355,6 +475,10 @@ export function explainFlag(flag: FlagExplainInput, question?: string): string {
   const extra = note && note.toLowerCase() !== reason.toLowerCase() ? ` ${note}.` : "";
   const prevLine = (flag.context?.prev ?? flag.prev ?? "").trim();
   const currLine = (flag.context?.current ?? flag.current ?? "").trim();
+
+  if (question && isFlagRewriteAsk(question)) {
+    return buildFlagRewriteDeclineReply(flag);
+  }
 
   if (question && isFlagWordOrStarterAsk(question)) {
     return humanizeFlagLabels(buildBridgeTemplate(prevLine, currLine, skipCue));
@@ -377,6 +501,35 @@ export function explainFlag(flag: FlagExplainInput, question?: string): string {
     return humanizeFlagLabels(
       `${reason}.${lineRef}${extra}${skipCue} Which part of this sentence do you want to adjust in your own words?`,
     );
+  }
+
+  if (question?.trim()) {
+    const lineRef = currLine ? ` for "${clipShort(currLine, 120)}"` : "";
+    if (asksSkip) {
+      return humanizeFlagLabels(
+        `You can choose Skip if you want to leave this sentence as written. This flag notes: ${reason}.${extra} Do you want to skip this spot or adjust it in your own words?`,
+      );
+    }
+    if (FLAG_SOURCE_QUESTION_RE.test(question)) {
+      return humanizeFlagLabels(
+        `A credible scholarly or official source (such as a peer-reviewed study, textbook, or agency report) works well${lineRef}. This flag notes: ${reason}.${extra} Which source from your notes best backs up this claim?`,
+      );
+    }
+    if (FLAG_STRUCTURE_QUESTION_RE.test(question)) {
+      return humanizeFlagLabels(
+        `Splitting or trimming a crowded line can make each point clearer, as long as one clear idea stays in each sentence${lineRef}. This flag notes: ${reason}.${extra} Which part feels cleanest to separate or tighten first?`,
+      );
+    }
+    if (FLAG_THESIS_QUESTION_RE.test(question)) {
+      return humanizeFlagLabels(
+        `Each body sentence works best when the reader can see how it supports your main claim${lineRef}. This flag notes: ${reason}.${extra} How does this point tie back to your thesis in your own words?`,
+      );
+    }
+    if (FLAG_CLARITY_QUESTION_RE.test(question)) {
+      return humanizeFlagLabels(
+        `Plain, direct phrasing usually makes your claim easiest for a reader to follow${lineRef}. This flag notes: ${reason}.${extra} Which phrase feels least clear to you right now?`,
+      );
+    }
   }
 
   if (flag.type === "citation_count") {
