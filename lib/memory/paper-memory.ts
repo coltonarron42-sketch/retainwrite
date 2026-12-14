@@ -130,7 +130,8 @@ export function parseConversationMemory(raw: string | null | undefined): Convers
   }
 }
 
-export function mergeConversationTurns(existing: readonly ConversationTurn[], incoming: readonly ConversationTurn[], cap = MAX_CONVERSATION_TURNS): ConversationTurn[] {
+/** keepRepeats: a fresh exchange the student typed twice is two turns, not one (P2 #452); only a repeated turn id is skipped. */
+export function mergeConversationTurns(existing: readonly ConversationTurn[], incoming: readonly ConversationTurn[], cap = MAX_CONVERSATION_TURNS, opts?: { keepRepeats?: boolean }): ConversationTurn[] {
   const out: ConversationTurn[] = existing.map((t) => ({ ...t }));
   const seenIds = new Set(out.map((t) => t.id));
   let addedStudent = false;
@@ -139,7 +140,7 @@ export function mergeConversationTurns(existing: readonly ConversationTurn[], in
     if (!text || (raw.id && seenIds.has(raw.id))) continue;
     const norm = normText(text);
     const keepFreshReply = raw.who === "pau" && addedStudent;
-    if (!keepFreshReply && out.slice(-3).some((prev) => prev.who === raw.who && normText(prev.text) === norm)) continue;
+    if (!keepFreshReply && !opts?.keepRepeats && out.slice(-3).some((prev) => prev.who === raw.who && normText(prev.text) === norm)) continue;
     const entry: ConversationTurn = { id: raw.id || `turn_${out.length}`, who: raw.who, text, channel: raw.channel, sectionKey: raw.sectionKey ?? null, ...(raw.flagId ? { flagId: raw.flagId } : {}), at: raw.at };
     seenIds.add(entry.id);
     out.push(entry);

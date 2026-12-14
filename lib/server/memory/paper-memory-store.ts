@@ -303,7 +303,7 @@ export async function appendConversationTurns(
     const prev = parseConversationMemory(row?.draft_text ?? null);
     const nextNow = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
     const stamped: ConversationTurn[] = cleaned.map((t) => ({ ...t, at: t.at || nextNow }));
-    const nextStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, stamped, MAX_CONVERSATION_TURNS), updatedAt: nextNow };
+    const nextStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, stamped, MAX_CONVERSATION_TURNS, { keepRepeats: true }), updatedAt: nextNow };
     const encoded = JSON.stringify(nextStore);
 
     if (!row) {
@@ -327,7 +327,7 @@ export async function appendConversationTurns(
   const { data: row } = await supabase.from("paper_autosaves").select("draft_text, updated_at").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
   const prev = parseConversationMemory(row?.draft_text ?? null);
   const nextNow = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
-  const fallbackStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, cleaned.map((t) => ({ ...t, at: t.at || nextNow })), MAX_CONVERSATION_TURNS), updatedAt: nextNow };
+  const fallbackStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, cleaned.map((t) => ({ ...t, at: t.at || nextNow })), MAX_CONVERSATION_TURNS, { keepRepeats: true }), updatedAt: nextNow };
   await supabase.from("paper_autosaves").upsert({ paper_id: paperId, user_id: userId, field_key: CONVERSATION_MEMORY_KEY, draft_text: JSON.stringify(fallbackStore), submitted: true, updated_at: nextNow }, { onConflict: "paper_id,field_key" });
   return fallbackStore;
 }
