@@ -125,7 +125,7 @@ describe("qa200 item 2 & 4(a): flag step Ask Pau box and Stay in chat href", () 
     expect(sentenceBox!.value).toBe("Draft in progress");
     expect(askBox!.value).toBe("ok thanks");
 
-    // "ok thanks" in Ask box -> local reply, no advance, no autosave
+    // "ok thanks" in Ask box -> Pau answers it, no advance, no autosave
     await act(async () => {
       askSend!.click();
     });
@@ -136,7 +136,7 @@ describe("qa200 item 2 & 4(a): flag step Ask Pau box and Stay in chat href", () 
     expect(sentenceBox!.value).toBe("Draft in progress");
     expect(host.querySelector("[data-flow-pau-reply]")?.textContent?.trim().length).toBeGreaterThan(0);
 
-    // Prose typed in Ask box -> sent to /coach/answer (or local flag fallback), never advances or saves
+    // Prose typed in Ask box -> sent to /coach/answer; with no model reply the honest error shows, never advances or saves
     const prose = "Remote work raised output because teams spent less time commuting.";
     await act(async () => {
       setTextareaValue(askBox!, prose);
@@ -148,7 +148,7 @@ describe("qa200 item 2 & 4(a): flag step Ask Pau box and Stay in chat href", () 
 
     expect(advanceBodies).toEqual([]);
     expect(autosaveCalls).toEqual([]);
-    expect(host.querySelector("[data-flow-pau-reply]")?.textContent).toContain("Connect this claim to why output rose");
+    expect(host.querySelector("[data-flow-pau-reply]")?.textContent).toContain("Sorry, I couldn't answer that just now. Please send it again in a moment.");
 
     // Real revised sentence in "Your updated sentence" still calls advance("fix")
     await act(async () => {
