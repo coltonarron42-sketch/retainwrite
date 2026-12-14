@@ -12,7 +12,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
 import { RealtimeControls, useRealtimeCall, useRealtimeFlag } from "@/components/stages/loop/realtime-voice";
-import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, mergeChatLog, parseChatLog, serializeChatLog, stage1Log, CHAT_LOG_KEY, type ChatLogEntry } from "@/lib/coaching/chat-log";
 import { isBriefYes as isQuickConfirm } from "@/lib/chat/loop-steps";
 import { typingArbiter } from "@/lib/voice/realtime/arbiter";
@@ -1332,7 +1331,6 @@ export function AssignmentIntake({
   const draftRef = useRef(draftAnswer);
   const confirmSendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const [voiceLog, setVoiceLog] = useState<ChatLogEntry[]>([]);
-  const [stancePaste, setStancePaste] = useState<string | null>(null);
   const rt = useRealtimeCall({
     paperId,
     stage: 1,
@@ -3035,14 +3033,6 @@ export function AssignmentIntake({
         <div className="mt-4 space-y-6">
           {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
           {sentMessage && !snap ? <StudentBubble message={sentMessage} /> : null}
-          <ChatLog
-            entries={stage1Thread}
-            stage={1}
-            onInsert={(offer) => {
-              // The reply box is the field they can see and edit. rawText already holds the assignment, so writing only there shows nothing.
-              setStancePaste(offer.text);
-            }}
-          />
           {confirmReady ? (
             <div className="space-y-4 rounded-[10px] border border-ds-border bg-ds-surface p-6">
               <PauPauGroup

@@ -57,8 +57,7 @@ import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, keptIdeas, studentNoteRoute } from "@/lib/coaching/thin";
 import { explicitLeadAsk, idkFollowUp, leadOfferReply } from "@/lib/coaching/leadOffer";
 import { recapChoice, recapScreenLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
-import { entriesFromTranscript, mergeChatLog, sectionConfirmPaste, sectionLogicCards, settleLogicCards, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
-import { ChatLog } from "@/components/stages/chat-log";
+import { sectionConfirmPaste, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -1014,15 +1013,6 @@ export function StanceChat(props: Props) {
     );
   });
   const history = focus.focused ? latestEcho : historyAll;
-  const logEntries = settleLogicCards(
-    mergeChatLog(props.earlierLog ?? [], [
-      ...entriesFromTranscript(transcript),
-      ...asideParas.map((text, index) => ({ id: `aside:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
-      ...spokenLines.filter(Boolean).map((text, index) => ({ id: `now:${section.key}:${index}`, who: "pau" as const, text, sectionKey: section.key })),
-      ...rt.live.filter((row) => row.text.trim() && !row.echo).map((row) => ({ id: row.id, who: row.who as "pau" | "you", text: row.text, sectionKey: section.key })),
-    ]),
-    sections.flatMap((item) => sectionLogicCards(item)),
-  );
 
   if (props.lookAhead) {
     return (
@@ -1325,14 +1315,6 @@ export function StanceChat(props: Props) {
           </p>
         ) : null}
       </div>
-
-      <ChatLog
-        entries={logEntries}
-        stage={2}
-        activeSectionKey={section.status === "confirmed" ? null : section.key}
-        showPaste={section.status !== "confirmed" && !sections.every((item) => item.status === "confirmed" || item.status === "skipped")}
-        onInsert={(offer) => props.onPasteOffer?.(offer)}
-      />
 
       <ComposerDock>
         <ChatComposer
