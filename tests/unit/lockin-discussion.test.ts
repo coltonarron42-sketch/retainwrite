@@ -38,7 +38,7 @@ describe("lock-in turn: new ideas are discussion, a replacement needs a swap yes
     expect(chat).toMatch(/return "discussion"/);
   });
   it("voice: she never asks the swap herself; the relay says the app's question once", () => {
-    expect(buildInstructions("x")).toMatch(/Teach, then ask/);
+    expect(buildInstructions("x")).toMatch(/teach first or ask first is your judgment/);
     expect(buildInstructions("x")).not.toMatch(/Never ask that yourself/);
     expect(relay).toMatch(/e\.result === "swap_ask"/);
     expect(relay).toMatch(/upSend\(say\(SWAP_ASK\)\)/);

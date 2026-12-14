@@ -19,13 +19,14 @@ describe("Stage 3 voice", () => {
     expect(outlineChoiceSaid("skip for now", true)).toBe(false);
     expect(outlineChoiceSaid("Skip for now.", false)).toBe(true);
   });
-  it("persona: coaching only, their words only, one quip, no cartoon joke", () => {
+  it("persona: coaching only, their words only, no old comic lock", () => {
     const s = buildStage3Instructions(stage3Block({ stage: 3, topic: "Start times", prompt: null, sections: [{ key: "intro", title: "Introduction", done: false }], current: { title: "Introduction", needs: "hook", notes: ["teens are tired"] } }), []);
     expect(s).toContain("place their own words directly into the paper");
     expect(s).not.toContain("Stage 3, Outline");
     expect(s).toContain("Never write their sentences");
     expect(s).toMatch(/labeled example/);
-    expect(s).toMatch(/never the cartoon joke/);
+    expect(s).not.toMatch(/cartoon|quip/i);
+    expect(s).toMatch(/personable/);
     expect(s).toContain('"teens are tired"');
   });
 });
@@ -62,7 +63,7 @@ describe("Stage 3 voice: move-on words and requests", () => {
 describe("Stage 3 voice: no empty 'just say yes' on a section", () => {
   it("the instructions say yes does nothing on a section", () => {
     const ins = buildStage3Instructions("Section 1 of 3: Introduction.");
-    expect(ins).toMatch(/Teach, then ask/);
+    expect(ins).toMatch(/teach first or ask first is your judgment/);
     expect(ins).not.toMatch(/yes" does nothing/);
   });
 });

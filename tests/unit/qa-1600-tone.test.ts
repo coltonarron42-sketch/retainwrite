@@ -23,19 +23,13 @@ const TEMPLATE_LINES: string[] = [
 ];
 
 describe("4:00 PM: a younger, relaxed, conversational voice in writing", () => {
-  it("the shared personality describes the down-to-earth comic voice and keeps the guardrails", () => {
-    expect(PAU_PERSONALITY).toMatch(/down-to-earth stand-up comic/);
-    // Colton 5:00 PM: the style only, clean, never naming a real comedian.
-    expect(PAU_PERSONALITY).toMatch(/blunt but warm, a little self-deprecating, dry, conversational, a little cheeky/);
-    expect(PAU_PERSONALITY).toMatch(/never imitate, quote or name any real comedian/);
-    expect(PAU_PERSONALITY).toMatch(/nothing crude, sexual, edgy or mean/);
-    expect(PAU_PERSONALITY).not.toMatch(/Glaser|Handler/i);
+  it("the shared personality describes her North Star voice and keeps the guardrails", () => {
+    expect(PAU_PERSONALITY).toMatch(/cool, personable, fun, smart, uplifting and clear/);
     expect(PAU_PERSONALITY).toMatch(/contractions/);
-    expect(PAU_PERSONALITY).toMatch(/short sentences/);
-    expect(PAU_PERSONALITY).toMatch(/Never stiff, polished or corporate/);
-    expect(PAU_PERSONALITY).toMatch(/At most ONE small quip/);
-    expect(PAU_PERSONALITY).toMatch(/never at the student's expense/);
+    expect(PAU_PERSONALITY).toMatch(/clean and school-safe/);
+    expect(PAU_PERSONALITY).toMatch(/never about the material or the student's work/);
     expect(PAU_PERSONALITY).toMatch(/never write any part of their paper/);
+    expect(PAU_PERSONALITY).not.toMatch(/stand-up|comic|cheeky|Glaser|Handler/i);
   });
   it.each(TEMPLATE_LINES.map((t) => [t]))("template line reads casual: %s", (line) => {
     expect(toneIssues(line)).toEqual([]);

@@ -446,7 +446,7 @@ describe("streaming turn on the real route", () => {
     streamScript.push({ chunks: ["That's a real ", "point.\n\n", "What does it look like in class?"] });
     captureText = JSON.stringify({ paragraphIntent: "none" });
     const evs = await postStream("Phones distract me.");
-    const order = typesOf(evs).filter((k) => k !== "status" && k !== "tick");
+    const order = typesOf(evs).filter((k) => k !== "status" && k !== "tick" && k !== "document");
     expect(order).toEqual(["delta", "delta", "delta", "reply", "done"]);
     const streamed = evs.filter((e) => e.type === "delta").map((e) => e.text).join("");
     const reply = evs.filter((e) => e.type === "reply")[0]!;
@@ -489,7 +489,7 @@ describe("streaming turn on the real route", () => {
     streamScript.push({ chunks: ["Half a sent"], fail: true }, { chunks: ["Here is the whole reply."] });
     captureText = JSON.stringify({ paragraphIntent: "none" });
     const evs = await postStream("Phones distract me.");
-    const order = typesOf(evs).filter((k) => k !== "status" && k !== "tick");
+    const order = typesOf(evs).filter((k) => k !== "status" && k !== "tick" && k !== "document");
     expect(order).toEqual(["delta", "reset", "delta", "reply", "done"]);
     expect(done(evs).paras).toEqual(["Here is the whole reply."]);
   });

@@ -51,10 +51,10 @@ describe("QA 6:15 PM: Walton HOW with no leader facts", () => {
     expect(r.paras[0]).toMatch(/I don't have solid facts about Sam Walton/);
     expect(r.paras.join(" ").match(/\?/g)).toHaveLength(1);
   });
-  it("a body request about Walton gets the warm template with no model call", async () => {
+  it("a body request about Walton is answered by the model in her own words, not a fixed line (A2)", async () => {
+    replies.push({ paras: ["I'll leave the writing to you, but I can show you how a body paragraph works. What's the one thing you want it to show about Walton?"] });
     const r = await call("Write my body paragraph about Walton");
-    expect(r.paras).toHaveLength(1);
-    expect(r.paras[0]).toMatch(/^That part's yours to write/);
-    expect(r.paras[0]).toMatch(/about Walton\?$/);
+    expect(r.paras.join(" ")).toMatch(/show you how a body paragraph works/);
+    expect(r.paras[0]).not.toMatch(/^That part's yours to write/);
   });
 });

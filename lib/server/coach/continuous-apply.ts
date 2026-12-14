@@ -163,6 +163,8 @@ export async function applyContinuousTurnSideEffects(
       payload,
       assignmentRawText: assignmentRow?.raw_text ?? null,
     });
+    // Each line's decision and why (added, covered by which update, already saved, or dropped), no student text.
+    console.info("[capture]", planned.decision);
 
     if (planned.studentOps.length > 0 || planned.pauOps.length > 0) {
       const { patchSharedDocument } = await import("@/lib/server/papers/shared-document-store");

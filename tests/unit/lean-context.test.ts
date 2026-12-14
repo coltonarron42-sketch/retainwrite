@@ -25,7 +25,7 @@ describe("Lean role prompt with the non-negotiables", () => {
   it("drops the numbered rule list and the mode hint", () => {
     expect(sys).not.toMatch(/^14\. /m);
     expect(sys).not.toMatch(/This turn:/);
-    expect(sys.length).toBeLessThan(3200);
+    expect(sys.length).toBeLessThan(4800);
   });
 });
 

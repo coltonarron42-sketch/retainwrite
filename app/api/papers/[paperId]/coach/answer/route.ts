@@ -1,4 +1,4 @@
-import { captureInputFor, replyInputFor } from "@/lib/coach/continuous-input";
+import { captureInputFor, replyInputFor, savedFromRecentMessages } from "@/lib/coach/continuous-input";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { grokChatJson, grokChatText, grokChatTextStream, MODEL_FAST } from "@/lib/ai/grok";
@@ -91,10 +91,10 @@ import {
 } from "@/lib/coach/answer";
 import { ghostGuidance, ghostLeakCheck, type GhostScript } from "@/lib/ghost/script";
 import { backfillGhost, readGhost } from "@/lib/server/ghost/store";
-import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
 import { fitPairFromContext } from "@/lib/stage2/fit-check";
 import { extractNamedLeader as leaderAcross } from "@/lib/stage1/north-turns";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
+import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
 import { gateParas } from "@/lib/coach/prose-gate";
 import { groundParas, refTokens } from "@/lib/coach/grounding";
 import { checkLinks } from "@/lib/voice/realtime/links";
@@ -363,22 +363,18 @@ export async function POST(request: Request, ctx: Ctx) {
       step: body.step,
     });
     const resolved = resolveMode(body.mode, turn.intent);
-    // #79 (QA 5:51 PM): "Just give me the intro paragraph" (any section) gets the same warm decline as the
-    // thesis request, no recap, one question; no model call.
-    if (isWriteRequest(body.message)) {
-      if (!(body.flagContext && isFlagCoachingAsk(body.message))) {
-        const paras = writeRequestReply(body.section ?? "", body.message);
-        const flagId = body.flagContext?.id?.trim() || null;
-        // P2 #454: the continuous chat keeps every turn, including a write request and its decline.
-        const persistMs = body.flagContext || body.continuous === true ? await persistTypedTurns(paras, flagId, true) : 0;
-        const totalMs = Date.now() - started;
-        if (body.flagContext) {
-          serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
-        }
-        console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: totalMs, ...(clientPrev ? { clientPrev } : {}), ok: true, writeRequest: true });
-        const spokenText = spokenFrom(paras);
-        return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
-      }
+    // A write-it-for-me request goes to the model like any other turn: Pau declines in her own words and teaches, and
+    // the paste and thesis checks below redo a reply that hands over paper text. No fixed decline line (audit A2).
+    // Only the Flow Check flag Ask box (its own coach and tests) still answers a whole-prose request with its fixed line.
+    if (body.flagContext && isWriteRequest(body.message) && !isFlagCoachingAsk(body.message)) {
+      const paras = writeRequestReply(body.section ?? "", body.message);
+      const flagId = body.flagContext.id?.trim() || null;
+      const persistMs = await persistTypedTurns(paras, flagId, true);
+      const totalMs = Date.now() - started;
+      serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
+      console.info("[coach-answer]", { mode: "reframe", asked: body.mode, stage: body.stage, effort: "none", authMs, loadMs, modelMs: 0, persistMs, ms: totalMs, ...(clientPrev ? { clientPrev } : {}), ok: true, writeRequest: true });
+      const spokenText = spokenFrom(paras);
+      return { paras, sources: [] as ResearchSource[], mode: "reframe" as const, effort: "none" as const, gated: false, spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null };
     }
     // #327: Skeleton handoff. The focus sentence is the whole task. Skip paper_context,
     // stance rows, ghost guidance, and the structured reading-point answer template.
@@ -1065,7 +1061,10 @@ export async function POST(request: Request, ctx: Ctx) {
       const focusSection = focusSectionFor({ doc: activeDoc, turns: memoryTurns, message: body.message });
       focusSectionIdForTurn = focusSection?.id ?? null;
       const contSys = buildContinuousCoachSystem({ ghostGuidanceText: ghost ? ghostGuidance(ghost) : null });
-      const skeletonForPau = formatSkeletonContextForContinuousPrompt(activeDoc);
+      const skeletonShape = formatSkeletonContextForContinuousPrompt(activeDoc);
+      // Beside the Skeleton: what the app already saved from their last messages, so she works with words they gave her.
+      const savedRecently = savedFromRecentMessages(activeDoc, memoryTurns);
+      const skeletonForPau = skeletonShape && savedRecently.length ? { ...skeletonShape, saved_from_recent_messages: savedRecently } : skeletonShape;
       const section = sectionInFocusFor({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null })?.title ?? focusSection?.title ?? body.section ?? "";
       // The ghost copy check and the pasteable-prose check ask Pau to answer again; they never swap in text.
       const reviewReply = (draft: string[]) => {
@@ -1355,6 +1354,8 @@ export async function POST(request: Request, ctx: Ctx) {
         ? continuousLogFields(contStats)
         : continuousLogFields({ usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null })),
       ...(prepMs !== null ? { prepMs, firstTextMs, ...(clientPrev ? { clientPrev } : {}) } : {}),
+      // Words the chat already showed that a later check changed (they are cleared and shown again): logged so a walk shows why (#474).
+      ...(repliedToChat && (repliedToChat as string[]).join("\n\n") !== paras.join("\n\n") ? { changedAfterReply: true } : {}),
       // Every request logs its path and total time, so a slow turn outside the chat path is visible too.
       requestPath: path,
       totalMs: Date.now() - started,

@@ -117,7 +117,7 @@ describe("PC-31 reasoning effort per turn", () => {
 describe("PC-31 prompt", () => {
   it("uses one light goal for text and voice", () => {
     expect(PAU_CORE_PROMPT).toMatch(/Keep the student focused on their paper/);
-    expect(PAU_CORE_PROMPT).toMatch(/Teach, then ask/);
+    expect(PAU_CORE_PROMPT).toMatch(/teach first or ask first is your judgment/);
     expect(PAU_CORE_PROMPT).toMatch(/Never write their sentences/);
     expect(PAU_CORE_PROMPT).not.toMatch(/## Role & Persona|## House rules|R1,/);
     expect(pauTextSystem("research")).toContain(PAU_CORE_PROMPT);

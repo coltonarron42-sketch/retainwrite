@@ -7,6 +7,8 @@ export function continuousLogFields(input: {
   calls: number;
   promptChars: number;
   failure: string | null;
+  /** Why words already shown were cleared, if any (#474). */
+  resets?: string[];
   /** Which path answered (continuous, chat, responses+web_search, ...), logged for every request. */
   path?: string;
   totalMs?: number;
@@ -18,6 +20,7 @@ export function continuousLogFields(input: {
     modelCalls: input.calls,
     promptChars: input.promptChars,
     modelFailure: input.failure,
+    ...(input.resets?.length ? { resets: input.resets } : {}),
     ...(input.path !== undefined ? { path: input.path } : {}),
     ...(input.totalMs !== undefined ? { totalMs: Math.max(0, Math.round(input.totalMs)) } : {}),
   };

@@ -53,9 +53,8 @@ describe("2:43 #4 personality", () => {
       expect(sys).toContain(PAU_PERSONALITY);
       expect(sys).toMatch(/never write any part of (the student's|their) paper/i);
     }
-    expect(PAU_PERSONALITY).toMatch(/At most ONE small quip/);
-    expect(PAU_PERSONALITY).toMatch(/never at the student's expense/);
-    expect(PAU_PERSONALITY).toMatch(/sensitive topics[^.]*skip the jokes/);
+    expect(PAU_PERSONALITY).toMatch(/never about the material or the student's work/);
+    expect(PAU_PERSONALITY).toMatch(/heavy[^.]*drop the jokes/);
   });
   it("static quips are short and kind", () => {
     for (const q of SAMPLE_QUIPS) {

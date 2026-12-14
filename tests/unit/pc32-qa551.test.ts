@@ -111,7 +111,9 @@ describe("MUST-FIX 2: write-it-for-me for any section, and one question per repl
     expect(r[0]!.match(/\?/g)).toHaveLength(1);
     expect(writeRequestReply("Body 1", "Can you write my thesis?")[0]).toMatch(/what your thesis says/);
     const route = fs.readFileSync("app/api/papers/[paperId]/coach/answer/route.ts", "utf8");
-    expect(route).toContain("if (isWriteRequest(body.message)) {");
+    // A2: only the Flow Check flag Ask box keeps the fixed line; the chats answer through the model.
+    expect(route).toContain("if (body.flagContext && isWriteRequest(body.message)");
+    expect(route).not.toContain("if (isWriteRequest(body.message)) {");
   });
   it("collapses stacked asks to one question on every coach answer", () => {
     expect(oneQuestion(["Northouse covers many styles.", "Which change episode will you use, and which counterargument will you answer?"])).toEqual([

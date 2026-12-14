@@ -1,3 +1,4 @@
+import { PAU_PERSONALITY } from "@/lib/coach/personality";
 import { assertCoachingOnly } from "@/lib/ai/guard";
 import { extractRequiredTitle } from "@/lib/assignment/paper-title";
 import type {
@@ -47,6 +48,21 @@ export type PlannedContinuousOps = {
   placedSentences: string[];
   nextTitle: string | null;
   titleActor: DocumentActor | null;
+  /** What happened to the student's line, and why. Logged so a walk shows the cause (#470). */
+  decision: CaptureDecision;
+};
+
+type CaptureDecision = {
+  /** What the bookkeeping call said, and what the app finally treated the line as. */
+  intent: string;
+  finalIntent: string;
+  outcome: "sentence_placed" | "note_added" | "covered_by_note_update" | "already_saved" | "dropped";
+  reason: string;
+  section: string | null;
+  /** Where the section came from: the chat's focus, the bookkeeping call, the section the student is in, or the first. */
+  sectionFrom: "focus" | "model" | "hint" | "first" | "none";
+  words: number;
+  notesInSection: number;
 };
 
 type MutableNote = {
@@ -119,7 +135,10 @@ What never changes:
 - Use the Skeleton and the conversation as they are now. A section that holds only an idea note has an idea, no sentences yet: help the student turn that note into their own sentence.
 - Never mention stages, steps, locks, buttons, or checklists.
 - The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. So never tell them to open the Skeleton to add or copy something they just told you. If you want a line reworded before it counts, ask them to send the reworded line, and don't say it is saved.
-- Plain text, short and natural.`;
+- You can see what the student has already given you: the conversation, the Skeleton, and saved_from_recent_messages, which lists what the app already saved from their last messages and where it went. When they have already given you the words, work with those words instead of asking for them again.
+- Plain text, short and natural.
+
+${PAU_PERSONALITY}`;
 
 export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string | null }): string {
   const parts = [PAU_LEAN_ROLE, opts?.ghostGuidanceText?.trim() || ""].filter(Boolean);
@@ -329,6 +348,19 @@ function isStudentStatement(message: string): boolean {
 }
 
 /**
+ * Whether a student line the bookkeeping call skipped is still worth keeping as an idea note, and if not, why.
+ * A short plain line ("Bikes are sort of nice.") is still the student's thinking; questions and procedural
+ * lines ("ok", "what's next") are not.
+ */
+function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" } {
+  const text = message.replace(/\s+/g, " ").trim();
+  if (text.includes("?")) return { keep: false, reason: "question" };
+  if (text.split(" ").length < 3) return { keep: false, reason: "too_short" };
+  if (NOT_A_STATEMENT.test(text)) return { keep: false, reason: "not_a_statement" };
+  return { keep: true };
+}
+
+/**
  * Naming the author of an assigned reading starts the reading search only when the student is
  * asking about it. In the continuous chat a plain statement stays in the chat, so the Skeleton captures it (#442).
  */
@@ -370,12 +402,21 @@ export function planContinuousDocumentOps(input: {
     );
   }
 
-  const targetSecId =
-    resolveSectionId(doc, input.focusSectionId ?? "") ??
-    resolveSectionId(doc, payload.targetSectionId) ??
-    resolveSectionId(doc, input.sectionHint ?? "") ??
-    doc.sections[0]?.id ??
-    null;
+  const fromFocus = resolveSectionId(doc, input.focusSectionId ?? "");
+  const fromModel = resolveSectionId(doc, payload.targetSectionId);
+  const fromHint = resolveSectionId(doc, input.sectionHint ?? "");
+  const targetSecId = fromFocus ?? fromModel ?? fromHint ?? doc.sections[0]?.id ?? null;
+  const sectionFrom: CaptureDecision["sectionFrom"] = fromFocus ? "focus" : fromModel ? "model" : fromHint ? "hint" : targetSecId ? "first" : "none";
+  const decision: CaptureDecision = {
+    intent: payload.paragraphIntent,
+    finalIntent: payload.paragraphIntent,
+    outcome: "dropped",
+    reason: "no_intent",
+    section: targetSecId,
+    sectionFrom,
+    words: studentMessage.trim().split(/\s+/).filter(Boolean).length,
+    notesInSection: 0,
+  };
 
   // 1. Apply noteUpdates
   for (const upd of payload.noteUpdates) {
@@ -447,30 +488,48 @@ export function planContinuousDocumentOps(input: {
   if (intent === "paper_sentence" && !extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace)) {
     intent = "brainstorm_note";
   }
-  if (
-    intent === "none" &&
-    !payload.refinedTitle &&
-    !payload.titleRequestedByStudent &&
-    isStudentStatement(studentMessage)
-  ) {
-    intent = "brainstorm_note";
+  let skipped: ReturnType<typeof keepableLine> | null = null;
+  if (intent === "none" && !payload.refinedTitle && !payload.titleRequestedByStudent) {
+    skipped = keepableLine(studentMessage);
+    if (skipped.keep) intent = "brainstorm_note";
   }
+  decision.finalIntent = intent;
+  decision.notesInSection = targetSecId ? (notesBySection.get(targetSecId)?.filter((n) => !n.addressed).length ?? 0) : 0;
   if (intent === "brainstorm_note" && targetSecId) {
     const list = notesBySection.get(targetSecId);
-    // Only an update that saved some text of its own stands in for the line. Settling an older note, or an update
-    // with no text, saves nothing new, so the line itself is kept (#470: a paper with notes dropped it).
-    const hasAdded = payload.noteUpdates.some(
-      (u) =>
-        (u.action === "add_idea" || u.action === "replace_direction") &&
-        u.text.replace(/\s+/g, " ").trim().length > 0 &&
-        (resolveSectionId(doc, u.sectionId) ?? targetSecId) === targetSecId,
+    // Only an update that saved some text of its own stands in for the line, in whichever section it went, so one idea
+    // is saved once (P3). Settling an older note, or an update with no text, saves nothing new (#470).
+    const covering = payload.noteUpdates.filter(
+      (u) => (u.action === "add_idea" || u.action === "replace_direction") && u.text.replace(/\s+/g, " ").trim().length > 0,
     );
-    if (list && !hasAdded) {
+    if (covering.length > 0) {
+      decision.outcome = "covered_by_note_update";
+      decision.reason = `${covering[0]!.action}_in_${resolveSectionId(doc, covering[0]!.sectionId) ?? targetSecId}`;
+    } else if (list) {
       const snippet = studentMessage.replace(/\s+/g, " ").trim().slice(0, 320);
-      if (snippet && !list.some((n) => !n.addressed && normKey(n.text) === normKey(snippet))) {
+      let elsewhere: string | null = null;
+      for (const [secId, notes] of notesBySection) {
+        if (notes.some((n) => !n.addressed && normKey(n.text) === normKey(snippet))) {
+          elsewhere = secId;
+          break;
+        }
+      }
+      if (!snippet) {
+        decision.reason = "empty";
+      } else if (elsewhere) {
+        decision.outcome = "already_saved";
+        decision.reason = elsewhere === targetSecId ? "same_note_in_section" : `same_note_in_${elsewhere}`;
+      } else if (doc.sections.some((x) => x.sentences.some((y) => normKey(y.text) === normKey(snippet)))) {
+        decision.outcome = "already_saved";
+        decision.reason = "same_sentence_in_paper";
+      } else {
         list.push({ id: nextNoteId(targetSecId, list), text: snippet, addressed: false, tone: "idea" });
         dirtySections.add(targetSecId);
+        decision.outcome = "note_added";
+        decision.reason = payload.paragraphIntent === "none" ? "kept_skipped_line" : payload.paragraphIntent === "paper_sentence" ? "sentence_not_verified" : "intent_note";
       }
+    } else {
+      decision.reason = "no_notes_list";
     }
   } else if (intent === "paper_sentence" && targetSecId) {
     const verified = extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace);
@@ -496,8 +555,14 @@ export function planContinuousDocumentOps(input: {
           placedSentences.push(cleanPiece);
           offset += 1;
         }
+        decision.outcome = offset > 0 ? "sentence_placed" : "already_saved";
+        decision.reason = offset > 0 ? "verified_sentence" : "same_sentence_in_section";
       }
     }
+  } else if (intent === "none") {
+    decision.reason = skipped && !skipped.keep ? skipped.reason : payload.refinedTitle || payload.titleRequestedByStudent ? "title_request" : "none";
+  } else if (!targetSecId) {
+    decision.reason = "no_target_section";
   }
 
   for (const secId of dirtySections) {
@@ -551,6 +616,7 @@ export function planContinuousDocumentOps(input: {
     placedSentences,
     nextTitle,
     titleActor,
+    decision,
   };
 }
 
