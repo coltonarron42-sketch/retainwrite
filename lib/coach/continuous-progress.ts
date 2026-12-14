@@ -154,3 +154,25 @@ export function shapeContinuousReply(input: {
   if (!hasQuestion(paras)) return [...paras, closingQuestion(label, recentPau)];
   return paras;
 }
+
+const STATED_MOVE =
+  /\b(?:next up|up next|next is|next we(?:'ll| will)|let'?s (?:move|turn|go|work|look|start)(?: on)?(?: to| on| at| with)?|moving (?:on )?to|now (?:let'?s )?(?:for|on|turn to)|on to|switch(?:ing)? to|shift to)\s+(?:is\s+)?(?:the\s+)?([^.?!\n]{0,60})/i;
+
+/**
+ * The section this student line belongs to (P2 #442): the section the student names,
+ * else the one Pau just said she was moving to. Null when neither applies, so the
+ * model's target and the chat's current section keep working as before.
+ */
+export function focusSectionFor(input: {
+  doc: SharedPaperDocument | null | undefined;
+  turns: Turn[];
+  message: string;
+}): Sec | null {
+  if (!input.doc) return null;
+  const secs = ordered(input.doc);
+  const named = namedIn(input.message, secs);
+  if (named) return named;
+  const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
+  const move = lastPau ? STATED_MOVE.exec(lastPau.text)?.[1] : null;
+  return move ? namedIn(move, secs) : null;
+}
