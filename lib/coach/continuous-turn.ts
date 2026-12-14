@@ -126,7 +126,8 @@ Follow these rules every turn:
 8. If the student brings up a new idea mid-draft, follow it with "add_idea" and guide them back cleanly later.
 9. Set refinedTitle only when the paper's direction clarifies a better provisional title (tell them in paras they can change it anytime). Leave refinedTitle empty if the assignment mandates a required title or if the student edited the title (unless they explicitly ask in chat to change it, in which case set titleRequestedByStudent: true).
 10. If the student corrects assignment requirements in chat (length, due date, citation style, course, formatting rules), populate only the corrected fields in assignmentPatch and confirm plainly in paras.
-11. Set readyForFlowCheck: true only when the paper's sections are drafted and ready for Flow Check, or when the student explicitly asks in chat to start Flow Check — and post a plain transition message in paras with no Start or Confirm button.`;
+11. Set readyForFlowCheck: true only when the paper's sections are drafted and ready for Flow Check, or when the student explicitly asks in chat to start Flow Check — and post a plain transition message in paras with no Start or Confirm button.
+12. paragraphIntent "none" is only for questions, greetings, and procedural lines such as "what's next". When the student states their own point, example, detail, or sentence, it is "brainstorm_note" (or "paper_sentence" for finished paper prose), and targetSectionId is the section they are working in.`;
 
 export function buildContinuousCoachSystem(opts?: {
   mode?: PauTextMode;
@@ -301,10 +302,27 @@ function nextNoteId(sectionId: string, existing: readonly MutableNote[]): string
   return `note_${sectionId}_${counter}`;
 }
 
+const NOT_A_STATEMENT =
+  /^\s*(?:ok(?:ay)?|yes|yeah|yep|sure|thanks?|got it|sounds good|alright|let'?s|i'?m (?:ready|done|finished)|i am (?:ready|done|finished)|that'?s (?:my|the) .{0,30}done)\b|\b(?:is|are) (?:done|finished)\b|what'?s next|\b(?:can|could|would|will) you\b|\bhelp me\b|\bshow me\b|\b(?:give|tell) me\b/i;
+
+/**
+ * A plain statement of the student's own idea or sentence (P1 #439). The model returned
+ * "none" for most of these on QA paper 248e56b1 and they were never saved, so a statement
+ * is kept as an idea note even when the model skipped it. Questions and procedural lines are not.
+ */
+function isStudentStatement(message: string): boolean {
+  const text = message.replace(/\s+/g, " ").trim();
+  if (text.includes("?")) return false;
+  if (text.split(" ").length < 6) return false;
+  return !NOT_A_STATEMENT.test(text);
+}
+
 export function planContinuousDocumentOps(input: {
   doc: SharedPaperDocument;
   studentMessage: string;
   payload: ContinuousTurnPayload;
+  /** The section the student is working in (the chat's section title or id). */
+  sectionHint?: string | null;
   assignmentRawText?: string | null;
   requiredTitle?: string | null;
 }): PlannedContinuousOps {
@@ -335,7 +353,11 @@ export function planContinuousDocumentOps(input: {
     );
   }
 
-  const targetSecId = resolveSectionId(doc, payload.targetSectionId) ?? doc.sections[0]?.id ?? null;
+  const targetSecId =
+    resolveSectionId(doc, payload.targetSectionId) ??
+    resolveSectionId(doc, input.sectionHint ?? "") ??
+    doc.sections[0]?.id ??
+    null;
 
   // 1. Apply noteUpdates
   const retiredBySection = new Map<string, string[]>();
@@ -447,7 +469,19 @@ export function planContinuousDocumentOps(input: {
   }
 
   // 2. Early-paragraph / drafting intent handling
-  if (payload.paragraphIntent === "brainstorm_note" && targetSecId) {
+  let intent = payload.paragraphIntent;
+  if (intent === "paper_sentence" && !extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace)) {
+    intent = "brainstorm_note";
+  }
+  if (
+    intent === "none" &&
+    !payload.refinedTitle &&
+    !payload.titleRequestedByStudent &&
+    isStudentStatement(studentMessage)
+  ) {
+    intent = "brainstorm_note";
+  }
+  if (intent === "brainstorm_note" && targetSecId) {
     const list = notesBySection.get(targetSecId);
     const hasAdded = payload.noteUpdates.some(
       (u) => (resolveSectionId(doc, u.sectionId) ?? targetSecId) === targetSecId && u.action !== "retire_note",
@@ -459,7 +493,7 @@ export function planContinuousDocumentOps(input: {
         dirtySections.add(targetSecId);
       }
     }
-  } else if (payload.paragraphIntent === "paper_sentence" && targetSecId) {
+  } else if (intent === "paper_sentence" && targetSecId) {
     const verified = extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace);
     if (verified) {
       const sec = doc.sections.filter((s) => s.id === targetSecId)[0];

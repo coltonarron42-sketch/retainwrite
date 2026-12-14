@@ -142,11 +142,13 @@ export async function applyContinuousTurnSideEffects(
     sharedDoc: SharedPaperDocument;
     assignmentRow?: { raw_text?: string | null; requirements?: unknown } | null;
     studentMessage: string;
+    sectionHint?: string | null;
     payload: ContinuousTurnPayload | null;
     corrections: ExtractedCorrections;
   },
 ): Promise<ContinuousApplyResult> {
   const { paperId, userId, sharedDoc, assignmentRow, studentMessage, payload, corrections } = input;
+  const sectionHint = input.sectionHint ?? null;
   let currentDoc = sharedDoc;
   let docUpdated = false;
   let updatedTitle: string | null = null;
@@ -155,6 +157,7 @@ export async function applyContinuousTurnSideEffects(
     const planned = planContinuousDocumentOps({
       doc: currentDoc,
       studentMessage,
+      sectionHint,
       payload,
       assignmentRawText: assignmentRow?.raw_text ?? null,
     });
