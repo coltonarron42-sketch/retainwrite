@@ -8,6 +8,7 @@ import type {
   SharedPaperDocument,
 } from "@/lib/papers/shared-document";
 import { splitSentences } from "@/lib/text/sentences";
+import { isWriteRequest } from "@/lib/stages/stance-intent";
 
 type DirectionChange = "none" | "tweak" | "new_direction";
 type ParagraphIntent = "none" | "brainstorm_note" | "paper_sentence" | "clarify";
@@ -352,8 +353,10 @@ function isStudentStatement(message: string): boolean {
  * A short plain line ("Bikes are sort of nice.") is still the student's thinking; questions and procedural
  * lines ("ok", "what's next") are not.
  */
-function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" } {
+function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" | "write_request" } {
   const text = message.replace(/\s+/g, " ").trim();
+  // Asking Pau to write something is said TO her, never the student's own idea, whatever the bookkeeping decided (#477).
+  if (isWriteRequest(text)) return { keep: false, reason: "write_request" };
   if (text.includes("?")) return { keep: false, reason: "question" };
   if (text.split(" ").length < 3) return { keep: false, reason: "too_short" };
   if (NOT_A_STATEMENT.test(text)) return { keep: false, reason: "not_a_statement" };
@@ -420,6 +423,8 @@ export function planContinuousDocumentOps(input: {
 
   // 1. Apply noteUpdates
   for (const upd of payload.noteUpdates) {
+    // A note copied from a write request is the request, not an idea (#477).
+    if (isWriteRequest(studentMessage) && isWriteRequest(upd.text)) continue;
     const secId = resolveSectionId(doc, upd.sectionId) ?? targetSecId;
     if (!secId) continue;
     const list = notesBySection.get(secId);
@@ -489,7 +494,11 @@ export function planContinuousDocumentOps(input: {
     intent = "brainstorm_note";
   }
   let skipped: ReturnType<typeof keepableLine> | null = null;
-  if (intent === "none" && !payload.refinedTitle && !payload.titleRequestedByStudent) {
+  const askedHerToWrite = isWriteRequest(studentMessage);
+  if (askedHerToWrite) {
+    intent = "none";
+    skipped = { keep: false, reason: "write_request" };
+  } else if (intent === "none" && !payload.refinedTitle && !payload.titleRequestedByStudent) {
     skipped = keepableLine(studentMessage);
     if (skipped.keep) intent = "brainstorm_note";
   }
