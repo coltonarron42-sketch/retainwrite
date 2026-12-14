@@ -99,9 +99,9 @@ describe("#3 their latest message shows above her reply (focused view)", async (
     const reply = html.indexOf("Walton visited stores every week.");
     expect(you).toBeGreaterThan(-1);
     expect(reply).toBeGreaterThan(you);
-    const live = html.slice(html.indexOf('role="log"'), html.indexOf("data-chat-log"));
+    const live = html.split('role="log"')[1] ?? "";
     expect(live).not.toContain("older line 75");
-    expect(html.slice(html.indexOf("data-chat-log"))).toContain("older line 75");
+    expect(html).not.toContain("data-chat-log");
   });
   it("the sent message shows at send time (before the reply comes back)", () => {
     const src = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");

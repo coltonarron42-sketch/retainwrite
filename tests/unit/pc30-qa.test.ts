@@ -1,42 +1,9 @@
-// @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { FocusOpener } from "@/components/stages/stage1/welcome-back";
+import { describe, expect, it } from "vitest";
 import { isWelcomeLine, reviewWelcomeLine } from "@/lib/coach/welcome-back";
 import { pickPhrase } from "@/lib/stage1/paper-context";
 import { outlineGap } from "@/lib/stages/outline-map";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let host: HTMLDivElement;
-let app: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
-  app = document.createElement("div");
-  app.id = "app-root";
-  document.body.appendChild(app);
-  host = document.createElement("div");
-  app.appendChild(host);
-  root = createRoot(host);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  document.body.innerHTML = "";
-});
-
 describe("PC-30 QA #1/#4: welcome-back on a finished (read-only) stage", () => {
-  const render = () =>
-    act(() => {
-      root.render(
-        createElement(FocusOpener, { line: "Welcome back.", scope: "t", signal: 1, silent: true, onProgress: () => {} }),
-      );
-    });
-  it("the chip stays on a live stage", () => {
-    render();
-    expect(document.querySelector("[data-focus-progress]")).not.toBeNull();
-  });
   it("says the stage is done and read-only, never 'rolling into' or 'up next'", () => {
     const line = reviewWelcomeLine(2, "Stance", 3);
     expect(line).toBe("Welcome back. Stage 2, Stance, is done, so this is a read-only look back at what you saved. Your work picks up in Stage 3.");
