@@ -1248,6 +1248,7 @@ export async function POST(request: Request, ctx: Ctx) {
           sharedDoc: activeDoc,
           assignmentRow: preloadedAssignmentRow,
           studentMessage: body.message,
+          sectionHint: body.section ?? null,
           payload: continuousPayload,
           corrections,
         });
@@ -1258,6 +1259,7 @@ export async function POST(request: Request, ctx: Ctx) {
         const planned = planContinuousDocumentOps({
           doc: activeDoc,
           studentMessage: body.message,
+          sectionHint: body.section ?? null,
           payload: continuousPayload,
         });
         demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
