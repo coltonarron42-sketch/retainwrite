@@ -305,6 +305,29 @@ function authorFromPoints(points: string): string | null {
 export const THESIS_FOR_THEM =
   /\b(?:your (?:paper|essay|thesis|argument|intro(?:duction)?|conclusion) (?:will|would|is going to|should|could|can|needs to|must) (?:argue|claim|show|prove|say|state|be that)|you(?:'ll|’ll| will| are going to|'re going to|’re going to) (?:argue|claim|prove)\b|your thesis is\b|your (?:main )?argument is that)/i;
 
+/**
+ * #480: a quoted sentence in Pau's reply that the student could paste into their paper as a claim: it reads as a
+ * statement (not a question), is long enough to be a claim, is about their topic, and is not their own words read back.
+ * A generic illustration of a technique about something else shares nothing with their topic and stays fine.
+ */
+const QUOTED_SENTENCE = /(?:^|[\s(:\u2014-])["\u201c'\u2018](.+?)(?:[.!?]["\u201d'\u2019]|["\u201d'\u2019][.!?])(?=\s|$)/g;
+const topicWords = (t: string) => new Set((t.toLowerCase().match(/[a-z][a-z\u2019'-]{3,}/g) ?? []).map((w) => w.replace(/['\u2019]s$/, "").replace(/(?:es|s)$/, "")));
+const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function offeredPasteReadyClaim(reply: string, o: { studentTexts: string[]; topicText: string }): boolean {
+  const topic = topicWords(`${o.topicText} ${o.studentTexts.join(" ")}`);
+  if (!topic.size) return false;
+  const theirs = o.studentTexts.map(flat).filter(Boolean);
+  for (const m of reply.matchAll(QUOTED_SENTENCE)) {
+    const quoted = (m[1] ?? "").trim();
+    if (quoted.split(/\s+/).filter(Boolean).length < 5) continue;
+    const q = flat(quoted);
+    if (theirs.some((t) => t.includes(q) || q.includes(t))) continue;
+    if ([...topicWords(quoted)].some((w) => topic.has(w))) return true;
+  }
+  return false;
+}
+
 /** A note spoken as if the student already wrote it. */
 const STUDENT_VOICE =
   /\b(?:you(?:['’]ve| have) already (?:noted|said|written|mentioned)|you(?:['’]ve| have) noted|you noted\b|your note\b|you wrote\b|you(?:['’]ve| have) written)\b/i;

@@ -77,8 +77,10 @@ export async function runContinuousTurn(input: {
         input.onDelta?.(text);
       }
     : undefined;
+  let cleared = false;
   const sendReset = (why: string) => {
     if (streamed) {
+      cleared = true;
       input.stats.resets = [...(input.stats.resets ?? []), why];
       input.onReset?.();
     }
@@ -143,6 +145,10 @@ export async function runContinuousTurn(input: {
       sendReset("final_words_differ");
       input.onDelta?.(paras.join("\n\n"));
     }
+  } else if (cleared && input.onDelta && paras.length) {
+    // A redo or failed attempt already cleared the chat, and nothing of the final words streamed after it (the redo
+    // failed, or its words were trimmed): show the final words, so the chat is not left empty or short (#474).
+    input.onDelta(paras.join("\n\n"));
   }
   // The student reads Pau's words now; the Skeleton updates when the bookkeeping call is done.
   input.onReply?.(paras);
