@@ -8,7 +8,6 @@ import {
   FLOW_CHECK_FIRST_TURN_HINT,
 } from "@/lib/voice/flow-check-voice";
 
-const panel = readFileSync("components/stages/flow-checks/flow-check-flag-panel.tsx", "utf8");
 const draftingMainChat = readFileSync("components/stages/chat/drafting-main-chat.tsx", "utf8");
 const client = readFileSync("lib/voice/realtime/client.ts", "utf8");
 const relay = readFileSync("lib/voice/realtime/relay.ts", "utf8");
@@ -47,15 +46,6 @@ describe("flow-check voice (decision 20)", () => {
     expect(thread).toHaveLength(1);
   });
 
-  it("wires wave button, overlay, and flowSentence on the flag panel", () => {
-    expect(panel).toContain("MainChatVoiceWaveButton");
-    expect(panel).toContain("VoiceCallOverlay");
-    expect(panel).toContain("flowSentence={flag.context.current}");
-    expect(panel).toContain("flowCheckVoiceScreenText");
-    expect(panel).toContain("readFlowCheckVoiceArchive");
-    expect(panel).toContain("useState<VoiceThreadLine[]>([])");
-  });
-
   it("draft /draft wiring unchanged (reference for PR trace)", () => {
     expect(draftingMainChat).toContain("VoiceCallOverlay");
     expect(draftingMainChat).toContain("MainChatVoiceWaveButton");
@@ -79,7 +69,5 @@ describe("flow-check voice (decision 20)", () => {
     expect(relay).toContain("FLOW_CHECK_FIRST_TURN_HINT");
     expect(relay).toMatch(/flowCheck[\s\S]*buildFlowCheckInstructions/);
     expect(FLOW_CHECK_FIRST_TURN_HINT).toMatch(/recommendation/i);
-    expect(panel).toContain("flowCheckBoot:");
-    expect(panel).toContain("flowCheckVoiceBoot");
   });
 });

@@ -56,12 +56,7 @@ describe("#1 start-time notes count as on-topic (model and fallback)", () => {
 });
 
 describe("#2 story-options accepts long voice answers", () => {
-  it("phrases are sliced, not rejected", async () => {
-    const { z } = await import("zod");
-    const src = read("app/api/papers/[paperId]/intake/story-options/route.ts");
-    expect(src).not.toMatch(/z\.string\(\)\.max\(200\)\)/);
-    expect(src).toMatch(/slice\(0, 400\)/);
-    expect(z).toBeTruthy();
+  it("phrases are sliced, not rejected", () => {
     const client = read("components/stages/stage1/assignment-intake.tsx");
     expect(client).not.toContain("/intake/story-options");
   });

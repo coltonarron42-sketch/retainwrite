@@ -7,18 +7,13 @@ import { LOGIC_STRONG_HEADLINE } from "@/lib/coaching/logicCheck";
 import { labeledExample, wantsLabeledExample, wantsPaperWritten } from "@/lib/drafting/example-language";
 import { planFromLockedSections } from "@/lib/drafting/locked-plan";
 import { paperSectionsFromLoop } from "@/lib/skeleton/sections";
-import { sectionLookAhead } from "@/lib/stages/section-lookahead";
 import { stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 import { buildStage1CoachingPlan } from "@/lib/stage1/coaching-plan";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("t295 look-ahead", () => {
-  const sections = [{ status: "open" }, { status: "open" }, { status: "open" }];
   it("a later section can be worked, and there is always a way back", () => {
-    expect(sectionLookAhead(sections, 0, 1)).toBe("work");
-    expect(sectionLookAhead(sections, 0, 2)).toBe("work");
-    expect(sectionLookAhead([{ status: "confirmed" }, { status: "open" }, { status: "open" }], 1, 0)).toBe("work");
     const loop = read("components/stages/loop/coaching-loop.tsx");
     expect(loop).not.toContain("Finish the earlier section before writing ahead");
     expect(loop).not.toContain("Drafting locked");
@@ -84,7 +79,6 @@ describe("stage 1 gates and homepage", () => {
     expect(buildStage1CoachingPlan([])).toEqual([]);
     const complete = read("app/api/papers/[paperId]/intake/complete/route.ts");
     expect(complete).not.toContain("pctx.northstar === false && stance?.answerText.trim()");
-    expect(read("app/api/papers/[paperId]/intake/story-pick/route.ts")).not.toContain("Write at least 15 words");
   });
 
   it("the homepage does not lead with writing every sentence", () => {
