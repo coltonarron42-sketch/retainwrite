@@ -252,6 +252,10 @@ export function ContinuousCoachChat({
   const [statusStartedAt, setStatusStartedAt] = useState<number>(() => Date.now());
   const [draftRevision, setDraftRevision] = useState(0);
   const hydratedAutosaveRef = useRef(false);
+  // Colton, Dec 14, 2026: Pau's welcome back after the restored history, shown only in this view (never saved).
+  const [welcomeBack, setWelcomeBack] = useState<string | null>(null);
+  const [historyRestored, setHistoryRestored] = useState(false);
+  const welcomeAskedRef = useRef(false);
   const turnsRef = useRef(turns);
   useEffect(() => {
     turnsRef.current = turns;
@@ -275,6 +279,35 @@ export function ContinuousCoachChat({
     });
   }, [initialOpeningTurn]);
 
+  // Welcome back: once the history is restored, if the student has talked in this paper before, ask the
+  // server for Pau's greeting in her own words and show it after the history. A quick reload in the same
+  // browser session does not greet again (sessionStorage), and a new browser session greets once more.
+  useEffect(() => {
+    if (demoMode || !historyRestored || welcomeAskedRef.current) return;
+    const live = turnsRef.current;
+    if (!live.some((t) => t.who === "student")) return;
+    welcomeAskedRef.current = true;
+    const key = `rw-welcome-back:${paperId}`;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+    } catch {
+      // Storage unavailable: still greet once per mount.
+    }
+    void fetch(`/api/papers/${paperId}/coach/welcome`, { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { greeting?: string | null } | null) => {
+        const text = typeof data?.greeting === "string" ? data.greeting.trim() : "";
+        if (!text) return;
+        setWelcomeBack(text);
+        try {
+          window.sessionStorage.setItem(key, String(Date.now()));
+        } catch {
+          // Storage unavailable.
+        }
+      })
+      .catch(() => undefined);
+  }, [demoMode, historyRestored, paperId, turns]);
+
   // Persist thread in demo mode so reloads keep the conversation.
   useEffect(() => {
     if (!demoMode || turns.length === 0) return;
@@ -288,6 +321,7 @@ export function ContinuousCoachChat({
     const onlyRecap = (list: ContinuousChatTurn[]) => list.every((t) => t.id === "memory_recap");
     if (!onlyRecap(turnsRef.current)) {
       hydratedAutosaveRef.current = true;
+      setHistoryRestored(true);
       return;
     }
     hydratedAutosaveRef.current = true;
@@ -296,7 +330,11 @@ export function ContinuousCoachChat({
     void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { drafts?: { fieldKey?: string; text?: string }[]; session?: { transcript?: unknown } } | null) => {
-        if (!alive || !data) return;
+        if (!alive) return;
+        if (!data) {
+          setHistoryRestored(true);
+          return;
+        }
         const rows = Array.isArray(data.drafts) ? data.drafts : [];
         let convRaw: string | null = null;
         let ctxRaw: string | null = null;
@@ -337,8 +375,11 @@ export function ContinuousCoachChat({
         if (next.length > 0) {
           setTurns((prev) => (onlyRecap(prev) ? next : prev));
         }
+        setHistoryRestored(true);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (alive) setHistoryRestored(true);
+      });
 
     return () => {
       alive = false;
@@ -669,6 +710,12 @@ export function ContinuousCoachChat({
             />
           );
         })}
+
+        {welcomeBack ? (
+          <div data-welcome-back>
+            <PauPauGroup bubbles={welcomeBack.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)} />
+          </div>
+        ) : null}
 
         {streamedParas.length > 0 ? <PauPauGroup bubbles={streamedParas} /> : null}
 
