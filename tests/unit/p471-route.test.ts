@@ -428,34 +428,27 @@ const reply = (evs: Ev[]) => evs.filter((e) => e.type === "reply")[0]!;
 const SENTENCE = "A four-day school week could give students more time to rest and recharge.";
 const sentenceCapture = JSON.stringify({ paragraphIntent: "paper_sentence", targetSectionId: "intro", studentTextToPlace: SENTENCE });
 
-describe("#467: the Skeleton update reaches the chat with Pau's reply, not seconds after it", () => {
+describe("#472: the save follows her words, and the Skeleton update goes out the moment it is saved", () => {
   beforeEach(() => resetFakeDb());
 
-  it("sends a document line with the student's sentence while her reply is still streaming", async () => {
-    // Her reply holds after its first words until the bookkeeping call has finished and been saved.
-    replyGate = new Promise<void>((resolve) => {
-      captureFinished = () => setTimeout(resolve, 20);
-    });
+  it("sends the document line right after her reply and before done, with the student's sentence", async () => {
     streamScript.push({ chunks: ["That's a strong line. ", "What comes next?"] });
     captureText = sentenceCapture;
     const evs = await postStream(SENTENCE);
     const types = evs.map((e) => e.type).filter((t) => t === "document" || t === "reply" || t === "done");
-    expect(types).toEqual(["document", "reply", "done"]);
+    expect(types).toEqual(["reply", "document", "done"]);
     const d = evs.filter((e) => e.type === "document")[0]!;
     const intro = d.document!.sections.filter((x) => x.id === "intro")[0]!;
     expect(intro.sentences.map((x) => x.text)).toContain(SENTENCE);
     expect(done(evs).document!.sections.filter((x) => x.id === "intro")[0]!.sentences.map((x) => x.text)).toContain(SENTENCE);
   });
 
-  it("the bookkeeping call is made while her reply is still being written", async () => {
-    let releaseReply: () => void = () => undefined;
-    replyGate = new Promise<void>((resolve) => (releaseReply = resolve));
-    captureFinished = () => releaseReply();
-    streamScript.push({ chunks: ["Good. ", "More?"] });
+  it("the bookkeeping call reads her final words, so it places the line where she means", async () => {
+    streamScript.push({ chunks: ["That works as your thesis. ", "What supports it?"] });
     captureText = sentenceCapture;
     await postStream(SENTENCE);
-    // If the bookkeeping waited for the reply, the reply would never be released and this would time out.
-    expect(grokCalls.filter((c) => c.user.includes("conversation")).length).toBeGreaterThanOrEqual(2);
+    const cap = grokCalls.map((c) => JSON.parse(c.user) as Record<string, unknown>).filter((u) => "pau_reply" in u)[0]!;
+    expect(cap.pau_reply).toEqual(["That works as your thesis. What supports it?"]);
   });
 });
 

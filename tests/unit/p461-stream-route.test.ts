@@ -474,13 +474,13 @@ describe("streaming turn on the real route", () => {
     expect(intro.notes.filter((n) => n.text === SENTENCE)).toHaveLength(0);
   });
 
-  it("#460/#467: the bookkeeping call reads the same conversation she read, without waiting on her reply", async () => {
+  it("#460: the bookkeeping call is given Pau's reply and the same conversation she read", async () => {
     streamScript.push({ chunks: ["That's another good line for the intro."] });
     captureText = sentenceCapture;
     await postStream(SENTENCE);
     const reply = grokCalls.map((c) => JSON.parse(c.user) as Record<string, unknown>).filter((u) => "paper_context" in u)[0]!;
-    const cap = grokCalls.map((c) => JSON.parse(c.user) as Record<string, unknown>).filter((u) => !("paper_context" in u) && "student_message" in u)[0]!;
-    expect("pau_reply" in cap).toBe(false);
+    const cap = grokCalls.map((c) => JSON.parse(c.user) as Record<string, unknown>).filter((u) => "pau_reply" in u)[0]!;
+    expect(cap.pau_reply).toEqual(["That's another good line for the intro."]);
     expect(cap.conversation).toEqual(reply.conversation);
     expect(cap.progress).toEqual(reply.progress);
   });

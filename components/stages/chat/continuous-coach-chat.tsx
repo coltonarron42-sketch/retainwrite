@@ -467,7 +467,7 @@ export function ContinuousCoachChat({
               // The page address follows the section as soon as her words are final, not when the Skeleton is saved.
               if (meta?.activeSectionId) setPauSectionId(meta.activeSectionId);
             },
-            // The saved Skeleton arrives with her reply (often before it ends), so it updates right away (#467).
+            // The saved Skeleton arrives the moment it is saved, right after her reply, so it updates right away (#467).
             onDocument: (document: unknown) => {
               if (demoMode || !document) return;
               applyServerDocument(paperId, document as SharedPaperDocument);
