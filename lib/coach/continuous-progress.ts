@@ -6,7 +6,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { lastQuestionOf, normQ } from "@/lib/coach/continuous-turn";
-import { sectionHasWriting, sectionLabel } from "@/lib/papers/active-section";
+import { sectionHasStudentText, sectionLabel } from "@/lib/papers/active-section";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type Turn = { who: "student" | "pau"; text: string; sectionKey?: string | null };
@@ -105,7 +105,29 @@ const mentions = (text: string, sec: Sec | null) => {
   return alias ? alias.msg.test(text) : text.toLowerCase().includes(sectionLabel(sec.title));
 };
 
-export function shapeContinuousReply(input: {
+/**
+ * Pau never calls a section finished when it holds none of the student's writing (P3, QA after #448:
+ * "The conclusion is finished" before the conclusion had any writing).
+ */
+function dropUntrueFinished(paras: string[], doc: SharedPaperDocument): string[] | null {
+  const secs = ordered(doc);
+  const text = paras.join(" ");
+  for (const sec of secs) {
+    if (sectionHasStudentText(sec)) continue;
+    const alias = ALIASES.filter((a) => a.title.test(sec.title))[0];
+    const name = alias ? alias.msg.source : sectionLabel(sec.title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const said = new RegExp(`(?:${name})[^.?!]{0,30}\\b(?:is|are|'s)\\s+(?:done|finished|set|complete)\\b|\\b(?:done|finished)\\s+with\\s+(?:the\\s+|your\\s+)?(?:${name})`, "i");
+    if (said.test(text)) {
+      return [
+        `The ${sectionLabel(sec.title)} has none of your writing yet.`,
+        "What do you already know you want to say there?",
+      ];
+    }
+  }
+  return null;
+}
+
+function shapeContinuousReplyCore(input: {
   paras: string[];
   message: string;
   doc: SharedPaperDocument | null | undefined;
@@ -126,7 +148,7 @@ export function shapeContinuousReply(input: {
   const recentFlow = recentPau.slice(-6).some((t) => /flow check/i.test(t));
 
   if (allDone && pr.justFinished && !recentFlow && !/flow check/i.test(text)) {
-    const empty = pr.secs.filter((x) => !sectionHasWriting(x))[0];
+    const empty = pr.secs.filter((x) => !sectionHasStudentText(x))[0];
     if (empty) {
       return [
         `The ${sectionLabel(empty.title)} has none of your writing yet.`,
@@ -221,16 +243,24 @@ export function flowCheckAsk(input: {
 }): { ready: true; paras: string[] } | null {
   if (!FLOW_ASK.test(input.message)) return null;
   if (/\b(?:flow of|the flow)\b/i.test(input.message) && !/flow\s*check/i.test(input.message)) return null;
-  const empty = input.doc ? ordered(input.doc).filter((s) => !sectionHasWriting(s)) : [];
+  const empty = input.doc ? ordered(input.doc).filter((s) => !sectionHasStudentText(s)) : [];
   if (!empty.length) return { ready: true, paras: ["Sounds good, opening Flow Check on what you have."] };
-  const names = empty.map((s) => `the ${sectionLabel(s.title)}`).join(" and ");
+  const list = empty.map((s) => `the ${sectionLabel(s.title)}`);
+  const names = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  const verb = list.length === 1 ? "has" : "have";
   return {
     ready: true,
-    paras: [`Opening Flow Check on what you have so far. ${names[0]!.toUpperCase()}${names.slice(1)} has none of your writing yet, so it will show as empty.`],
+    paras: [`Opening Flow Check on what you have so far. ${names[0]!.toUpperCase()}${names.slice(1)} ${verb} none of your writing yet, so it will show as empty.`],
   };
 }
 
 /** The last real turns for Pau's prompt: up to 16, each up to 700 characters (#442 audit item b). */
 export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
   return turns.slice(-16).map((t) => ({ who: t.who, text: t.text.length > 700 ? `${t.text.slice(0, 699)}…` : t.text }));
+}
+
+export function shapeContinuousReply(input: Parameters<typeof shapeContinuousReplyCore>[0]): string[] {
+  const shaped = shapeContinuousReplyCore(input);
+  if (!input.doc || !input.doc.sections.length) return shaped;
+  return dropUntrueFinished(shaped, input.doc) ?? shaped;
 }

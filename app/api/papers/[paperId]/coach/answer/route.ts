@@ -22,7 +22,7 @@ import {
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
 import { continuousLogFields, formatContinuousServerTiming } from "@/lib/coach/continuous-log";
 import { dropGroundedReadingLabel, groundSkeletonClaims, missingEarlierLine } from "@/lib/coach/skeleton-claims";
-import { sectionHasWriting } from "@/lib/papers/active-section";
+import { sectionHasStudentText } from "@/lib/papers/active-section";
 import {
   announcedSectionFor,
   flowCheckAsk,
@@ -1350,7 +1350,7 @@ export async function POST(request: Request, ctx: Ctx) {
           correctedFields,
           readyForFlowCheck:
             forceFlowCheck ||
-            (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasWriting) ?? false)),
+            (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasStudentText) ?? false)),
           activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn,
           ...(demoOps ? { demoOps } : {}),
         }
