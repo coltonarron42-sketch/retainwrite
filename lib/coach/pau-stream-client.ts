@@ -7,6 +7,13 @@ import { STATUS_ROTATION, statusPhase, type StatusKind } from "@/lib/coach/think
 
 export type PauAnswer = { paras?: string[]; sources?: { title: string; url: string }[]; spoken?: { text: string; sig: string } | null; mode?: string; effort?: string; gated?: boolean };
 
+/** Pau's words as they are written (continuous chat). `onReset` clears them before a new attempt; `onReply` is her final paragraphs. */
+export type PauStreamHooks = {
+  onDelta?: (text: string) => void;
+  onReset?: () => void;
+  onReply?: (paras: string[]) => void;
+};
+
 export function statusKindFor(mode: string): StatusKind {
   return mode === "research" ? "research" : mode === "summary" ? "summary" : /reading|answer|lost/.test(mode) ? "reading" : "think";
 }
@@ -35,6 +42,7 @@ export async function fetchPauAnswer(
   url: string,
   body: Record<string, unknown>,
   o: { onStatus?: (line: string) => void; kind?: StatusKind; idleMs?: number; maxMs?: number; rotateMs?: number } = {},
+  hooks: PauStreamHooks = {},
 ): Promise<PauAnswer | null> {
   const controller = new AbortController();
   const maxTimer = setTimeout(() => controller.abort(), o.maxMs ?? 55_000);
@@ -116,7 +124,10 @@ export async function fetchPauAnswer(
       buf = rest;
       for (const l of lines) {
         const m = l as { type?: string; text?: string } & PauAnswer;
-        if (m.type === "status" && typeof m.text === "string") {
+        if (m.type === "delta" && typeof m.text === "string") hooks.onDelta?.(m.text);
+        else if (m.type === "reset") hooks.onReset?.();
+        else if (m.type === "reply" && Array.isArray(m.paras)) hooks.onReply?.(m.paras.filter((p): p is string => typeof p === "string"));
+        else if (m.type === "status" && typeof m.text === "string") {
           const i = rotation.indexOf(m.text);
           if (i > rot) rot = i;
           show(m.text);

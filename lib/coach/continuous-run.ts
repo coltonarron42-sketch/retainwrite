@@ -1,6 +1,7 @@
 /**
- * One turn of the continuous chat: Pau answers in her own words (plain text), and a separate bookkeeping call
- * (run at the same time) says what to save to the Skeleton. No code replaces her reply with fixed
+ * One turn of the continuous chat: Pau answers in her own words (plain text, streamed when asked), then a
+ * separate bookkeeping call reads the same context plus her final reply and says what to save to the
+ * Skeleton, so the two agree (#460). No code replaces her reply with fixed
  * text. A reply that contradicts the page is regenerated once with the reason; a real model failure
  * is retried once, then the student sees a short honest error (North Star NS-13, NS-14).
  * // SOP: coaching only, never generate submission text
@@ -16,6 +17,8 @@ export type ModelCall = (args: {
   schema?: { name: string; schema: Record<string, unknown> };
   effort: "none" | "low" | "high";
   timeoutMs: number;
+  /** Pau's reply only: each piece of her words as it is written. */
+  onDelta?: (text: string) => void;
 }) => Promise<{ ok: true; text: string } | { ok: false; reason: string }>;
 
 /** Shown only when the model really failed twice. It is an error, not coaching. */
@@ -42,12 +45,16 @@ export async function runContinuousTurn(input: {
   clean: (paras: string[]) => string[];
   /** Route-side checks (ghost copy, pasteable prose). A note means: answer again with this reason. */
   review?: (paras: string[]) => Review;
+  /** Streaming hooks (reply words only). `onReset` clears words already sent before a new attempt. */
+  onDelta?: (text: string) => void;
+  onReset?: () => void;
+  /** Pau's final paragraphs, announced before the bookkeeping call so the student reads her words while it runs. */
+  onReply?: (paras: string[]) => void;
   stats: Stats;
 }): Promise<{ paras: string[]; payload: ContinuousTurnPayload; failed: boolean }> {
   const pageCheck = pageCheckFor({ message: input.message, doc: input.doc, priorStudentTexts: input.priorStudentTexts });
   const replyUser = JSON.stringify(pageCheck ? { ...input.replyUser, page_check: pageCheck } : input.replyUser);
-  const captureUser = JSON.stringify(input.captureUser);
-  input.stats.promptChars = input.replySystem.length + replyUser.length + input.captureSystem.length + captureUser.length;
+  input.stats.promptChars = input.replySystem.length + replyUser.length + input.captureSystem.length + JSON.stringify(input.captureUser).length;
 
   const timed = async (args: Parameters<ModelCall>[0]) => {
     const started = Date.now();
@@ -57,22 +64,16 @@ export async function runContinuousTurn(input: {
     return res;
   };
 
-  // Bookkeeping runs alongside Pau's reply, so it adds no wait.
-  const captured = timed({ system: input.captureSystem, user: captureUser, schema: { name: "continuous_capture", schema: CONTINUOUS_CAPTURE_SCHEMA as unknown as Record<string, unknown> }, effort: "none", timeoutMs: input.replyMs }).then((res) => {
-    if (!res.ok) return null;
-    try {
-      return JSON.parse(res.text) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
-  });
-
+  let attempts = 0;
   const ask = async (timeoutMs: number, extra = ""): Promise<string[]> => {
+    if (attempts > 0) input.onReset?.();
+    attempts += 1;
     const res = await timed({
       system: extra ? `${input.replySystem}\n\n${extra}` : input.replySystem,
       user: replyUser,
       effort: input.effort,
       timeoutMs,
+      ...(input.onDelta ? { onDelta: input.onDelta } : {}),
     });
     if (!res.ok) {
       input.stats.failure = res.reason;
@@ -108,12 +109,26 @@ export async function runContinuousTurn(input: {
     }
   }
 
-  const capture = await captured;
   const failed = paras.length === 0;
   if (failed) {
     input.stats.usedFallback = true;
     input.stats.failure ??= "empty_reply";
     paras = [...CONTINUOUS_REPLY_FAILURE];
+  }
+  // The student reads Pau's words now; the Skeleton updates when the bookkeeping call is done.
+  input.onReply?.(paras);
+
+  // Bookkeeping reads what Pau read and what she said (#460), with the student's message last.
+  const { student_message: studentMessage, ...restOfCapture } = input.captureUser as { student_message?: unknown } & Record<string, unknown>;
+  const captureUser = JSON.stringify({ ...restOfCapture, pau_reply: failed ? [] : paras, student_message: studentMessage ?? input.message });
+  const captureRes = await timed({ system: input.captureSystem, user: captureUser, schema: { name: "continuous_capture", schema: CONTINUOUS_CAPTURE_SCHEMA as unknown as Record<string, unknown> }, effort: "none", timeoutMs: input.retryMs });
+  let capture: Record<string, unknown> | null = null;
+  if (captureRes.ok) {
+    try {
+      capture = JSON.parse(captureRes.text) as Record<string, unknown>;
+    } catch {
+      capture = null;
+    }
   }
   const payload = parseContinuousTurnOutput({ ...(capture ?? {}), paras: failed ? [] : paras });
   return { paras, payload, failed };

@@ -129,8 +129,8 @@ export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string |
  * The app's bookkeeping call: it reads the student's message and the Skeleton and says what to save.
  * It never writes to the student and says nothing about how Pau coaches.
  */
-const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message and the Skeleton, and return what to save. You never write to the student.
-- paragraphIntent: "brainstorm_note" when the student states their own point, example or detail in rough form; "paper_sentence" for finished paper prose; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next".
+const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton, the conversation and pau_reply (what the coach just said to the student), and return what to save. Judge the turn the way the coach did. You never write to the student.
+- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one.
 - targetSectionId: the Skeleton section the student is talking about or working in.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
 - noteUpdates: "add_idea" saves the student's own thinking in their words. "retire_note" only for a note id the student's own sentences now cover. "replace_direction" when they change direction.
