@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route: continuous turns run Pau's reply and a separate Skeleton bookkeeping call in parallel through `runContinuousTurn`; no reply shaping, repeat guard or scripted fallback; a model failure retries once then shows a short honest error. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route: continuous turns run Pau's reply and a separate Skeleton bookkeeping call in parallel through `runContinuousTurn`; no reply shaping, repeat guard or scripted fallback; a model failure retries once then shows a short honest error. #452: Pau's input comes from `replyInputFor`, so the transcript and the last field are the student's newest message; the address follows her to the next section. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds and per-note idea/direction tone, forwarding them to the store, and returning duplicate:true on idempotent retries. |

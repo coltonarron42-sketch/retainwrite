@@ -33,12 +33,15 @@ function byKey(secs: Sec[], key: string | null | undefined): Sec | null {
   return secs.filter((s) => s.id.toLowerCase() === k || s.title.trim().toLowerCase() === k)[0] ?? null;
 }
 
+/** The same title test, but the word may sit anywhere in the title ("two or three body paragraphs"). */
+const anywhere = (re: RegExp) => new RegExp(re.source.replace(/^\^\\W\*/, "\\b"), "i");
+
 function namedIn(text: string, secs: Sec[]): Sec | null {
   let best: { at: number; sec: Sec } | null = null;
   for (const a of ALIASES) {
     const at = text.search(a.msg);
     if (at < 0) continue;
-    const sec = secs.filter((s) => a.title.test(s.title))[0];
+    const sec = secs.filter((s) => a.title.test(s.title))[0] ?? secs.filter((s) => anywhere(a.title).test(s.title))[0];
     if (sec && (!best || at < best.at)) best = { at, sec };
   }
   return best?.sec ?? null;
@@ -173,7 +176,7 @@ export function withoutConflicts(input: {
 }
 
 const STATED_MOVE =
-  /\b(?:next up|up next|next is|next we(?:'ll| will)|let'?s (?:move|turn|go|work|look|start)(?: on)?(?: to| on| at| with)?|moving (?:on )?to|now (?:let'?s )?(?:for|on|turn to)|on to|switch(?:ing)? to|shift to)\s+(?:is\s+)?(?:the\s+)?([^.?!\n]{0,60})/i;
+  /\b(?:next up|up next|next is|next we(?:'ll| will)|let'?s (?:move|turn|go|work|look|start)(?: on)?(?: to| on| at| with)?|moving (?:on )?to|now (?:let'?s )?(?:for|on|turn to)|on to|switch(?:ing)? to|shift to)\s*[:,\u2014-]?\s+(?:is\s+)?(?:the\s+)?([^.?!\n]{0,60})/i;
 
 /**
  * The section this student line belongs to (P2 #442): the section the student names,
@@ -209,6 +212,20 @@ export function focusSectionFor(input: {
   const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
   const move = lastPau ? STATED_MOVE.exec(lastPau.text)?.[1] : null;
   return move ? namedIn(move, secs) : null;
+}
+
+/** The section after the one the student just closed ("The introduction is done."), for when Pau names none. */
+export function sectionAfterClosed(input: { doc: SharedPaperDocument | null | undefined; message: string }): Sec | null {
+  if (!input.doc) return null;
+  const secs = ordered(input.doc);
+  let closed: Sec | null = null;
+  for (const part of input.message.split(/(?<=[.!?])\s+/).filter(Boolean)) {
+    const named = namedIn(part, secs);
+    if (named && DONE.test(part)) closed = named;
+  }
+  if (!closed) return null;
+  const after = secs.filter((x) => x.order > closed!.order);
+  return after.filter((x) => !sectionHasStudentText(x))[0] ?? null;
 }
 
 /** The section Pau's reply says she is moving to ("Next up is the analysis section"), else null. */

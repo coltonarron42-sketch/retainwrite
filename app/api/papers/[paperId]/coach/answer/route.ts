@@ -1,3 +1,4 @@
+import { replyInputFor } from "@/lib/coach/continuous-input";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
@@ -29,6 +30,7 @@ import {
   focusSectionFor,
   progressForPau,
   recentConversationForPrompt,
+  sectionAfterClosed,
 } from "@/lib/coach/continuous-progress";
 import { runContinuousTurn } from "@/lib/coach/continuous-run";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
@@ -1043,15 +1045,15 @@ export async function POST(request: Request, ctx: Ctx) {
         call: (a) => grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs }),
         replySystem: contSys,
         captureSystem: buildContinuousCaptureSystem(),
-        replyUser: {
+        replyUser: replyInputFor({
           section,
-          coach_asked: body.ask ?? "",
-          student_message: body.message,
-          paper_context: block,
+          ask: body.ask ?? "",
+          message: body.message,
+          block,
           skeleton: skeletonForPau,
           progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
-          conversation,
-        },
+          turns: memoryTurns,
+        }),
         captureUser: { section, student_message: body.message, skeleton: skeletonForPau, conversation: conversation.slice(-4) },
         doc: activeDoc,
         message: body.message,
@@ -1311,7 +1313,7 @@ export async function POST(request: Request, ctx: Ctx) {
           readyForFlowCheck:
             forceFlowCheck ||
             (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasStudentText) ?? false)),
-          activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn,
+          activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn ?? sectionAfterClosed({ doc: activeDoc, message: body.message })?.id ?? null,
           ...(demoOps ? { demoOps } : {}),
         }
       : {};
