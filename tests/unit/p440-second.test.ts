@@ -177,14 +177,14 @@ const PRIOR_STUDENT = [
 
 describe("P2 #440 (second repeat): Flow Check reads the real Skeleton", () => {
   it("a section holding only a note has none of the student's writing", () => {
-    expect(emptySectionLabels(REAL)).toEqual(["analysis section"]);
+    expect(emptySectionLabels(REAL)).toEqual(["analysis section has an idea, no sentences yet"]);
   });
   it("the saved rows give the same list", () => {
-    expect(emptySectionLabelsFromSaves([{ field_key: "shared_document", draft_text: JSON.stringify(REAL) }])).toEqual(["analysis section"]);
+    expect(emptySectionLabelsFromSaves([{ field_key: "shared_document", draft_text: JSON.stringify(REAL) }])).toEqual(["analysis section has an idea, no sentences yet"]);
   });
   it("'Let's do Flow Check' names the note-only analysis section", () => {
     const ask = flowCheckAsk({ message: "Let's do Flow Check.", doc: REAL });
-    expect(ask?.paras.join(" ")).toMatch(/analysis section has none of your writing yet/);
+    expect(ask?.paras.join(" ")).toMatch(/analysis section has an idea, no sentences yet/);
   });
   it("the view names it and offers no export", () => {
     const view = buildFlowSessionView({
@@ -195,7 +195,7 @@ describe("P2 #440 (second repeat): Flow Check reads the real Skeleton", () => {
       paperId: "p",
       emptySections: emptySectionLabels(REAL),
     }) as Record<string, unknown>;
-    expect(String(view.message)).toMatch(/analysis section has none of your writing yet/i);
+    expect(String(view.message)).toMatch(/analysis section has an idea, no sentences yet/i);
     expect(JSON.stringify(view)).not.toMatch(/flow-clean|exportChoices/);
   });
 });
