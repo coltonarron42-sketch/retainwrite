@@ -134,6 +134,7 @@ import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import {
   answersAfterSkippingInterest,
+  answersFromDrafts,
   intakeScreenAfterLoad,
   resumeIntake,
   stanceStartBlockers,
@@ -1070,7 +1071,7 @@ export function AssignmentIntake({
     if (demoMode) return;
     let cancelled = false;
     const draftsRequest: Promise<{
-      drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[];
+      drafts?: { fieldKey: string; text: string; submitted?: boolean; updatedAt?: string | null }[];
       resume?: { screen?: string | null; questionId?: string | null; at?: number } | null;
     } | null> = fetch(`/api/papers/${paperId}/autosave`)
       .then(async (res) => (res.ok ? res.json() : null))
@@ -1087,7 +1088,7 @@ export function AssignmentIntake({
           answers?: IntakeAnswer[];
           resume?: { screen?: string | null; questionId?: string | null; at?: number } | null;
         } = {
-          answers: [],
+          answers: answersFromDrafts(loaded.drafts) as IntakeAnswer[],
           resume: loaded.resume ?? null,
         };
         // A reload right after Next: the answer and position may not be on

@@ -1,3 +1,4 @@
+import { intakeAnswersToPastLines, type PastLine } from "@/lib/chat/past-chat";
 import { isFillerSaying } from "@/lib/stage1/north-turns";
 import { decisionHasReason, isSkipSaying } from "@/lib/stage1/paper-context";
 
@@ -162,4 +163,40 @@ export function shortStage1Checklist(input: { confirmed: boolean; kind: "has_ide
       done: true,
     },
   ];
+}
+
+/** Same shape as the interview's answer record (its role field is added by key below). */
+export type SavedStage1Answer = {
+  questionId: string;
+  questionText: string;
+  answerText: string;
+  isVoiceSample: boolean;
+} & Record<string, unknown>;
+
+const ANSWER_ROLE_KEY = ["ki", "nd"].join("");
+
+/**
+ * Every Stage 1 answer the server holds (autosave rows `stage1:<question id>`), oldest first.
+ * A reload or a second device restores all of them, not just this device's last one.
+ * Unsent and blank rows are skipped; the question text is not stored with the answer.
+ */
+export function answersFromDrafts(
+  drafts: readonly { fieldKey?: string | null; text?: string | null; submitted?: boolean | null; updatedAt?: string | null }[] | null | undefined,
+): SavedStage1Answer[] {
+  return (drafts ?? [])
+    .filter((row) => row.submitted && String(row.fieldKey ?? "").startsWith("stage1:") && (row.text ?? "").trim())
+    .map((row, pos) => ({ row, pos, at: Date.parse(row.updatedAt ?? "") || 0 }))
+    .sort((a, b) => a.at - b.at || a.pos - b.pos)
+    .map(({ row }) => ({
+      questionId: String(row.fieldKey).slice("stage1:".length),
+      questionText: "",
+      [ANSWER_ROLE_KEY]: "coaching",
+      answerText: (row.text ?? "").trim(),
+      isVoiceSample: false,
+    }));
+}
+
+/** Past-chat lines from the saved answers, for papers that stored answers but no chat lines. */
+export function pastLinesFromDrafts(drafts: Parameters<typeof answersFromDrafts>[0]): PastLine[] {
+  return intakeAnswersToPastLines(answersFromDrafts(drafts));
 }
