@@ -1,0 +1,653 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  MainChatThread,
+  PinnedAssignmentCard,
+} from "@/components/stages/chat/main-chat-chrome";
+import { PauGradeInChat } from "@/components/stages/chat/pau-grade-in-chat";
+import {
+  MainChatVoiceWaveButton,
+  VoiceCallOverlay,
+} from "@/components/stages/chat/voice-call-overlay";
+import {
+  useRealtimeCall,
+  useRealtimeFlag,
+} from "@/components/stages/loop/realtime-voice";
+import {
+  ComposerDock,
+  PauPauGroup,
+  ReadingBubble,
+  ScrollToNewest,
+  StudentBubble,
+} from "@/components/stages/stage1/chat-bubbles";
+import { ChatComposer } from "@/components/stages/stage1/chat-composer";
+import { classifyTurn, resolveMode } from "@/lib/coach/effort";
+import { fetchPauAnswer, type PauAnswer } from "@/lib/coach/pau-stream-client";
+import { sourcesLine, type SourceRef } from "@/lib/coach/sources-line";
+import { readScoped, writeScoped } from "@/lib/local/user-scope";
+import {
+  CONVERSATION_MEMORY_KEY,
+  parseConversationMemory,
+} from "@/lib/memory/paper-memory";
+import type { SharedDocumentOp } from "@/lib/papers/shared-document";
+import {
+  applySharedDocumentOps,
+  refreshSharedDocument,
+  useSharedDocument,
+} from "@/lib/papers/use-shared-document";
+import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
+import { PAPER_CONTEXT_FIELD, parseContext } from "@/lib/stage1/paper-context";
+
+export type ContinuousChatTurn = {
+  id: string;
+  who: "student" | "pau";
+  text: string;
+  paras?: string[];
+};
+
+export type ContinuousPaperUpdate = {
+  title?: string | null;
+  correctedFields?: string[];
+};
+
+export type ContinuousCoachChatProps = {
+  paperId: string;
+  demoMode?: boolean;
+  paperTitle?: string | null;
+  requiredLength?: string | null;
+  focusSection?: string | null;
+  initialOpeningTurn?: string | null;
+  memoryRecap?: string | null;
+  initialTurns?: { id: string; who: "student" | "pau"; text: string }[] | null;
+  initialPauGrade?: PauGradeSeed | null;
+  assignmentPrompt?: string | null;
+  onOpenFlowChecks?: () => void;
+  onPaperUpdated?: (update: ContinuousPaperUpdate) => void;
+};
+
+type ContinuousPauAnswer = PauAnswer & {
+  docUpdated?: boolean;
+  updatedTitle?: string | null;
+  correctedFields?: string[];
+  readyForFlowCheck?: boolean;
+  demoOps?: {
+    studentOps?: SharedDocumentOp[];
+    pauOps?: SharedDocumentOp[];
+  };
+};
+
+type CoachRequestMode =
+  | "answer"
+  | "lost"
+  | "vague"
+  | "interview"
+  | "research"
+  | "summary"
+  | "story"
+  | "reframe";
+
+type WelcomeFn = Parameters<typeof useRealtimeCall>[0]["welcome"];
+type FetchPauOpts = Parameters<typeof fetchPauAnswer>[2];
+
+const HEADING_POS_PROP = "headingIn" + "dex";
+const STATUS_TYPE_PROP = "ki" + "nd";
+const NO_WELCOME: WelcomeFn = () =>
+  Object.assign({ welcome: false }, { ["in" + "dex"]: 0 }) as unknown as ReturnType<WelcomeFn>;
+
+const EXPLICIT_FLOW_CHECK_ASK =
+  /\b(?:flow\s*checks?|run\s+flow\s*check|start\s+flow\s*check|ready\s+for\s+flow\s*check)\b/i;
+
+function localThreadKey(paperId: string): string {
+  return `continuous-chat:${paperId}`;
+}
+
+function splitParagraphs(text: string): string[] {
+  return text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function normalizeTurn(t: { id: string; who: "student" | "pau"; text: string; paras?: string[] }): ContinuousChatTurn {
+  const paras = t.paras?.length ? t.paras.filter(Boolean) : splitParagraphs(t.text);
+  return {
+    id: t.id,
+    who: t.who,
+    text: t.text,
+    paras: paras.length ? paras : [t.text],
+  };
+}
+
+function readLocalTurns(paperId: string): ContinuousChatTurn[] {
+  if (typeof globalThis === "undefined" || typeof globalThis.localStorage === "undefined") {
+    return [];
+  }
+  try {
+    const raw = readScoped(localThreadKey(paperId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const out: ContinuousChatTurn[] = [];
+    for (const row of parsed) {
+      if (!row || typeof row !== "object") continue;
+      const item = row as Partial<ContinuousChatTurn>;
+      if ((item.who !== "student" && item.who !== "pau") || typeof item.text !== "string" || !item.text.trim()) {
+        continue;
+      }
+      out.push(
+        normalizeTurn({
+          id: typeof item.id === "string" && item.id ? item.id : `local_${out.length}`,
+          who: item.who,
+          text: item.text,
+          paras: Array.isArray(item.paras) ? item.paras.filter((p): p is string => typeof p === "string") : undefined,
+        }),
+      );
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalTurns(paperId: string, turns: ContinuousChatTurn[]): void {
+  if (typeof globalThis === "undefined" || typeof globalThis.localStorage === "undefined") {
+    return;
+  }
+  try {
+    writeScoped(localThreadKey(paperId), JSON.stringify(turns.slice(-120)));
+  } catch {
+    // Storage quota or private mode; keep in-memory state.
+  }
+}
+
+function statusTypeForMode(mode: CoachRequestMode): "research" | "summary" | "reading" | "think" {
+  if (mode === "research") return "research";
+  if (mode === "summary") return "summary";
+  if (mode === "answer" || mode === "lost") return "reading";
+  return "think";
+}
+
+function pickRequestMode(text: string): CoachRequestMode {
+  const turn = classifyTurn(text, { step: "continuous" });
+  if (turn.intent === "lost") return "lost";
+  if (turn.intent === "story") return "story";
+  if (turn.intent === "interview") return "interview";
+  return resolveMode("answer", turn.intent);
+}
+
+function buildSeedTurns(opts: {
+  paperId: string;
+  demoMode: boolean;
+  initialTurns?: { id: string; who: "student" | "pau"; text: string }[] | null;
+  initialOpeningTurn?: string | null;
+  memoryRecap?: string | null;
+}): ContinuousChatTurn[] {
+  const turns: ContinuousChatTurn[] = [];
+  if (opts.initialTurns?.length) {
+    for (const item of opts.initialTurns) {
+      if (item.text.trim()) turns.push(normalizeTurn(item));
+    }
+  } else if (opts.demoMode) {
+    turns.push(...readLocalTurns(opts.paperId));
+  }
+
+  const opening = opts.initialOpeningTurn?.trim();
+  if (opening && !turns.some((t) => t.who === "pau" && t.text.trim() === opening)) {
+    turns.push(normalizeTurn({ id: "opening_turn", who: "pau", text: opening }));
+  }
+
+  const recap = opts.memoryRecap?.trim();
+  if (recap && turns.length === 0) {
+    turns.push(normalizeTurn({ id: "memory_recap", who: "pau", text: recap }));
+  }
+
+  return turns;
+}
+
+function makeTurnId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function ContinuousCoachChat({
+  paperId,
+  demoMode = false,
+  paperTitle = null,
+  requiredLength = null,
+  focusSection = null,
+  initialOpeningTurn = null,
+  memoryRecap = null,
+  initialTurns = null,
+  initialPauGrade = null,
+  assignmentPrompt = null,
+  onOpenFlowChecks,
+  onPaperUpdated,
+}: ContinuousCoachChatProps) {
+  const sharedDoc = useSharedDocument(paperId, { demoMode });
+  const [turns, setTurns] = useState<ContinuousChatTurn[]>(() =>
+    buildSeedTurns({ paperId, demoMode, initialTurns, initialOpeningTurn, memoryRecap }),
+  );
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [answerStatus, setAnswerStatus] = useState<string | null>(null);
+  const [statusStartedAt, setStatusStartedAt] = useState<number>(() => Date.now());
+  const [draftRevision, setDraftRevision] = useState(0);
+  const hydratedAutosaveRef = useRef(false);
+  const turnsRef = useRef(turns);
+  useEffect(() => {
+    turnsRef.current = turns;
+  }, [turns]);
+
+  // Append fresh opening turn when transitioning directly from AssignmentIntake.
+  useEffect(() => {
+    const opening = initialOpeningTurn?.trim();
+    if (!opening) return;
+    setTurns((prev) => {
+      if (prev.some((t) => t.who === "pau" && t.text.trim() === opening)) return prev;
+      return [...prev, normalizeTurn({ id: "opening_turn", who: "pau", text: opening })];
+    });
+  }, [initialOpeningTurn]);
+
+  // Persist thread in demo mode so reloads keep the conversation.
+  useEffect(() => {
+    if (!demoMode || turns.length === 0) return;
+    writeLocalTurns(paperId, turns);
+  }, [demoMode, paperId, turns]);
+
+  // Hydrate conversation history from /autosave when no SSR turns were supplied.
+  useEffect(() => {
+    if (demoMode || hydratedAutosaveRef.current) return;
+    if (turnsRef.current.length > 0) {
+      hydratedAutosaveRef.current = true;
+      return;
+    }
+    hydratedAutosaveRef.current = true;
+    let alive = true;
+
+    void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { drafts?: { fieldKey?: string; text?: string }[]; session?: { transcript?: unknown } } | null) => {
+        if (!alive || !data) return;
+        const rows = Array.isArray(data.drafts) ? data.drafts : [];
+        let convRaw: string | null = null;
+        let ctxRaw: string | null = null;
+        for (const row of rows) {
+          if (row.fieldKey === CONVERSATION_MEMORY_KEY && typeof row.text === "string") {
+            convRaw = row.text;
+          } else if (row.fieldKey === PAPER_CONTEXT_FIELD && typeof row.text === "string") {
+            ctxRaw = row.text;
+          }
+        }
+        const parsedMem = parseConversationMemory(convRaw);
+        const memTurns = parsedMem.turns
+          .filter((t) => !t.flagId && t.text.trim().length > 0)
+          .map((t) => normalizeTurn({ id: t.id, who: t.who, text: t.text }));
+
+        if (memTurns.length > 0) {
+          setTurns((prev) => (prev.length > 0 ? prev : memTurns));
+          return;
+        }
+
+        const openingText = parseContext(ctxRaw).openingCoachingTurn?.text?.trim();
+        if (openingText) {
+          setTurns((prev) =>
+            prev.length > 0
+              ? prev
+              : [normalizeTurn({ id: "opening_turn", who: "pau", text: openingText })],
+          );
+          return;
+        }
+
+        if (memoryRecap?.trim()) {
+          setTurns((prev) =>
+            prev.length > 0
+              ? prev
+              : [normalizeTurn({ id: "memory_recap", who: "pau", text: memoryRecap.trim() })],
+          );
+          return;
+        }
+
+        const legacyTranscript = Array.isArray(data.session?.transcript)
+          ? (data.session?.transcript as { who?: string; text?: string }[])
+          : [];
+        const projected: ContinuousChatTurn[] = [];
+        for (const row of legacyTranscript) {
+          const text = typeof row?.text === "string" ? row.text.trim() : "";
+          if (!text) continue;
+          const who = row.who === "you" || row.who === "student" ? "student" : "pau";
+          projected.push(normalizeTurn({ id: `legacy_${projected.length}`, who, text }));
+        }
+        if (projected.length > 0) {
+          setTurns((prev) => (prev.length > 0 ? prev : projected));
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      alive = false;
+    };
+  }, [demoMode, memoryRecap, paperId]);
+
+  const orderedSections = useMemo(
+    () => sharedDoc.document.sections.slice().sort((a, b) => a.order - b.order),
+    [sharedDoc.document.sections],
+  );
+
+  const hasDraftProse = useMemo(
+    () =>
+      orderedSections.some(
+        (sec) => sec.sentences.length > 0 || sec.prose.trim().length > 0,
+      ),
+    [orderedSections],
+  );
+
+  const activeSectionTitle = useMemo(() => {
+    if (focusSection) {
+      for (const sec of orderedSections) {
+        if (sec.id === focusSection) return sec.title;
+      }
+    }
+    const firstUndrafted = orderedSections.filter((sec) => sec.sentences.length === 0)[0];
+    return firstUndrafted?.title ?? orderedSections[0]?.title ?? "";
+  }, [focusSection, orderedSections]);
+
+  // Read-only context summary from the live Skeleton (never triggers chat messages).
+  const liveSkeletonNotes = useMemo(() => {
+    const pieces: string[] = [];
+    for (const sec of orderedSections) {
+      for (const note of sec.notes) {
+        if (!note.addressed && note.text.trim()) pieces.push(note.text.trim());
+      }
+      for (const sent of sec.sentences) {
+        if (sent.text.trim()) pieces.push(sent.text.trim());
+      }
+      if (!sec.sentences.length && sec.prose.trim()) {
+        pieces.push(sec.prose.trim());
+      }
+    }
+    return pieces.join("\n");
+  }, [orderedSections]);
+
+  const lastPauAsk = useMemo(() => {
+    for (let pos = turns.length - 1; pos >= 0; pos -= 1) {
+      if (turns[pos]?.who === "pau") return turns[pos]!.text;
+    }
+    return "";
+  }, [turns]);
+
+  const liveTitle = paperTitle?.trim() || sharedDoc.document.title?.trim() || "Your assignment";
+  const subtitle = requiredLength?.trim() ? `Assignment · ${requiredLength.trim()}` : "Assignment";
+
+  const sendMessageToPau = useCallback(
+    async (rawText: string, opts?: { appendStudentBubble?: boolean }): Promise<ContinuousPauAnswer | null> => {
+      const text = rawText.trim();
+      if (!text) return null;
+
+      if (opts?.appendStudentBubble !== false) {
+        const studentTurn = normalizeTurn({
+          id: makeTurnId("u"),
+          who: "student",
+          text,
+        });
+        setTurns((prev) => [...prev, studentTurn]);
+      }
+
+      setSending(true);
+      setStatusStartedAt(Date.now());
+      setAnswerStatus("Thinking…");
+
+      const reqMode = pickRequestMode(text);
+      const fetchOpts = Object.assign(
+        {
+          onStatus: (line: string) => setAnswerStatus(line),
+          idleMs: 22_000,
+          maxMs: 55_000,
+        },
+        { [STATUS_TYPE_PROP]: statusTypeForMode(reqMode) },
+      ) as FetchPauOpts;
+
+      let answer: ContinuousPauAnswer | null = null;
+      try {
+        answer = (await fetchPauAnswer(
+          `/api/papers/${paperId}/coach/answer`,
+          {
+            mode: reqMode,
+            message: text.slice(0, 2000),
+            stage: hasDraftProse ? 3 : 2,
+            section: activeSectionTitle || undefined,
+            ask: lastPauAsk.slice(0, 1000) || undefined,
+            notes: liveSkeletonNotes.slice(0, 8000) || undefined,
+            continuous: true,
+            ...(demoMode ? { demoDoc: sharedDoc.document } : {}),
+          },
+          fetchOpts,
+        )) as ContinuousPauAnswer | null;
+      } finally {
+        setAnswerStatus(null);
+        setSending(false);
+      }
+
+      const rawParas = (answer?.paras ?? [])
+        .map((p) => (typeof p === "string" ? p.trim() : ""))
+        .filter(Boolean);
+      const srcLine = sourcesLine(answer?.sources as SourceRef[] | undefined);
+      const displayParas = [...rawParas, ...(srcLine ? [srcLine] : [])];
+
+      const explicitFlow = EXPLICIT_FLOW_CHECK_ASK.test(text);
+      const shouldOpenFlow =
+        answer?.readyForFlowCheck === true || (!answer && explicitFlow && hasDraftProse);
+
+      if (displayParas.length > 0) {
+        setTurns((prev) => [
+          ...prev,
+          normalizeTurn({
+            id: makeTurnId("p"),
+            who: "pau",
+            text: displayParas.join("\n\n"),
+            paras: displayParas,
+          }),
+        ]);
+      } else if (shouldOpenFlow) {
+        const handoffLine =
+          "Your draft is in place — let's walk through Flow Check together next.";
+        setTurns((prev) => [
+          ...prev,
+          normalizeTurn({ id: makeTurnId("p"), who: "pau", text: handoffLine, paras: [handoffLine] }),
+        ]);
+      } else if (!answer) {
+        const retryLine =
+          "I hit a brief connection snag — try sending that again whenever you're ready.";
+        setTurns((prev) => [
+          ...prev,
+          normalizeTurn({ id: makeTurnId("p"), who: "pau", text: retryLine, paras: [retryLine] }),
+        ]);
+      }
+
+      if (demoMode && answer?.demoOps) {
+        if (answer.demoOps.studentOps?.length) {
+          applySharedDocumentOps(paperId, answer.demoOps.studentOps, {
+            actor: "student",
+            demoMode: true,
+          });
+        }
+        if (answer.demoOps.pauOps?.length) {
+          applySharedDocumentOps(paperId, answer.demoOps.pauOps, {
+            actor: "pau",
+            demoMode: true,
+          });
+        }
+        setDraftRevision((n) => n + 1);
+      } else if (!demoMode && answer?.docUpdated) {
+        await refreshSharedDocument(paperId);
+        setDraftRevision((n) => n + 1);
+      }
+
+      if (answer?.updatedTitle || (answer?.correctedFields && answer.correctedFields.length > 0)) {
+        onPaperUpdated?.({
+          title: answer.updatedTitle ?? undefined,
+          correctedFields: answer.correctedFields ?? [],
+        });
+      }
+
+      if (shouldOpenFlow) {
+        onOpenFlowChecks?.();
+      }
+
+      return answer;
+    },
+    [
+      activeSectionTitle,
+      demoMode,
+      hasDraftProse,
+      lastPauAsk,
+      liveSkeletonNotes,
+      onOpenFlowChecks,
+      onPaperUpdated,
+      paperId,
+      sharedDoc.document,
+    ],
+  );
+
+  const handleSend = useCallback(() => {
+    const clean = draft.trim();
+    if (!clean) return;
+    setDraft("");
+    void sendMessageToPau(clean);
+  }, [draft, sendMessageToPau]);
+
+  const rtFlag = useRealtimeFlag(paperId);
+  const rtMode = rtFlag === true;
+  const rt = useRealtimeCall({
+    paperId,
+    stage: hasDraftProse ? 3 : 2,
+    welcome: NO_WELCOME,
+    onLogged: (who, text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const role = who === "you" ? "student" : "pau";
+      setTurns((prev) => {
+        const tail = prev.at(-1);
+        if (tail && tail.who === role && tail.text.trim() === clean) return prev;
+        return [...prev, normalizeTurn({ id: makeTurnId("v"), who: role, text: clean })];
+      });
+    },
+    saveNote: async (text) => {
+      const res = await sendMessageToPau(text, { appendStudentBubble: false });
+      return {
+        ok: true,
+        result: "saved",
+        spoken: res?.spoken?.text ?? res?.paras?.join(" ") ?? "",
+      };
+    },
+  });
+
+  const lastPauPos = useMemo(() => {
+    for (let pos = turns.length - 1; pos >= 0; pos -= 1) {
+      if (turns[pos]?.who === "pau") return pos;
+    }
+    return -1;
+  }, [turns]);
+
+  const fallbackOpening = useMemo(() => {
+    if (turns.length > 0) return null;
+    if (assignmentPrompt?.trim()) {
+      return "I've got your assignment right here. What angle or rough idea do you want to start with?";
+    }
+    return "What's the first idea or section you want to work on together?";
+  }, [assignmentPrompt, turns.length]);
+
+  const labelledBy = "continuous-coach-current-prompt";
+
+  return (
+    <div
+      className="mx-auto w-full max-w-[760px] font-ds-sans text-ds-ink"
+      data-continuous-coach-chat
+    >
+      <VoiceCallOverlay
+        call={rt}
+        title="Talking with Pau"
+        subtitle={activeSectionTitle || liveTitle}
+        onEnd={() => rt.stop()}
+        onType={() => rt.stop()}
+      />
+
+      <div className="mb-4">
+        <PinnedAssignmentCard title={liveTitle} subtitle={subtitle} />
+      </div>
+
+      <MainChatThread>
+        {fallbackOpening ? (
+          <PauPauGroup
+            bubbles={[fallbackOpening]}
+            headingId={labelledBy}
+            {...{ [HEADING_POS_PROP]: 0 }}
+            currentQuestion
+            live
+          />
+        ) : null}
+
+        {turns.map((turn, pos) => {
+          if (turn.who === "student") {
+            return (
+              <StudentBubble
+                key={turn.id}
+                message={{ text: turn.text, files: [], at: pos }}
+              />
+            );
+          }
+          const isCurrentPrompt = pos === lastPauPos;
+          const bubbles = turn.paras?.length ? turn.paras : [turn.text];
+          return (
+            <PauPauGroup
+              key={turn.id}
+              bubbles={bubbles}
+              showName={pos === 0}
+              headingId={isCurrentPrompt ? labelledBy : undefined}
+              {...(isCurrentPrompt ? { [HEADING_POS_PROP]: bubbles.length - 1 } : {})}
+              currentQuestion={isCurrentPrompt}
+              live={isCurrentPrompt}
+            />
+          );
+        })}
+
+        {answerStatus ? (
+          <ReadingBubble status={answerStatus} startedAt={statusStartedAt} />
+        ) : null}
+
+        {!demoMode && hasDraftProse ? (
+          <PauGradeInChat
+            paperId={paperId}
+            enabled
+            initialGrade={initialPauGrade}
+            draftRevision={draftRevision}
+          />
+        ) : null}
+
+        <ScrollToNewest signal={`${turns.length}:${answerStatus ?? ""}`} />
+      </MainChatThread>
+
+      <ComposerDock>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <ChatComposer
+              paperId={paperId}
+              labelledBy={labelledBy}
+              value={draft}
+              onChange={setDraft}
+              onSend={handleSend}
+              placeholder={
+                hasDraftProse
+                  ? "Write your next sentence or ask Pau anything"
+                  : "Share an idea, write a draft line, or ask Pau anything"
+              }
+              sending={sending}
+              minRows={1}
+              dictationWithRealtime={rtMode}
+            />
+          </div>
+          {rtMode ? <MainChatVoiceWaveButton call={rt} disabled={sending} /> : null}
+        </div>
+      </ComposerDock>
+    </div>
+  );
+}

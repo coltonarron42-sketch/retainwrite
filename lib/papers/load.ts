@@ -25,6 +25,7 @@ import {
   flagAskTurnsFromMemory,
   parseConversationMemory,
 } from "@/lib/memory/paper-memory";
+import { PAPER_CONTEXT_FIELD, parseContext } from "@/lib/stage1/paper-context";
 
 export type ListedPaper = DemoPaper & {
   has_draft: boolean;
@@ -279,6 +280,7 @@ export type PaperPortal = {
   hasStoredFlowAnalysis?: boolean;
   memoryRecap?: string | null;
   flagAskTurns?: Record<string, { id: string; who: "student" | "pau"; text: string }[]>;
+  initialConversationTurns?: { id: string; who: "student" | "pau"; text: string }[];
 };
 
 const PROMPT_TYPES = new Set(["lesson", "personal_experience", "mixed"]);
@@ -400,7 +402,19 @@ export async function loadPaperPortal(
     draft_text: String(row.draft_text ?? ""),
   }));
   const memoryRow = normalizedSaves.filter((row) => row.field_key === CONVERSATION_MEMORY_KEY)[0] ?? null;
-  const flagAskTurns = flagAskTurnsFromMemory(parseConversationMemory(memoryRow?.draft_text));
+  const parsedConversation = parseConversationMemory(memoryRow?.draft_text);
+  const flagAskTurns = flagAskTurnsFromMemory(parsedConversation);
+  const storedTurns = parsedConversation.turns
+    .filter((turn) => !turn.flagId && turn.text.trim().length > 0)
+    .map((turn) => ({ id: turn.id, who: turn.who, text: turn.text }));
+  const paperCtxRow = normalizedSaves.filter((row) => row.field_key === PAPER_CONTEXT_FIELD)[0] ?? null;
+  const openingText = parseContext(paperCtxRow?.draft_text).openingCoachingTurn?.text?.trim() ?? "";
+  const initialConversationTurns =
+    storedTurns.length > 0
+      ? storedTurns
+      : openingText
+        ? [{ id: "opening_turn", who: "pau" as const, text: openingText }]
+        : [];
   const memorySnapshot = buildPaperMemorySnapshot({
     paperId,
     paper: {
@@ -436,5 +450,6 @@ export async function loadPaperPortal(
     hasStoredFlowAnalysis,
     memoryRecap,
     flagAskTurns,
+    initialConversationTurns,
   };
 }
