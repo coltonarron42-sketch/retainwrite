@@ -9,6 +9,7 @@ import type {
 } from "@/lib/papers/shared-document";
 import { splitSentences } from "@/lib/text/sentences";
 import { isWriteRequest } from "@/lib/stages/stance-intent";
+import { isResendAsk } from "@/lib/coach/resend-ask";
 
 type DirectionChange = "none" | "tweak" | "new_direction";
 type ParagraphIntent = "none" | "brainstorm_note" | "paper_sentence" | "clarify";
@@ -353,10 +354,12 @@ function isStudentStatement(message: string): boolean {
  * A short plain line ("Bikes are sort of nice.") is still the student's thinking; questions and procedural
  * lines ("ok", "what's next") are not.
  */
-function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" | "write_request" } {
+function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" | "write_request" | "resend_ask" } {
   const text = message.replace(/\s+/g, " ").trim();
   // Asking Pau to write something is said TO her, never the student's own idea, whatever the bookkeeping decided (#477).
   if (isWriteRequest(text)) return { keep: false, reason: "write_request" };
+  // Asking to hear earlier content again is said TO her, never the student's own idea (#475).
+  if (isResendAsk(text)) return { keep: false, reason: "resend_ask" };
   if (text.includes("?")) return { keep: false, reason: "question" };
   if (text.split(" ").length < 3) return { keep: false, reason: "too_short" };
   if (NOT_A_STATEMENT.test(text)) return { keep: false, reason: "not_a_statement" };
@@ -425,6 +428,7 @@ export function planContinuousDocumentOps(input: {
   for (const upd of payload.noteUpdates) {
     // A note copied from a write request is the request, not an idea (#477).
     if (isWriteRequest(studentMessage) && isWriteRequest(upd.text)) continue;
+    if (isResendAsk(studentMessage) && isResendAsk(upd.text)) continue;
     const secId = resolveSectionId(doc, upd.sectionId) ?? targetSecId;
     if (!secId) continue;
     const list = notesBySection.get(secId);
@@ -494,10 +498,10 @@ export function planContinuousDocumentOps(input: {
     intent = "brainstorm_note";
   }
   let skipped: ReturnType<typeof keepableLine> | null = null;
-  const askedHerToWrite = isWriteRequest(studentMessage);
+  const askedHerToWrite = isWriteRequest(studentMessage) || isResendAsk(studentMessage);
   if (askedHerToWrite) {
     intent = "none";
-    skipped = { keep: false, reason: "write_request" };
+    skipped = { keep: false, reason: isWriteRequest(studentMessage) ? "write_request" : "resend_ask" };
   } else if (intent === "none" && !payload.refinedTitle && !payload.titleRequestedByStudent) {
     skipped = keepableLine(studentMessage);
     if (skipped.keep) intent = "brainstorm_note";

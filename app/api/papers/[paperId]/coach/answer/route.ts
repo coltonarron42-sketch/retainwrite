@@ -96,6 +96,7 @@ import { fitPairFromContext } from "@/lib/stage2/fit-check";
 import { extractNamedLeader as leaderAcross } from "@/lib/stage1/north-turns";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
 import { isWriteRequest, writeRequestReply } from "@/lib/stages/stance-intent";
+import { earlierContentFor, isResendAsk, replyReturnsContent } from "@/lib/coach/resend-ask";
 import { gateParas } from "@/lib/coach/prose-gate";
 import { groundParas, refTokens } from "@/lib/coach/grounding";
 import { checkLinks } from "@/lib/voice/realtime/links";
@@ -1086,6 +1087,19 @@ export async function POST(request: Request, ctx: Ctx) {
             note: "A sentence stated the student's thesis for them: your draft offered a claim they could paste into their paper. Teach what makes their line stronger and let them write the stronger version.",
             salvage: (p: string[]) => p.map((x) => x.split(/(?<=[.!?]["”'’]?)\s+/).filter((y) => !handsClaim(y)).join(" ")).filter(Boolean),
           };
+        }
+        // A resend ask is answered with the earlier content; if the draft does not give it back, she answers again (#475).
+        if (isResendAsk(body.message) && draft.length) {
+          const savedTexts = (activeDoc?.sections ?? []).flatMap((x) => [...x.sentences.map((y) => y.text), ...x.notes.filter((n) => !n.addressed).map((n) => n.text)]);
+          const lastPau = [...memoryTurns].reverse().filter((t) => t.who === "pau")[0]?.text ?? null;
+          const earlier = earlierContentFor({ message: body.message, savedTexts: savedRecently.map((x) => x.text).length ? savedRecently.map((x) => x.text) : savedTexts.slice(-1), lastPauReply: lastPau });
+          if (earlier.length && !replyReturnsContent(draft, earlier)) {
+            if (!path.includes("→retry")) path += "→retry";
+            return {
+              note: `The student asked to hear earlier content again. Give it back once, in the words already there: ${earlier.map((x) => `"${x}"`).join(" ")}`,
+              salvage: (p: string[]) => p,
+            };
+          }
         }
         const g = ghost && draft.length ? ghostGate(draft) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
         if (!ghostInfo.first) ghostInfo.first = { rule: g.rule, hits5: g.hits5, hits8: g.hits8, hitsFact: g.hitsFact };
