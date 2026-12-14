@@ -33,7 +33,7 @@ describe("upload first, never a long typed answer", () => {
     expect(intake).toContain("{ASSIGNMENT_UPLOAD_HINT}");
   });
   it("voice persona never asks for a writing sample", () => {
-    expect(read("lib/voice/realtime/persona.ts")).toMatch(/never ask for a writing sample/i);
+    expect(read("lib/coach/pau-prompt.ts")).toMatch(/never ask for a writing sample/i);
   });
 });
 
