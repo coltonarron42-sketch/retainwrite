@@ -19,6 +19,13 @@ import {
 } from "@/lib/drafting/resume-beat";
 import type { DraftSectionRow } from "@/lib/papers/student-paper";
 
+// Stored placeholder titles show the same fallback as the paper header.
+const PLACEHOLDER_TITLE = /^untitled\s+paper$/i;
+function displayPaperTitle(title: string | null | undefined): string {
+  const clean = (title ?? "").trim();
+  return clean && !PLACEHOLDER_TITLE.test(clean) ? clean : "New paper";
+}
+
 type Listed = DemoPaper & {
   has_draft?: boolean;
   empty_titles?: string[];
@@ -119,7 +126,7 @@ export function Dashboard({
                   className="ds-focus rounded-[8px] font-display text-[20px] font-semibold leading-[1.2] text-ds-ink"
                   data-open-paper={paper.id}
                 >
-                  {paper.title || "Untitled paper"}
+                  {displayPaperTitle(paper.title)}
                 </Link>
                 <p className="mt-2 inline-flex flex-wrap items-center gap-2 text-[13px] leading-[1.6] text-ds-muted" data-paper-status>
                   {statusLabel === "Ready" ? (

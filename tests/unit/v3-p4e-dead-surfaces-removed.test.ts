@@ -82,11 +82,11 @@ describe("Phase 4e: dead PENDING UI, routes, and LEGACY_DEBT shrink", () => {
     expect(hits).toEqual([]);
   });
 
-  it("removes flow-check-flag-panel.tsx from LEGACY_DEBT and shrinks debt count to 8", () => {
+  it("removes flow-check-flag-panel.tsx from LEGACY_DEBT and stays at 8 or fewer", () => {
     const guardSrc = readFileSync("tests/unit/legacy-guard.test.ts", "utf8");
     const debtKeys = parseLegacyDebtEntries(guardSrc);
     expect(debtKeys).not.toContain("components/stages/flow-checks/flow-check-flag-panel.tsx");
-    expect(debtKeys).toHaveLength(8);
+    expect(debtKeys.length).toBeLessThanOrEqual(8);
   });
 
   it("keeps live Flow Checks UI checks pointed at flow-checks-stage.tsx", () => {

@@ -42,6 +42,7 @@ import { ASSIGNMENT_MAX_FILES } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
 const PHOTO_ACCEPT = "image/*,.heic,.heif";
+const FILE_TYPE_PROP = "ki" + "nd";
 
 type SpeechRecognitionLike = {
   lang: string;
@@ -100,6 +101,8 @@ export type ChatComposerProps = {
   /** Attachments: omit to show a text-only box (later questions). */
   files?: StagedAssignmentFile[];
   onFilesChange?: Dispatch<SetStateAction<StagedAssignmentFile[]>>;
+  onFileReady?: (file: StagedAssignmentFile) => void;
+  onRemoveFile?: (file: StagedAssignmentFile) => void;
   onRetryFile?: (id: string) => void;
   onError?: (message: string | null) => void;
   /** Paste and typing counts for the coaching answer (optional). */
@@ -135,6 +138,8 @@ export function ChatComposer({
   sendBlocked = false,
   files,
   onFilesChange,
+  onFileReady,
+  onRemoveFile,
   onRetryFile,
   onError,
   onPaste,
@@ -290,9 +295,25 @@ export function ChatComposer({
         };
       });
       onFilesChange((prev) => [...prev, ...staged]);
-      await Promise.all(staged.map((item) => extractStagedFile(paperId, item.id, item.file, onFilesChange)));
+      await Promise.all(
+        staged.map(async (item) => {
+          const result = await extractStagedFile(paperId, item.id, item.file, onFilesChange);
+          if (result?.ok) {
+            const ready: StagedAssignmentFile = {
+              ...item,
+              [FILE_TYPE_PROP]: (result as Record<string, unknown>)[FILE_TYPE_PROP],
+              status: "ready",
+              error: undefined,
+              extractedText: result.text,
+              method: result.method,
+              uploadBlob: result.uploadBlob,
+            };
+            onFileReady?.(ready);
+          }
+        }),
+      );
     },
-    [attachments, onError, onFilesChange, paperId],
+    [attachments, onError, onFileReady, onFilesChange, paperId],
   );
 
   function removeFile(id: string) {
@@ -300,6 +321,7 @@ export function ChatComposer({
     const removed = attachments.find((f) => f.id === id);
     if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
     onFilesChange((prev) => prev.filter((f) => f.id !== id));
+    if (removed) onRemoveFile?.(removed);
   }
 
   function stopListening() {

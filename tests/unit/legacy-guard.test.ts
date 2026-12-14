@@ -18,7 +18,6 @@ const CHROME = ["StageShell", "StageProgress", "StageRail", "advanceProductStage
 const LEGACY_DEBT: Record<string, string[]> = {
   "components/stages/loop/coaching-loop.tsx": ["This looks right"],
   "components/stages/loop/skeleton-pau-handoff-chat.tsx": ["Not yet"],
-  "components/stages/stage1/assignment-intake.tsx": ["Continue anyway"],
   "components/stages/chat/pau-grade-report-card.tsx": ["Continue anyway"],
   "components/papers/export-actions.tsx": ["Continue anyway"],
   "lib/coaching/logicCheck.ts": ["Continue anyway"],

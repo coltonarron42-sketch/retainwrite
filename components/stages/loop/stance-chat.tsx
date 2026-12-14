@@ -179,6 +179,8 @@ type Props = {
     fit?: string[];
     /** Key points from the material, labeled by source. */
     material?: { label: string; points: string[] }[];
+    /** v3 intake: Pau's tailored opening coaching message for the first turn. */
+    openingTurn?: string | null;
   };
   promptType: "lesson" | "personal_experience" | "mixed";
   /** What "lesson" reads as for this assignment ("Argument", "Analysis" or "Lesson"). */
@@ -979,11 +981,23 @@ export function StanceChat(props: Props) {
   const confirmParas = kind === "confirm" ? (readBackOnScreen || r?.tier === "strong" ? [] : turnParas) : cardSpoken;
   const asideShown = asideParas.filter((line) => !turnTrailing.includes(line));
   const turnText = openerOpen ? withoutClosingQuestion([...turnTrailing, ...asideShown, ...confirmParas]) : [...turnTrailing, ...asideShown, ...confirmParas];
-  const currentBubbles: ReactNode[] = [...(introInCurrent ? introBubbles : []), ...turnText];
+  const openingTurnText = intro.openingTurn?.trim() || "";
+  const useOpeningTurn = Boolean(openingTurnText) && transcript.length === 0 && !focus.focused;
+  const openingParas = useOpeningTurn
+    ? openingTurnText
+        .split(/\n{2,}/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+  const currentBubbles: ReactNode[] = useOpeningTurn
+    ? openingParas
+    : [...(introInCurrent ? introBubbles : []), ...turnText];
   // eslint-disable-next-line react-hooks/refs -- latest screen text for her tools
-  screenRef.current = [...turnTrailing, ...asideShown, ...confirmParas].join(" ");
+  screenRef.current = useOpeningTurn
+    ? openingTurnText
+    : [...turnTrailing, ...asideShown, ...confirmParas].join(" ");
   const speak: SpeakItem[] = rtMode ? [] : [
-    { key: "s2:intro", text: `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
+    { key: "s2:intro", text: useOpeningTurn ? openingTurnText : `${intro.heading}. ${intro.body}`, opener: !transcript.some((l) => l.who !== "pau") },
     { key: `s2:${section.key}:${kind}:${transcript.length}`, text: [...turnTrailing, ...asideShown, ...confirmParas].join(" "), turn: true },
   ];
   const showIntro = attachIntro && allGroups.length > 0 && allGroups[0]!.k === section.key && groups[0]?.start === 0 && !focus.focused;
@@ -1040,7 +1054,12 @@ export function StanceChat(props: Props) {
   }
 
   return (
-    <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2">
+    <div
+      ref={rootRef}
+      className="mx-auto max-w-[680px] font-ds-sans text-ds-ink"
+      data-stage-chat="2"
+      data-opening-coaching-turn={useOpeningTurn ? "true" : undefined}
+    >
       <SpeakNew scope={`${paperId}:stage2`} items={speak} />
       <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
       <FocusBar
@@ -1062,16 +1081,18 @@ export function StanceChat(props: Props) {
         {/* Pau's current turn: ONE reply. A Ready paper keeps only the welcome. */}
         {readyPaperTurn(sections, kind) ? null : (
         <PauPauGroup
-          showName={introInCurrent}
+          showName={introInCurrent || useOpeningTurn}
           bubbles={currentBubbles}
           headingIndex={Math.max(0, currentBubbles.length - 1)}
           headingId="stance-question"
           currentQuestion
           live
         >
-          <p className={dsCaption} data-section-step data-section-key={section.key}>
-            {sectionStepLabel(active, sections.length, section.title, storedSectionJob(section))}
-          </p>
+          {useOpeningTurn ? null : (
+            <p className={dsCaption} data-section-step data-section-key={section.key}>
+              {sectionStepLabel(active, sections.length, section.title, storedSectionJob(section))}
+            </p>
+          )}
           {kind === "recap" ? (
             <Choices label="Recap">
               <DsButton type="button" size="sm" data-recap-deeper onClick={() => h.recapChoice?.("deeper", [])}>

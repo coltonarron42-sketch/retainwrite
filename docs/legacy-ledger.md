@@ -51,7 +51,7 @@ Rules:
 | `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route eliminating duplicate DB loads, using resolveDraftFocusSection, and passing SSR memoryRecap and initialFlagTurns. |
 | `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus with New paper fallback title. |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
-| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels, action copy via paperLaterStep/paperListLaterStatus, and neutral empty-state copy without stage labels. |
+| `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels, action copy via paperLaterStep/paperListLaterStatus, New paper fallback title, and neutral empty-state copy without stage labels. |
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
 | `components/billing/checkout-options.tsx` | A | KEPT | Checkout return link updated to /app/papers/[paperId]/chat. |
 | `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer with Earlier heading and null-rendering ChatToolsBar export preserved for chat bridge. |
@@ -64,7 +64,7 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet, forwarding live/provisional paper title into the v3 Floating Skeleton workspace. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout transitioning directly from intake to CoachingLoop with Skeleton refresh and live/provisional paper title forwarding into the v3 Floating Skeleton workspace. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, inline section view, New paper fallback, and stage-free empty state. |
 | `components/skeleton/living-skeleton-views.tsx` | A | DELETED | Legacy dark SkeletonOverlay section views deleted after v3 workspace replacement. |
 | `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay removed and isPaperPastDrafting imported from sections.ts. |
@@ -83,13 +83,13 @@ Rules:
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
-| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn, with duplicate ChatLog unmounted. |
+| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat rendering optional tailored intro.openingTurn on the first continuous turn and forwarding memoryRecap into focusFill and useFocusReturn with duplicate ChatLog unmounted. |
 | `components/stages/source-hint.tsx` | C | DELETED | Dead legacy source-hint UI deleted (zero live callers, zero tests). |
-| `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat with duplicate ChatLog unmounted, keeping hesitation and bridge saves (debt remains). |
+| `components/stages/stage1/assignment-intake.tsx` | C | REWRITTEN | Reload-safe intake composer transitioning straight to Pau's first coaching turn with reattachNote and "Continue anyway" removed. |
 | `components/stages/stage1/chat-bubbles.tsx` | A | REWRITTEN | Chat bubble layout collapsing long pasted student assignments with an inline toggle while preserving short turns. |
-| `components/stages/stage1/chat-composer.tsx` | A | PENDING |  |
+| `components/stages/stage1/chat-composer.tsx` | A | REWRITTEN | Chat composer emitting onFileReady and onRemoveFile hooks for immediate reload-safe upload persistence. |
 | `components/stages/stage1/hesitation.tsx` | A | KEPT | Restored hesitation-spark helper for intake coaching. |
-| `components/stages/stage1/upload-panel.tsx` | A | PENDING |  |
+| `components/stages/stage1/upload-panel.tsx` | A | REWRITTEN | Upload file staging types supporting server-hydrated files (file: File \| null, persistedFileId) across reloads. |
 | `components/stages/stage1/welcome-back.tsx` | C | REWRITTEN | Welcome-back opener with deleted read-only stage context and "See skeleton" button removed. |
 | `lib/ai-checker/claim-redirect.ts` | A | REWRITTEN | AI-checker claim redirect targeting /app/papers/[paperId]/chat. |
 | `lib/ai/draftGuard.ts` | C | PENDING |  |
@@ -222,7 +222,7 @@ Rules:
 | `lib/papers/status.ts` | C | KEPT | Unified later-step and status label resolver (paperLaterStep, paperListLaterStatus, paperListStatus) for My Papers and PaperHome. |
 | `lib/papers/student-paper.ts` | A | KEPT-BRIDGE | Student paper export builders plus neutral draft-section helpers. |
 | `lib/papers/use-draft-save.ts` | A | PENDING |  |
-| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document store exporting refreshSharedDocument for live server sync alongside idempotent op-batched auto-save (dead getSharedDocumentQueuedSeq removed). |
+| `lib/papers/use-shared-document.ts` | A | REWRITTEN | Client shared-document store exporting refreshSharedDocument and actor-aware seedSharedDocument for Pau-authored outlines alongside idempotent op-batched auto-save. |
 | `lib/pau-grade/api-response.ts` | A | PENDING |  |
 | `lib/pau-grade/citation-audit.ts` | A | PENDING |  |
 | `lib/pau-grade/client-view.ts` | C | PENDING |  |
@@ -281,7 +281,7 @@ Rules:
 | `lib/skeleton/shape.ts` | A | PENDING |  |
 | `lib/skeleton/tidy.ts` | C | PENDING |  |
 | `lib/skeleton/use-skeleton.ts` | A | PENDING |  |
-| `lib/stage1/assignment-draft.ts` | C | PENDING |  |
+| `lib/stage1/assignment-draft.ts` | C | REWRITTEN | Reload-safe assignment text and staged-file draft serialization with legacy reattachNote deleted. |
 | `lib/stage1/chat-copy.ts` | C | PENDING |  |
 | `lib/stage1/coaching-plan.ts` | C | PENDING |  |
 | `lib/stage1/early-stance.ts` | C | PENDING |  |
@@ -452,7 +452,7 @@ Rules:
 | `tests/unit/pc32-stage1-short.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc32-voice-background.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc38-qa94-95.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc38-stage1-intake.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/pc38-stage1-intake.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted reattachNote helper. |
 | `tests/unit/pc39-chunk3.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted SkeletonOverlay test. |
 | `tests/unit/pc39-qa-followup.test.ts` | A test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/pc39-qa110.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |

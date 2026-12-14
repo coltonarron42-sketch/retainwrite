@@ -34,8 +34,7 @@ export type SkeletonSyncStatus = {
   tone: "calm" | "working" | "error";
 };
 
-export const EMPTY_SKELETON_HINT =
-  "Share your assignment in chat and I'll build your outline here.";
+export const EMPTY_SKELETON_HINT = "Your sections will appear here once Pau reads your assignment.";
 
 const seenByPaper = new Map<string, string>();
 const SEEN_KEY_PREFIX = "rw:skeleton-seen:";

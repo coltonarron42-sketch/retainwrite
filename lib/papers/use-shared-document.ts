@@ -198,6 +198,7 @@ export function seedSharedDocument(
     }[];
     sentenceRecords?: Record<string, DraftSentenceRecord[]>;
     demoMode?: boolean;
+    actor?: DocumentActor;
   },
 ): SharedPaperDocument {
   const entry = getOrCreateEntry(paperId, Boolean(seed.demoMode));
@@ -236,7 +237,7 @@ export function seedSharedDocument(
     current: entry.document,
     revisions: entry.revisions,
     baseVersion: entry.document.version,
-    actor: "student",
+    actor: seed.actor ?? "student",
     ops,
   });
   if (!applied.ok) return entry.document;

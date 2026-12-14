@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 
 export type StagedAssignmentFile = {
   id: string;
-  file: File;
+  file: File | null;
+  persistedFileId?: string;
   filename: string;
   mime: string;
   byteSize: number;
@@ -36,9 +37,10 @@ export type StagedAssignmentFile = {
 export async function extractStagedFile(
   paperId: string,
   id: string,
-  file: File,
+  file: File | null,
   setFiles: Dispatch<SetStateAction<StagedAssignmentFile[]>>,
 ) {
+  if (!file) return null;
   setFiles((prev) =>
     prev.map((f) => (f.id === id ? { ...f, status: "reading", error: undefined } : f)),
   );
@@ -60,6 +62,7 @@ export async function extractStagedFile(
       };
     }),
   );
+  return result;
 }
 
 function statusLine(f: StagedAssignmentFile): string {
