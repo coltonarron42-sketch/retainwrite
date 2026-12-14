@@ -71,6 +71,30 @@ export function Dashboard({
 }: Props) {
   const [profile, setProfile] = useState<DemoProfile | null>(null);
   const [papers, setPapers] = useState<Listed[]>(accountPapers ?? []);
+  const [confirming, setConfirming] = useState<Listed | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function confirmDelete() {
+    if (!confirming || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/papers/${confirming.id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setDeleteError(data?.error ?? "Could not delete the paper. Please try again.");
+        return;
+      }
+      const gone = confirming.id;
+      setPapers((list) => list.filter((p) => p.id !== gone));
+      setConfirming(null);
+    } catch {
+      setDeleteError("Could not delete the paper. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     if (mode === "live") return;
@@ -174,6 +198,17 @@ export function Dashboard({
                   {paper.latest_grade_percent != null ? (
                     <HandGradedExportActions paperId={paper.id} labels={{ docx: "Graded Word", pdf: "Graded PDF" }} />
                   ) : null}
+                  <button
+                    type="button"
+                    className="ds-btn-ghost"
+                    data-delete-paper={paper.id}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirming(paper);
+                    }}
+                  >
+                    Delete
+                  </button>
                 </div>
               ) : null}
             </li>
@@ -181,6 +216,36 @@ export function Dashboard({
           })}
         </ul>
       </div>
+      {confirming ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-6">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-paper-title"
+            className="w-full max-w-[460px] rounded-[10px] border border-ds-border bg-ds-surface p-6 shadow-ds-card"
+          >
+            <h2 id="delete-paper-title" className="font-display text-[20px] font-semibold leading-[1.2] text-ds-ink">
+              Delete &ldquo;{displayPaperTitle(confirming.title)}&rdquo;?
+            </h2>
+            <p className="mt-3 text-[15px] leading-[1.6] text-ds-muted">
+              This removes the paper, your chat and your Skeleton. It can&apos;t be undone.
+            </p>
+            {deleteError ? (
+              <p role="alert" className="mt-3 text-[14px] leading-[1.5] text-ds-ink">
+                {deleteError}
+              </p>
+            ) : null}
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button type="button" className="ds-btn-secondary" data-delete-cancel onClick={() => setConfirming(null)} disabled={deleting}>
+                Keep paper
+              </button>
+              <button type="button" className="ds-btn-primary" data-delete-confirm onClick={() => void confirmDelete()} disabled={deleting}>
+                {deleting ? "Deleting…" : "Delete paper"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
