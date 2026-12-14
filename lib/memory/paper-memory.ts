@@ -63,6 +63,17 @@ const clip = (text: string, max: number): string => {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
 };
+/** A saved turn keeps all of Pau's words (her longest reply is far under this). */
+const MAX_TURN_TEXT = 6000;
+/** A turn's text with its paragraph breaks kept: spaces are tidied, blank lines stay as one blank line. */
+export const tidyTurnText = (text: string) =>
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 const normText = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
 const normCompare = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
@@ -110,14 +121,14 @@ export function parseConversationMemory(raw: string | null | undefined): Convers
     for (const item of parsed.turns) {
       if (!item || typeof item !== "object") continue;
       const row = item as Partial<ConversationTurn>;
-      const text = typeof row.text === "string" ? row.text.replace(/\s+/g, " ").trim() : "";
+      const text = typeof row.text === "string" ? tidyTurnText(row.text) : "";
       const who = row.who === "pau" ? "pau" : row.who === "student" ? "student" : null;
       if (!text || !who) continue;
       const channel: MemoryChannel = row.channel === "voice" || row.channel === "dictation" ? row.channel : "typed";
       turns.push({
         id: typeof row.id === "string" && row.id.trim() ? row.id.trim() : `turn_${turns.length}`,
         who,
-        text: text.slice(0, 2000),
+        text: text.slice(0, MAX_TURN_TEXT),
         channel,
         sectionKey: typeof row.sectionKey === "string" && row.sectionKey.trim() ? row.sectionKey.trim() : null,
         ...(typeof row.flagId === "string" && row.flagId.trim() ? { flagId: row.flagId.trim() } : {}),
@@ -136,7 +147,7 @@ export function mergeConversationTurns(existing: readonly ConversationTurn[], in
   const seenIds = new Set(out.map((t) => t.id));
   let addedStudent = false;
   for (const raw of incoming) {
-    const text = raw.text.replace(/\s+/g, " ").trim().slice(0, 2000);
+    const text = tidyTurnText(raw.text).slice(0, MAX_TURN_TEXT);
     if (!text || (raw.id && seenIds.has(raw.id))) continue;
     const norm = normText(text);
     const keepFreshReply = raw.who === "pau" && addedStudent;
