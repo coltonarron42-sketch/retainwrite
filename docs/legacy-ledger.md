@@ -69,7 +69,7 @@ Rules:
 | `components/skeleton/living-skeleton-views.tsx` | A | DELETED | Legacy dark SkeletonOverlay section views deleted after v3 workspace replacement. |
 | `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay removed and isPaperPastDrafting imported from sections.ts. |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | DELETED | Superseded modal sentence editor deleted after v3 SkeletonSectionEditor replacement. |
-| `components/stages/chat-log.tsx` | C | PENDING |  |
+| `components/stages/chat-log.tsx` | C | DELETED | Duplicate "Conversation with Pau" log UI and Copy links deleted. |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
 | `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
 | `components/stages/chat/pau-grade-in-chat.tsx` | C | REWRITTEN | Pau Grade chat panel with deleted improve-walk UI removed. |
@@ -83,14 +83,14 @@ Rules:
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
-| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn. |
+| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn, with duplicate ChatLog unmounted. |
 | `components/stages/source-hint.tsx` | C | PENDING |  |
-| `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat keeping hesitation and bridge saves (import fix only, debt remains). |
+| `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat with duplicate ChatLog unmounted, keeping hesitation and bridge saves (debt remains). |
 | `components/stages/stage1/chat-bubbles.tsx` | A | KEPT | Chat bubble layout with updated PAU_DISPLAY_NAME import. |
 | `components/stages/stage1/chat-composer.tsx` | A | PENDING |  |
 | `components/stages/stage1/hesitation.tsx` | A | KEPT | Restored hesitation-spark helper for intake coaching. |
 | `components/stages/stage1/upload-panel.tsx` | A | PENDING |  |
-| `components/stages/stage1/welcome-back.tsx` | C | REWRITTEN | Welcome-back opener with deleted read-only stage context removed. |
+| `components/stages/stage1/welcome-back.tsx` | C | REWRITTEN | Welcome-back opener with deleted read-only stage context and "See skeleton" button removed. |
 | `lib/ai-checker/claim-redirect.ts` | A | REWRITTEN | AI-checker claim redirect targeting /app/papers/[paperId]/chat. |
 | `lib/ai/draftGuard.ts` | C | PENDING |  |
 | `lib/ai/guard.ts` | A | PENDING |  |
@@ -334,7 +334,7 @@ Rules:
 | `tests/unit/body-map.test.ts` | A test | PENDING |  |
 | `tests/unit/can-start-parse.test.ts` | C test | PENDING |  |
 | `tests/unit/chat-intake.test.ts` | C test | PENDING |  |
-| `tests/unit/chat-log.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/chat-log.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog UI. |
 | `tests/unit/chat-thread.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/citation-article-search-ui.test.ts` | A test | PENDING |  |
 | `tests/unit/citation-article-search.test.ts` | A test | PENDING |  |
@@ -346,7 +346,7 @@ Rules:
 | `tests/unit/coaching-example-copy-guard.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/coaching-loop-hooks.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/coaching-question.test.ts` | C test | PENDING |  |
-| `tests/unit/confirm-paste.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/confirm-paste.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog assertions. |
 | `tests/unit/draft-box-reload.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/draft-citation-coach-fetch.test.ts` | A test | PENDING |  |
 | `tests/unit/draft-visit-status.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -383,7 +383,7 @@ Rules:
 | `tests/unit/incremental-recheck-regrade.test.ts` | A test | PENDING |  |
 | `tests/unit/inline-edit-and-voice-warn.test.ts` | C test | PENDING |  |
 | `tests/unit/intake-resume-complete.test.ts` | C test | PENDING |  |
-| `tests/unit/intake-source-pdf-uploads.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/intake-source-pdf-uploads.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted intake-source-pdf-uploads UI grep. |
 | `tests/unit/interest-tags.test.ts` | C test | PENDING |  |
 | `tests/unit/label-pin.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/label-qa84.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -437,7 +437,7 @@ Rules:
 | `tests/unit/pc29c-cutoffs.test.ts` | A test | PENDING |  |
 | `tests/unit/pc29d-side-answers.test.ts` | A test | PENDING |  |
 | `tests/unit/pc30-followups.test.ts` | A test | PENDING |  |
-| `tests/unit/pc30-qa.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted SkeletonOverlay blocks. |
+| `tests/unit/pc30-qa.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, deleted SkeletonOverlay blocks, and removed See skeleton assertion. |
 | `tests/unit/pc30-skeleton.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc31-pau-upgrade.test.ts` | A test | PENDING |  |
 | `tests/unit/pc31-qa-retest.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -446,7 +446,7 @@ Rules:
 | `tests/unit/pc32-fit-check.test.ts` | C test | PENDING |  |
 | `tests/unit/pc32-ghost-exposure.test.ts` | C test | PENDING |  |
 | `tests/unit/pc32-polish-stage1.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc32-polish.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/pc32-polish.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and removed ChatLog slice. |
 | `tests/unit/pc32-qa551.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/pc32-qa615.test.ts` | A test | PENDING |  |
 | `tests/unit/pc32-stage1-short.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -476,7 +476,7 @@ Rules:
 | `tests/unit/qa-111-stage1-crash.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1140-logic.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-1140.test.ts` | A test | PENDING |  |
-| `tests/unit/qa-1148.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-1148.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and removed ChatLog slice. |
 | `tests/unit/qa-1208.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-1225.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1408.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -504,7 +504,7 @@ Rules:
 | `tests/unit/qa-n138-rapid-sentence-save.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-n139-cadesky-source-route.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-n148-intake-upload-attribution.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-n149-intake-persist-attribution.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-n149-intake-persist-attribution.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted intake-source-pdf-uploads UI grep. |
 | `tests/unit/qa-n150-p3-polish.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-n151-flow-flags-dedupe.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-n152-intake-polish.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -514,7 +514,7 @@ Rules:
 | `tests/unit/qa-n155-export-cites.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-n188-pau-grade.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-paste-grader-flow.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-paste-section-193.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-paste-section-193.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog render check. |
 | `tests/unit/qa-pau-flow-export.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-prod-60d.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/reading-backfill-flow.test.ts` | A test | PENDING |  |

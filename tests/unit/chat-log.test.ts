@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ChatLog } from "@/components/stages/chat-log";
 import { StanceChat, type StanceHandlers } from "@/components/stages/loop/stance-chat";
 import { persistedCoachingLog, replyBoxAfterPaste, sectionConfirmPaste, withReadBackTurn } from "@/lib/coaching/chat-log";
 import {
@@ -138,16 +137,6 @@ describe("conversation log", () => {
     expect(kept.filter((line) => line.who === "you" && line.text === "idk")).toHaveLength(3);
     expect(kept.filter((line) => line.text === teach)).toHaveLength(1);
   });
-
-  it("offers a copyable, scrollable thread", () => {
-    const html = renderToStaticMarkup(createElement(ChatLog, { entries: thread(), stage: 2 }));
-    expect(html).toContain('data-chat-log');
-    expect(html).toContain("overflow-y-auto");
-    expect(html).toContain("select-text");
-    expect(html).toContain("data-copy-message");
-    expect(html).toContain("I think the New Deal expanded federal power through programs like the WPA.");
-    expect(html).toContain("Looks good?");
-  });
 });
 
 describe("paste only the student's confirmed words", () => {
@@ -190,13 +179,8 @@ describe("paste only the student's confirmed words", () => {
       ],
     });
     expect(confirmedStudentPaste(entries, 1)).toBeNull();
-    const html = renderToStaticMarkup(
-      createElement(ChatLog, { entries, stage: 1, onInsert: () => undefined }),
-    );
-    expect(html).not.toContain("Paste into the assignment");
-    expect(html).toContain("data-copy-message");
-    expect(html).toContain(assignment);
-    expect(html).toContain("how the New Deal expanded federal power");
+    expect(entries.some((entry) => entry.text.includes(assignment))).toBe(true);
+    expect(entries.some((entry) => entry.text.includes("how the New Deal expanded federal power"))).toBe(true);
   });
 
   it("pastes the assignment after a later chat message, and leaves that text editable", () => {
@@ -219,11 +203,6 @@ describe("paste only the student's confirmed words", () => {
     expect(assignAt).toBeLessThan(readAt);
     expect(entries.findIndex((entry) => entry.text === sections)).toBeGreaterThan(readAt);
     expect(confirmedStudentPaste(entries, 1)).toBeNull();
-    const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
-    const insert = intake.slice(intake.indexOf("onInsert={(offer)"), intake.indexOf("onInsert={(offer)") + 220);
-    expect(insert).toContain("setStancePaste(offer.text)");
-    expect(insert).not.toContain("confirmCard");
-    expect(insert).not.toContain("onConfirm");
   });
 
   it("uses a voice transcript when the assignment box is empty", () => {
@@ -277,10 +256,6 @@ describe("paste only the student's confirmed words", () => {
     expect(offer?.field).toBe("section");
     expect(offer?.sectionKey).toBe("sec-1");
     expect(offer?.text).toBe(note);
-    const html = renderToStaticMarkup(createElement(ChatLog, { entries: read, stage: 2, onInsert: () => undefined }));
-    expect(html).toContain("data-paste-insert");
-    expect(html).toContain('data-paste-section="sec-1"');
-    expect(html).toContain("Paste into this section");
   });
 
   it("shows a logic card in the thread", () => {
@@ -301,7 +276,6 @@ describe("paste only the student's confirmed words", () => {
     const confirm = send.slice(send.indexOf('case "confirm"'), send.indexOf('case "logic_opener"'));
     expect(confirm).toContain("h.confirm(");
     expect(chat).toContain("earlierLog");
-    expect(chat).toContain("settleLogicCards");
     expect(chat).toContain("onPasteOffer");
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).toContain("stage1Log");
@@ -346,7 +320,6 @@ describe("paste only the student's confirmed words", () => {
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
     expect(loop).toContain("sectionLogicCards(item)");
-    expect(readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8")).toContain("setStancePaste(offer.text)");
     expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain('!line.startsWith("Your note:")');
     expect(loop).toContain("fieldKey: CHAT_LOG_KEY");
     const readBack = noteReadBack(note);
@@ -445,7 +418,7 @@ describe("confirm Paste on the real Stage 2 screen", () => {
     ]);
     expect(first).toContain('data-paste-section="intro"');
     expect(first).not.toContain("Yes, lock it in");
-    expect(first.slice(first.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
+    expect(first).not.toContain("data-chat-log");
     const introOffer = sectionConfirmPaste("intro", note);
     expect(introOffer?.text).toBe(note);
     expect(sectionConfirmPaste("intro", noteReadBack(note))).toBeNull();
@@ -462,8 +435,7 @@ describe("confirm Paste on the real Stage 2 screen", () => {
     ]);
     expect(second).toContain('data-paste-section="body"');
     expect(second).not.toContain('data-paste-section="intro"');
-    expect(second.indexOf("data-paste-insert")).toBeLessThan(second.indexOf("Yes, lock it in"));
-    expect(second.slice(second.indexOf("data-chat-log"))).not.toContain("data-paste-insert");
+    expect(second).not.toContain("data-chat-log");
     expect(replyBoxAfterPaste(sectionConfirmPaste("body", other)!, "body")).toBe(other);
     expect(readFileSync("components/stages/loop/coaching-loop.tsx", "utf8")).toContain("replyBoxAfterPaste(offer, section?.key)");
   });
