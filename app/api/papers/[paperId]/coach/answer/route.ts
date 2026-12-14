@@ -1004,8 +1004,8 @@ export async function POST(request: Request, ctx: Ctx) {
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
-    // Saves what the bookkeeping call found. It runs as soon as that call answers, often while Pau is still
-    // writing, and the saved Skeleton goes to the chat right away, so it updates with her reply (#467).
+    // Saves what the bookkeeping call found. It runs the moment that call answers (after her reply, reading her
+    // final words so the line goes where she means, #472), and the saved Skeleton goes to the chat right away (#467).
     const applyTurn = async (payload: ContinuousTurnPayload | null): Promise<void> => {
       const corrections = extractAssignmentCorrections({
         message: body.message,

@@ -1,10 +1,11 @@
 /**
- * One turn of the continuous chat: Pau answers in her own words (plain text, streamed when asked) and, at the
- * same time, a separate bookkeeping call reads the same context she reads and says what to save to the
- * Skeleton. Saving the student's words is app work (North Star NS-23), so it never waits for her reply and the
- * Skeleton can update with it (#467). No code replaces her reply with fixed text. A reply that contradicts the
- * page is regenerated once with the reason; a real model failure is retried once, then the student sees a short
- * honest error (North Star NS-13, NS-14).
+ * One turn of the continuous chat: Pau answers in her own words (plain text, streamed when asked), then a
+ * separate bookkeeping call reads the same context plus her final reply and says what to save to the
+ * Skeleton, so the two agree and a line lands in the section she means (#460, #472). The saved result goes to
+ * `onCapture` the moment it is ready, so the Skeleton updates without waiting for anything else (#467). No code
+ * replaces her reply with fixed
+ * text. A reply that contradicts the page is regenerated once with the reason; a real model failure
+ * is retried once, then the student sees a short honest error (North Star NS-13, NS-14).
  * // SOP: coaching only, never generate submission text
  */
 import { pauParasFromText } from "@/lib/coach/pau-text";
@@ -50,9 +51,9 @@ export async function runContinuousTurn(input: {
   /** Streaming hooks (reply words only). `onReset` clears words already sent before a new attempt. */
   onDelta?: (text: string) => void;
   onReset?: () => void;
-  /** Pau's final paragraphs, as soon as they are final. */
+  /** Pau's final paragraphs, announced before the bookkeeping call so the student reads her words while it runs. */
   onReply?: (paras: string[]) => void;
-  /** What to save, as soon as the bookkeeping call has answered (it can be before her reply is done). */
+  /** The save, the moment the bookkeeping call has answered, so the Skeleton can update without waiting for anything else. */
   onCapture?: (payload: ContinuousTurnPayload) => void;
   stats: Stats;
 }): Promise<{ paras: string[]; payload: ContinuousTurnPayload; failed: boolean }> {
@@ -106,32 +107,7 @@ export async function runContinuousTurn(input: {
     return note ? { note, salvage: (p) => withoutConflicts({ paras: p, doc: input.doc, message: input.message, priorStudentTexts: input.priorStudentTexts }) } : null;
   };
 
-  const firstReply = ask(input.replyMs);
-  // The bookkeeping call starts right after her reply call, beside it, reading what she reads with the student's message last.
-  const { student_message: studentMessage, ...restOfCapture } = input.captureUser as { student_message?: unknown } & Record<string, unknown>;
-  const captureUser = JSON.stringify({ ...restOfCapture, student_message: studentMessage ?? input.message });
-  const capturing = timed({ system: input.captureSystem, user: captureUser, schema: { name: "continuous_capture", schema: CONTINUOUS_CAPTURE_SCHEMA as unknown as Record<string, unknown> }, effort: "none", timeoutMs: input.retryMs }).then(
-    (captureRes) => {
-      let capture: Record<string, unknown> | null = null;
-      if (captureRes.ok) {
-        try {
-          capture = JSON.parse(captureRes.text) as Record<string, unknown>;
-        } catch {
-          capture = null;
-        }
-      }
-      const saved = parseContinuousTurnOutput({ ...(capture ?? {}), paras: [] });
-      input.onCapture?.(saved);
-      return saved;
-    },
-    () => {
-      const saved = parseContinuousTurnOutput({ paras: [] });
-      input.onCapture?.(saved);
-      return saved;
-    },
-  );
-
-  let paras = await firstReply;
+  let paras = await ask(input.replyMs);
   if (!paras.length) {
     input.stats.retried = true;
     paras = await ask(input.retryMs);
@@ -165,10 +141,22 @@ export async function runContinuousTurn(input: {
       input.onDelta?.(paras.join("\n\n"));
     }
   }
-  // The student reads Pau's words now; the Skeleton update goes out when the bookkeeping call is done, often first.
+  // The student reads Pau's words now; the Skeleton updates when the bookkeeping call is done.
   input.onReply?.(paras);
 
-  const saved = await capturing;
-  const payload = { ...saved, paras: failed ? [] : paras };
+  // Bookkeeping reads what Pau read and what she said (#460), with the student's message last.
+  const { student_message: studentMessage, ...restOfCapture } = input.captureUser as { student_message?: unknown } & Record<string, unknown>;
+  const captureUser = JSON.stringify({ ...restOfCapture, pau_reply: failed ? [] : paras, student_message: studentMessage ?? input.message });
+  const captureRes = await timed({ system: input.captureSystem, user: captureUser, schema: { name: "continuous_capture", schema: CONTINUOUS_CAPTURE_SCHEMA as unknown as Record<string, unknown> }, effort: "none", timeoutMs: input.retryMs });
+  let capture: Record<string, unknown> | null = null;
+  if (captureRes.ok) {
+    try {
+      capture = JSON.parse(captureRes.text) as Record<string, unknown>;
+    } catch {
+      capture = null;
+    }
+  }
+  const payload = parseContinuousTurnOutput({ ...(capture ?? {}), paras: failed ? [] : paras });
+  input.onCapture?.(payload);
   return { paras, payload, failed };
 }
