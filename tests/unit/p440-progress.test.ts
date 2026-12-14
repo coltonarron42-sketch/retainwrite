@@ -131,7 +131,7 @@ describe("P2 #440: finished sections stay finished", () => {
     const out = shapeContinuousReply({
       paras: ["Summary paragraph next. It needs his full name, the essay title, and one or two concrete details so readers know exactly what he’s writing about."],
       message: "Thesis is done, what's next?",
-      doc: doc(),
+      doc: writtenDoc(),
       turns,
       sectionHint: SUMMARY,
     });
@@ -142,7 +142,7 @@ describe("P2 #440: finished sections stay finished", () => {
   });
   it("keeps a model reply that already moves to the right section", () => {
     const paras = ["Great, the thesis is set. Next is the analysis: which example from Kozol will you start with?"];
-    expect(shapeContinuousReply({ paras, message: "Thesis is done, what's next?", doc: doc(), turns, sectionHint: SUMMARY })).toEqual(paras);
+    expect(shapeContinuousReply({ paras, message: "Thesis is done, what's next?", doc: writtenDoc(), turns, sectionHint: SUMMARY })).toEqual(paras);
   });
 });
 
@@ -150,7 +150,7 @@ function writtenDoc(skip: string[] = []): SharedPaperDocument {
   const d = doc();
   for (const sec of d.sections) {
     if (skip.includes(sec.id)) continue;
-    (sec.notes as unknown[]).push({ id: `${sec.id}-n`, text: "A real idea in the student's words.", updatedAt: AT, updatedBy: "pau" });
+    (sec.sentences as unknown[]).push({ id: `${sec.id}-s`, text: "A real sentence in the student's words.", order: 0, sourceIdeaIds: [], updatedAt: AT, updatedBy: "student" });
   }
   return d;
 }

@@ -92,18 +92,19 @@ export function missingEarlierLine(input: {
   if (!topic) return null;
   const claimed = [...new Set(words(topic))];
   if (!claimed.length) return null;
-  const known = new Set<string>();
-  const add = (t: string) => {
-    for (const w of words(t)) known.add(stem(w));
-  };
-  for (const t of input.priorStudentTexts) add(t);
+  // The line exists only when ONE earlier line or message holds the topic's words. Words scattered
+  // across different lines ("schools" here, "statistics" there) do not make a funding-statistics line
+  // (QA after #448: Pau said "Yes, you can build on your funding-statistics line").
+  const lines: string[] = [...input.priorStudentTexts];
   for (const sec of input.doc?.sections ?? []) {
-    add(sec.prose);
-    for (const s of sec.sentences) add(s.text);
-    for (const n of sec.notes) add(n.text);
+    lines.push(sec.prose, ...sec.sentences.map((s) => s.text), ...sec.notes.map((n) => n.text));
   }
-  const supported = claimed.filter((w) => known.has(stem(w))).length;
-  if (supported / claimed.length >= 0.5) return null;
+  const need = claimed.length === 1 ? 1 : Math.max(2, Math.ceil(claimed.length * 0.6));
+  const found = lines.some((line) => {
+    const have = new Set(words(line).map(stem));
+    return claimed.filter((w) => have.has(stem(w))).length >= need;
+  });
+  if (found) return null;
   const shown = topic.split(/\s+/).slice(0, 8).join(" ");
   return [
     `I don't see an earlier line about ${shown} in your Skeleton or in what you've told me so far, and that's okay.`,

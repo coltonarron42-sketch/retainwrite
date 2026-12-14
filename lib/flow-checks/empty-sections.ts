@@ -1,4 +1,4 @@
-import { sectionHasWriting, sectionLabel } from "@/lib/papers/active-section";
+import { sectionHasStudentText, sectionLabel } from "@/lib/papers/active-section";
 import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shared-document";
 
 /** Spoken names of the Skeleton sections that have none of the student's writing (P2 #440). */
@@ -7,7 +7,7 @@ export function emptySectionLabels(doc: SharedPaperDocument | null | undefined):
   return doc.sections
     .slice()
     .sort((a, b) => a.order - b.order)
-    .filter((s) => !sectionHasWriting(s))
+    .filter((s) => !sectionHasStudentText(s))
     .map((s) => sectionLabel(s.title));
 }
 

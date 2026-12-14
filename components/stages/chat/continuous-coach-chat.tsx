@@ -180,6 +180,12 @@ function pickRequestMode(text: string): CoachRequestMode {
   return resolveMode("answer", turn.intent);
 }
 
+/**
+ * The live conversation, kept per paper while the page is open. Coming back from Flow Check mounts
+ * the chat again, and the turns the page loaded with are from before the conversation moved on (P3).
+ */
+const liveTurnsByPaper = new Map<string, ContinuousChatTurn[]>();
+
 function buildSeedTurns(opts: {
   paperId: string;
   demoMode: boolean;
@@ -188,7 +194,10 @@ function buildSeedTurns(opts: {
   memoryRecap?: string | null;
 }): ContinuousChatTurn[] {
   const turns: ContinuousChatTurn[] = [];
-  if (opts.initialTurns?.length) {
+  const live = opts.demoMode ? undefined : liveTurnsByPaper.get(opts.paperId);
+  if (live?.length) {
+    turns.push(...live);
+  } else if (opts.initialTurns?.length) {
     for (const item of opts.initialTurns) {
       if (item.text.trim()) turns.push(normalizeTurn(item));
     }
@@ -241,6 +250,14 @@ export function ContinuousCoachChat({
   useEffect(() => {
     turnsRef.current = turns;
   }, [turns]);
+  useEffect(() => {
+    if (demoMode || turns.length === 0) return;
+    liveTurnsByPaper.set(paperId, turns);
+  }, [demoMode, paperId, turns]);
+  // The Skeleton may have changed while Flow Check was open: read it again when the chat mounts.
+  useEffect(() => {
+    if (!demoMode) void refreshSharedDocument(paperId);
+  }, [demoMode, paperId]);
 
   // Append fresh opening turn when transitioning directly from AssignmentIntake.
   useEffect(() => {
