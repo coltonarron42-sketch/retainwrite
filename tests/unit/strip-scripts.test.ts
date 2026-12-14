@@ -84,7 +84,7 @@ describe("A6/A14: Pau's other prompts do not limit sources or force a question r
 describe("progressForPau: the app tracks progress and hands it to Pau as context", () => {
   it("'The introduction is done.' gives Pau the summary as the next section in outline order", () => {
     const p = progressForPau({ doc: REAL, turns: [], message: "The introduction is done.", sectionHint: null });
-    expect(p.justFinished).toMatch(/^introduction/i);
+    expect(p.studentJustSaidDone).toMatch(/^introduction/i);
     expect(p.nextInOutlineOrder).toMatch(/^summary/i);
     expect(p.sections.map((s) => s.state)).toEqual([
       "has the student's sentences",

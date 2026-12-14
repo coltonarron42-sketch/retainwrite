@@ -426,8 +426,8 @@ describe("P3: idea-only section the student calls done is shown plainly", () => 
     const { progressForPau } = await import("@/lib/coach/continuous-progress");
     const doc = seedSampleDoc();
     const p = progressForPau({ doc, turns: [], message: "The introduction is done.", sectionHint: "intro" }) as Record<string, unknown>;
-    expect(p.justFinished).toBeTruthy();
-    expect(typeof p.justFinishedState).toBe("string");
+    expect(p.studentJustSaidDone).toBeTruthy();
+    expect(typeof p.studentJustSaidDoneState).toBe("string");
     expect(p).toHaveProperty("nextInOutlineOrder");
   });
 });
