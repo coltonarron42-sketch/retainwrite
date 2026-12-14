@@ -96,8 +96,6 @@ describe("PC-32 ghost script: server-only, never serialized (Colton t221u)", () 
   });
   it("is not in the paper context, the brief's public view, the prompt context block, or any client code", () => {
     expect(src("lib/stage1/paper-context.ts")).not.toMatch(/\bghost\w*\s*\??:/);
-    const brief = src("app/api/papers/[paperId]/intake/brief/route.ts");
-    expect(brief).not.toMatch(/ghost/i);
     const block = paperContextBlock({ v: 1, northstar: true, startingPoint: { kind: "no_clue", readMaterial: false, at: 1 } });
     expect(containsGhost(block, GHOST)).toBe(false);
     // No client component, page or hook imports the ghost modules.
