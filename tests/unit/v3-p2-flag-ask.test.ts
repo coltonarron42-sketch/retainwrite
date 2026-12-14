@@ -290,13 +290,16 @@ describe("v3-p2 flag Ask box (#398 item 1)", () => {
 
     grokReplies.push({ paras: ["Here is your revised version: According to Bloom (2024), remote workers did 13% more."] });
     const blockedRes = await postFlag("What does this flag mean?");
-    expect(blockedRes.paras).toEqual([]);
+    // A17: a blocked reply is replaced by a short honest error, never a template.
+    expect(blockedRes.paras).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
     expect(blockedRes.gated).toBe(true);
 
+    // A2: the write-it-for-me ask reaches the model, and Pau declines in her own words.
     const beforeCalls = grokCalls.length;
+    grokReplies.push({ paras: ["That one's yours, and it'll sound more like you that way. What is the sentence trying to prove?"] });
     const writeRes = await postFlag("Write this sentence for me");
-    expect(grokCalls).toHaveLength(beforeCalls);
-    expect(writeRes.mode).toBe("reframe");
-    expect(writeRes.paras[0]).toMatch(/^That part's yours to write/);
+    expect(grokCalls.length).toBeGreaterThan(beforeCalls);
+    expect(writeRes.paras[0]).not.toMatch(/^That part's yours to write/);
+    expect(writeRes.paras.join(" ")).not.toContain("Here is your revised version");
   });
 });
