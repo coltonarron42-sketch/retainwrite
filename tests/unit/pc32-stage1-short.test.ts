@@ -302,10 +302,9 @@ describe("PC-32 Stage 1 ideas: acknowledge, summarize back, note, move on (Colto
     expect(ideasSaid(answers)).toEqual({ ideas: "I want to write about my manager at the grocery store", followUp: "also she covered shifts" });
     expect(ideaStepId(1)).toBe("ideas_follow");
   });
-  it("the voice persona keeps Stage 1 light and never an interview", () => {
+  it("the voice brief has no old stage script and no probing script", () => {
     const persona = src("lib/voice/realtime/persona.ts");
-    expect(persona).toMatch(/Not an interview/);
-    expect(persona).toMatch(/Begin coaching/);
+    expect(persona).not.toMatch(/Not an interview|Begin coaching|Right now: Stage/);
     expect(persona).not.toMatch(/no probing, no "why" chains/);
   });
 });
