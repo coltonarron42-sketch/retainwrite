@@ -14,8 +14,24 @@ import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
-import { appendConversationTurns, type PreloadedConversationRow } from "@/lib/server/memory/paper-memory-store";
+import {
+  appendConversationTurns,
+  type PreloadedAssignmentRow,
+  type PreloadedConversationRow,
+} from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
+import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
+import {
+  buildContinuousCoachSystem,
+  CONTINUOUS_COACH_SCHEMA,
+  fallbackContinuousTurn,
+  formatSkeletonContextForContinuousPrompt,
+  parseContinuousTurnOutput,
+  planContinuousDocumentOps,
+  type ContinuousTurnPayload,
+} from "@/lib/coach/continuous-turn";
+import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shared-document";
+import { applyContinuousTurnSideEffects } from "@/lib/server/coach/continuous-apply";
 import {
   buildFlagRecallContext,
   buildFlagRecallFallback,
@@ -132,6 +148,8 @@ const bodySchema = z.object({
     })
     .optional(),
   clientTiming: z.unknown().optional(),
+  continuous: z.boolean().optional(),
+  demoDoc: z.unknown().optional(),
 });
 
 const clientTimingSchema = z.object({
@@ -204,6 +222,8 @@ export async function POST(request: Request, ctx: Ctx) {
   let authedSupabase: Awaited<ReturnType<typeof createClient>> | null = null;
   let authedUserId: string | null = null;
   let preloadedConversationRow: PreloadedConversationRow | undefined = undefined;
+  let preloadedSharedDoc: SharedPaperDocument | null = null;
+  let preloadedAssignmentRow: PreloadedAssignmentRow = null;
   const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
   const authStarted = Date.now();
   const demoSession = await getDemoSession();
@@ -257,6 +277,8 @@ export async function POST(request: Request, ctx: Ctx) {
     if (loaded && Object.prototype.hasOwnProperty.call(loaded, "conversationRow")) {
       preloadedConversationRow = loaded.conversationRow ?? null;
     }
+    preloadedSharedDoc = loaded?.sharedDoc ?? null;
+    preloadedAssignmentRow = loaded?.assignmentRow ?? null;
     const pair = loaded?.ctx ? fitPairFromContext(loaded.ctx as never) : null;
     leader = pair?.leader ?? null;
     style = pair?.style ?? null;
@@ -885,7 +907,88 @@ export async function POST(request: Request, ctx: Ctx) {
         }
       }
     }
-    if (!paras.length) {
+    const isContinuous = body.continuous === true;
+    const activeDoc: SharedPaperDocument | null =
+      preloadedSharedDoc ??
+      (isContinuous && body.demoDoc
+        ? parseSharedDocument(typeof body.demoDoc === "string" ? body.demoDoc : JSON.stringify(body.demoDoc))
+        : null);
+    let continuousPayload: ContinuousTurnPayload | null = null;
+    let docUpdated = false;
+    let updatedTitle: string | null = null;
+    let correctedFields: string[] = [];
+    let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
+
+    if (!paras.length && isContinuous) {
+      path = "continuous";
+      const contSys = buildContinuousCoachSystem({
+        mode,
+        ghostGuidanceText: ghost ? ghostGuidance(ghost) : null,
+      });
+      const contUser = JSON.stringify({
+        mode,
+        section: body.section ?? "",
+        coach_asked: body.ask ?? "",
+        student_message: body.message,
+        paper_context: block,
+        skeleton: formatSkeletonContextForContinuousPrompt(activeDoc),
+      });
+      const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
+        const res = await grokChatJson({
+          model: MODEL_FAST,
+          system: extra ? `${contSys}\n\n${extra}` : contSys,
+          user: contUser,
+          reasoningEffort: eff,
+          jsonSchema: { name: "continuous_coach_turn", schema: CONTINUOUS_COACH_SCHEMA },
+          timeoutMs,
+        });
+        if (!res.ok) return null;
+        try {
+          return parseContinuousTurnOutput(JSON.parse(res.text));
+        } catch {
+          return null;
+        }
+      };
+      const cleanContParas = (rawParas: string[]) =>
+        cleanPauParas(rawParas)
+          .map((p) => p.split(/(?<=[.!?])\s+/).filter((x) => !THESIS_FOR_THEM.test(x)).join(" "))
+          .filter(Boolean);
+
+      const chatMs = effort === "high" ? 20_000 : effort === "low" ? 11_000 : 7_000;
+      continuousPayload = await contOnce(effort, chatMs);
+      paras = continuousPayload ? cleanContParas(continuousPayload.paras) : [];
+
+      const first = ghost && paras.length ? ghostGate(paras) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
+      ghostInfo.first = { rule: first.rule, hits5: first.hits5, hits8: first.hits8, hitsFact: first.hitsFact };
+      if (!first.ok) {
+        ghostInfo.blocked = true;
+        ghostInfo.rule = first.rule;
+        path += "→retry";
+        const retryPayload = await contOnce(effort === "high" ? "low" : effort, chatMs, RETRY_INSTRUCTION);
+        const retryParas = retryPayload ? cleanContParas(retryPayload.paras) : [];
+        const g2 = retryParas.length && ghost ? ghostGate(retryParas) : null;
+        const regenOk = retryParas.length > 0 && (!g2 || g2.ok);
+        ghostInfo.regen = { ok: regenOk, rule: retryParas.length ? (g2?.rule ?? null) : "empty" };
+        if (regenOk && retryPayload) {
+          continuousPayload = retryPayload;
+          paras = retryParas;
+        } else {
+          paras = [];
+        }
+      }
+
+      if (!paras.length) {
+        const detCorr = extractAssignmentCorrections({ message: body.message });
+        const fb = fallbackContinuousTurn({
+          message: body.message,
+          mode,
+          doc: activeDoc,
+          correctedFields: detCorr.correctedFields,
+        });
+        continuousPayload ??= fb;
+        paras = cleanContParas(fb.paras);
+      }
+    } else if (!paras.length) {
       if (path !== "chat") path += "→chat";
       // #79 (QA 6:15 PM): content answers ("answer") come back structured (readings, background facts, one question).
       const structured = mode === "answer";
@@ -1065,11 +1168,53 @@ export async function POST(request: Request, ctx: Ctx) {
       streamed: streaming,
       ghost: ghostInfo.on,
     });
+    if (isContinuous) {
+      const corrections = extractAssignmentCorrections({
+        message: body.message,
+        modelPatch: continuousPayload?.assignmentPatch ?? null,
+      });
+      if (authedSupabase && authedUserId && activeDoc) {
+        const applied = await applyContinuousTurnSideEffects(authedSupabase, {
+          paperId,
+          userId: authedUserId,
+          sharedDoc: activeDoc,
+          assignmentRow: preloadedAssignmentRow,
+          studentMessage: body.message,
+          payload: continuousPayload,
+          corrections,
+        });
+        docUpdated = applied.docUpdated;
+        updatedTitle = applied.updatedTitle;
+        correctedFields = applied.correctedFields;
+      } else if (activeDoc && continuousPayload) {
+        const planned = planContinuousDocumentOps({
+          doc: activeDoc,
+          studentMessage: body.message,
+          payload: continuousPayload,
+        });
+        demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
+        docUpdated = planned.studentOps.length + planned.pauOps.length > 0;
+        updatedTitle = planned.nextTitle;
+        correctedFields = corrections.correctedFields;
+      } else {
+        correctedFields = corrections.correctedFields;
+      }
+    }
+
     await persistTypedTurns(paras);
     // Voice on: the relay speaks exactly these words (signed for this paper), so research turns run here with tools and the voice says the result.
     const spokenText = paras.length ? spokenFrom(paras) : "";
     const spoken = spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null;
-    return { paras, sources, mode, effort, gated: gate.blocked, spoken, ...(paperSearches !== null ? { searches, paperSearches, cited: sources.map((s) => sourceHost(s.url)) } : {}) };
+    const continuousExtra = isContinuous
+      ? {
+          docUpdated,
+          updatedTitle,
+          correctedFields,
+          readyForFlowCheck: continuousPayload?.readyForFlowCheck ?? false,
+          ...(demoOps ? { demoOps } : {}),
+        }
+      : {};
+    return { paras, sources, mode, effort, gated: gate.blocked, spoken, ...(paperSearches !== null ? { searches, paperSearches, cited: sources.map((s) => sourceHost(s.url)) } : {}), ...continuousExtra };
   };
 
   if (!streaming && !body.flagContext) return NextResponse.json(await compute(() => undefined));
