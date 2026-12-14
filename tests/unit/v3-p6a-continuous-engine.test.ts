@@ -560,7 +560,7 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
     ).toBeNull();
   });
 
-  it("handles tweak vs new_direction (retiring old direction into retrievable memory) and progressive 2-of-4 note retirement", async () => {
+  it("handles tweak vs new_direction (retiring old direction into retrievable memory) and notes that stay when sentences are placed", async () => {
     const mod = await import("@/lib/coach/continuous-turn");
     const base = seedSampleDoc();
     const withFour = applyDocumentPatch({
@@ -595,10 +595,7 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
         paragraphIntent: "paper_sentence",
         targetSectionId: "body1",
         studentTextToPlace: studentProse,
-        noteUpdates: [
-          { action: "retire_note", sectionId: "body1", noteId: "n1", text: "" },
-          { action: "retire_note", sectionId: "body1", noteId: "n2", text: "" },
-        ],
+        noteUpdates: [],
         refinedTitle: "",
         titleRequestedByStudent: false,
         assignmentPatch: { requiredLength: "", dueDate: "", citationStyle: "", course: "", formattingRules: [] },
@@ -606,7 +603,8 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
       }),
     });
     expect(partialPlan.studentOps.length).toBeGreaterThanOrEqual(2);
-    expect(partialPlan.retiredNoteIds).toEqual(["n1", "n2"]);
+    // #463: placing a sentence never removes the student's notes.
+    expect(partialPlan.retiredNoteIds).toEqual([]);
 
     const afterStudent = applyDocumentPatch({
       current: withFour.document,
@@ -629,9 +627,9 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
 
     const visibleNotes = buildWorkspaceSections({ sharedDoc: afterPau.document }).filter((s) => s.id === "body1")[0]!
       .notes;
-    expect(visibleNotes.map((n) => n.id)).toEqual(["n3", "n4"]);
+    expect(visibleNotes.map((n) => n.id)).toEqual(["n1", "n2", "n3", "n4"]);
 
-    // New direction sets old direction aside silently and stays retrievable in paper memory
+    // A new direction is added as a note; the earlier notes stay until the student removes them (#463)
     const shiftPlan = mod.planContinuousDocumentOps({
       doc: afterPau.document,
       studentMessage: "Actually I want to switch this section to transformational leadership under Satya Nadella.",
@@ -666,10 +664,10 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
     if (!afterShift.ok) return;
     const shiftedBody = afterShift.document.sections.filter((s) => s.id === "body1")[0]!;
     const activeAfterShift = shiftedBody.notes.filter((n) => !n.addressed);
-    expect(activeAfterShift).toHaveLength(1);
-    expect(activeAfterShift[0]!.text).toContain("Satya Nadella");
+    expect(activeAfterShift).toHaveLength(5);
+    expect(activeAfterShift.at(-1)!.text).toContain("Satya Nadella");
 
-    // Old retired promotion note is still retrievable via retrieveRelevantMemory
+    // The earlier promotion note is still there and retrievable via retrieveRelevantMemory
     const snap = buildPaperMemorySnapshot({
       paperId: PAPER_ID,
       paper: { title: afterShift.document.title },
@@ -679,7 +677,7 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
       revisions: afterShift.revisions,
     });
     const recalled = retrieveRelevantMemory(snap, { query: "what was my earlier promotion steps note?" });
-    expect(recalled.retrievedIdeas.some((idea) => idea.text.includes("promotion steps") && idea.retired)).toBe(true);
+    expect(recalled.retrievedIdeas.some((idea) => idea.text.includes("promotion steps") && !idea.retired)).toBe(true);
   });
 
   it("handles early-paragraph intent (brainstorm_note vs paper_sentence vs clarify) and title protection rules", async () => {
@@ -796,7 +794,7 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
 });
 
 describe("Phase 6a (7): real POST /coach/answer continuous mode on fake Supabase", () => {
-  it("runs 1 MODEL_FAST call, sees silent Skeleton edits, places verbatim sentence, retires covered note, and applies B3 corrections", async () => {
+  it("runs 1 MODEL_FAST call, sees silent Skeleton edits, places verbatim sentence, keeps the student's notes, and applies B3 corrections", async () => {
     const doc = seedSampleDoc();
     const withSilentEdit = applyDocumentPatch({
       current: doc,
@@ -831,13 +829,13 @@ describe("Phase 6a (7): real POST /coach/answer continuous mode on fake Supabase
       text: JSON.stringify({
         paras: [
           "Got it — I updated your paper target to 1,500 words in MLA 9.",
-          "I placed your sentence into Body 1 and cleared your trust note. Want to write the next line about promotion paths?",
+          "I placed your sentence into Body 1. Want to write the next line about promotion paths?",
         ],
         directionChange: "none",
         paragraphIntent: "paper_sentence",
         targetSectionId: "body1",
         studentTextToPlace: "Mandy built lasting trust by holding weekly one-on-ones with every associate.",
-        noteUpdates: [{ action: "retire_note", sectionId: "body1", noteId: "n_trust", text: "" }],
+        noteUpdates: [],
         refinedTitle: "Servant Leadership on the Retail Floor",
         titleRequestedByStudent: false,
         assignmentPatch: {
@@ -893,7 +891,7 @@ describe("Phase 6a (7): real POST /coach/answer continuous mode on fake Supabase
     expect(bodySec.sentences.map((s) => s.text)).toContain(
       "Mandy built lasting trust by holding weekly one-on-ones with every associate.",
     );
-    expect(bodySec.notes.filter((n) => !n.addressed).map((n) => n.id)).toEqual(["n_promo"]);
+    expect(bodySec.notes.filter((n) => !n.addressed).map((n) => n.id)).toEqual(["n_trust", "n_promo"]);
     expect(updated.title).toBe("Servant Leadership on the Retail Floor");
 
     // Verify B3 corrections persisted to assignments and papers

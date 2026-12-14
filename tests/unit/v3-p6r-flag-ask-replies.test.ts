@@ -571,7 +571,9 @@ describe("QA P3 ride-along (8:04 PM): decline voice and every Ask reply ends wit
       expect(reply.endsWith("?"), reply).toBe(true);
       expect(reply.toLowerCase()).toContain("federal ethics report");
       const lastPau = readStoredMemory().turns.slice(-1)[0];
-      expect(lastPau).toMatchObject({ who: "pau", text: reply, flagId: FLAG_ID });
+      // The saved turn keeps its paragraph breaks (P3); the words are the reply's.
+      expect(lastPau).toMatchObject({ who: "pau", flagId: FLAG_ID });
+      expect(lastPau!.text.replace(/\s+/g, " ")).toBe(reply);
     }
     expect(grokCalls).toHaveLength(3);
   });
