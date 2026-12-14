@@ -3,6 +3,7 @@ import { z } from "zod";
 import { evaluateFormattingComplete, markFormattingStageComplete } from "@/lib/flow-checks/formatting-stage";
 import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
 import { confirmFormatting, completeFinalPass } from "@/lib/flow-checks/progress";
+import { emptySectionLabelsFromSaves } from "@/lib/flow-checks/empty-sections";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
@@ -224,6 +225,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   return NextResponse.json(
     await buildFlowChecksSessionView({
+      emptySections: emptySectionLabelsFromSaves(saves ?? []),
       userId: user.id,
       paperId,
       analysis,

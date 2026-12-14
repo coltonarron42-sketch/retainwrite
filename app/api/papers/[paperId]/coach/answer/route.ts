@@ -21,7 +21,7 @@ import {
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
 import { continuousLogFields, formatContinuousServerTiming } from "@/lib/coach/continuous-log";
-import { groundSkeletonClaims } from "@/lib/coach/skeleton-claims";
+import { dropGroundedReadingLabel, groundSkeletonClaims, missingEarlierLine } from "@/lib/coach/skeleton-claims";
 import { sectionHasWriting } from "@/lib/papers/active-section";
 import {
   announcedSectionFor,
@@ -40,6 +40,7 @@ import {
   parseContinuousTurnOutput,
   planContinuousDocumentOps,
   type ContinuousTurnPayload,
+  readingNameStartsResearch,
 } from "@/lib/coach/continuous-turn";
 import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shared-document";
 import { applyContinuousTurnSideEffects } from "@/lib/server/coach/continuous-apply";
@@ -741,7 +742,8 @@ export async function POST(request: Request, ctx: Ctx) {
     });
     const unreadTok = refTokens(unread.titles);
     const mentionsUnread =
-      unreadTok.some((t) => new RegExp(`\\b${t}\\b`, "i").test(body.message)) ||
+      (unreadTok.some((t) => new RegExp(`\\b${t}\\b`, "i").test(body.message)) &&
+        readingNameStartsResearch({ message: body.message, continuous: body.continuous === true })) ||
       (resolved === "summary" && unread.titles.length > 0) ||
       (/\b(?:the|my|our|this|that)\s+(?:chapter|reading|readings|article|textbook)\b/i.test(body.message) && unread.titles.length > 0);
     const mode =
@@ -987,6 +989,7 @@ export async function POST(request: Request, ctx: Ctx) {
     let continuousPayload: ContinuousTurnPayload | null = null;
     let focusSectionIdForTurn: string | null = null;
     let docUpdated = false;
+    let turnDocument: SharedPaperDocument | null = null;
     let updatedTitle: string | null = null;
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
@@ -1101,6 +1104,13 @@ export async function POST(request: Request, ctx: Ctx) {
       paras = groundedParas.length ? groundedParas : ["Got it."];
       paras = guardRepeatQuestion({ paras, recentPauTexts, message: body.message, mode, doc: activeDoc });
       paras = shapeContinuousReply({ paras, message: body.message, doc: activeDoc, turns: memoryTurns, sectionHint: body.section ?? null });
+      // A student pointing at an earlier line that is not there gets a gentle correction, not agreement (#440).
+      paras =
+        missingEarlierLine({
+          message: body.message,
+          doc: activeDoc,
+          priorStudentTexts: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
+        }) ?? paras;
     } else if (!paras.length) {
       if (path !== "chat") path += "→chat";
       // #79 (QA 6:15 PM): content answers ("answer") come back structured (readings, background facts, one question).
@@ -1219,6 +1229,11 @@ export async function POST(request: Request, ctx: Ctx) {
       });
       paras = g.paras;
       grounded = { fixedCounts: g.fixedCounts, labeled: g.labeled };
+      // In the chat, a line built from the assignment and the student's own words needs no "I don't have your copy" label.
+      if (isContinuous) {
+        const skeletonText = (activeDoc?.sections ?? []).flatMap((x) => [...x.sentences.map((y) => y.text), ...x.notes.map((y) => y.text)]).join("\n");
+        paras = dropGroundedReadingLabel(paras, `${block}\n${body.message}\n${skeletonText}\n${memoryTurns.filter((t) => t.who === "student").map((t) => t.text).join("\n")}`);
+      }
     }
     const gate = gateParas(paras, {
       afterWriteRequest: turn.intent === "write_request",
@@ -1303,6 +1318,7 @@ export async function POST(request: Request, ctx: Ctx) {
           corrections,
         });
         docUpdated = applied.docUpdated;
+        if (applied.docUpdated) turnDocument = applied.document;
         updatedTitle = applied.updatedTitle;
         correctedFields = applied.correctedFields;
       } else if (activeDoc && continuousPayload) {
@@ -1329,6 +1345,7 @@ export async function POST(request: Request, ctx: Ctx) {
     const continuousExtra = isContinuous
       ? {
           docUpdated,
+          ...(turnDocument ? { document: turnDocument } : {}),
           updatedTitle,
           correctedFields,
           readyForFlowCheck:
