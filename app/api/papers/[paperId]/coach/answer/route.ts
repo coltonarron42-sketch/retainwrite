@@ -31,6 +31,7 @@ import {
   progressForPau,
   recentConversationForPrompt,
   sectionAfterClosed,
+  sectionInFocusFor,
 } from "@/lib/coach/continuous-progress";
 import { runContinuousTurn } from "@/lib/coach/continuous-run";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
@@ -1016,7 +1017,7 @@ export async function POST(request: Request, ctx: Ctx) {
       const contSys = buildContinuousCoachSystem({ ghostGuidanceText: ghost ? ghostGuidance(ghost) : null });
       const skeletonForPau = formatSkeletonContextForContinuousPrompt(activeDoc);
       const conversation = recentConversationForPrompt(memoryTurns);
-      const section = focusSection?.title ?? body.section ?? "";
+      const section = sectionInFocusFor({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null })?.title ?? focusSection?.title ?? body.section ?? "";
       const cleanContParas = (rawParas: string[]) =>
         cleanPauParas(rawParas)
           .map((p) => p.split(/(?<=[.!?])\s+/).filter((x) => !THESIS_FOR_THEM.test(x)).join(" "))
