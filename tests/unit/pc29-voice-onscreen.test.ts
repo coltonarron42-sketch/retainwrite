@@ -59,10 +59,10 @@ describe("Stage 1 on-screen prompt, word for word", () => {
     expect(questionAllowed("What's next for you?", "The app is reading their assignment now.")).toBe(false);
   });
 
-  it("her Stage 1 rules: the app says prompts itself; her replies never ask their own question", () => {
+  it("her voice brief (no old stage script): the app says prompts itself; her replies never ask their own question", () => {
     const s1 = buildStage1Instructions("state");
-    expect(s1).toContain("Begin coaching");
-    expect(s1).toMatch(/Teach, then ask/);
+    expect(s1).not.toContain("Begin coaching");
+    expect(s1).toMatch(/teach first or ask first is your judgment/);
     expect(s1).not.toContain("the app says each on-screen prompt aloud itself, word for word");
     expect(s1).not.toContain("ONLY question");
   });
