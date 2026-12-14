@@ -1,0 +1,592 @@
+import { assertCoachingOnly } from "@/lib/ai/guard";
+import { extractRequiredTitle } from "@/lib/assignment/paper-title";
+import { PAU_GOAL, PAU_TEXT_MODES, type PauTextMode } from "@/lib/coach/pau-prompt";
+import { PAU_PERSONALITY } from "@/lib/coach/personality";
+import type {
+  DocumentActor,
+  SharedDocumentOp,
+  SharedNoteTone,
+  SharedPaperDocument,
+} from "@/lib/papers/shared-document";
+import { splitSentences } from "@/lib/text/sentences";
+
+type DirectionChange = "none" | "tweak" | "new_direction";
+type ParagraphIntent = "none" | "brainstorm_note" | "paper_sentence" | "clarify";
+type NoteUpdateAction = "add_idea" | "settle_direction" | "replace_direction" | "retire_note";
+
+type ContinuousNoteUpdate = {
+  action: NoteUpdateAction;
+  sectionId: string;
+  noteId: string;
+  text: string;
+};
+
+type RawModelAssignmentPatch = {
+  requiredLength: string;
+  dueDate: string;
+  citationStyle: string;
+  course: string;
+  formattingRules: string[];
+};
+
+export type ContinuousTurnPayload = {
+  paras: string[];
+  directionChange: DirectionChange;
+  paragraphIntent: ParagraphIntent;
+  targetSectionId: string;
+  studentTextToPlace: string;
+  noteUpdates: ContinuousNoteUpdate[];
+  refinedTitle: string;
+  titleRequestedByStudent: boolean;
+  assignmentPatch: RawModelAssignmentPatch;
+  readyForFlowCheck: boolean;
+};
+
+export type PlannedContinuousOps = {
+  studentOps: SharedDocumentOp[];
+  pauOps: SharedDocumentOp[];
+  retiredNoteIds: string[];
+  placedSentences: string[];
+  nextTitle: string | null;
+  titleActor: DocumentActor | null;
+};
+
+type MutableNote = {
+  id: string;
+  text: string;
+  addressed: boolean;
+  tone?: SharedNoteTone;
+};
+
+export const CONTINUOUS_COACH_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    paras: { type: "array", items: { type: "string" } },
+    directionChange: { type: "string", enum: ["none", "tweak", "new_direction"] },
+    paragraphIntent: { type: "string", enum: ["none", "brainstorm_note", "paper_sentence", "clarify"] },
+    targetSectionId: { type: "string" },
+    studentTextToPlace: { type: "string" },
+    noteUpdates: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: { type: "string", enum: ["add_idea", "settle_direction", "replace_direction", "retire_note"] },
+          sectionId: { type: "string" },
+          noteId: { type: "string" },
+          text: { type: "string" },
+        },
+        required: ["action", "sectionId", "noteId", "text"],
+      },
+    },
+    refinedTitle: { type: "string" },
+    titleRequestedByStudent: { type: "boolean" },
+    assignmentPatch: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        requiredLength: { type: "string" },
+        dueDate: { type: "string" },
+        citationStyle: { type: "string" },
+        course: { type: "string" },
+        formattingRules: { type: "array", items: { type: "string" } },
+      },
+      required: ["requiredLength", "dueDate", "citationStyle", "course", "formattingRules"],
+    },
+    readyForFlowCheck: { type: "boolean" },
+  },
+  required: [
+    "paras",
+    "directionChange",
+    "paragraphIntent",
+    "targetSectionId",
+    "studentTextToPlace",
+    "noteUpdates",
+    "refinedTitle",
+    "titleRequestedByStudent",
+    "assignmentPatch",
+    "readyForFlowCheck",
+  ],
+} as const;
+
+const CONTINUOUS_BEHAVIOR_RULES = `You are coaching inside one continuous conversation alongside the student's living Skeleton.
+Follow these rules every turn:
+1. Never mention stage numbers, stage labels, roadmaps, locking, unlocking, or confirmation buttons.
+2. Learn what the student knows and map it privately to the rubric. Teach briefly when asked or when the student says "No idea yet" or seems stuck, then ask one small concrete question.
+3. Give a labeled example for a DIFFERENT made-up topic ONLY if the student asks for an example or is genuinely stuck. Never write sentences for their paper.
+4. Fit or rubric concerns are plain, warm, non-blocking sentences. If the student declines advice, respect it and keep going.
+5. Notice direct Skeleton edits silently: use the latest Skeleton state naturally without commenting on edits they made directly.
+6. Set directionChange to "tweak" for small refinements to the current angle, or "new_direction" when the student genuinely shifts to a different argument, topic, or example (emit a "replace_direction" noteUpdate so old direction notes retire silently).
+7. Judge paragraphIntent by intent — never solely by length, polish, or stage:
+   - "brainstorm_note": rough thinking aloud -> capture as an "add_idea" note in their own words.
+   - "paper_sentence": intended paper prose -> copy their EXACT verbatim wording from student_message into studentTextToPlace (change zero words), set targetSectionId, and emit "retire_note" ONLY for the specific active note IDs those sentences actually cover.
+   - "clarify": genuinely unclear whether they want a note or paper prose -> leave noteUpdates empty and studentTextToPlace empty, and ask naturally.
+8. If the student brings up a new idea mid-draft, follow it with "add_idea" and guide them back cleanly later.
+9. Set refinedTitle only when the paper's direction clarifies a better provisional title (tell them in paras they can change it anytime). Leave refinedTitle empty if the assignment mandates a required title or if the student edited the title (unless they explicitly ask in chat to change it, in which case set titleRequestedByStudent: true).
+10. If the student corrects assignment requirements in chat (length, due date, citation style, course, formatting rules), populate only the corrected fields in assignmentPatch and confirm plainly in paras.
+11. Set readyForFlowCheck: true only when the paper's sections are drafted and ready for Flow Check, or when the student explicitly asks in chat to start Flow Check — and post a plain transition message in paras with no Start or Confirm button.`;
+
+export function buildContinuousCoachSystem(opts?: {
+  mode?: PauTextMode;
+  ghostGuidanceText?: string | null;
+}): string {
+  const modeHint = opts?.mode ? `This turn: ${PAU_TEXT_MODES[opts.mode]}` : "";
+  const parts = [
+    PAU_GOAL.trim(),
+    CONTINUOUS_BEHAVIOR_RULES,
+    modeHint,
+    PAU_PERSONALITY.trim(),
+    opts?.ghostGuidanceText?.trim() || "",
+  ].filter(Boolean);
+  return parts.join("\n\n");
+}
+
+export function formatSkeletonContextForContinuousPrompt(doc: SharedPaperDocument | null | undefined): {
+  title: string | null;
+  titleUpdatedBy: DocumentActor | null;
+  sections: {
+    id: string;
+    title: string;
+    role: string;
+    sentences: string[];
+    activeNotes: { id: string; text: string; tone: SharedNoteTone }[];
+  }[];
+} | null {
+  if (!doc) return null;
+  const ordered = doc.sections.slice().sort((a, b) => a.order - b.order);
+  return {
+    title: doc.title,
+    titleUpdatedBy: doc.titleUpdatedBy,
+    sections: ordered.map((sec) => ({
+      id: sec.id,
+      title: sec.title,
+      role: sec.role,
+      sentences: sec.sentences
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map((s) => s.text),
+      activeNotes: sec.notes
+        .filter((n) => !n.addressed && n.text.trim().length > 0)
+        .map((n) => ({
+          id: n.id,
+          text: n.text.trim(),
+          tone: n.tone ?? (sec.status === "confirmed" ? "direction" : "idea"),
+        })),
+    })),
+  };
+}
+
+function normalizeForVerbatimCompare(text: string): string {
+  return text
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Authorship guard: accepts ONLY a verbatim substring of the student's message
+ * (after collapsing whitespace and smart quotes). Any AI rewrite or invention returns null.
+ */
+export function extractVerifiedStudentSentence(
+  studentMessage: string,
+  candidateText: string | null | undefined,
+): string | null {
+  const normMsg = normalizeForVerbatimCompare(studentMessage);
+  const normCand = normalizeForVerbatimCompare(candidateText ?? "");
+  if (!normMsg || !normCand) return null;
+  const wordCount = normCand.split(/\s+/).filter(Boolean).length;
+  if (wordCount < 2 && normCand.length < 10) return null;
+
+  const limit = normMsg.length - normCand.length;
+  for (let start = 0; start <= limit; start += 1) {
+    if (normMsg.slice(start, start + normCand.length) === normCand) {
+      return normMsg.slice(start, start + normCand.length);
+    }
+  }
+  return null;
+}
+
+function asString(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function asStringArray(v: unknown): string[] {
+  return Array.isArray(v)
+    ? v.map((item) => (typeof item === "string" ? item.trim() : "")).filter(Boolean)
+    : [];
+}
+
+export function parseContinuousTurnOutput(raw: unknown): ContinuousTurnPayload {
+  const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const rawDir = asString(obj.directionChange);
+  const directionChange: DirectionChange =
+    rawDir === "tweak" || rawDir === "new_direction" ? rawDir : "none";
+
+  const rawIntent = asString(obj.paragraphIntent);
+  const paragraphIntent: ParagraphIntent =
+    rawIntent === "brainstorm_note" || rawIntent === "paper_sentence" || rawIntent === "clarify"
+      ? rawIntent
+      : "none";
+
+  const rawUpdates = Array.isArray(obj.noteUpdates) ? obj.noteUpdates : [];
+  const noteUpdates: ContinuousNoteUpdate[] = [];
+  for (const item of rawUpdates) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const action = asString(row.action);
+    if (
+      action !== "add_idea" &&
+      action !== "settle_direction" &&
+      action !== "replace_direction" &&
+      action !== "retire_note"
+    ) {
+      continue;
+    }
+    noteUpdates.push({
+      action,
+      sectionId: asString(row.sectionId),
+      noteId: asString(row.noteId),
+      text: asString(row.text),
+    });
+  }
+
+  const rawPatch =
+    obj.assignmentPatch && typeof obj.assignmentPatch === "object" && !Array.isArray(obj.assignmentPatch)
+      ? (obj.assignmentPatch as Record<string, unknown>)
+      : {};
+
+  return {
+    paras: asStringArray(obj.paras),
+    directionChange,
+    paragraphIntent,
+    targetSectionId: asString(obj.targetSectionId),
+    studentTextToPlace: asString(obj.studentTextToPlace),
+    noteUpdates,
+    refinedTitle: asString(obj.refinedTitle),
+    titleRequestedByStudent: obj.titleRequestedByStudent === true,
+    assignmentPatch: {
+      requiredLength: asString(rawPatch.requiredLength),
+      dueDate: asString(rawPatch.dueDate),
+      citationStyle: asString(rawPatch.citationStyle),
+      course: asString(rawPatch.course),
+      formattingRules: asStringArray(rawPatch.formattingRules),
+    },
+    readyForFlowCheck: obj.readyForFlowCheck === true,
+  };
+}
+
+function resolveSectionId(doc: SharedPaperDocument, rawId: string): string | null {
+  const clean = rawId.trim().toLowerCase();
+  if (!clean) return null;
+  for (const sec of doc.sections) {
+    if (sec.id.toLowerCase() === clean) return sec.id;
+  }
+  for (const sec of doc.sections) {
+    if (sec.title.trim().toLowerCase() === clean) return sec.id;
+  }
+  return null;
+}
+
+function normKey(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function nextNoteId(sectionId: string, existing: readonly MutableNote[]): string {
+  const used = new Set(existing.map((n) => n.id));
+  let counter = existing.length + 1;
+  while (used.has(`note_${sectionId}_${counter}`)) counter += 1;
+  return `note_${sectionId}_${counter}`;
+}
+
+export function planContinuousDocumentOps(input: {
+  doc: SharedPaperDocument;
+  studentMessage: string;
+  payload: ContinuousTurnPayload;
+  assignmentRawText?: string | null;
+  requiredTitle?: string | null;
+}): PlannedContinuousOps {
+  const { doc, studentMessage, payload } = input;
+  const studentOps: SharedDocumentOp[] = [];
+  const pauOps: SharedDocumentOp[] = [];
+  const retiredNoteIds: string[] = [];
+  const placedSentences: string[] = [];
+
+  if (payload.paragraphIntent === "clarify") {
+    return { studentOps, pauOps, retiredNoteIds, placedSentences, nextTitle: null, titleActor: null };
+  }
+
+  // Initialize mutable per-section note maps
+  const notesBySection = new Map<string, MutableNote[]>();
+  const statusBySection = new Map<string, string>();
+  const dirtySections = new Set<string>();
+  for (const sec of doc.sections) {
+    statusBySection.set(sec.id, sec.status);
+    notesBySection.set(
+      sec.id,
+      sec.notes.map((n) => ({
+        id: n.id,
+        text: n.text,
+        addressed: Boolean(n.addressed),
+        ...(n.tone ? { tone: n.tone } : {}),
+      })),
+    );
+  }
+
+  const targetSecId = resolveSectionId(doc, payload.targetSectionId) ?? doc.sections[0]?.id ?? null;
+
+  // 1. Apply noteUpdates
+  const retiredBySection = new Map<string, string[]>();
+  for (const upd of payload.noteUpdates) {
+    const secId = resolveSectionId(doc, upd.sectionId) ?? targetSecId;
+    if (!secId) continue;
+    const list = notesBySection.get(secId);
+    if (!list) continue;
+    const secStatus = statusBySection.get(secId) ?? "open";
+    const effTone = (n: MutableNote): SharedNoteTone =>
+      n.tone ?? (secStatus === "confirmed" ? "direction" : "idea");
+
+    if (upd.action === "retire_note") {
+      let matched: MutableNote | null = null;
+      if (upd.noteId) {
+        for (const item of list) {
+          if (item.id === upd.noteId && !item.addressed) {
+            matched = item;
+            break;
+          }
+        }
+      }
+      if (!matched && upd.text) {
+        const key = normKey(upd.text);
+        for (const item of list) {
+          if (!item.addressed && normKey(item.text) === key) {
+            matched = item;
+            break;
+          }
+        }
+      }
+      if (matched) {
+        matched.addressed = true;
+        dirtySections.add(secId);
+        retiredNoteIds.push(matched.id);
+        const arr = retiredBySection.get(secId) ?? [];
+        arr.push(matched.id);
+        retiredBySection.set(secId, arr);
+      }
+      continue;
+    }
+
+    if (upd.action === "add_idea") {
+      const clean = upd.text.replace(/\s+/g, " ").trim();
+      if (!clean) continue;
+      const key = normKey(clean);
+      const exists = list.some((n) => !n.addressed && normKey(n.text) === key);
+      if (!exists) {
+        list.push({ id: nextNoteId(secId, list), text: clean, addressed: false, tone: "idea" });
+        dirtySections.add(secId);
+      }
+      continue;
+    }
+
+    if (upd.action === "settle_direction") {
+      const clean = upd.text.replace(/\s+/g, " ").trim();
+      let matched: MutableNote | null = null;
+      if (upd.noteId) {
+        for (const item of list) {
+          if (item.id === upd.noteId && !item.addressed) {
+            matched = item;
+            break;
+          }
+        }
+      }
+      if (!matched && clean) {
+        const key = normKey(clean);
+        for (const item of list) {
+          if (!item.addressed && normKey(item.text) === key) {
+            matched = item;
+            break;
+          }
+        }
+      }
+      if (matched) {
+        if (clean) matched.text = clean;
+        matched.tone = "direction";
+        dirtySections.add(secId);
+      } else if (clean) {
+        list.push({ id: nextNoteId(secId, list), text: clean, addressed: false, tone: "direction" });
+        dirtySections.add(secId);
+      }
+      continue;
+    }
+
+    if (upd.action === "replace_direction") {
+      const clean = upd.text.replace(/\s+/g, " ").trim();
+      if (!clean) continue;
+      let retiredAny = false;
+      for (const item of list) {
+        if (item.addressed) continue;
+        if ((upd.noteId && item.id === upd.noteId) || effTone(item) === "direction") {
+          item.addressed = true;
+          retiredAny = true;
+          retiredNoteIds.push(item.id);
+        }
+      }
+      if (!retiredAny && payload.directionChange === "new_direction") {
+        for (const item of list) {
+          if (!item.addressed) {
+            item.addressed = true;
+            retiredNoteIds.push(item.id);
+          }
+        }
+      }
+      list.push({ id: nextNoteId(secId, list), text: clean, addressed: false, tone: "direction" });
+      dirtySections.add(secId);
+    }
+  }
+
+  // 2. Early-paragraph / drafting intent handling
+  if (payload.paragraphIntent === "brainstorm_note" && targetSecId) {
+    const list = notesBySection.get(targetSecId);
+    const hasAdded = payload.noteUpdates.some(
+      (u) => (resolveSectionId(doc, u.sectionId) ?? targetSecId) === targetSecId && u.action !== "retire_note",
+    );
+    if (list && !hasAdded) {
+      const snippet = studentMessage.replace(/\s+/g, " ").trim().slice(0, 320);
+      if (snippet && !list.some((n) => !n.addressed && normKey(n.text) === normKey(snippet))) {
+        list.push({ id: nextNoteId(targetSecId, list), text: snippet, addressed: false, tone: "idea" });
+        dirtySections.add(targetSecId);
+      }
+    }
+  } else if (payload.paragraphIntent === "paper_sentence" && targetSecId) {
+    const verified = extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace);
+    if (verified) {
+      const sec = doc.sections.filter((s) => s.id === targetSecId)[0];
+      if (sec) {
+        const existingNorm = new Set(sec.sentences.map((s) => normKey(s.text)));
+        const pieces = splitSentences(verified).filter((s) => s.trim().length > 0);
+        const toInsert = pieces.length > 0 ? pieces : [verified];
+        const linkedIdeas = retiredBySection.get(targetSecId) ?? [];
+        let offset = 0;
+        for (const piece of toInsert) {
+          const cleanPiece = piece.replace(/\s+/g, " ").trim();
+          if (!cleanPiece || existingNorm.has(normKey(cleanPiece))) continue;
+          existingNorm.add(normKey(cleanPiece));
+          studentOps.push({
+            type: "insert_sentence",
+            sectionId: targetSecId,
+            insertAt: sec.sentences.length + offset,
+            text: cleanPiece,
+            ...(linkedIdeas.length > 0 ? { sourceIdeaIds: [...linkedIdeas] } : {}),
+          });
+          placedSentences.push(cleanPiece);
+          offset += 1;
+        }
+      }
+    }
+  }
+
+  for (const secId of dirtySections) {
+    const notes = notesBySection.get(secId);
+    if (!notes) continue;
+    pauOps.push({
+      type: "set_section_notes",
+      sectionId: secId,
+      notes: notes.map((n) => ({
+        id: n.id,
+        text: n.text,
+        addressed: n.addressed,
+        ...(n.tone ? { tone: n.tone } : {}),
+      })),
+    });
+  }
+
+  // 3. Title refinement respecting requiredTitle and titleUpdatedBy === "student"
+  let nextTitle: string | null = null;
+  let titleActor: DocumentActor | null = null;
+  const requiredTitle = input.requiredTitle ?? extractRequiredTitle(input.assignmentRawText);
+  const candidateTitle = payload.refinedTitle
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[“"']|[”"']$/g, "")
+    .trim();
+
+  if (
+    !requiredTitle &&
+    candidateTitle.length >= 2 &&
+    candidateTitle.length <= 110 &&
+    candidateTitle !== (doc.title ?? "").trim() &&
+    assertCoachingOnly(candidateTitle).ok
+  ) {
+    const studentOwnsTitle = doc.titleUpdatedBy === "student";
+    if (!studentOwnsTitle) {
+      pauOps.push({ type: "set_title", title: candidateTitle });
+      nextTitle = candidateTitle;
+      titleActor = "pau";
+    } else if (payload.titleRequestedByStudent) {
+      studentOps.push({ type: "set_title", title: candidateTitle });
+      nextTitle = candidateTitle;
+      titleActor = "student";
+    }
+  }
+
+  return {
+    studentOps,
+    pauOps,
+    retiredNoteIds,
+    placedSentences,
+    nextTitle,
+    titleActor,
+  };
+}
+
+export function fallbackContinuousTurn(input: {
+  message: string;
+  mode: PauTextMode;
+  doc?: SharedPaperDocument | null;
+  correctedFields?: string[];
+}): ContinuousTurnPayload {
+  const corrected = input.correctedFields ?? [];
+  const firstOpen = input.doc?.sections.filter((s) => s.sentences.length === 0)[0] ?? input.doc?.sections[0];
+  const paras =
+    corrected.length > 0
+      ? [
+          "Got it — I updated those assignment details for your paper.",
+          firstOpen
+            ? `Where do you want to start on ${firstOpen.title}?`
+            : "What angle feels clearest to start with?",
+        ]
+      : input.mode === "lost"
+        ? [
+            "No worries at all — starting from scratch is completely normal.",
+            firstOpen
+              ? `For ${firstOpen.title}, what is one rough point or example that comes to your attention first?`
+              : "What is one small idea or example you want to test out first?",
+          ]
+        : [
+            "That gives us a solid thread to build from.",
+            firstOpen
+              ? `How would you put your main point for ${firstOpen.title} in one plain sentence?`
+              : "What is the next concrete point you want to put in your own words?",
+          ];
+
+  return parseContinuousTurnOutput({
+    paras,
+    directionChange: "none",
+    paragraphIntent: "none",
+    targetSectionId: firstOpen?.id ?? "",
+    studentTextToPlace: "",
+    noteUpdates: [],
+    refinedTitle: "",
+    titleRequestedByStudent: false,
+    assignmentPatch: {
+      requiredLength: "",
+      dueDate: "",
+      citationStyle: "",
+      course: "",
+      formattingRules: [],
+    },
+    readyForFlowCheck: false,
+  });
+}

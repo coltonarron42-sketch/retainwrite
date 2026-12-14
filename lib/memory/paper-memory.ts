@@ -23,7 +23,18 @@ export type PaperMemorySnapshot = {
   document: {
     version: number;
     title: string | null;
-    sections: { id: string; title: string; role: string; status: string; sentenceCount: number; wordCount: number; prose: string; activeNotes: string[]; retiredNotes: string[] }[];
+    sections: {
+      id: string;
+      title: string;
+      role: string;
+      status: string;
+      sentenceCount: number;
+      wordCount: number;
+      prose: string;
+      activeNotes: string[];
+      activeNoteItems: { id: string; text: string; tone: "idea" | "direction" }[];
+      retiredNotes: string[];
+    }[];
   };
   recentTurns: ConversationTurn[];
   allTurns: ConversationTurn[];
@@ -194,20 +205,49 @@ export function buildPaperMemorySnapshot(input: {
 
   const docSections = sharedDoc.sections.map((sec) => {
     const activeNotes: string[] = [];
+    const activeNoteItems: { id: string; text: string; tone: "idea" | "direction" }[] = [];
     const retiredNotes: string[] = [];
     const seen = new Set<string>();
     for (const n of sec.notes) {
       const text = n.text.replace(/\s+/g, " ").trim();
       if (!text || seen.has(text.toLowerCase())) continue;
       seen.add(text.toLowerCase());
-      (n.addressed ? retiredNotes : activeNotes).push(text);
+      if (n.addressed) {
+        retiredNotes.push(text);
+      } else {
+        activeNotes.push(text);
+        activeNoteItems.push({
+          id: n.id,
+          text,
+          tone: n.tone ?? (sec.status === "confirmed" ? "direction" : "idea"),
+        });
+      }
     }
     for (const txt of legacyIdeas.get(sec.id) ?? []) {
-      if (!seen.has(txt.toLowerCase())) { seen.add(txt.toLowerCase()); activeNotes.push(txt); }
+      if (!seen.has(txt.toLowerCase())) {
+        seen.add(txt.toLowerCase());
+        activeNotes.push(txt);
+        activeNoteItems.push({
+          id: `legacy_${sec.id}_${activeNoteItems.length}`,
+          text: txt,
+          tone: sec.status === "confirmed" ? "direction" : "idea",
+        });
+      }
     }
     const prose = sec.prose.trim();
     const sentenceCount = sec.sentences.length || (prose ? prose.split(/[.!?]+/).filter((x) => x.trim()).length : 0);
-    return { id: sec.id, title: sec.title, role: sec.role, status: sec.status, sentenceCount, wordCount: wordCount(prose), prose, activeNotes, retiredNotes };
+    return {
+      id: sec.id,
+      title: sec.title,
+      role: sec.role,
+      status: sec.status,
+      sentenceCount,
+      wordCount: wordCount(prose),
+      prose,
+      activeNotes,
+      activeNoteItems,
+      retiredNotes,
+    };
   });
 
   const legacyTurns: ConversationTurn[] = [];

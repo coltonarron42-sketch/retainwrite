@@ -9,10 +9,12 @@ import {
 import { loadVoicePieces } from "@/lib/server/voice/capture";
 import {
   loadPaperMemoryBlock,
+  type PreloadedAssignmentRow,
   type PreloadedConversationRow,
   type PreloadedPaperRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { PaperMemorySnapshot } from "@/lib/memory/paper-memory";
+import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 import { priorVoiceLine, voiceLineFrom } from "@/lib/style/voice-capture";
 
 function monotonicIso(prevUpdatedAt: string | null | undefined): string {
@@ -195,7 +197,13 @@ export async function loadPauContextBlock(
   snapshot: PaperMemorySnapshot;
   paperRow: PreloadedPaperRow;
   conversationRow: PreloadedConversationRow;
+  sharedDoc: SharedPaperDocument;
+  assignmentRow: PreloadedAssignmentRow;
 }> {
-  const { ctx, block, snapshot, paperRow, conversationRow } = await loadPaperMemoryBlock(supabase, paperId, opts);
-  return { ctx, block, snapshot, paperRow, conversationRow };
+  const { ctx, block, snapshot, paperRow, conversationRow, sharedDoc, assignmentRow } = await loadPaperMemoryBlock(
+    supabase,
+    paperId,
+    opts,
+  );
+  return { ctx, block, snapshot, paperRow, conversationRow, sharedDoc, assignmentRow };
 }

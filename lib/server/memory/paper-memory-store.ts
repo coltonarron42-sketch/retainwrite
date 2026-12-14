@@ -15,7 +15,15 @@ import {
   type PaperMemorySnapshot,
 } from "@/lib/memory/paper-memory";
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
-import { overlayFresherLegacyDrafts, parseSharedDocument, parseSharedDocumentRevisions, projectSharedDocumentFromLegacy, SHARED_DOCUMENT_FIELD_KEY, SHARED_DOCUMENT_REVISIONS_KEY } from "@/lib/papers/shared-document";
+import {
+  overlayFresherLegacyDrafts,
+  parseSharedDocument,
+  parseSharedDocumentRevisions,
+  projectSharedDocumentFromLegacy,
+  SHARED_DOCUMENT_FIELD_KEY,
+  SHARED_DOCUMENT_REVISIONS_KEY,
+  type SharedPaperDocument,
+} from "@/lib/papers/shared-document";
 import { loadPaperDraftSentences, mergeAutosaveSentenceRecords } from "@/lib/server/papers/draft-sentences-store";
 import { PAPER_CONTEXT_FIELD, parseContext, type PaperContext } from "@/lib/stage1/paper-context";
 
@@ -29,6 +37,11 @@ export type PreloadedPaperRow = {
   assignment_prompt?: string | null;
   required_length?: string | null;
   citation_style?: string | null;
+} | null;
+export type PreloadedAssignmentRow = {
+  raw_text?: string | null;
+  requirements?: unknown;
+  story_angle?: unknown;
 } | null;
 
 const FLAG_AUTOSAVE_EXACT_KEYS = [
@@ -89,6 +102,8 @@ export async function loadPaperMemory(
   legacyCtx: PaperContext;
   paperRow: PreloadedPaperRow;
   conversationRow: PreloadedConversationRow;
+  sharedDoc: SharedPaperDocument;
+  assignmentRow: PreloadedAssignmentRow;
 }> {
   const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText } = input;
   const isFlag = Boolean(flagId?.trim()) || Boolean(flagMode);
@@ -181,10 +196,11 @@ export async function loadPaperMemory(
       ? { draft_text: convRow.draft_text, updated_at: convRow.updated_at }
       : null;
 
+  const assignmentRow = (assignmentRes.data ?? null) as PreloadedAssignmentRow;
   const snapshot = buildPaperMemorySnapshot({
     paperId,
     paper: rawPaper,
-    assignment: (assignmentRes.data ?? null) as { raw_text?: string | null; requirements?: unknown; story_angle?: unknown } | null,
+    assignment: assignmentRow,
     assignmentFiles: Array.isArray(filesRes.data) ? (filesRes.data as { filename?: string | null; mime?: string | null }[]) : [],
     intakeAnswers: Array.isArray(intakeRes.data) ? (intakeRes.data as { question_text?: string | null; answer_text?: string | null; created_at?: string | null }[]) : [],
     autosaveRows,
@@ -198,6 +214,8 @@ export async function loadPaperMemory(
     legacyCtx,
     paperRow,
     conversationRow,
+    sharedDoc,
+    assignmentRow,
   };
 }
 
@@ -222,21 +240,26 @@ export async function loadPaperMemoryBlock(
   snapshot: PaperMemorySnapshot;
   paperRow: PreloadedPaperRow;
   conversationRow: PreloadedConversationRow;
+  sharedDoc: SharedPaperDocument;
+  assignmentRow: PreloadedAssignmentRow;
 }> {
-  const { snapshot, block, legacyCtx, paperRow, conversationRow } = await loadPaperMemory(supabase, {
-    paperId,
-    userId: opts?.userId,
-    query: opts?.query,
-    sectionKey: opts?.sectionKey,
-    flagId: opts?.flagId,
-    flagMode: opts?.flagMode,
-    disableFlagNarrowing: opts?.disableFlagNarrowing,
-    maxChars: opts?.maxChars,
-    recentCap: opts?.recentCap,
-    skipShape: opts?.skipShape,
-    excludeText: opts?.excludeText,
-  });
-  return { ctx: legacyCtx, block, snapshot, paperRow, conversationRow };
+  const { snapshot, block, legacyCtx, paperRow, conversationRow, sharedDoc, assignmentRow } = await loadPaperMemory(
+    supabase,
+    {
+      paperId,
+      userId: opts?.userId,
+      query: opts?.query,
+      sectionKey: opts?.sectionKey,
+      flagId: opts?.flagId,
+      flagMode: opts?.flagMode,
+      disableFlagNarrowing: opts?.disableFlagNarrowing,
+      maxChars: opts?.maxChars,
+      recentCap: opts?.recentCap,
+      skipShape: opts?.skipShape,
+      excludeText: opts?.excludeText,
+    },
+  );
+  return { ctx: legacyCtx, block, snapshot, paperRow, conversationRow, sharedDoc, assignmentRow };
 }
 
 export async function appendConversationTurns(

@@ -277,6 +277,7 @@ export function SkeletonWorkspacePanel({
             id: n.id,
             text: n.text,
             addressed: false,
+            tone: n.tone,
             updatedAt: now,
             updatedBy: "student",
           })),
@@ -301,7 +302,7 @@ export function SkeletonWorkspacePanel({
   }
 
   function handleEditNote(sectionId: string, noteId: string, nextText: string) {
-    let rawNotes: readonly { id: string; text: string; addressed?: boolean }[] = [];
+    let rawNotes: readonly { id: string; text: string; addressed?: boolean; tone?: "idea" | "direction" }[] = [];
     if (sharedDoc) {
       for (const sec of sharedDoc.sections) {
         if (sec.id === sectionId) {
@@ -313,7 +314,7 @@ export function SkeletonWorkspacePanel({
     if (rawNotes.length === 0) {
       const pos = positionOfSection(sections, sectionId);
       if (pos >= 0) {
-        rawNotes = sections[pos]!.notes.map((n) => ({ id: n.id, text: n.text, addressed: false }));
+        rawNotes = sections[pos]!.notes.map((n) => ({ id: n.id, text: n.text, addressed: false, tone: n.tone }));
       }
     }
     const nextNotes = editNoteInSection(rawNotes, noteId, nextText);

@@ -67,6 +67,7 @@ const opSchema = z.discriminatedUnion("type", [
           id: z.string().max(120).optional(),
           text: z.string().max(5_000),
           addressed: z.boolean().optional(),
+          tone: z.enum(["idea", "direction"]).optional(),
         }),
       )
       .max(100),

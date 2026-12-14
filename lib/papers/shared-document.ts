@@ -21,10 +21,13 @@ export function isSharedDocumentFieldKey(fieldKey: string): boolean {
 
 export type DocumentActor = "student" | "pau";
 
+export type SharedNoteTone = "idea" | "direction";
+
 type SharedDocumentNote = {
   id: string;
   text: string;
   addressed?: boolean;
+  tone?: SharedNoteTone;
   updatedAt: string;
   updatedBy: DocumentActor;
 };
@@ -93,7 +96,7 @@ export type SharedDocumentOp =
   | {
       type: "set_section_notes";
       sectionId: string;
-      notes: { id?: string; text: string; addressed?: boolean }[];
+      notes: { id?: string; text: string; addressed?: boolean; tone?: SharedNoteTone }[];
     }
   | { type: "restore_revision"; targetVersion: number };
 
@@ -248,6 +251,7 @@ export function parseSharedDocument(raw: string | null | undefined): SharedPaper
                 id: typeof n.id === "string" && n.id ? n.id : `note_${sec.id}_${nPos}`,
                 text: n.text.trim(),
                 addressed: Boolean(n.addressed),
+                ...(n.tone === "idea" || n.tone === "direction" ? { tone: n.tone } : {}),
                 updatedAt: typeof n.updatedAt === "string" ? n.updatedAt : secAt,
                 updatedBy: n.updatedBy === "pau" ? "pau" : "student",
               }))
@@ -918,6 +922,7 @@ export function applyDocumentPatch(input: {
             id: n.id?.trim() || `note_${sec.id}_${pos}`,
             text: n.text.trim(),
             addressed: Boolean(n.addressed),
+            ...(n.tone === "idea" || n.tone === "direction" ? { tone: n.tone } : {}),
             updatedAt: now,
             updatedBy: actor,
           }));

@@ -19,10 +19,10 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route using narrowed prefix-safe flag memory, single papers ownership read, parallel readGhost, single-RTT CAS turn persistence, humanized flag labels, pair-varied bridge coaching, explain-first flag ordering, clipped same_flag_last_student_turn on follow-ups, clientPrev timing logs, and Server-Timing header. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route adding single-call continuous exploration and drafting mode with verbatim sentence lock, per-note tone/retirement, silent student-won conflict recovery, and B3 assignment corrections while preserving flag/focus/research paths and all untouched guards. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
-| `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds, forwarding them to the store, and returning duplicate:true on idempotent retries. |
+| `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds and per-note idea/direction tone, forwarding them to the store, and returning duplicate:true on idempotent retries. |
 | `app/api/papers/[paperId]/draft/citation-coach/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/draft/readback/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/export/route.ts` | A | PENDING |  |
@@ -258,7 +258,7 @@ Rules:
 | `lib/server/hiddenDraft/guard.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/purge.ts` | C | PENDING |  |
 | `lib/server/hiddenDraft/store.ts` | C | PENDING |  |
-| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified memory retrieval and forwarding preloaded flag-turn rows (paperRow, conversationRow). |
+| `lib/server/paper-context/store.ts` | A | REWRITTEN | Paper context store delegating loadPauContextBlock to unified memory retrieval and forwarding preloaded paperRow, conversationRow, sharedDoc, and assignmentRow. |
 | `lib/server/papers/draft-sentences-store.ts` | A | PENDING |  |
 | `lib/server/papers/shared-document-store.ts` | A | REWRITTEN | Server shared-document CAS store mirroring deleted sections, zero-section loop_session updates, and cleared notes cleanly into legacy autosave rows alongside idempotent opIds. |
 | `lib/server/pau-grade/citation-audit-source.ts` | A | PENDING |  |
