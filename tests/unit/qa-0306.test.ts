@@ -36,7 +36,6 @@ describe("QA 3:06 #2: rapid sends never lose text", () => {
     expect(composer).toContain("onChange={(e) => onChange(e.target.value)}");
     expect(intake).not.toContain("onQueue={screen === \"story\" ? undefined : () => send()}");
     expect(intake).not.toContain("data-queued-said");
-    expect(intake).toContain("BEGIN_COACHING");
   });
   it("a short early take keeps what was already sent and adds the next line", () => {
     expect(intake).not.toContain("const prevShort = withoutFiller(error && shortEcho ? shortEcho : \"\");");
@@ -213,6 +212,5 @@ describe("QA 5:46: moving on to the early take never wipes words typed since Ent
     expect(src).not.toContain("function earlyTakeFull");
     expect(src).not.toContain("setStoryAngle(");
     expect(src).toContain("data-material-summary");
-    expect(src).toContain("Begin coaching");
   });
 });

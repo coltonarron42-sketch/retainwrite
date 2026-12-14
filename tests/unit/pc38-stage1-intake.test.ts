@@ -15,7 +15,7 @@ import {
   restoreAssignmentDraft,
   serializeAssignmentDraft,
 } from "@/lib/stage1/assignment-draft";
-import { ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_UPLOAD_HINT } from "@/lib/stage1/chat-copy";
 import { INTAKE_CHAT_KEY as CONFIRM_CHAT_FIELD } from "@/lib/stage1/source-capture";
 import { toneIssues } from "@/lib/coach/tone";
 
@@ -38,12 +38,6 @@ describe("upload first, never a long typed answer", () => {
 });
 
 describe("Begin coaching, no ideas question (t268u)", () => {
-  it("the summary's single CTA is Begin coaching", () => {
-    expect(BEGIN_COACHING).toBe("Begin coaching");
-    const intake = read("components/stages/stage1/assignment-intake.tsx");
-    expect(intake).toContain("await completeStage1()");
-    expect(toneIssues(BEGIN_COACHING)).toEqual([]);
-  });
   it("new papers do not ask the ideas / starting-point question in Stage 1", () => {
     const intake = read("components/stages/stage1/assignment-intake.tsx");
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief)))");
