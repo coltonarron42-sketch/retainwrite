@@ -25,6 +25,7 @@ import {
   buildContinuousCoachSystem,
   CONTINUOUS_COACH_SCHEMA,
   fallbackContinuousTurn,
+  guardRepeatQuestion,
   formatSkeletonContextForContinuousPrompt,
   parseContinuousTurnOutput,
   planContinuousDocumentOps,
@@ -981,6 +982,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
     if (!paras.length && isContinuous) {
       path = "continuous";
+      const recentPauTexts = memoryTurns.filter((t) => t.who === "pau").map((t) => t.text).slice(-4);
       const contSys = buildContinuousCoachSystem({
         mode,
         ghostGuidanceText: ghost ? ghostGuidance(ghost) : null,
@@ -1014,8 +1016,12 @@ export async function POST(request: Request, ctx: Ctx) {
           .map((p) => p.split(/(?<=[.!?])\s+/).filter((x) => !THESIS_FOR_THEM.test(x)).join(" "))
           .filter(Boolean);
 
-      const chatMs = effort === "high" ? 20_000 : effort === "low" ? 11_000 : 7_000;
-      continuousPayload = await contOnce(effort, chatMs);
+      // P1 #436: grok-4.3 at "low" with the strict turn schema ran past the 11s budget on
+      // every turn (logs: timeout at ~11.1s), so each reply was the fallback. The structured
+      // turn runs at "none" (intake JSON calls on the same model finish in 2-6s).
+      const contEffort: typeof effort = effort === "high" ? "low" : "none";
+      const chatMs = effort === "high" ? 20_000 : 12_000;
+      continuousPayload = await contOnce(contEffort, chatMs);
       paras = continuousPayload ? cleanContParas(continuousPayload.paras) : [];
 
       const first = ghost && paras.length ? ghostGate(paras) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
@@ -1024,7 +1030,7 @@ export async function POST(request: Request, ctx: Ctx) {
         ghostInfo.blocked = true;
         ghostInfo.rule = first.rule;
         path += "→retry";
-        const retryPayload = await contOnce(effort === "high" ? "low" : effort, chatMs, RETRY_INSTRUCTION);
+        const retryPayload = await contOnce(contEffort, chatMs, RETRY_INSTRUCTION);
         const retryParas = retryPayload ? cleanContParas(retryPayload.paras) : [];
         const g2 = retryParas.length && ghost ? ghostGate(retryParas) : null;
         const regenOk = retryParas.length > 0 && (!g2 || g2.ok);
@@ -1044,10 +1050,12 @@ export async function POST(request: Request, ctx: Ctx) {
           mode,
           doc: activeDoc,
           correctedFields: detCorr.correctedFields,
+          recentPauTexts,
         });
         continuousPayload ??= fb;
         paras = cleanContParas(fb.paras);
       }
+      paras = guardRepeatQuestion({ paras, recentPauTexts, message: body.message, mode, doc: activeDoc });
     } else if (!paras.length) {
       if (path !== "chat") path += "→chat";
       // #79 (QA 6:15 PM): content answers ("answer") come back structured (readings, background facts, one question).

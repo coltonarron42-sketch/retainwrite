@@ -541,35 +541,112 @@ export function planContinuousDocumentOps(input: {
   };
 }
 
+type FallbackSection = SharedPaperDocument["sections"][number];
+
+/** Last question sentence in a Pau reply ("" when none). */
+function lastQuestionOf(text: string): string {
+  return (text.match(/[^.!?\n]*\?/g) ?? []).map((x) => x.trim()).filter(Boolean).at(-1) ?? "";
+}
+
+const normQ = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+const MOVE_ASK = /\b(?:move on|go to|go back to|switch to|work on|start (?:on|with)|skip to|next|let'?s do|can we do|jump to)\b/i;
+const SECTION_ALIASES: RegExp[] = [
+  /\bintro\w*|\bopening\b/i,
+  /\bconclu\w*/i,
+  /\bthesis\b/i,
+  /\bsummar\w*/i,
+  /\banalys\w*|\bbody\b/i,
+  /\bcounter\w*|\brebuttal\b/i,
+];
+
+function namedSection(message: string, sections: FallbackSection[]): FallbackSection | null {
+  const m = normQ(message);
+  const full = sections.filter((s) => normQ(s.title).length > 3 && m.includes(normQ(s.title)))[0];
+  if (full) return full;
+  if (!MOVE_ASK.test(message)) return null;
+  for (const alias of SECTION_ALIASES) {
+    if (!alias.test(message)) continue;
+    const hit = sections.filter((s) => alias.test(s.title) || alias.test(s.role))[0];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const SECTION_QUESTIONS: ((title: string) => string)[] = [
+  (t) => `How would you put your main point for ${t} in one plain sentence?`,
+  (t) => `What is one example or detail you want ${t} to use?`,
+  (t) => `What should a reader take away from ${t}?`,
+];
+
+const OPEN_QUESTIONS = [
+  "What is the next concrete point you want to put in your own words?",
+  "What is one example you could use to show that point?",
+  "What do you want a reader to take away from that idea?",
+];
+
+/**
+ * Repeat-safe section pick for the deterministic fallback (P1 #436).
+ * A substantive answer to a section question moves to the next open section;
+ * a section the student names wins; the exact last question is never reused.
+ */
+function pickFallbackQuestion(
+  message: string,
+  doc: SharedPaperDocument | null | undefined,
+  recentPauTexts: string[],
+): { section: FallbackSection | null; question: string } {
+  const recentQs = recentPauTexts.slice(-4).map((t) => normQ(lastQuestionOf(t))).filter(Boolean);
+  const lastQ = recentQs.at(-1) ?? "";
+  const sections = doc?.sections ?? [];
+  if (!sections.length) {
+    const q = OPEN_QUESTIONS.filter((x) => !recentQs.includes(normQ(x)))[0] ?? (OPEN_QUESTIONS.filter((x) => normQ(x) !== lastQ)[0] ?? OPEN_QUESTIONS[0]!);
+    return { section: null, question: q };
+  }
+  const open = sections.filter((s) => s.sentences.length === 0);
+  const pool = open.length ? open : sections;
+  const askedIdx = lastQ ? (pool.map((s, i) => (lastQ.includes(normQ(s.title)) ? i : -1)).filter((i) => i >= 0)[0] ?? -1) : -1;
+  const words = message.trim().split(/\s+/).filter(Boolean).length;
+  const substantive = words >= 4;
+  const named = namedSection(message, pool) ?? namedSection(message, sections);
+  const section =
+    named ??
+    (askedIdx >= 0 ? (substantive ? pool[(askedIdx + 1) % pool.length]! : pool[askedIdx]!) : pool[0]!);
+  const options = SECTION_QUESTIONS.map((f) => f(section.title));
+  const question =
+    options.filter((x) => !recentQs.includes(normQ(x)))[0] ?? options.filter((x) => normQ(x) !== lastQ)[0] ?? options[0]!;
+  return { section, question };
+}
+
 export function fallbackContinuousTurn(input: {
   message: string;
   mode: PauTextMode;
   doc?: SharedPaperDocument | null;
   correctedFields?: string[];
+  /** Recent Pau replies, oldest first, for the repeat guard. */
+  recentPauTexts?: string[];
 }): ContinuousTurnPayload {
   const corrected = input.correctedFields ?? [];
-  const firstOpen = input.doc?.sections.filter((s) => s.sentences.length === 0)[0] ?? input.doc?.sections[0];
+  const recent = input.recentPauTexts ?? [];
+  const picked = pickFallbackQuestion(input.message, input.doc, recent);
+  const firstOpen = picked.section;
+  const lastQ = normQ(lastQuestionOf(recent.at(-1) ?? ""));
+  const fresh = (q: string) => (normQ(q) === lastQ ? picked.question : q);
   const paras =
     corrected.length > 0
       ? [
           "Got it — I updated those assignment details for your paper.",
-          firstOpen
-            ? `Where do you want to start on ${firstOpen.title}?`
-            : "What angle feels clearest to start with?",
+          fresh(firstOpen ? `Where do you want to start on ${firstOpen.title}?` : "What angle feels clearest to start with?"),
         ]
       : input.mode === "lost"
         ? [
             "No worries at all — starting from scratch is completely normal.",
-            firstOpen
-              ? `For ${firstOpen.title}, what is one rough point or example that comes to your attention first?`
-              : "What is one small idea or example you want to test out first?",
+            fresh(
+              firstOpen
+                ? `For ${firstOpen.title}, what is one rough point or example that comes to your attention first?`
+                : "What is one small idea or example you want to test out first?",
+            ),
           ]
-        : [
-            "That gives us a solid thread to build from.",
-            firstOpen
-              ? `How would you put your main point for ${firstOpen.title} in one plain sentence?`
-              : "What is the next concrete point you want to put in your own words?",
-          ];
+        : ["That gives us a solid thread to build from.", picked.question];
 
   return parseContinuousTurnOutput({
     paras,
@@ -589,4 +666,26 @@ export function fallbackContinuousTurn(input: {
     },
     readyForFlowCheck: false,
   });
+}
+
+/**
+ * Any-path repeat guard (P1 #436): when a reply would ask the exact question Pau
+ * asked last turn, swap in the repeat-safe fallback question instead.
+ */
+export function guardRepeatQuestion(input: {
+  paras: string[];
+  recentPauTexts: string[];
+  message: string;
+  mode: PauTextMode;
+  doc?: SharedPaperDocument | null;
+}): string[] {
+  const q = normQ(lastQuestionOf(input.paras.join(" ")));
+  const last = normQ(lastQuestionOf(input.recentPauTexts.at(-1) ?? ""));
+  if (!q || q !== last) return input.paras;
+  return fallbackContinuousTurn({
+    message: input.message,
+    mode: "story",
+    doc: input.doc,
+    recentPauTexts: input.recentPauTexts,
+  }).paras;
 }

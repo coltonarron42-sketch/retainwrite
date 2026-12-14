@@ -35,8 +35,28 @@ Hard rules:
 - In openingMessage:
   1. Briefly confirm what you understood (task/topic, plus length, citation style, instructor formatting rules, and due date only when present).
   2. Mention that you built an initial Skeleton outline they can view or edit anytime.
-  3. Invite them to tell you if you misread anything.
-  4. End with ONE genuine, assignment-specific opening coaching question to kick off the conversation.`;
+  3. Invite them to tell you if you misread anything, as a statement (never a question).
+  4. End with ONE genuine, assignment-specific opening coaching question to kick off the conversation. It is the only question mark in the reply.`;
+
+const CORRECTION_ASK = /\b(?:misread|miss(?:ed)?|wrong|right|correct|off|accurate)\b/i;
+
+/** P1 #436 ride-along: the opening asks exactly one question (the last one). */
+function keepOneQuestion(text: string): string {
+  const qs = (text.match(/[^.!?\n]*\?/g) ?? []).map((q) => q.trim()).filter(Boolean);
+  if (qs.length <= 1) return text;
+  let out = text;
+  let invited = /\bmisread\b/i.test(text.replace(/[^.!?\n]*\?/g, ""));
+  for (const q of qs.slice(0, -1)) {
+    const asCorrection = CORRECTION_ASK.test(q) && !invited;
+    if (asCorrection) invited = true;
+    out = out.replace(q, asCorrection ? "Let me know if I misread anything." : "");
+  }
+  return out
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 function citationStyleLabel(req: AssignmentRequirements): string | null {
   const style = req.citationStyle.value;
@@ -146,7 +166,7 @@ function buildDeterministicOpening(input: {
   }
   paragraphs.push(openingQuestionFor(facts));
 
-  const openingMessage = paragraphs.join("\n\n");
+  const openingMessage = keepOneQuestion(paragraphs.join("\n\n"));
   const mustInclude: string[] = [];
   if (facts.length) mustInclude.push(facts.length);
   if (facts.citationStyle) mustInclude.push(facts.citationStyle);
@@ -194,6 +214,7 @@ function normalizeModelOpening(
   if (!out.trim().endsWith("?")) {
     out = `${out}\n\n${openingQuestionFor(facts)}`;
   }
+  out = keepOneQuestion(out);
   return assertCoachingOnly(out).ok ? out : null;
 }
 
