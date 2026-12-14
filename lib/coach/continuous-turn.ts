@@ -118,6 +118,7 @@ What never changes:
 - The last turn of the conversation is the student's newest message, also given as student_message. Answer that one; if it changes the subject, follow them.
 - Use the Skeleton and the conversation as they are now. A section that holds only an idea note has an idea, no sentences yet: help the student turn that note into their own sentence.
 - Never mention stages, steps, locks, buttons, or checklists.
+- The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. So never tell them to open the Skeleton to add or copy something they just told you. If you want a line reworded before it counts, ask them to send the reworded line, and don't say it is saved.
 - Plain text, short and natural.`;
 
 export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string | null }): string {
@@ -130,7 +131,7 @@ export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string |
  * It never writes to the student and says nothing about how Pau coaches.
  */
 const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton, the conversation and pau_reply (what the coach just said to the student), and return what to save. Judge the turn the way the coach did. You never write to the student.
-- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one.
+- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one. If pau_reply hands the line back for the student to reword, finish or add it themselves, it is not placed yet: use "brainstorm_note" so the idea is kept in their words.
 - targetSectionId: the Skeleton section the student is talking about or working in.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
 - noteUpdates: "add_idea" saves the student's own thinking in their words. "replace_direction" saves the new direction when they change direction. You never remove or rewrite a note the student has; their notes stay until they remove them.
