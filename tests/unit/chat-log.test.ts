@@ -19,7 +19,7 @@ import {
   type ChatLogEntry,
 } from "@/lib/coaching/chat-log";
 import { RECAP_ASK } from "@/lib/coaching/sectionRecap";
-import { combineTranscript as mergeTranscript, formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
+import { combineTranscript as mergeTranscript } from "@/lib/chat/loop-steps";
 import { LOGIC_ALERT_LABEL, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { readFileSync } from "node:fs";
 
@@ -320,9 +320,8 @@ describe("paste only the student's confirmed words", () => {
     expect(loop).toContain("offer.sectionKey");
     expect(loop).toContain("assignmentText: nextText");
     expect(loop).toContain("sectionLogicCards(item)");
-    expect(readFileSync("components/stages/loop/stance-chat.tsx", "utf8")).toContain('!line.startsWith("Your note:")');
     expect(loop).toContain("fieldKey: CHAT_LOG_KEY");
-    const readBack = noteReadBack(note);
+    const readBack = `Your note: ${note} Are you comfortable moving forward with this?`;
     const confirmed = entriesFromTranscript([
       { who: "you", text: note, k: "sec-1" },
       { who: "pau", text: readBack, k: "sec-1" },
@@ -409,31 +408,33 @@ describe("confirm Paste on the real Stage 2 screen", () => {
     );
   }
 
-  it("offers Paste on section 1 and section 2 before lock, and fills only that section's note", () => {
+  const readBackFixture = (t: string) => `Your note: ${t} Are you comfortable moving forward with this?`;
+
+  it("omits Paste button on section 1 and section 2 while paste helpers stay scoped", () => {
     const intro = sec("intro", "Introduction", "open", [note]);
     const body = sec("body", "Putting People to Work", "open", [other]);
     const first = screen(0, [intro, body], [
       { k: "intro", who: "you", text: note },
-      { k: "intro", who: "pau", text: noteReadBack(note) },
+      { k: "intro", who: "pau", text: readBackFixture(note) },
     ]);
-    expect(first).toContain('data-paste-section="intro"');
+    expect(first).not.toContain("data-paste-insert");
     expect(first).not.toContain("Yes, lock it in");
     expect(first).not.toContain("data-chat-log");
     const introOffer = sectionConfirmPaste("intro", note);
     expect(introOffer?.text).toBe(note);
-    expect(sectionConfirmPaste("intro", noteReadBack(note))).toBeNull();
+    expect(sectionConfirmPaste("intro", readBackFixture(note))).toBeNull();
     expect(replyBoxAfterPaste(introOffer!, "intro")).toBe(note);
     expect(replyBoxAfterPaste(introOffer!, "body")).toBeNull();
     expect(applyPaste(note, note)).toBe(note);
 
     const second = screen(1, [sec("intro", "Introduction", "confirmed", [note]), body], [
       { k: "intro", who: "you", text: note },
-      { k: "intro", who: "pau", text: noteReadBack(note) },
+      { k: "intro", who: "pau", text: readBackFixture(note) },
       { k: "intro", who: "pick", text: "Yes, lock it in" },
       { k: "body", who: "you", text: other },
-      { k: "body", who: "pau", text: noteReadBack(other) },
+      { k: "body", who: "pau", text: readBackFixture(other) },
     ]);
-    expect(second).toContain('data-paste-section="body"');
+    expect(second).not.toContain("data-paste-insert");
     expect(second).not.toContain('data-paste-section="intro"');
     expect(second).not.toContain("data-chat-log");
     expect(replyBoxAfterPaste(sectionConfirmPaste("body", other)!, "body")).toBe(other);
@@ -445,10 +446,10 @@ describe("confirm Paste on the real Stage 2 screen", () => {
     const body = sec("body", "Putting People to Work", "confirmed", [other]);
     const ready = screen(1, [intro, body], [
       { k: "intro", who: "you", text: note },
-      { k: "intro", who: "pau", text: noteReadBack(note) },
+      { k: "intro", who: "pau", text: readBackFixture(note) },
       { k: "intro", who: "you", text: "yes" },
       { k: "body", who: "you", text: other },
-      { k: "body", who: "pau", text: noteReadBack(other) },
+      { k: "body", who: "pau", text: readBackFixture(other) },
       { k: "body", who: "you", text: "yes" },
     ], "locked_in");
     expect(ready).not.toContain("data-paste-insert");

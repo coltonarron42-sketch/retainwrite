@@ -331,24 +331,6 @@ export const ATTENTION_TAG = "needs attention";
 export const LEAD_CHECK_NOTE = "This is a lead to check, not a source you can cite yet.";
 export const WILDCARD_CAP_CODE = "wildcard_skipped_cap";
 
-export function formatMoveForwardAsk(
-  leader: string | null | undefined,
-  style: string | null | undefined,
-): string {
-  const person = (leader ?? "").trim();
-  const approach = (style ?? "").trim();
-  if (person && approach) return `Are you comfortable moving forward with ${person} and ${approach}?`;
-  if (person) return `Are you comfortable moving forward with ${person}?`;
-  if (approach) return `Are you comfortable moving forward with ${approach}?`;
-  return `Are you comfortable moving forward with this?`;
-}
-
-export function formatNoteReadBack(note: string): string {
-  const clean = note.replace(/\s+/g, " ").trim();
-  const ask = formatMoveForwardAsk(null, null);
-  return clean ? `Your note: ${clean} ${ask}` : ask;
-}
-
 const DEFAULT_SECTION_JOB =
   "Each section has one job in your paper; this is where you work out yours.";
 export const OPENING_TEACH =

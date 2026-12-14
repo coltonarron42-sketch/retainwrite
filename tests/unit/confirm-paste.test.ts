@@ -4,7 +4,8 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StanceChat, type StanceHandlers } from "@/components/stages/loop/stance-chat";
 import { applyPaste, replyBoxAfterPaste, type PasteOffer } from "@/lib/coaching/chat-log";
-import { formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
+
+const readBackFixture = (t: string) => `Your note: ${t} Are you comfortable moving forward with this?`;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -94,8 +95,8 @@ function box(): HTMLTextAreaElement {
   return field;
 }
 
-describe("Paste on the live confirm fills that section's reply box", () => {
-  it("puts section 1's note in the box before lock, and not Pau's read-back", () => {
+describe("Paste on the live confirm is retired while pure paste helpers stay scoped", () => {
+  it("renders no Paste button on section 1 confirm and pure paste helpers keep section scope", () => {
     const intro = sec("intro", "Introduction", "open", [note]);
     const body = sec("body", "Putting People to Work", "open", [other]);
     act(() => {
@@ -105,22 +106,21 @@ describe("Paste on the live confirm fills that section's reply box", () => {
           sections: [intro, body],
           transcript: [
             { k: "intro", who: "you", text: note },
-            { k: "intro", who: "pau", text: noteReadBack(note) },
+            { k: "intro", who: "pau", text: readBackFixture(note) },
           ],
         }),
       );
     });
-    const button = host.querySelector<HTMLButtonElement>('[data-paste-section="intro"]');
-    expect(button?.textContent).toContain("Paste into this section");
+    expect(host.querySelector('[data-paste-section="intro"]')).toBeNull();
+    expect(host.textContent).not.toContain("Paste into this section");
     expect(box().value).toBe("");
     expect(box().disabled).toBe(false);
-    act(() => button?.click());
-    expect(box().value).toBe(note);
-    expect(box().value).not.toContain("Your note:");
-    expect(box().value).not.toContain(other);
+    const pasted = replyBoxAfterPaste({ messageId: "m1", field: "section", sectionKey: "intro", text: note }, "intro");
+    expect(applyPaste("", pasted ?? "")).toBe(note);
+    expect(replyBoxAfterPaste({ messageId: "m1", field: "section", sectionKey: "intro", text: note }, "body")).toBeNull();
   });
 
-  it("puts section 2's note in the box and leaves section 1's Paste off the log", () => {
+  it("renders no Paste button on section 2 confirm and keeps section 2 paste isolated", () => {
     const intro = sec("intro", "Introduction", "confirmed", [note]);
     const body = sec("body", "Putting People to Work", "open", [other]);
     act(() => {
@@ -130,20 +130,20 @@ describe("Paste on the live confirm fills that section's reply box", () => {
           sections: [intro, body],
           transcript: [
             { k: "intro", who: "you", text: note },
-            { k: "intro", who: "pau", text: noteReadBack(note) },
+            { k: "intro", who: "pau", text: readBackFixture(note) },
             { k: "intro", who: "pick", text: "Yes, lock it in" },
             { k: "body", who: "you", text: other },
-            { k: "body", who: "pau", text: noteReadBack(other) },
+            { k: "body", who: "pau", text: readBackFixture(other) },
           ],
         }),
       );
     });
     expect(host.querySelector('[data-paste-section="intro"]')).toBeNull();
-    const button = host.querySelector<HTMLButtonElement>('[data-paste-section="body"]');
-    expect(button?.textContent).toContain("Paste into this section");
-    act(() => button?.click());
-    expect(box().value).toBe(other);
-    expect(box().value).not.toContain(note);
-    expect(box().value).not.toContain("Your note:");
+    expect(host.querySelector('[data-paste-section="body"]')).toBeNull();
+    expect(host.textContent).not.toContain("Paste into this section");
+    const pasted = replyBoxAfterPaste({ messageId: "m2", field: "section", sectionKey: "body", text: other }, "body");
+    expect(applyPaste("", pasted ?? "")).toBe(other);
+    expect(applyPaste("", pasted ?? "")).not.toContain(note);
+    expect(applyPaste("", pasted ?? "")).not.toContain("Your note:");
   });
 });

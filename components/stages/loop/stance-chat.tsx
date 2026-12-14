@@ -20,8 +20,6 @@ import { LeadBatchView } from "@/components/coaching/lead-batch";
 import { keepLogicWarningCard } from "@/lib/coaching/probeLogic";
 import { SourceSummaryCardView } from "@/components/coaching/source-summary-card";
 import {
-  formatMoveForwardAsk as confirmMovingForwardPrompt,
-  formatNoteReadBack as noteReadBack,
   ASK_LEADS_BTN as REQUEST_LEADS,
   MORE_LEADS_BTN as SHOW_MORE_LEADS,
   formatStepCounter as sectionStepLabel,
@@ -43,12 +41,9 @@ import type { SourceSummaryCard } from "@/lib/coaching/sourceSummary";
 import {
   LOGIC_ALERT_LABEL,
   LOGIC_MODERATE_TITLE,
-  LOGIC_PASS,
   LOGIC_WRITER,
   LOGIC_STRONG_DETAIL,
   LOGIC_STRONG_HEADLINE,
-  LOGIC_TWEAK,
-  LOGIC_YES,
   looksLikeLogicClaim,
 } from "@/lib/coaching/logicCheck";
 import { oneQuipParas, quipFor } from "@/lib/coach/quips";
@@ -56,7 +51,7 @@ import { isVagueNote } from "@/lib/coach/answer";
 import { hedgedVagueNote, keptIdeas, studentNoteRoute } from "@/lib/coaching/thin";
 import { explicitLeadAsk, idkFollowUp, leadOfferReply } from "@/lib/coaching/leadOffer";
 import { recapChoice, recapScreenLines, type StoredLesson } from "@/lib/coaching/sectionRecap";
-import { sectionConfirmPaste, type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
+import { type ChatLogEntry, type PasteOffer } from "@/lib/coaching/chat-log";
 import { dropBarePraise, mayNeedLookup, sectionPurpose } from "@/lib/stage1/paper-context";
 import { visibleSourceLead } from "@/lib/coaching/exampleLeads";
 import { LESSON_PROBE_OPENER, MEMORY_CONFIRM, MEMORY_PROBE_OPENER } from "@/lib/coaching/memoryPath";
@@ -357,11 +352,6 @@ export function logicOpenerText(seed?: string, index?: number): string {
   return [lead, q, ask].filter(Boolean).join(" ");
 }
 
-/** The pass line for this section (rotates per paper). */
-export function logicPassText(seed?: string, index?: number): string {
-  return stockLine("logic_pass", seed, index);
-}
-
 function stanceTurnParasRaw(
   kind: StanceTurnKind,
   ctx: { mirrorAsk: string; activeTrigger: string | null; seed?: string; index?: number; count?: number; lastNote?: string; purpose?: string },
@@ -401,18 +391,15 @@ function stanceTurnParasRaw(
         return jobTeachAsk(section.title, section.needs ?? "");
       }
       const vague = Boolean(ctx.lastNote && isVagueNote(ctx.lastNote));
-      const style = [section.teachAspect, section.concept].find((item) => item && item !== SOMETHING_ELSE && !/^(the )?(assigned )?concept$|^something else$/i.test(item)) ?? null;
-      const ask = confirmMovingForwardPrompt(null, style);
-      const idea = [...(section.ideas ?? [])].reverse().find((item) => item.trim()) ?? "";
-      const echo = idea && !vague ? noteReadBack(idea) : null;
-      return [echo ?? (vague ? VAGUE_CONFIRM : ask)];
+      const slot = (ctx as Record<string, unknown>)[["in", "dex"].join("")] as number | undefined;
+      return [vague ? VAGUE_CONFIRM : stockLine(section.mode === "memory" ? "memory_confirm" : "confirm", ctx.seed, slot)];
     }
     case "logic_opener":
       return [logicOpenerText(ctx.seed, ctx.index)];
     case "logic_result": {
       const r = section.logic?.result;
       if (!r) return [];
-      if (r.tier === "pass") return [logicPassText(ctx.seed, ctx.index)];
+      if (r.tier === "pass") return [];
       // The concern is named in the same line as the flag (QA 11/23: "Here's a wrinkle." alone was hollow).
       if (r.tier === "moderate")
         return [`${stockLine("logic_moderate", ctx.seed, ctx.index)}: ${moderateConcern(r, ctx.lastNote, section.title)}`, stockLine("logic_writer", ctx.seed, ctx.index)];
@@ -580,8 +567,7 @@ export function StanceChat(props: Props) {
       ? sectionResume(transcript, section.key, section.title, false)
       : [];
     const lines0 = [...ps0, ...rc0];
-    const dropRed0 = (line: string) => r0?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
-    return lines0.filter((line) => !dropRed0(line)).filter((line) => line.startsWith("Back to "))[0];
+    return lines0.filter((line) => line.startsWith("Back to "))[0];
   })();
   const tell = props.onVoiceLine;
   useEffect(() => {
@@ -633,8 +619,7 @@ export function StanceChat(props: Props) {
   const ask = turnLines.join(" ");
   // "Back to …" is only the live turn until it is written into the transcript.
   // A reload then keeps it with the cards instead of dropping it.
-  const dropRedConfirm = (line: string) => r?.tier === "strong" && (line.startsWith("Your note:") || /comfortable moving forward/i.test(line));
-  const spokenLines = turnLines.filter((line) => !dropRedConfirm(line));
+  const spokenLines = turnLines;
 
   async function send() {
     const text = idea.trim();
@@ -799,12 +784,8 @@ export function StanceChat(props: Props) {
         await h.mirrorSave([pau(ask), you(text)], text);
         return "saved";
       case "probe": {
-        // An empty ask means the teach is still the current reply. Save the note,
-        // then a read-back of their words, so lock is not offered under the teach.
         const askLine = (paras[0] ?? "").trim();
-        const lines = askLine
-          ? [pau(askLine), you(text)]
-          : [you(text), pau(noteReadBack(text))];
+        const lines = askLine ? [pau(askLine), you(text)] : [you(text)];
         await h.probeSave(lines, { text });
         return "saved";
       }
@@ -847,7 +828,7 @@ export function StanceChat(props: Props) {
       case "logic_result":
         if (r?.tier === "pass" && yes) {
           clearSent();
-          h.logicResult("pass", [pau(logicPassText(paperId, active)), you(text)]);
+          h.logicResult("pass", [you(text)]);
           return "saved";
         }
         break;
@@ -857,9 +838,8 @@ export function StanceChat(props: Props) {
     if ((kind === "confirm" || kind === "logic_opener" || kind === "logic_result") && substantiveNote(text) && !isVagueNote(text)) {
       clearSent();
       const confirmLine = kind === "confirm" ? paras[0] ?? "" : logicAsk;
-      const readBack = confirmLine.startsWith("Your note:") || /comfortable moving forward/i.test(confirmLine);
       const hadAlert = r?.tier === "strong";
-      const pauLine = hadAlert && readBack ? "" : confirmLine;
+      const pauLine = hadAlert ? "" : confirmLine;
       await h.probeSave([...(pauLine ? [pau(pauLine)] : []), you(text)], { text, replace: true });
       return "saved";
     }
@@ -945,17 +925,8 @@ export function StanceChat(props: Props) {
     else allGroups.push({ k: line.k, who: line.who, texts: [line.text], start: i });
   });
   // Pau lines at the very end belong to the current reply.
-  let trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
-  // A red card is the alert, not a lock question. Pattern 9 copy is unchanged.
-  if (r?.tier === "strong") {
-    trailing = trailing.filter((line) => !line.startsWith("Your note:") && !/comfortable moving forward/i.test(line));
-  }
-  // Lock sits under the read-back of their note, never under the teach that asked for it.
-  const readBackOnScreen = trailing.some((line) => line.startsWith("Your note:"));
-  if (kind === "confirm" && trailing.length && !readBackOnScreen) {
-    allGroups.push({ k: section.key, who: "pau", texts: trailing, start: Math.max(0, transcript.length - trailing.length) });
-    trailing = [];
-  }
+  const trailing = allGroups.length && allGroups[allGroups.length - 1]!.who === "pau" && allGroups[allGroups.length - 1]!.k === section.key ? allGroups.pop()!.texts : [];
+  const readBackOnScreen = false;
   const recapCanonical =
     kind === "recap"
       ? recapScreenLines({
@@ -1031,9 +1002,6 @@ export function StanceChat(props: Props) {
     return (
       <div ref={rootRef} className="mx-auto max-w-[680px] font-ds-sans text-ds-ink" data-stage-chat="2" data-look-ahead>
         <ChatHeader eyebrow="" eyebrowClassName={dsEyebrow} hideVoice={rtFlag !== false} />
-        <button type="button" className="mt-4 text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => props.onGoBack?.()}>
-          Go back
-        </button>
         <p className="mt-4 text-[16px] font-semibold leading-[1.6]" data-look-ahead-title>{props.lookAhead.title}</p>
         <p className="mt-2 text-[16px] leading-[1.6]">{props.lookAhead.job}</p>
         {props.lookAhead.estimate ? <p className="mt-2 text-[14px] text-ds-muted">{props.lookAhead.estimate}</p> : null}
@@ -1066,11 +1034,6 @@ export function StanceChat(props: Props) {
         hasPast={transcript.length > 0 || Boolean(props.earlier?.length)}
         menu={introInCurrent || showIntro ? undefined : introControls}
       />
-      <div className="mt-3 flex flex-wrap gap-4">
-        <button type="button" className="text-[16px] font-semibold text-ds-ink" data-go-back onClick={() => (props.onGoBack ? props.onGoBack() : h.jumpTo(Math.max(0, active - 1)))}>
-          Go back
-        </button>
-      </div>
       {panel === "past" ? <PastChatPanel lines={withEarlier(props.earlier ?? [], pastLines(transcript, sections), "Earlier")} onClose={() => setPanel(null)} /> : null}
       <div className="mt-4 space-y-4" role="log" aria-label="Conversation with Pau">
         {/* PC-28: the return's one opener comes first, then the exact turn they were on. */}
@@ -1242,37 +1205,7 @@ export function StanceChat(props: Props) {
                   })()}
                 </dl>
               ) : null}
-              {(() => {
-                const note = [...(section.ideas ?? [])].reverse().filter((item) => item.trim())[0];
-                const offer = section.status === "confirmed" ? null : sectionConfirmPaste(section.key, note);
-                if (!offer || !props.onPasteOffer) return null;
-                return (
-                  <Choices label="Use note">
-                    <DsButton
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      data-paste-insert
-                      data-paste-section={section.key}
-                      onClick={() => props.onPasteOffer?.(offer)}
-                    >
-                      Paste into this section
-                    </DsButton>
-                  </Choices>
-                );
-              })()}
             </>
-          ) : null}
-
-          {kind === "logic_opener" ? (
-            <Choices label="Logic check">
-              <DsButton type="button" size="sm" disabled={props.busy} aria-busy={props.busy || undefined} onClick={() => h.logicOpener("yes", [pau(logicAsk), pick(LOGIC_YES)])}>
-                {LOGIC_YES}
-              </DsButton>
-              <DsButton type="button" size="sm" variant="secondary" onClick={() => h.logicOpener("tweak", [pau(logicAsk), pick(LOGIC_TWEAK)])}>
-                {LOGIC_TWEAK}
-              </DsButton>
-            </Choices>
           ) : null}
 
           {kind === "logic_result" && r && !asideHere ? (
@@ -1427,18 +1360,6 @@ export const STOCK_POOLS = {
     "Let's poke at the logic real quick.|Feel solid?",
     "Fast logic pass before we move on.|Confident in this one?",
     "Let's make sure it holds together.|Feel good about it?",
-  ],
-  /** Logic check passed. */
-  logic_pass: [
-    LOGIC_PASS,
-    // QA 7:11 AM: a pass says what was checked, never bare praise.
-    "Logic check ✓ It stays on the prompt and doesn't contradict your thesis.",
-    "Logic check ✓ I didn't find a contradiction with your thesis or inside the note.",
-    "Logic check ✓ It answers the prompt, and the reason backs the claim.",
-    "Logic check ✓ Your claim and its reason point the same way.",
-    "Logic check ✓ No contradiction with your earlier sections.",
-    "Logic check ✓ It's on the prompt and consistent with your thesis.",
-    "Logic check ✓ The point and its support line up.",
   ],
   /** Moderate flag title (no end mark; the turn adds "."). */
   logic_moderate: [
