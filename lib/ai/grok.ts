@@ -38,7 +38,7 @@ export type GrokChatOpts = {
   timeoutMs?: number;
 };
 
-export async function grokChatJson(opts: GrokChatOpts): Promise<
+type GrokChatResult =
   | {
       ok: true;
       text: string;
@@ -47,8 +47,18 @@ export async function grokChatJson(opts: GrokChatOpts): Promise<
   | {
       ok: false;
       reason: string;
-    }
-> {
+    };
+
+/** One plain-text chat turn: no response format, so the model just writes (streamable later). */
+export async function grokChatText(opts: Omit<GrokChatOpts, "jsonSchema">): Promise<GrokChatResult> {
+  return grokChatCore(opts, "text");
+}
+
+export async function grokChatJson(opts: GrokChatOpts): Promise<GrokChatResult> {
+  return grokChatCore(opts, "json");
+}
+
+async function grokChatCore(opts: GrokChatOpts, mode: "json" | "text"): Promise<GrokChatResult> {
   const grok = getGrokClient();
   if (!grok) return { ok: false, reason: "missing_key" };
 
@@ -73,16 +83,20 @@ export async function grokChatJson(opts: GrokChatOpts): Promise<
             { role: "system", content: opts.system },
             { role: "user", content: opts.user },
           ],
-          response_format: opts.jsonSchema
-            ? {
-                type: "json_schema",
-                json_schema: {
-                  name: opts.jsonSchema.name,
-                  strict: true,
-                  schema: opts.jsonSchema.schema,
-                },
-              }
-            : { type: "json_object" },
+          ...(mode === "text"
+            ? {}
+            : {
+                response_format: opts.jsonSchema
+                  ? {
+                      type: "json_schema",
+                      json_schema: {
+                        name: opts.jsonSchema.name,
+                        strict: true,
+                        schema: opts.jsonSchema.schema,
+                      },
+                    }
+                  : { type: "json_object" },
+              }),
           ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
           // xAI reads reasoning effort from the request body. It was only sent as
           // a header before, which the API ignores, so grok-4.7 ran at its

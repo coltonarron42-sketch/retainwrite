@@ -4,7 +4,6 @@ import {
   buildContinuousCaptureSystem,
   buildContinuousCoachSystem,
   CONTINUOUS_CAPTURE_SCHEMA,
-  CONTINUOUS_REPLY_SCHEMA,
 } from "@/lib/coach/continuous-turn";
 import { pageCheckFor, progressForPau, skeletonConflictNote, withoutConflicts } from "@/lib/coach/continuous-progress";
 import { CONTINUOUS_REPLY_FAILURE, runContinuousTurn, type ModelCall } from "@/lib/coach/continuous-run";
@@ -45,8 +44,8 @@ describe("A1/A3: the scripted reply text is gone from the source", () => {
 });
 
 describe("A5: Pau's reply form is one field, bookkeeping is a separate call", () => {
-  it("the reply schema carries only the words Pau says", () => {
-    expect(Object.keys(CONTINUOUS_REPLY_SCHEMA.properties)).toEqual(["paras"]);
+  it("Pau's reply has no schema at all: it is plain text (audit PR order, reply split from bookkeeping)", () => {
+    expect(read("lib/coach/continuous-turn.ts")).not.toContain("CONTINUOUS_REPLY_SCHEMA");
   });
   it("the capture schema has no reply text and keeps the Skeleton fields", () => {
     const keys = Object.keys(CONTINUOUS_CAPTURE_SCHEMA.properties);
@@ -135,20 +134,20 @@ describe("skeletonConflictNote: a contradiction triggers a regenerate note, neve
 });
 
 describe("runContinuousTurn: Pau's words reach the student, or an honest error does", () => {
-  const ok = (paras: string[]) => JSON.stringify({ paras });
+  const ok = (paras: string[]) => paras.join("\n\n");
   const capture = JSON.stringify({ directionChange: "none", paragraphIntent: "brainstorm_note", targetSectionId: "body", studentTextToPlace: "", noteUpdates: [], refinedTitle: "", titleRequestedByStudent: false, assignmentPatch: { requiredLength: "", dueDate: "", citationStyle: "", course: "", formattingRules: [] }, readyForFlowCheck: false });
   const base = { priorStudentTexts: [] as string[], replySystem: "R", captureSystem: "C", replyUser: {}, captureUser: {}, doc: REAL, message: "The introduction is done.", effort: "none" as const, replyMs: 1000, retryMs: 1000, clean: (p: string[]) => p };
   const stats = () => ({ usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null as string | null });
 
   it("keeps a repeated question as Pau wrote it (no replacement text)", async () => {
     const repeated = ["Which part of the analysis section feels least clear to you right now?"];
-    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (a.schema.name === "pau_reply" ? { ok: true, text: ok(repeated) } : { ok: true, text: capture });
+    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (!a.schema ? { ok: true, text: ok(repeated) } : { ok: true, text: capture });
     const out = await runContinuousTurn({ ...base, call, stats: stats() });
     expect(out.paras).toEqual(repeated);
   });
   it("keeps Pau's reply when she moves to the summary and when the capture call fails", async () => {
     const reply = ["Great, the introduction is set. The summary is next. What stood out to you in the reading?"];
-    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (a.schema.name === "pau_reply" ? { ok: true, text: ok(reply) } : { ok: false, reason: "timeout" });
+    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (!a.schema ? { ok: true, text: ok(reply) } : { ok: false, reason: "timeout" });
     const out = await runContinuousTurn({ ...base, call, stats: stats() });
     expect(out.paras).toEqual(reply);
     expect(out.payload.paragraphIntent).toBe("none");
@@ -156,7 +155,7 @@ describe("runContinuousTurn: Pau's words reach the student, or an honest error d
   it("retries once when the first reply is empty", async () => {
     let n = 0;
     const call: ModelCall = async (a: Parameters<ModelCall>[0]) => {
-      if (a.schema.name !== "pau_reply") return { ok: true, text: capture };
+      if (a.schema) return { ok: true, text: capture };
       n += 1;
       return n === 1 ? { ok: false, reason: "timeout" } : { ok: true, text: ok(["Second try worked."]) };
     };
@@ -166,7 +165,7 @@ describe("runContinuousTurn: Pau's words reach the student, or an honest error d
     expect(s.retried).toBe(true);
   });
   it("shows a short honest error, never coaching, when the model fails twice", async () => {
-    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (a.schema.name === "pau_reply" ? { ok: false, reason: "timeout" } : { ok: true, text: capture });
+    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (!a.schema ? { ok: false, reason: "timeout" } : { ok: true, text: capture });
     const s = stats();
     const out = await runContinuousTurn({ ...base, call, stats: s });
     expect(out.paras).toEqual(CONTINUOUS_REPLY_FAILURE);
@@ -179,7 +178,7 @@ describe("runContinuousTurn: Pau's words reach the student, or an honest error d
     const extras: string[] = [];
     let n = 0;
     const call: ModelCall = async (a: Parameters<ModelCall>[0]) => {
-      if (a.schema.name !== "pau_reply") return { ok: true, text: capture };
+      if (a.schema) return { ok: true, text: capture };
       extras.push(a.system);
       n += 1;
       return { ok: true, text: ok(n === 1 ? ["The conclusion is finished, nice."] : ["Your conclusion has no sentences yet. What do you want it to say?"]) };
@@ -189,15 +188,15 @@ describe("runContinuousTurn: Pau's words reach the student, or an honest error d
     expect(extras[1]).toMatch(/conclusion/i);
   });
   it("when the regenerate still contradicts the Skeleton, only the false sentence is removed", async () => {
-    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (a.schema.name === "pau_reply" ? { ok: true, text: ok(["The conclusion is finished. Which claim comes first in the analysis?"]) } : { ok: true, text: capture });
+    const call: ModelCall = async (a: Parameters<ModelCall>[0]) => (!a.schema ? { ok: true, text: ok(["The conclusion is finished. Which claim comes first in the analysis?"]) } : { ok: true, text: capture });
     const out = await runContinuousTurn({ ...base, doc: emptyConclusion(), call, stats: stats() });
     expect(out.paras.join(" ")).toBe("Which claim comes first in the analysis?");
   });
   it("gives Pau the page check before she answers a pointer to a line that is not there", async () => {
     const users: string[] = [];
     const call: ModelCall = async (a: Parameters<ModelCall>[0]) => {
-      if (a.schema.name === "pau_reply") users.push(a.user);
-      return a.schema.name === "pau_reply" ? { ok: true, text: ok(["I don't see that line in your Skeleton or our chat."]) } : { ok: true, text: capture };
+      if (!a.schema) users.push(a.user);
+      return !a.schema ? { ok: true, text: ok(["I don't see that line in your Skeleton or our chat."]) } : { ok: true, text: capture };
     };
     await runContinuousTurn({ ...base, message: "Can I build on my earlier line about school funding statistics?", call, stats: stats() });
     expect(users[0]).toMatch(/page_check/);

@@ -1,7 +1,7 @@
 import { replyInputFor } from "@/lib/coach/continuous-input";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
-import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
+import { grokChatJson, grokChatText, MODEL_FAST } from "@/lib/ai/grok";
 import { grokResearch, RESEARCH_SEARCH_CALLS, READING_SEARCH_CALLS, type ResearchSource } from "@/lib/ai/grok-research";
 import { sourceHost } from "@/lib/coach/sources-line";
 import { applySourceQuality, bestExcerpt, citeUrl, lineUrls, mayRead, noGoodSourcesParas, offTopicPages, topicTerms, sourcePlace, sourcePlaceRank, type QualityResult } from "@/lib/coach/source-quality";
@@ -1044,7 +1044,7 @@ export async function POST(request: Request, ctx: Ctx) {
       // P1 #436: the structured turn runs at "none" so it finishes inside the budget.
       const contEffort: typeof effort = effort === "high" ? "low" : "none";
       const run = await runContinuousTurn({
-        call: (a) => grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs }),
+        call: (a) => (a.schema ? grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs }) : grokChatText({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs })),
         replySystem: contSys,
         captureSystem: buildContinuousCaptureSystem(),
         replyUser: replyInputFor({

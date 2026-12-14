@@ -1,18 +1,19 @@
 /**
- * One turn of the continuous chat: Pau answers in her own words, and a separate bookkeeping call
+ * One turn of the continuous chat: Pau answers in her own words (plain text), and a separate bookkeeping call
  * (run at the same time) says what to save to the Skeleton. No code replaces her reply with fixed
  * text. A reply that contradicts the page is regenerated once with the reason; a real model failure
  * is retried once, then the student sees a short honest error (North Star NS-13, NS-14).
  * // SOP: coaching only, never generate submission text
  */
 import { pageCheckFor, skeletonConflictNote, withoutConflicts } from "@/lib/coach/continuous-progress";
-import { CONTINUOUS_CAPTURE_SCHEMA, CONTINUOUS_REPLY_SCHEMA, parseContinuousTurnOutput, type ContinuousTurnPayload } from "@/lib/coach/continuous-turn";
+import { CONTINUOUS_CAPTURE_SCHEMA, parseContinuousTurnOutput, type ContinuousTurnPayload } from "@/lib/coach/continuous-turn";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 export type ModelCall = (args: {
   system: string;
   user: string;
-  schema: { name: string; schema: Record<string, unknown> };
+  /** Only the bookkeeping call has a schema. Pau's reply is plain text. */
+  schema?: { name: string; schema: Record<string, unknown> };
   effort: "none" | "low" | "high";
   timeoutMs: number;
 }) => Promise<{ ok: true; text: string } | { ok: false; reason: string }>;
@@ -70,7 +71,6 @@ export async function runContinuousTurn(input: {
     const res = await timed({
       system: extra ? `${input.replySystem}\n\n${extra}` : input.replySystem,
       user: replyUser,
-      schema: { name: "pau_reply", schema: CONTINUOUS_REPLY_SCHEMA as unknown as Record<string, unknown> },
       effort: input.effort,
       timeoutMs,
     });
@@ -78,13 +78,8 @@ export async function runContinuousTurn(input: {
       input.stats.failure = res.reason;
       return [];
     }
-    try {
-      const j = JSON.parse(res.text) as { paras?: unknown };
-      return input.clean(Array.isArray(j.paras) ? j.paras.filter((x): x is string => typeof x === "string") : []);
-    } catch {
-      input.stats.failure = "bad_output";
-      return [];
-    }
+    // Plain text: paragraphs are separated by blank lines.
+    return input.clean(res.text.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean));
   };
 
   const reviewOf = (paras: string[]): Review => {
