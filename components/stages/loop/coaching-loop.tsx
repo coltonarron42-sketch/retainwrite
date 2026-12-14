@@ -424,47 +424,20 @@ export function CoachingLoop({
   const [entryRoadmap, setEntryRoadmap] = useState(true);
   const [roadmapJobsPending, setRoadmapJobsPending] = useState(false);
   // North star D: what Stage 1 learned (read-back, material key points, decision), for Stages 2-3.
-  const [pctx, setPctx] = useState<PaperBrief | null>(null);
+  const [pctx] = useState<PaperBrief | null>(null);
   const pctxRef = useRef<PaperBrief | null>(null);
   useEffect(() => {
     pctxRef.current = pctx;
   });
   // PC-29 QA round 3: the Stage 2 opener (the plain-words assignment, "Earlier you picked …") waits
   // for the paper context instead of showing (and saying) the parsed-topic fallback first.
-  const [pctxSettled, setPctxSettled] = useState(false);
+  const [pctxSettled] = useState(true);
   const [savedOpeningTurn, setSavedOpeningTurn] = useState<string | null>(null);
   /** QA 4:57 PM: the entry fit check's lines, shown with the Stage 2 opener. */
   const [entryFit, setEntryFit] = useState<string[]>([]);
   /** The style + leader known so far (entry, then each checked note), so a note can change one half. */
   const fitPair = useRef<FitPair | null>(null);
   const [asideChips, setAsideChips] = useState<string[]>([]);
-  useEffect(() => {
-    if (!persist || stage < 2 || stage > 3) return;
-    let live = true;
-    const cap = setTimeout(() => live && setPctxSettled(true), 5_000);
-    void fetch(`/api/papers/${paperId}/intake/brief`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "context" }),
-    })
-      .then((r) => (r.ok ? (r.json() as Promise<PaperBrief & { ok?: boolean }>) : null))
-      .then(async (d) => {
-        if (live && d?.ok) setPctx(d);
-        // QA 4:57 PM: the style + leader they already gave (Stage 1 ideas, an older pick) gets its
-        // fit check once, on Stage 2 entry, shown inline with the opener before the Intro.
-        // Fit-check is not a Stage 2 turn. Their idea is not rewritten or blocked.
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        clearTimeout(cap);
-        if (live) setPctxSettled(true);
-      });
-    return () => {
-      live = false;
-      clearTimeout(cap);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paperId, persist, stage]);
   useEffect(() => {
     if (!persist) {
       onNorthstar?.(false);

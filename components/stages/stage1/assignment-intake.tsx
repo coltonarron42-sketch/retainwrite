@@ -5,7 +5,6 @@ import { informedAffirm, informedStoryAsk, lostOffer, informedNext, informedSayi
 import { chosenStyles, gutPickOf, narrowedTwo, isFillerOnly, isNoLeaderSaying, keepSubstance, namedPerson, noLeaderReply, stylesIn } from "@/lib/stage1/north-turns";
 import { singleNamedLeader } from "@/lib/stage1/single-name";
 import { fillerNudge, isFillerSaying, withoutFiller, isAmbiguousReply, isConfusedSaying, isNoSaying, isUnsureReadSaying, isYesSaying, pickEscalation } from "@/lib/stage1/north-turns";
-import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
@@ -379,13 +378,9 @@ const videoAhead = new Map<string, Promise<Omit<MoreResult, "id" | "mode"> | nul
 /** "Go deeper" / "Say it simpler" results survive the bubble moving into the history (QA 8:31 AM). */
 const moreKept = new Map<string, MoreResult[]>();
 function moreFetch(paperId: string, mode: "depth" | "simpler" | "video"): Promise<Omit<MoreResult, "id" | "mode"> | null> {
-  return fetch(`/api/papers/${paperId}/intake/brief`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "material_more", mode }),
-  })
-    .then((res) => res.json().catch(() => null) as Promise<Omit<MoreResult, "id" | "mode"> | null>)
-    .catch(() => null);
+  void paperId;
+  void mode;
+  return Promise.resolve(null);
 }
 
 /** Every summary she has (each labeled by where it came from), then her honest ask with legit links. */
@@ -662,7 +657,7 @@ export function AssignmentIntake({
     whereToGet?: { title: string; known: boolean; offers: { seller: string; url: string; price?: string | null }[] }[];
     summaries?: MaterialSummary[];
   };
-  const [brief, setBrief] = useState<BriefView | null>(null);
+  const [brief] = useState<BriefView | null>(null);
   const [briefLoaded, setBriefLoaded] = useState(demoMode);
   const [summaryBusy, setSummaryBusy] = useState(false);
   /** The question where they said they were lost again: the key points are offered there. */
@@ -718,50 +713,10 @@ export function AssignmentIntake({
   );
   const briefCall = useCallback(
     async (body: Record<string, unknown>): Promise<BriefView | null> => {
-      if (demoMode) return null;
-      const gate = false;
-      if (gate) briefPending.current += 1;
-      try {
-        // A stalled call never hangs the chat (QA 9:37 AM).
-        const res = await fetchWithTimeout(`/api/papers/${paperId}/intake/brief`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }, 30_000);
-        if (!res) {
-          setError("That took longer than it should on my end. Send it again, or keep going.");
-          return null;
-        }
-        const data = (await res.json().catch(() => null)) as (BriefView & { ok?: boolean; error?: string }) | null;
-        if (!res.ok || !data?.ok) {
-          if (data?.error) setError(data.error);
-          return null;
-        }
-        // Two calls in flight can answer out of order: a slower, older view never drops a decision,
-        // leader, option list or summary the newer one already has (QA 11:40 #5, parallel loads).
-        if ("northstar" in data)
-          setBrief((prev) =>
-            prev
-              ? {
-                  ...data,
-                  decision: data.decision ?? prev.decision,
-                  leader: data.leader ?? prev.leader,
-                  options: data.options ?? prev.options,
-                  summary: data.summary ?? prev.summary,
-                }
-              : data,
-          );
-        return data;
-      } catch {
-        return null;
-      } finally {
-        if (gate) {
-          briefPending.current = Math.max(0, briefPending.current - 1);
-          if (briefPending.current === 0) for (const w of briefIdleWaiters.current.splice(0)) w();
-        }
-      }
+      void body;
+      return null;
     },
-    [demoMode, paperId],
+    [],
   );
   useEffect(() => {
     if (demoMode) return;
