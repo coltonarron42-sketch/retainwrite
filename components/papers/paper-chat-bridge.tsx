@@ -2,12 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AssignmentIntake } from "@/components/stages/stage1/assignment-intake";
+import {
+  AssignmentIntake,
+  type IntakeCompletePayload,
+} from "@/components/stages/stage1/assignment-intake";
 import { CoachingLoop } from "@/components/stages/loop/coaching-loop";
 import { DraftingStage } from "@/components/stages/drafting/drafting-stage";
 import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
 import { Button } from "@/components/ui/button";
+import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { questionOf } from "@/lib/copy/sentences";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
@@ -15,7 +19,10 @@ import type { FrameworkParagraph } from "@/lib/drafting/framework";
 import { resolveDraftFocusSection } from "@/lib/drafting/resume-beat";
 import type { PortalSection } from "@/lib/papers/load";
 import { laterStepFor, type LaterStep } from "@/lib/papers/resume";
-import { useSharedDocument } from "@/lib/papers/use-shared-document";
+import {
+  refreshSharedDocument,
+  useSharedDocument,
+} from "@/lib/papers/use-shared-document";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 import { needsTitlePage } from "@/lib/skeleton/sections";
 
@@ -68,6 +75,11 @@ export function PaperChatBridge({
   memoryRecap = null,
 }: Props) {
   const [paper, setPaper] = useState<DemoPaper | null | undefined>(() => initialPaper ?? undefined);
+  const [liveRequirements, setLiveRequirements] = useState<AssignmentRequirements | null>(
+    initialRequirements,
+  );
+  const [liveRawText, setLiveRawText] = useState<string>(initialRawText);
+  const [openingTurn, setOpeningTurn] = useState<string | null>(null);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
   const [enteredLaterStep, setEnteredLaterStep] = useState<LaterStep | null>(null);
   const [skeletonOpen, setSkeletonOpen] = useState(false);
@@ -80,6 +92,41 @@ export function PaperChatBridge({
     }
     setPaper(demoMode ? (getDemoPaper(paperId) ?? null) : null);
   }, [paperId, demoMode, initialPaper]);
+
+  useEffect(() => {
+    if (initialRequirements) setLiveRequirements(initialRequirements);
+  }, [initialRequirements]);
+
+  useEffect(() => {
+    if (initialRawText) setLiveRawText(initialRawText);
+  }, [initialRawText]);
+
+  const handleIntakeComplete = (payload: IntakeCompletePayload) => {
+    setLiveRequirements(payload.requirements);
+    setLiveRawText(payload.rawText);
+    setOpeningTurn(payload.openingTurn);
+    if (!demoMode) {
+      void refreshSharedDocument(paperId);
+    }
+    setPaper((prev) => {
+      if (!prev) return prev;
+      const citationStyle =
+        payload.requirements.citationStyle.value === "other"
+          ? payload.requirements.citationStyleOther ?? "other"
+          : payload.requirements.citationStyle.value;
+      return {
+        ...prev,
+        current_stage: Math.max(prev.current_stage ?? 1, 2),
+        title: payload.title || prev.title,
+        course: payload.requirements.course.value ?? prev.course,
+        due_date: payload.requirements.dueDate.value ?? prev.due_date,
+        assignment_prompt: payload.rawText || prev.assignment_prompt,
+        required_length:
+          formatLengthLabel(payload.requirements.length.value) ?? prev.required_length,
+        citation_style: citationStyle ?? prev.citation_style,
+      };
+    });
+  };
 
   if (paper === undefined) {
     return <div className="p-8 font-ds-sans text-[16px] text-ds-muted">Loading…</div>;
@@ -195,10 +242,11 @@ export function PaperChatBridge({
             paperStage={effectivePaperStage}
             laterStep={effectiveLaterStep}
             memoryRecap={memoryRecap}
+            initialOpeningTurn={openingTurn}
             onEnterLaterStep={(step) => setEnteredLaterStep(step)}
             assignmentPrompt={paper.assignment_prompt}
-            confirmedTopic={initialRequirements?.topic.value ?? null}
-            confirmedPrompt={questionOf(initialRequirements?.promptQuestion.value) || null}
+            confirmedTopic={liveRequirements?.topic.value ?? null}
+            confirmedPrompt={questionOf(liveRequirements?.promptQuestion.value) || null}
             storyAnswer={storyAnswer}
             savedBeat={paper.stage_progress.filter((row) => row.stage === 5)[0]?.data ?? null}
             persist={!demoMode}
@@ -213,8 +261,9 @@ export function PaperChatBridge({
               paperId={paperId}
               demoMode={demoMode}
               accountPaper={demoMode ? null : paper}
-              initialRequirements={initialRequirements}
-              initialRawText={initialRawText}
+              initialRequirements={liveRequirements}
+              initialRawText={liveRawText}
+              onIntakeComplete={handleIntakeComplete}
             />
           </div>
         )}
@@ -229,9 +278,9 @@ export function PaperChatBridge({
         onOpenChange={setSkeletonOpen}
         paperTitle={effectivePaperTitle}
         titlePage={needsTitlePage({
-          formattingRules: initialRequirements?.formattingRules.value ?? null,
-          citationStyle: initialRequirements?.citationStyle.value ?? null,
-          text: initialRawText,
+          formattingRules: liveRequirements?.formattingRules.value ?? null,
+          citationStyle: liveRequirements?.citationStyle.value ?? null,
+          text: liveRawText,
         })}
       />
     </div>

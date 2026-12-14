@@ -137,7 +137,7 @@ import { fetchPauAnswer, statusKindFor } from "@/lib/coach/pau-stream-client";
 import type { PauTextMode as CoachMode } from "@/lib/coach/pau-prompt";
 import { dropInventedClaims } from "@/lib/coach/answer";
 import { oneQuip } from "@/lib/coach/quips";
-import { pickPhrase, pickedLeader, isLostSaying, isOptionsRequest, STAGE_PURPOSE, summaryLabel, type MaterialSummary, type PaperContext, type ReadbackPlain } from "@/lib/stage1/paper-context";
+import { PAPER_CONTEXT_FIELD, parseContext, pickPhrase, pickedLeader, isLostSaying, isOptionsRequest, STAGE_PURPOSE, summaryLabel, type MaterialSummary, type PaperContext, type ReadbackPlain } from "@/lib/stage1/paper-context";
 import { useIntakePastLines as useStage1Past } from "@/components/chat/history-drawer";
 import { prependEarlierLines as withEarlier } from "@/lib/chat/past-chat";
 import { pastLines } from "@/components/stages/loop/stance-chat";
@@ -161,6 +161,7 @@ type PaperBrief = {
   northstar?: boolean;
   /** PC-32: where they start after the short Stage 1 (has ideas / read the material / no clue). */
   startingPoint?: PaperContext["startingPoint"] | null;
+  openingCoachingTurn?: PaperContext["openingCoachingTurn"] | null;
   requirements?: AssignmentRequirements | null;
 };
 
@@ -243,6 +244,8 @@ type Props = {
   laterStep?: LaterStep | null;
   /** Days-away memory recap from server paper state (no stage labels). */
   memoryRecap?: string | null;
+  /** v3 intake: Pau's tailored opening coaching turn handed directly from intake. */
+  initialOpeningTurn?: string | null;
   /** Stay in chat for a later-step paper instead of leaving for /app. */
   onEnterLaterStep?: (step: LaterStep) => void;
   assignmentPrompt: string | null;
@@ -315,12 +318,18 @@ function buildSections(extraction: LessonExtraction, assignmentText = "", sectio
   });
 }
 
-function freshSession(assignmentText: string): Session {
+function freshSession(assignmentText: string, sharedTitles?: string[] | null): Session {
   const extraction = extractLesson(assignmentText);
+  const useShared = Boolean(sharedTitles?.length);
   return {
     assignmentText,
     extraction,
-    sections: buildSections(extraction, assignmentText),
+    sections: buildSections(
+      extraction,
+      assignmentText,
+      useShared ? sharedTitles : undefined,
+      useShared,
+    ),
     activeIndex: 0,
     hiddenTriggers: [],
     triggerRefresh: 0,
@@ -350,6 +359,7 @@ export function CoachingLoop({
   paperStage,
   laterStep = null,
   memoryRecap = null,
+  initialOpeningTurn = null,
   onEnterLaterStep,
   assignmentPrompt,
   confirmedTopic = null,
@@ -400,6 +410,10 @@ export function CoachingLoop({
   const [liveFlowProgress, setLiveFlowProgress] = useState<string | null>(null);
   // Silent shared-document subscription: Skeleton edits update live state without chat turns.
   const sharedDocState = useSharedDocument(paperId, { demoMode: !persist, skipFetch: !persist });
+  const sharedSectionsRef = useRef(sharedDocState.document.sections);
+  useEffect(() => {
+    sharedSectionsRef.current = sharedDocState.document.sections;
+  });
   const mergedLiveDrafts = useMemo(
     () => ({ ...liveDrafts, ...draftsRecordFromSharedDocument(sharedDocState.document) }),
     [liveDrafts, sharedDocState.document],
@@ -420,6 +434,7 @@ export function CoachingLoop({
   // PC-29 QA round 3: the Stage 2 opener (the plain-words assignment, "Earlier you picked …") waits
   // for the paper context instead of showing (and saying) the parsed-topic fallback first.
   const [pctxSettled, setPctxSettled] = useState(false);
+  const [savedOpeningTurn, setSavedOpeningTurn] = useState<string | null>(null);
   /** QA 4:57 PM: the entry fit check's lines, shown with the Stage 2 opener. */
   const [entryFit, setEntryFit] = useState<string[]>([]);
   /** The style + leader known so far (entry, then each checked note), so a note can change one half. */
@@ -460,7 +475,7 @@ export function CoachingLoop({
     if (pctx?.northstar) onNorthstar?.(true);
     else if (pctx && pctx.northstar === false) onNorthstar?.(false);
   }, [persist, pctx?.northstar, pctx, onNorthstar]);
-  const introReady = !persist || pctxSettled;
+  const introReady = !persist || pctxSettled || Boolean(initialOpeningTurn);
   const legacyStageBar = false;
   // PC-28: the skeleton (ghost paper #1 shape, ghost #2 body titles) plus the student's own words.
   const skelSections = session?.sections ?? [];
@@ -477,6 +492,7 @@ export function CoachingLoop({
   const skeleton = { view: skeletonView, words: skelWords, direction: pctx?.decision?.answer ?? null };
   useEffect(() => {
     if (!sessionLoaded || !skelSections.length) return;
+    if (sharedDocState.document.sections.length > 0) return;
     seedSharedDocument(paperId, {
       demoMode: !persist,
       sections: skelSections.map((item) => ({
@@ -487,7 +503,21 @@ export function CoachingLoop({
         notes: item.lockedNotes?.length ? item.lockedNotes : keptIdeas(item.ideas),
       })),
     });
-  }, [sessionLoaded, paperId, persist, skelSections, mergedLiveDrafts]);
+  }, [sessionLoaded, paperId, persist, skelSections, mergedLiveDrafts, sharedDocState.document.sections.length]);
+  useEffect(() => {
+    if (!session || session.sections.length > 0 || sharedDocState.document.sections.length === 0) {
+      return;
+    }
+    const titles = sharedDocState.document.sections.map((sec) => sec.title);
+    const nextSections = buildSections(session.extraction, session.assignmentText, titles, true);
+    if (!nextSections.length) return;
+    setSession((prev) =>
+      prev && prev.sections.length === 0
+        ? { ...prev, sections: nextSections, roadmapConfirmed: true }
+        : prev,
+    );
+  }, [session, sharedDocState.document.sections]);
+
   // PC-30: The Skeleton (one per page, outside the chat) shows exactly this.
   usePublishSkeleton(
     paperId,
@@ -633,6 +663,11 @@ export function CoachingLoop({
       setLiveSentenceRecords(recordsMap);
       setLiveResumeScreen(screen);
       setLiveFlowProgress(flowRaw);
+      const pctxRow = drafts.filter((row) => row.fieldKey === PAPER_CONTEXT_FIELD)[0];
+      const restoredOpening = pctxRow
+        ? parseContext(pctxRow.text).openingCoachingTurn?.text ?? null
+        : null;
+      if (restoredOpening) setSavedOpeningTurn(restoredOpening);
       const allSections = base?.sections ?? [];
       const confirmedKeys = new Set(
         allSections.filter((item) => item.status === "confirmed").map((item) => item.key),
@@ -668,7 +703,8 @@ export function CoachingLoop({
       setSessionLoaded(true);
       if (!base?.sections) {
         const text = assignmentPrompt?.trim() || "";
-        setSession(text ? freshSession(text) : null);
+        const sharedTitles = sharedSectionsRef.current.map((sec) => sec.title);
+        setSession(text ? freshSession(text, sharedTitles) : null);
         return;
       }
       const incoming = assignmentPrompt?.trim() || "";
@@ -2120,8 +2156,14 @@ export function CoachingLoop({
     sheetText: session.assignmentText,
     structuralRequirements: pctx?.requirements?.structuralRequirements?.value ?? null,
   }).length;
+  const resolvedOpeningTurn =
+    pctx?.openingCoachingTurn?.text ?? initialOpeningTurn ?? savedOpeningTurn ?? null;
   const namesAreSaved = session.sections.length > 0 && Boolean(session.roadmapConfirmed);
-  const stanceReady = sheetNamedCount > 0 || namesAreSaved;
+  const stanceReady =
+    sheetNamedCount > 0 ||
+    namesAreSaved ||
+    sharedDocState.document.sections.length > 0 ||
+    Boolean(resolvedOpeningTurn);
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
@@ -2195,6 +2237,7 @@ export function CoachingLoop({
             earlier: pctx?.northstar ? null : stage2StartingLine(pctx?.startingPoint),
             fit: entryFit,
             material: materialList(pctx),
+            openingTurn: resolvedOpeningTurn,
           }}
           promptType={session.extraction.promptType}
           lessonLabel={lessonKindLabel(session.assignmentText)}

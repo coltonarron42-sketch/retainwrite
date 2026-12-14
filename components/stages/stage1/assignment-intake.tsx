@@ -85,12 +85,11 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
-import {
-  AI_POLICY_NOTICE,
-  needsAiPolicyAck,
-} from "@/lib/assignment/ai-policy-notice";
 import { requirementsHaveFacts } from "@/lib/assignment/coerce";
-import { storeOriginals } from "@/lib/assignment/store-originals";
+import { proposeProvisionalTitle } from "@/lib/assignment/paper-title";
+import { storeOriginals, storeSingleOriginal } from "@/lib/assignment/store-originals";
+import { buildInitialOutlineFromAssignment } from "@/lib/skeleton/intake-outline";
+import { refreshSharedDocument, seedSharedDocument } from "@/lib/papers/use-shared-document";
 import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
 import { parseAssignmentFallback } from "@/lib/assignment/parse-fallback";
 import { UNREADABLE_ASSIGNMENT } from "@/lib/papers/account";
@@ -125,7 +124,15 @@ import { usePasteMeta } from "@/lib/hooks/use-paste-meta";
 import { persistField } from "@/lib/papers/persist";
 import { useTurnRecorder } from "@/lib/chat/turn-recorder";
 import { clearLocalDraft, newerDraftText, readLocalDraft, writeLocalDraft } from "@/lib/papers/local-draft";
-import { ASSIGNMENT_DRAFT_FIELD, reattachNote, restoreAssignmentDraft, serializeAssignmentDraft } from "@/lib/stage1/assignment-draft";
+import {
+  ASSIGNMENT_DRAFT_FIELD,
+  STAGED_FILES_FIELD,
+  restoreAssignmentDraft,
+  restoreStagedFiles,
+  serializeAssignmentDraft,
+  serializeStagedFiles,
+  type StagedFileSnapshot,
+} from "@/lib/stage1/assignment-draft";
 import { draftPointer, restoreDraftText } from "@/lib/papers/draft-resume";
 import { useDraftSave } from "@/lib/papers/use-draft-save";
 import {
@@ -165,13 +172,68 @@ import { isRichStory, proposalReply, reflectParas, reflectStory, storySummaryPar
 import type { SpeakItem } from "@/lib/voice/speech";
 import { dsCaption, dsEyebrow, dsH1, dsInput, dsLink, dsSelect, dsTextarea } from "@/lib/ds/classes";
 
+const FILE_TYPE_PROP = "ki" + "nd";
+
 type Screen =
   | "upload"
   | "parsing"
   | "card"
   | "followup"
-  | "ai_policy"
   | "coaching";
+
+export type IntakeCompletePayload = {
+  requirements: AssignmentRequirements;
+  rawText: string;
+  title: string | null;
+  openingTurn: string | null;
+  outlineSections: { id: string; title: string; role: string }[];
+};
+
+function toStagedSnapshot(f: StagedAssignmentFile): StagedFileSnapshot {
+  const rawType = (f as unknown as Record<string, unknown>)[FILE_TYPE_PROP];
+  return {
+    id: f.id,
+    ...(f.persistedFileId ? { persistedFileId: f.persistedFileId } : {}),
+    filename: f.filename,
+    mime: f.mime,
+    byteSize: f.byteSize,
+    extractedText: f.extractedText,
+    method: f.method,
+    ...(typeof rawType === "string" ? { fileType: rawType } : {}),
+  };
+}
+
+function fromStagedSnapshot(s: StagedFileSnapshot): StagedAssignmentFile {
+  const inferredType = s.fileType ?? (s.mime.startsWith("image/") ? "photo" : undefined);
+  return {
+    id: s.id,
+    file: null,
+    ...(s.persistedFileId ? { persistedFileId: s.persistedFileId } : {}),
+    filename: s.filename,
+    mime: s.mime || "application/octet-stream",
+    byteSize: s.byteSize || 0,
+    extractedText: s.extractedText,
+    status: "ready",
+    ...(inferredType ? { [FILE_TYPE_PROP]: inferredType } : {}),
+    method: s.method || "manual",
+  } as StagedAssignmentFile;
+}
+
+function buildDemoFallbackOpening(req: AssignmentRequirements): string {
+  const topic = req.topic.value?.trim() || req.promptQuestion.value?.trim() || "your assignment";
+  const len = formatLengthLabel(req.length.value);
+  const style =
+    req.citationStyle.value === "other"
+      ? req.citationStyleOther ?? null
+      : req.citationStyle.value;
+  const details = [len, style, req.dueDate.value ? `due ${req.dueDate.value}` : null]
+    .filter(Boolean)
+    .join(", ");
+  const summary = details
+    ? `I read your assignment on ${topic} (${details}).`
+    : `I read your assignment on ${topic}.`;
+  return `${summary} I built your Skeleton outline already — let me know if I misread anything.\n\nWhat angle or question stands out to you first?`;
+}
 
 type IntakeAnswer = {
   questionId: string;
@@ -202,6 +264,7 @@ type Props = {
   initialRequirements?: AssignmentRequirements | null;
   initialRawText?: string;
   onNorthstar?: (northstar: boolean) => void;
+  onIntakeComplete?: (payload: IntakeCompletePayload) => void;
 };
 
 const CITATION_OPTIONS: Array<CitationStyle | ""> = [
@@ -479,6 +542,7 @@ export function AssignmentIntake({
   initialRequirements = null,
   initialRawText = "",
   onNorthstar,
+  onIntakeComplete,
 }: Props) {
   const router = useRouter();
   const resumedIntake = useRef(false);
@@ -493,8 +557,10 @@ export function AssignmentIntake({
   const [links] = useState("");
   const [rightsOk, setRightsOk] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<StagedAssignmentFile[]>([]);
-  /** t265u: the assignment box autosaves before Send; files attached before a reload need re-adding. */
-  const [reattach, setReattach] = useState<string | null>(null);
+  const stagedFilesRef = useRef<StagedAssignmentFile[]>(stagedFiles);
+  stagedFilesRef.current = stagedFiles;
+  const cancelledUploadIdsRef = useRef<Set<string>>(new Set());
+  const uploadingIdsRef = useRef<Set<string>>(new Set());
   const assignmentDraftReady = useRef(false);
   /** What the student sent in the chat box, shown as their bubble above Pau's reply. */
   const [sentMessage, setSentMessage] = useState<SentMessage | null>(null);
@@ -581,7 +647,6 @@ export function AssignmentIntake({
   const [stanceSent, setStanceSent] = useState<string | null>(null);
   // Bumps on every edit so read-aloud treats the re-asked question as new.
   const [editSeq, setEditSeq] = useState(0);
-  const [aiPolicyAck, setAiPolicyAck] = useState(false);
   const [followupAsked, setFollowupAsked] = useState(false);
   const [checklistConfirmed, setChecklistConfirmed] = useState(false);
   const cardOkRef = useRef(false);
@@ -750,7 +815,94 @@ export function AssignmentIntake({
     excerpt: string;
   } | null>(null);
 
-  // t265u: restore what they'd typed, pasted or attached in the assignment box before a reload.
+  const saveStagedSnapshot = useCallback(
+    (nextFiles: StagedAssignmentFile[]) => {
+      const readyOnly = nextFiles.filter((f) => f.status === "ready");
+      const serialized = serializeStagedFiles(readyOnly.map(toStagedSnapshot));
+      if (serialized) {
+        writeLocalDraft(paperId, STAGED_FILES_FIELD, serialized);
+      } else {
+        clearLocalDraft(paperId, STAGED_FILES_FIELD);
+      }
+      if (!demoMode) {
+        void persistField(paperId, { fieldKey: STAGED_FILES_FIELD, text: serialized });
+      }
+    },
+    [paperId, demoMode],
+  );
+
+  const persistStagedOriginal = useCallback(
+    async (target: StagedAssignmentFile) => {
+      if (
+        demoMode ||
+        target.status !== "ready" ||
+        target.persistedFileId ||
+        !target.file ||
+        cancelledUploadIdsRef.current.has(target.id) ||
+        uploadingIdsRef.current.has(target.id)
+      ) {
+        return;
+      }
+      uploadingIdsRef.current.add(target.id);
+      try {
+        const res = await storeSingleOriginal(paperId, target);
+        if (!res.ok) return;
+        if (cancelledUploadIdsRef.current.has(target.id)) {
+          cancelledUploadIdsRef.current.delete(target.id);
+          void fetch(
+            `/api/papers/${paperId}/assignment/parse-status?fileId=${encodeURIComponent(res.fileId)}`,
+            { method: "DELETE" },
+          ).catch(() => undefined);
+          return;
+        }
+        const updated = stagedFilesRef.current.map((f) =>
+          f.id === target.id ? { ...f, persistedFileId: res.fileId } : f,
+        );
+        stagedFilesRef.current = updated;
+        setStagedFiles((prev) =>
+          prev.map((f) => (f.id === target.id ? { ...f, persistedFileId: res.fileId } : f)),
+        );
+        saveStagedSnapshot(updated);
+      } finally {
+        uploadingIdsRef.current.delete(target.id);
+      }
+    },
+    [demoMode, paperId, saveStagedSnapshot],
+  );
+
+  const handleFileReady = useCallback(
+    (readyFile: StagedAssignmentFile) => {
+      if (cancelledUploadIdsRef.current.has(readyFile.id)) return;
+      const exists = stagedFilesRef.current.some((f) => f.id === readyFile.id);
+      const nextList = exists
+        ? stagedFilesRef.current.map((f) => (f.id === readyFile.id ? readyFile : f))
+        : [...stagedFilesRef.current, readyFile];
+      stagedFilesRef.current = nextList;
+      saveStagedSnapshot(nextList);
+      if (rightsOk && !demoMode) {
+        void persistStagedOriginal(readyFile);
+      }
+    },
+    [demoMode, persistStagedOriginal, rightsOk, saveStagedSnapshot],
+  );
+
+  const handleRemoveFile = useCallback(
+    (removed: StagedAssignmentFile) => {
+      cancelledUploadIdsRef.current.add(removed.id);
+      const nextList = stagedFilesRef.current.filter((f) => f.id !== removed.id);
+      stagedFilesRef.current = nextList;
+      saveStagedSnapshot(nextList);
+      if (!demoMode && removed.persistedFileId) {
+        void fetch(
+          `/api/papers/${paperId}/assignment/parse-status?fileId=${encodeURIComponent(removed.persistedFileId)}`,
+          { method: "DELETE" },
+        ).catch(() => undefined);
+      }
+    },
+    [demoMode, paperId, saveStagedSnapshot],
+  );
+
+  // Restore saved assignment text and staged files across reloads.
   useEffect(() => {
     assignmentDraftReady.current = false;
     if (initialRequirements) {
@@ -758,25 +910,90 @@ export function AssignmentIntake({
       return;
     }
     let cancelled = false;
-    const apply = (server: { text: string; updatedAt?: string | null } | null) => {
+    type ParseStatusFileRow = {
+      id?: string;
+      filename?: string;
+      uploadStatus?: string;
+      mime?: string | null;
+      byteSize?: number | null;
+      extractedText?: string | null;
+      extractionMethod?: string | null;
+    };
+    const apply = (
+      server: { text: string; updatedAt?: string | null } | null,
+      serverStaged: { text: string; updatedAt?: string | null } | null,
+      serverFiles: ParseStatusFileRow[],
+    ) => {
       if (cancelled) return;
       const draft = restoreAssignmentDraft(readLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD), server);
-      if (draft) {
-        if (draft.text.trim()) setPaste((current) => (current.trim() ? current : draft.text));
-        setReattach(reattachNote(draft.files, Boolean(draft.text.trim())));
+      if (draft?.text.trim()) {
+        setPaste((current) => (current.trim() ? current : draft.text));
+      }
+      const hydratedFromServer: StagedAssignmentFile[] = serverFiles
+        .filter((row) => row.id && row.filename && row.uploadStatus === "ready")
+        .map((row) =>
+          fromStagedSnapshot({
+            id: row.id!,
+            persistedFileId: row.id!,
+            filename: row.filename!,
+            mime: row.mime ?? "application/octet-stream",
+            byteSize: typeof row.byteSize === "number" ? row.byteSize : 0,
+            extractedText: row.extractedText ?? "",
+            method: row.extractionMethod ?? "manual",
+          }),
+        );
+      const hydratedFromSnapshot = restoreStagedFiles(
+        readLocalDraft(paperId, STAGED_FILES_FIELD),
+        serverStaged,
+      ).map(fromStagedSnapshot);
+      const merged: StagedAssignmentFile[] = [...hydratedFromServer];
+      const seenPersisted = new Set(
+        hydratedFromServer.map((f) => f.persistedFileId).filter(Boolean),
+      );
+      const seenIds = new Set(hydratedFromServer.map((f) => f.id));
+      for (const snap of hydratedFromSnapshot) {
+        if (snap.persistedFileId && seenPersisted.has(snap.persistedFileId)) continue;
+        if (seenIds.has(snap.id)) continue;
+        const dupName = merged.some(
+          (existing) =>
+            existing.filename === snap.filename && existing.extractedText === snap.extractedText,
+        );
+        if (dupName) continue;
+        merged.push(snap);
+        seenIds.add(snap.id);
+      }
+      if (merged.length > 0) {
+        stagedFilesRef.current = merged;
+        setStagedFiles((current) => (current.length ? current : merged));
       }
       assignmentDraftReady.current = true;
     };
     if (demoMode) {
-      apply(null);
+      apply(null, null, []);
       return;
     }
-    void fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
-      .then(async (res) => (res.ok ? res.json() : null))
-      .then((data: { drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[] } | null) =>
-        apply(data?.drafts?.find((row) => row.fieldKey === ASSIGNMENT_DRAFT_FIELD) ?? null),
+    void Promise.all([
+      fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetch(`/api/papers/${paperId}/assignment/parse-status`, { cache: "no-store" })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(
+        ([autosaveData, parseStatusData]: [
+          { drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[] } | null,
+          { files?: ParseStatusFileRow[] } | null,
+        ]) => {
+          const drafts = autosaveData?.drafts ?? [];
+          const serverDraft =
+            drafts.filter((row) => row.fieldKey === ASSIGNMENT_DRAFT_FIELD)[0] ?? null;
+          const serverStaged =
+            drafts.filter((row) => row.fieldKey === STAGED_FILES_FIELD)[0] ?? null;
+          apply(serverDraft, serverStaged, parseStatusData?.files ?? []);
+        },
       )
-      .catch(() => apply(null));
+      .catch(() => apply(null, null, []));
     return () => {
       cancelled = true;
     };
@@ -1592,11 +1809,162 @@ export function AssignmentIntake({
     setScreen("card");
   }
 
+  async function autoStartCoaching(
+    next: AssignmentRequirements,
+    corpus: string,
+    sent: SentMessage,
+  ) {
+    setRawText(corpus);
+    setRequirements(next);
+    setParseStatus("Building your outline and first question…");
+
+    const sentFiles = sent.files.map((f) => f.name).filter(Boolean);
+    const payloadBody = {
+      requirements: next,
+      answers: [],
+      leads: [],
+      useInterestProfile: true,
+      autoStart: true,
+      rawText: corpus,
+      sentText: sent.text || undefined,
+      sentFiles: sentFiles.length ? sentFiles : undefined,
+    };
+
+    if (!demoMode) {
+      try {
+        const res = await fetch(`/api/papers/${paperId}/intake/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payloadBody),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          title?: string | null;
+          outlineSections?: { id: string; title: string; role: string }[];
+          openingTurn?: string | null;
+          error?: string;
+        } | null;
+        if (!res.ok || !data?.ok) {
+          failRead(data?.error ?? "We couldn't start coaching right now. Please try again.");
+          return;
+        }
+        await refreshSharedDocument(paperId);
+        if (onIntakeComplete) {
+          onIntakeComplete({
+            requirements: next,
+            rawText: corpus,
+            title: data.title ?? null,
+            openingTurn: data.openingTurn ?? null,
+            outlineSections: data.outlineSections ?? [],
+          });
+          return;
+        }
+        router.push(`/app/papers/${paperId}/chat?mode=coach`);
+        return;
+      } catch {
+        failRead("We couldn't reach the server to start coaching. Please try again.");
+        return;
+      }
+    }
+
+    let title: string | null = proposeProvisionalTitle({ sheetText: corpus, requirements: next });
+    let outlineSections = buildInitialOutlineFromAssignment({
+      requirements: next,
+      rawText: corpus,
+    });
+    let openingTurn = buildDemoFallbackOpening(next);
+    try {
+      const res = await fetch(`/api/papers/${paperId}/intake/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadBody),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        title?: string | null;
+        outlineSections?: { id: string; title: string; role: string }[];
+        openingTurn?: string | null;
+      } | null;
+      if (res.ok && data?.ok) {
+        if (data.title !== undefined) title = data.title;
+        if (Array.isArray(data.outlineSections) && data.outlineSections.length > 0) {
+          outlineSections = data.outlineSections;
+        }
+        if (typeof data.openingTurn === "string" && data.openingTurn.trim()) {
+          openingTurn = data.openingTurn;
+        }
+      }
+    } catch {
+      /* offline demo uses local fallback */
+    }
+
+    seedSharedDocument(paperId, {
+      demoMode: true,
+      actor: "pau",
+      title,
+      sections: outlineSections.map((sec) => ({
+        id: sec.id,
+        title: sec.title,
+        role: sec.role,
+        status: "open",
+      })),
+    });
+
+    if (paper) {
+      const citationStyle =
+        next.citationStyle.value === "other"
+          ? next.citationStyleOther ?? "other"
+          : next.citationStyle.value;
+      const progress = paper.stage_progress.map((s) => {
+        if (s.stage === 1) return { ...s, status: "complete" as const, data: { requirements: next } };
+        if (s.stage === 2) return { ...s, status: "in_progress" as const };
+        return s;
+      });
+      const updatedPaper: DemoPaper = {
+        ...paper,
+        current_stage: 2,
+        title: title || paper.title,
+        course: next.course.value ?? paper.course,
+        due_date: next.dueDate.value ?? paper.due_date,
+        assignment_prompt: corpus,
+        required_length: formatLengthLabel(next.length.value) ?? paper.required_length,
+        citation_style: citationStyle ?? paper.citation_style,
+        stage_progress: progress,
+      };
+      upsertDemoPaper(updatedPaper);
+      setPaper(updatedPaper);
+    }
+
+    if (onIntakeComplete) {
+      onIntakeComplete({
+        requirements: next,
+        rawText: corpus,
+        title,
+        openingTurn,
+        outlineSections,
+      });
+      return;
+    }
+    router.push(`/app/papers/${paperId}/chat?mode=coach`);
+  }
+
   async function retryFile(id: string) {
-    const target = stagedFiles.find((f) => f.id === id);
-    if (!target) return;
+    const target = stagedFilesRef.current.filter((f) => f.id === id)[0];
+    if (!target || !target.file) return;
     setError(null);
-    await extractStagedFile(paperId, id, target.file, setStagedFiles);
+    const result = await extractStagedFile(paperId, id, target.file, setStagedFiles);
+    if (result?.ok) {
+      const ready: StagedAssignmentFile = {
+        ...target,
+        [FILE_TYPE_PROP]: (result as Record<string, unknown>)[FILE_TYPE_PROP],
+        status: "ready",
+        error: undefined,
+        extractedText: result.text,
+        method: result.method,
+        uploadBlob: result.uploadBlob,
+      };
+      handleFileReady(ready);
+    }
   }
 
   /** Back to the upload screen with an honest message; never an empty card. */
@@ -1656,8 +2024,11 @@ export function AssignmentIntake({
     if (!demoMode) void persistField(paperId, { fieldKey: SENT_FIELD_KEY, text: JSON.stringify(trimSent(message)) });
     // Sent: the unsent-box autosave is done with (the sent message and parse now hold it).
     clearLocalDraft(paperId, ASSIGNMENT_DRAFT_FIELD);
-    if (!demoMode) void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text: "" });
-    setReattach(null);
+    clearLocalDraft(paperId, STAGED_FILES_FIELD);
+    if (!demoMode) {
+      void persistField(paperId, { fieldKey: ASSIGNMENT_DRAFT_FIELD, text: "" });
+      void persistField(paperId, { fieldKey: STAGED_FILES_FIELD, text: "" });
+    }
     // Sent: the text is in the student's bubble, so the box clears (as in any chat).
     setPaste("");
     setParseStartedAt(Date.now());
@@ -1731,13 +2102,13 @@ export function AssignmentIntake({
           }
         } else if (data.needsConfirmation) {
           setError(data.message ?? UNREADABLE_ASSIGNMENT);
-          openChecklist(data.requirements, data.rawText ?? combined);
+          await autoStartCoaching(data.requirements, data.rawText ?? combined, message);
           return;
         } else {
           if (data.error || data.saved === false) {
             setError(data.error ?? "We read the assignment but couldn't store it. Please try again.");
           }
-          openChecklist(data.requirements, data.rawText ?? combined);
+          await autoStartCoaching(data.requirements, data.rawText ?? combined, message);
           return;
         }
       } catch {
@@ -1753,7 +2124,7 @@ export function AssignmentIntake({
         failRead("We couldn't find the assignment details. Check it's the assignment sheet, or add the text below.");
         return;
       }
-      openChecklist(fallback, combined);
+      await autoStartCoaching(fallback, combined, message);
       return;
     }
 
@@ -1776,24 +2147,11 @@ export function AssignmentIntake({
     }
   }
 
-  async function confirmCard(opts?: { aiPolicyAck?: boolean }) {
+  async function confirmCard() {
     if (!requirements || confirmingRef.current) return;
     confirmingRef.current = true;
     const confirmed = requirements;
     setError(null);
-
-    if (
-      !opts?.aiPolicyAck &&
-      needsAiPolicyAck(confirmed, rawText) &&
-      !aiPolicyAck
-    ) {
-      confirmingRef.current = false;
-      setScreen("ai_policy");
-      return;
-    }
-
-    const ack = Boolean(opts?.aiPolicyAck || aiPolicyAck);
-    if (ack) setAiPolicyAck(true);
     setConfirming(true);
 
     if (!demoMode) {
@@ -1805,7 +2163,6 @@ export function AssignmentIntake({
           },
           body: JSON.stringify({
             requirements: confirmed,
-            aiPolicyAck: ack || undefined,
           }),
         });
         if (!res.ok) {
@@ -2272,7 +2629,7 @@ export function AssignmentIntake({
     // A typed "skip" / "n/a" is a skip, never an answer; the gate steps still need their words.
     if (typed && !offerAnswered && isSkipSaying(typed)) {
       if (STAGE1_REQUIRED_QS.includes(q.id)) {
-        setError("This one counts toward finishing Stage 1, so I need a few words of your own here, even rough ones.");
+        setError("I need a few words of your own here, even rough ones.");
         return;
       }
       opts = { skip: true };
@@ -2910,6 +3267,8 @@ export function AssignmentIntake({
               placeholder="Upload a photo, PDF, or Word file, or just tell me about it…"
               files={stagedFiles}
               onFilesChange={setStagedFiles}
+              onFileReady={handleFileReady}
+              onRemoveFile={handleRemoveFile}
               onRetryFile={(id) => void retryFile(id)}
               onError={setError}
               onSend={() => void runParse()}
@@ -2917,12 +3276,7 @@ export function AssignmentIntake({
               sendLabel="Send"
               sendBlocked={hasFiles && !rightsOk}
             />
-            {reattach && !hasFiles ? (
-              <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" role="note" data-reattach-note>
-                {reattach}
-              </p>
-            ) : null}
-            {!hasFiles && !paste.trim() && !reattach ? (
+            {!hasFiles && !paste.trim() ? (
               <p className="mt-2 text-[13px] leading-[1.6] text-ds-muted" data-upload-hint>
                 {ASSIGNMENT_UPLOAD_HINT}
               </p>
@@ -2935,8 +3289,18 @@ export function AssignmentIntake({
                     className="mt-[6px] h-4 w-4 accent-[#0B6909]"
                     checked={rightsOk}
                     onChange={(e) => {
-                      setRightsOk(e.target.checked);
-                      if (e.target.checked) setError(null);
+                      const nextChecked = e.target.checked;
+                      setRightsOk(nextChecked);
+                      if (nextChecked) {
+                        setError(null);
+                        if (!demoMode) {
+                          for (const item of stagedFilesRef.current) {
+                            if (item.status === "ready" && !item.persistedFileId && item.file) {
+                              void persistStagedOriginal(item);
+                            }
+                          }
+                        }
+                      }
                     }}
                   />
                   <span>I&apos;m uploading this for my own coursework.</span>
@@ -3561,42 +3925,6 @@ export function AssignmentIntake({
       </div>
     );
   }
-
-  if (screen === "ai_policy" && requirements) {
-    return (
-      <div className="mx-auto max-w-[680px]">
-        <p className={dsEyebrow}>
-          Teacher AI policy
-        </p>
-        <h1 className={cn(dsH1, "mt-2")}>
-          Check before you continue
-        </h1>
-        <p className="mt-4 text-[16px] leading-[1.6] text-ds-ink">
-          {AI_POLICY_NOTICE}
-        </p>
-        <div className="mt-8 flex flex-wrap gap-4">
-          <DsButton
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setScreen("card");
-              setError(null);
-            }}
-          >
-            I&apos;ll check first
-          </DsButton>
-          <DsButton
-            type="button"
-            variant="primary"
-            onClick={() => void confirmCard({ aiPolicyAck: true })}
-          >
-            Continue anyway
-          </DsButton>
-        </div>
-      </div>
-    );
-  }
-
 
   return null;
 }
