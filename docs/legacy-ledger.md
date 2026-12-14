@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route with single-call continuous exploration/drafting, direct-answer flag Ask routing, deterministic flag rewrite decline-teach-ask replies (0 model calls), verbatim sentence lock, per-note tone/retirement, silent conflict recovery, and B3 corrections while keeping all guards untouched. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route: continuous turns run Pau's reply and a separate Skeleton bookkeeping call in parallel through `runContinuousTurn`; no reply shaping, repeat guard or scripted fallback; a model failure retries once then shows a short honest error. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds and per-note idea/direction tone, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -103,9 +103,9 @@ Rules:
 | `lib/chat/loop-steps.ts` | bridge | KEPT-BRIDGE | Neutral turn-step, transcript, yes-check, and copy helpers with formatMoveForwardAsk and formatNoteReadBack deleted. |
 | `lib/chat/past-chat.ts` | bridge | KEPT-BRIDGE | Neutral past-chat line types and merge helpers for history drawer. |
 | `lib/chat/turn-recorder.ts` | A | KEPT | Chat turn recorder with updated loop-line type import. |
-| `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
+| `lib/coach/answer.ts` | A | REWRITTEN | Coach answer formatter; the "question is optional" rule is gone, whether she asks is her judgment. |
 | `lib/coach/effort.ts` | A | REWRITTEN | Per-turn reasoning effort classifier supporting continuous exploration and drafting turns such as "No idea yet". |
-| `lib/coach/pau-prompt.ts` | A | REWRITTEN | Pau core coaching goal updated to v3 continuous exploration and drafting with Begin coaching and legacy stage scripts removed. |
+| `lib/coach/pau-prompt.ts` | A | REWRITTEN | Pau core brief: suggests a source on her own when a real gap shows (no "only when asked"), no "question is optional" rule; voice and personality text unchanged. |
 | `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back resolver supporting memory-grounded days-away recaps alongside post-lock step resolution. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
 | `lib/coaching/citation-coaching.ts` | A | REWRITTEN | Citation coaching counters and sentence checks counting distinct in-text citations alongside listed required readings. |
@@ -274,7 +274,7 @@ Rules:
 | `lib/skeleton/live.ts` | A | REWRITTEN | Skeleton live-event store bridged to the shared paper document store. |
 | `lib/skeleton/living-model.ts` | A | DELETED | Legacy Living Skeleton model deleted; live autosave and post-drafting helpers relocated to lib/skeleton/sections.ts. |
 | `lib/skeleton/living-nav.ts` | A | DELETED | Legacy 4-screen Skeleton modal nav stack deleted with SkeletonOverlay. |
-| `lib/skeleton/pau-handoff-coach.ts` | C | PENDING |  |
+| `lib/skeleton/pau-handoff-coach.ts` | C | REWRITTEN | Skeleton handoff brief: the "question is optional" rule is gone; never rewriting their sentence stays. |
 | `lib/skeleton/pau-handoff.ts` | C | KEPT | Skeleton handoff type and chat-route href helper with dead event/hook exports removed. |
 | `lib/skeleton/replacement-sentence.ts` | C | DELETED | Dead handoff replacement-sentence helper deleted together with skeleton-pau-handoff-chat.tsx. |
 | `lib/skeleton/sections.ts` | A | KEPT | Skeleton section builder plus relocated isPaperPastDrafting, flowProgressRawFromAutosavePayload, and sentenceRecordsFromAutosavePayload helpers. |
@@ -561,3 +561,17 @@ Rules:
 | `tests/unit/unsure-teach-ask.test.ts` | A test | KEPT | Unit test updated after formatNoteReadBack deletion while keeping unsure teach-then-ask assertions intact. |
 | `tests/unit/voice-spark.test.ts` | A test | PENDING |  |
 | `tests/unit/welcome-back-stage.test.ts` | C test | PENDING |  |
+
+## Scripted-reply removals (North Star strip run, audit items A1, A3, A5, A6, A14)
+
+One row per removal. Each has a test in `tests/unit/strip-scripts.test.ts` (source scan plus behavior).
+
+| Removed | Where | Status | Replaced by |
+| --- | --- | --- | --- |
+| Reply templates ("Good, the X is set", "Got it." plus a stock question, "Every part of your paper has your writing in it now", moving a section announcement in order) | `lib/coach/continuous-progress.ts` | DELETED | `progressForPau` context (sections and their state, what the student said is done, next in outline order, last question Pau asked); Pau decides what to say |
+| Repeat guard and move-on lines ("I've said enough about that part", "That note is already on the table", "I won't keep repeating that point") and the stock closing questions | `lib/coach/continuous-progress.ts` | DELETED | Pau sees the transcript and her last question; nothing rewrites her reply |
+| Scripted fallback turn and fallback questions ("That gives us a solid thread to build from", "starting from scratch is completely normal"), `guardRepeatQuestion` | `lib/coach/continuous-turn.ts` | DELETED | One retry, then a short honest error (`CONTINUOUS_REPLY_FAILURE`); every failure is logged as `fallback: true` |
+| 14-rule list and 10-field reply form | `lib/coach/continuous-turn.ts` | DELETED | Pau's reply is one field (`paras`); the Skeleton bookkeeping is a separate call (`CONTINUOUS_CAPTURE_SCHEMA`, `buildContinuousCaptureSystem`) |
+| "Section finished" and "earlier line" template overrides (`dropUntrueFinished`, `missingEarlierLine` as a reply) | `lib/coach/continuous-progress.ts`, route | REWRITTEN | `skeletonConflictNote` and `pageCheckFor`: a contradiction makes Pau answer again with the reason, or tells her up front; only the false sentence is ever trimmed |
+| "Offer sources only when they ask" and "Only after they asked for sources" | `lib/coach/pau-prompt.ts` | REWRITTEN | She may suggest a source when a real gap shows |
+| "A question is optional" and "exactly one question" | `lib/coach/pau-prompt.ts`, `lib/coach/answer.ts`, `lib/skeleton/pau-handoff-coach.ts`, route | DELETED | Pau decides whether to ask |
