@@ -25,7 +25,6 @@ import {
   finalizeLogicCheck,
   logicCheckFromNotes,
   logicChoice,
-  LOGIC_CONTINUE,
   LOGIC_OPENER,
   LOGIC_STRONG_HEADLINE,
   stage4Complete,
@@ -332,7 +331,6 @@ describe("memory path and logic checkpoint", () => {
     expect(logicChoice("yes").blocks).toBe(false);
     expect(logicChoice("tweak").blocks).toBe(false);
     expect(logicChoice("continued")).toEqual({ advances: true, blocks: false });
-    expect(LOGIC_CONTINUE).toBe("Continue anyway");
     expect(LOGIC_STRONG_HEADLINE).toBe("Hold up. This needs a fix before you move on.");
 
     const assignment = "Evaluate leaders against ethical principles and explain your standard.";

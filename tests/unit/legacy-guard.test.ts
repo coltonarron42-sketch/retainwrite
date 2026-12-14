@@ -16,11 +16,8 @@ const CHROME = ["StageShell", "StageProgress", "StageRail", "advanceProductStage
 
 /** Old copy still in files the ledger lists as PENDING. Shrinks as phases land; never grows. */
 const LEGACY_DEBT: Record<string, string[]> = {
-  "components/stages/loop/coaching-loop.tsx": ["This looks right"],
-  "components/stages/loop/skeleton-pau-handoff-chat.tsx": ["Not yet"],
   "components/stages/chat/pau-grade-report-card.tsx": ["Continue anyway"],
   "components/papers/export-actions.tsx": ["Continue anyway"],
-  "lib/coaching/logicCheck.ts": ["Continue anyway"],
 };
 
 /** Paths the ledger marks KEPT or KEPT-BRIDGE that may keep a match, each with its reason. */

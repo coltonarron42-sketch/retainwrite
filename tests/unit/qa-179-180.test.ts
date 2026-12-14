@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { finalizeLogicCheck, LOGIC_CONTINUE, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCheckFromNotes, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
+import { finalizeLogicCheck, LOGIC_STRONG_DETAIL, LOGIC_STRONG_HEADLINE, logicCheckFromNotes, OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { hedgedVagueNote, studentNoteRoute, THIN_NOTE } from "@/lib/coaching/thin";
 
 const PROMPT = "How did the New Deal expand federal power?";
@@ -50,9 +50,6 @@ describe("QA #179 and #180", () => {
     expect(loop).toContain("OFF_TOPIC_ASIDE");
     expect(loop).toContain("off_task_continued");
     expect(loop.slice(loop.indexOf("function onOffTaskContinue"), loop.indexOf("function onOffTaskContinue") + 400)).not.toContain('status: "confirmed"');
-    const chat = readFileSync("components/stages/loop/stance-chat.tsx", "utf8");
-    expect(chat).toContain("data-off-task-continue");
-    expect(chat).toContain(LOGIC_CONTINUE);
   });
 
   it("a false premise still gets the strong card", () => {

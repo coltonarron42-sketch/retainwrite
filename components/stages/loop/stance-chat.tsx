@@ -45,7 +45,6 @@ import {
   LOGIC_MODERATE_TITLE,
   LOGIC_PASS,
   LOGIC_WRITER,
-  LOGIC_CONTINUE,
   LOGIC_STRONG_DETAIL,
   LOGIC_STRONG_HEADLINE,
   LOGIC_TWEAK,
@@ -156,7 +155,7 @@ export type StanceHandlers = {
   skipSection: (lines: LoopLine[]) => void;
   /** Lines added to the chat with nothing saved (discussion over a waiting choice). */
   discuss: (lines: LoopLine[]) => void;
-  /** Continue anyway on a completely off-task aside. Does not lock the section. */
+  /** Proceed past a completely off-task aside. Does not lock the section. */
   continueOffTask?: (lines: LoopLine[]) => void;
   jumpTo: (index: number) => void;
   promptType: (value: "lesson" | "personal_experience" | "mixed") => void;
@@ -1100,13 +1099,6 @@ export function StanceChat(props: Props) {
               </DsButton>
               <DsButton type="button" size="sm" variant="secondary" data-recap-ready onClick={() => h.recapChoice?.("next", [])}>
                 {"I'm ready"}
-              </DsButton>
-            </Choices>
-          ) : null}
-          {asideHere && props.aside?.offTask ? (
-            <Choices label="Continue">
-              <DsButton type="button" size="sm" variant="secondary" data-off-task-continue onClick={() => h.continueOffTask?.([pick(LOGIC_CONTINUE)])}>
-                {LOGIC_CONTINUE}
               </DsButton>
             </Choices>
           ) : null}

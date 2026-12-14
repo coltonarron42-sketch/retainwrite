@@ -115,8 +115,6 @@ import {
 import { openMyPapers } from "@/lib/stages/open-papers";
 import { resumeCoachingIndex } from "@/lib/stages/resume-section";
 import { revealSection, usePublishSkeleton, useSectionRequests } from "@/lib/skeleton/live";
-import { useSkeletonPauHandoff } from "@/lib/skeleton/pau-handoff";
-import { SkeletonPauHandoffChat } from "@/components/stages/loop/skeleton-pau-handoff-chat";
 import {
   stepAfterMirror as afterMirror,
   stepAfterProbe as afterProbe,
@@ -907,16 +905,8 @@ export function CoachingLoop({
     pastedShare: totals.pastedShare,
     hasBaseline: totals.hasBaseline,
   });
-  const pauHandoff = useSkeletonPauHandoff(paperId);
 
   if (!session) {
-    if (pauHandoff) {
-      return (
-        <div className="mx-auto max-w-3xl pb-24">
-          <SkeletonPauHandoffChat paperId={paperId} stage={stage} handoff={pauHandoff} />
-        </div>
-      );
-    }
     if (!sessionLoaded) {
       return (
         <p className="text-sm text-rw-ink/70" role="status">
@@ -1801,29 +1791,6 @@ export function CoachingLoop({
     return;
   }
 
-  async function onRoadmapConfirm(rows: { title: string; job?: string }[]) {
-    const base = sessionRef.current ?? session;
-    if (!base || !rows.length) return;
-    const built = buildSections(base.extraction, base.assignmentText, rows.map((row) => row.title), true).map(
-      (section, index) => ({ ...section, needs: rows[index]?.job?.trim() || section.needs }),
-    );
-    const sections = await jobsFromModel(built, base.sections);
-    const next: Session = {
-      ...base,
-      sections,
-      activeIndex: 0,
-      roadmapConfirmed: true,
-      lookAheadIndex: null,
-      transcript: withLines([
-        { k: "roadmap", who: "pau", text: "Here's the paper, section by section." },
-        { k: "roadmap", who: "you", text: "This looks right" },
-      ]),
-    };
-    if (persist && !(await saveLoop(next, "loop_session", "roadmap", { stage: 2, sectionKey: sections[0]?.key }))) return;
-    commit(next);
-    setActive(0);
-  }
-
   /** The model's relevance verdict for a note (null: it didn't answer, rules decide). */
   function fetchRelevance(notes: string, title: string): Promise<boolean | null> {
     const prompt = realQuestion;
@@ -2167,10 +2134,6 @@ export function CoachingLoop({
 
   return (
     <div className="mx-auto max-w-3xl pb-24">
-      {pauHandoff ? (
-        <SkeletonPauHandoffChat paperId={paperId} stage={stage} handoff={pauHandoff} />
-      ) : (
-        <>
       {moving ? (
         <p className="mb-4 text-sm font-medium text-rw-ink" role="status">
           Opening the next stage…
@@ -2539,8 +2502,6 @@ export function CoachingLoop({
           ))}
         </div>
       ) : null}
-        </>
-      )}
     </div>
   );
 }
@@ -2656,7 +2617,7 @@ function ProductNotes({
             />
           ) : (
             keptIdeas(item.ideas).map((note) => (
-              <p key={note} className="mt-2 text-[16px] leading-[1.6] text-ds-ink">Your note: {note}</p>
+              <p key={note} className="mt-2 text-[16px] leading-[1.6] text-ds-ink">{note}</p>
             ))
           )}
           {showLeads && visibleSourceLead(item.chosenLead) ? (

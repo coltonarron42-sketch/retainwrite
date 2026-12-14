@@ -16,7 +16,6 @@ export const LOGIC_STRONG_HEADLINE = "Hold up. This needs a fix before you move 
 export const LOGIC_STRONG_DETAIL = "This claim doesn't hold up as written.";
 export const LOGIC_MODERATE_TITLE = "A thought before you move on";
 export const LOGIC_WRITER = "Your call. You're the writer.";
-export const LOGIC_CONTINUE = "Continue anyway";
 
 export const logicCheckSchema = z.object({
   tier: z.enum(["pass", "moderate", "strong"]),

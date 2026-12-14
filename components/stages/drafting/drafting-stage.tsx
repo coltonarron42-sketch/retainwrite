@@ -17,7 +17,7 @@ import {
 } from "@/lib/coaching/introFormats";
 import { CONCLUSION_PROMPTS, PARAGRAPH_SHAPES, ROUGH_INTRO_COPY, WRITE_FOR_ME_DECLINE } from "@/lib/coaching/paragraphShapes";
 import { confirmedNotes } from "@/lib/coaching/locked-notes";
-import { LOGIC_CONTINUE, LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
+import { LOGIC_MODERATE_TITLE, LOGIC_STRONG_HEADLINE, logicCheckFromNotes } from "@/lib/coaching/logicCheck";
 import { CHAT_REPLY_IN_DRAFT_NOTE, isConversationalReply } from "@/lib/drafting/chat-reply";
 import { labeledExample, wantsLabeledExample, wantsPaperWritten, type LabeledExample } from "@/lib/drafting/example-language";
 import { buildFramework, type FrameworkParagraph } from "@/lib/drafting/framework";
@@ -316,7 +316,6 @@ export function DraftingStage({
     { title: string; url: string; why: string; citeHint: string }[]
   >([]);
   const [logicTier, setLogicTier] = useState<"pass" | "moderate" | "strong" | null>(null);
-  const [logicContinued, setLogicContinued] = useState(false);
   const [serverFlags, setServerFlags] = useState<ReadbackFlag[]>([]);
   const [serverIdeas, setServerIdeas] = useState<{ id: string; text: string; sectionKey: string }[] | null>(null);
   const milestoneHeading = useRef<HTMLHeadingElement>(null);
@@ -1453,12 +1452,9 @@ export function DraftingStage({
                   ) : null}
                 </div>
               ) : null}
-              {logicTier && logicTier !== "pass" && !logicContinued ? (
+              {logicTier && logicTier !== "pass" ? (
                 <div data-draft-logic>
                   <p className="text-sm font-semibold">{logicTier === "strong" ? LOGIC_STRONG_HEADLINE : LOGIC_MODERATE_TITLE}</p>
-                  <Button type="button" variant="outline" data-continue-anyway onClick={() => { setLogicContinued(true); setChecked(true); setStep("tighten"); }}>
-                    {LOGIC_CONTINUE}
-                  </Button>
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
