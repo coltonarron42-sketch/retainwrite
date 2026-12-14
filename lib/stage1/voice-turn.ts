@@ -88,7 +88,7 @@ function stage1VoiceScreenText(s: Parameters<typeof stage1VoiceScreen>[0]): Omit
     case "story":
       return { key: "card", text: `The assignment summary is on screen.${note}`, choices: [] };
     case "gate":
-      return { key: "card", text: `The assignment summary is on screen. Begin coaching when it looks right.${note}`, choices: ["Begin coaching"] };
+      return { key: "card", text: `The assignment is read and coaching has started.${note}`, choices: [] };
     default:
       return { key: s.screen, text: note, choices: [] };
   }
