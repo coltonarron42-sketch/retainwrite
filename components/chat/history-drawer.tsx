@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { pastLinesFromDrafts } from "@/lib/stage1/intake-resume";
 import {
   INTAKE_PAST_KEY,
   normalizePauLabel,
@@ -35,9 +36,12 @@ export function useIntakePastLines(
       try {
         const res = await fetch(`/api/papers/${paperId}/autosave`, { cache: "no-store" });
         const saved = res.ok ? await res.json() : null;
-        const drafts = (saved?.drafts as { fieldKey?: string; text?: string }[] | undefined) ?? [];
+        const drafts =
+          (saved?.drafts as { fieldKey?: string; text?: string; submitted?: boolean; updatedAt?: string | null }[] | undefined) ?? [];
         const match = drafts.filter((item) => item.fieldKey === INTAKE_PAST_KEY)[0];
-        const parsed = readPastLines(match?.text);
+        let parsed = readPastLines(match?.text);
+        // Older papers saved answers but no stored chat lines: show what the student said.
+        if (!parsed.length) parsed = pastLinesFromDrafts(drafts);
         if (active) {
           setHistoryLines(parsed.length > 0 ? applyStage1Heading(parsed) : []);
         }
