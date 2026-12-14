@@ -8,33 +8,12 @@ import { parseFlowProgress } from "@/lib/flow-checks/progress";
  * Casual, a little slangy, student-safe, in her voice. Then the student is back
  * on the exact prompt they were on.
  */
+/**
+ * North Star (A10, A11): no canned welcome-back pool. A return gets the paper's memory recap when there is one;
+ * otherwise one plain line built from what the student finished and what is next, with no "locked" or stage words.
+ */
 export const WELCOME_BACK_TEMPLATES = [
-  // QA 3:26 AM #2: statements only. The left-off prompt below is the one question on screen;
-  // "See skeleton" under this line is the way to check the progress.
-  "What's crackin. We finished {done}, so {next} is up. Your progress is in the skeleton anytime.",
-  "Look who's back. {Done} is in the bag, and {next} is next. Peek at the progress whenever.",
-  "Yo, welcome back. We wrapped {done}. {Next} is up, and the progress is one tap away.",
-  "Hey hey. {Done} is done and dusted. Next up is {next}. The progress is in your skeleton.",
-  "You're back, love that. We locked in {done}. Straight on to {next}, progress whenever you want it.",
-  "Welcome back, legend. {Done}: handled. {Next} is up next, and the progress is right there.",
-  "Ayy, you're back. We knocked out {done}. {Next} is up, and your progress is saved.",
-  "Sup. Quick recap: {done} is finished, {next} is next. The skeleton shows how far we've come.",
-  "Back at it. {Done} is locked, so {next} is up. The progress is in the skeleton.",
-  "Well, well, well. We crushed {done}. On to {next}, and the progress is a tap away.",
-  "Hey, good to see you. {Done} is wrapped up. {Next} is up, progress whenever you want a look.",
-  "Oh hey. Last time we finished {done}. We pick up with {next}, and the progress is saved.",
-  "Welcome back. We're cooking: {done} is done. {Next} is up, progress in the skeleton.",
-  "Back at it. {Done} is in the books. Keep the streak going with {next}. Progress is one tap away.",
-  "Hey, you came back. {Done} is done. {Next} is up, and your progress so far is in the skeleton.",
-  "Look at you showing up. We finished {done}. Next stop: {next}. The progress is right there.",
-  "Yo. {Done} is locked and loaded. {Next} is up now, and the progress is a tap away.",
-  "Welcome back. We got {done} squared away. Rolling into {next}, progress whenever.",
-  "Heyyy. We're making moves: {done} is done. {Next} is up. Your progress is saved.",
-  "Hi again. {Done} is finished, no take-backs needed. Straight into {next}, progress in the skeleton.",
-  "Back already. Love the hustle. We wrapped {done}. Onward to {next}, the progress is right there.",
-  "Hey. Good news: {done} is done. {Next} is up, and you can peek at the progress anytime.",
-  "What's good. We nailed down {done}. {Next} is up, and the progress so far is in the skeleton.",
-  "Okay, we're back in business. {Done} is wrapped. On to {next}, progress one tap away.",
+  "Welcome back. {Done} is done, and {next} is next. Your progress is in your Skeleton anytime.",
 ] as const;
 
 const SAMPLE_DONE = "idea 2";
@@ -58,17 +37,17 @@ export type WelcomeFill = {
 };
 
 /** A Ready paper has nothing left to open. Do not name a section as up next. */
-export const READY_PAPER_WELCOME = "Every section is locked. The paper is ready on My Papers.";
+export const READY_PAPER_WELCOME = "Your paper is ready on My Papers.";
 
 /** Welcome-back copy per post-lock stage so Pau matches the paper's real stage. */
 export const PAPER_STAGE_WELCOMES: Record<PaperWelcomeStage, string> = {
-  research: "Your paper is in Research. Pick up right here in chat.",
+  research: "Pick up right here in chat.",
   ready: READY_PAPER_WELCOME,
-  drafting: "Every section is locked, and your paper is in Drafting. Pick up where you left off from My Papers.",
-  flow_checks: "Every section is locked, and your paper is in Flow checks. Pick up right here in chat.",
-  formatting: "Every section is locked, and your paper is in Formatting. Pick up right here in chat.",
-  export: "Every section is locked, and your paper is ready for Export. Export it right here in chat or from My Papers.",
-  pau_grade: "Every section is locked, and your paper is in Pau's grade. Open My Papers to review your grade.",
+  drafting: "Pick up where you left off from My Papers.",
+  flow_checks: "Pick up right here in chat.",
+  formatting: "Pick up right here in chat.",
+  export: "Your paper is ready to export, right here in chat or from My Papers.",
+  pau_grade: "Open My Papers to review your grade.",
 };
 
 export function stageWelcomeLine(stage: PaperWelcomeStage = "ready"): string {
@@ -156,6 +135,7 @@ export function welcomeBackLine(fill: WelcomeFill, index?: number): { line: stri
 /** A random template index that is never the one used last time (no repeat on reload). */
 export function freshWelcomeIndex(last: number | null, rand: number = Math.random()): number {
   const n = WELCOME_BACK_TEMPLATES.length;
+  if (n <= 1) return 0;
   if (last === null || last < 0 || last >= n) return Math.floor(rand * n) % n;
   const j = Math.floor(rand * (n - 1)) % (n - 1);
   return j >= last ? j + 1 : j;
@@ -171,12 +151,13 @@ const TEMPLATE_RES = WELCOME_BACK_TEMPLATES.map(
  * or that work is up next there: the stage is done and saved, the live work is elsewhere.
  */
 export function reviewWelcomeLine(stage: number, label: string | null | undefined, paperStage: number): string {
+  void stage;
+  void paperStage;
   const name = (label ?? "").trim();
-  const which = name ? `Stage ${stage}, ${name},` : `Stage ${stage}`;
-  const live = paperStage > stage ? ` Your work picks up in Stage ${paperStage}.` : "";
-  return `Welcome back. ${which} is done, so this is a read-only look back at what you saved.${live}`;
+  const which = name ? `${name[0]!.toUpperCase()}${name.slice(1)}` : "This part";
+  return `Welcome back. ${which} is done, so this is a read-only look back at what you saved.`;
 }
-const REVIEW_RE = /^Welcome back\. Stage \d+(, [^,]{1,40},)? is done, so this is a read-only look back at what you saved\.( Your work picks up in Stage \d+\.)?$/;
+const REVIEW_RE = /^Welcome back\. .{1,60} is done, so this is a read-only look back at what you saved\.$/;
 
 const STAGE_WELCOME_SET = new Set<string>(Object.values(PAPER_STAGE_WELCOMES));
 const MEMORY_RECAP_RE = /^Welcome back\. Your paper on [^?]+\.$/;
