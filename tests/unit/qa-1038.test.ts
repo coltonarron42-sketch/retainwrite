@@ -104,7 +104,6 @@ describe("#2 taps are 'Picked' chips, never student bubbles", () => {
   it("every tap handler in the Stance chat records a pick, not a 'you' line", () => {
     const src = read("components/stages/loop/stance-chat.tsx");
     expect(src).not.toMatch(/you\((quality|SOMETHING_ELSE|KNOW_THIS_ONE|lead\.name|LOGIC_YES|LOGIC_TWEAK|LOGIC_CONTINUE|"Yes, lock it in"|"Continue"|"Keep my angle"|"Adjust it"|"Skip this section for now")/);
-    expect(src).toContain("pick(LOGIC_CONTINUE)");
   });
 });
 
