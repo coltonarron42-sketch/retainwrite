@@ -73,8 +73,9 @@ describe("Stage 1 has no voice step, gate, progress item or copy", () => {
     expect(INTRO_BUBBLES.join(" ")).not.toMatch(/how you write|voice/i);
     expect(STAGE1_RULES).not.toMatch(/Right now: Stage|Begin coaching/);
     expect(STAGE1_RULES).not.toMatch(/voice sample|what they're into|their background/);
-    expect(STAGE1_RULES).toMatch(/never ask for a writing sample/i);
-    expect(STAGE1_RULES).toMatch(/Never write their sentences/);
+    // North Star A6: the writing-sample ban is gone; Pau never asks for one by routine, but it is not forbidden.
+    expect(STAGE1_RULES).not.toMatch(/writing sample/i);
+    expect(STAGE1_RULES).toMatch(/Never ghostwrite/);
   });
 });
 

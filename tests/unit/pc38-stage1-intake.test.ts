@@ -32,8 +32,8 @@ describe("upload first, never a long typed answer", () => {
     const intake = read("components/stages/stage1/assignment-intake.tsx");
     expect(intake).toContain("{ASSIGNMENT_UPLOAD_HINT}");
   });
-  it("voice persona never asks for a writing sample", () => {
-    expect(read("lib/coach/pau-prompt.ts")).toMatch(/never ask for a writing sample/i);
+  it("North Star A6: the writing-sample ban is removed from Pau's brief", () => {
+    expect(read("lib/coach/pau-prompt.ts")).not.toMatch(/writing sample/i);
   });
 });
 
