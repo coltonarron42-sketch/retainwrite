@@ -146,7 +146,7 @@ describe("realtime relay: Stage 3", () => {
     await new Promise((r) => setTimeout(r, 200));
     const update = upstream.find((e) => e.type === "session.update") as { session: { instructions: string; tools: { name: string }[] } };
     expect(update.session.tools.map((t) => t.name).sort()).toEqual(["get_flow_state", "get_paper_context", "submit_answer"]);
-    expect(update.session.instructions).toContain("drafting from those locked ideas");
+    expect(update.session.instructions).toContain("place their own words directly into the paper");
     expect(update.session.instructions).not.toContain("Stage 3, Outline");
     c.close();
   });
