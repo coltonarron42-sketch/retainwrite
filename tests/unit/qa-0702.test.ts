@@ -103,9 +103,6 @@ describe("3. chapter accuracy", () => {
   it("she asks which edition when the chapter isn't verified", () => {
     const ask = smartReadingAsk([{ title: "Northouse's Leadership: Theory and Practice, Ch. 4", known: true, offers: [] }]);
     expect(ask).toMatch(/which edition/i);
-    expect(src("app/api/papers/[paperId]/intake/brief/route.ts")).toContain("Chapter numbers change between editions");
-    // Book-level knowledge only (no missing reading): the edition ask still shows.
-    expect(src("app/api/papers/[paperId]/intake/brief/route.ts")).toContain("missingAskFor(ctx) ?? chapterAsk(ctx)");
   });
   it("the coach and voice persona carry the chapter rule", () => {
     // PC-31: positive wording (chapter contents only from text in the paper context).

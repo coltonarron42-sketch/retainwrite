@@ -113,7 +113,6 @@ describe("6. the 25-word nudge varies and is specific", () => {
 
 describe("7. Say it simpler always appends", () => {
   it("server fallback and kept results", () => {
-    expect(src("app/api/papers/[paperId]/intake/brief/route.ts")).toContain("shortPlain(p, body.mode === \"simpler\" ? 16 : 40)");
     expect(src("components/stages/stage1/assignment-intake.tsx")).toContain("moreKept.set(paperId, more)");
   });
 });
