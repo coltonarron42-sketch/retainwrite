@@ -83,7 +83,7 @@ Rules:
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | DELETED | Unreachable legacy "Not yet" Skeleton handoff chat deleted (LEGACY_DEBT cleared). |
-| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with optional openingTurn, memoryRecap forwarding, duplicate ChatLog unmounted, and Continue anyway off-task button removed. |
+| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with read-back echo, Paste button, Go back links, Continue anyway button, and logic-opener/pass buttons removed. |
 | `components/stages/source-hint.tsx` | C | DELETED | Dead legacy source-hint UI deleted (zero live callers, zero tests). |
 | `components/stages/stage1/assignment-intake.tsx` | C | REWRITTEN | Reload-safe intake composer transitioning straight to Pau's first coaching turn with reattachNote, Continue anyway, Begin coaching CTA, confirm card, confirmCard fetch helper, and followup screen removed. |
 | `components/stages/stage1/chat-bubbles.tsx` | A | REWRITTEN | Chat bubble layout collapsing long pasted student assignments with an inline toggle while preserving short turns. |
@@ -100,7 +100,7 @@ Rules:
 | `lib/assignment/missing-important.ts` | C | PENDING |  |
 | `lib/assignment/parse.test.ts` | A test | PENDING |  |
 | `lib/assignment/store-originals.ts` | A | REWRITTEN | Single-file and batch private storage upload helper skipping already-persisted files so staged uploads survive reload. |
-| `lib/chat/loop-steps.ts` | bridge | KEPT-BRIDGE | Neutral turn-step, transcript, yes-check, and copy helpers for coaching loop. |
+| `lib/chat/loop-steps.ts` | bridge | KEPT-BRIDGE | Neutral turn-step, transcript, yes-check, and copy helpers with formatMoveForwardAsk and formatNoteReadBack deleted. |
 | `lib/chat/past-chat.ts` | bridge | KEPT-BRIDGE | Neutral past-chat line types and merge helpers for history drawer. |
 | `lib/chat/turn-recorder.ts` | A | KEPT | Chat turn recorder with updated loop-line type import. |
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
@@ -118,9 +118,9 @@ Rules:
 | `lib/coaching/leadOffer.ts` | C | PENDING |  |
 | `lib/coaching/leadPolicy.ts` | C | PENDING |  |
 | `lib/coaching/lesson.ts` | C | PENDING |  |
-| `lib/coaching/lessonLoop.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired LOGIC_CONTINUE export. |
+| `lib/coaching/lessonLoop.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, retired LOGIC_CONTINUE export, and deleted outlineExport.ts. |
 | `lib/coaching/locked-notes.ts` | C | PENDING |  |
-| `lib/coaching/logicCheck.ts` | C | REWRITTEN | Logic check helper with legacy LOGIC_CONTINUE ("Continue anyway") deleted (LEGACY_DEBT cleared). |
+| `lib/coaching/logicCheck.ts` | C | REWRITTEN | Logic check helper with legacy LOGIC_CONTINUE, LOGIC_YES, LOGIC_TWEAK, and LOGIC_PASS deleted. |
 | `lib/coaching/logicRevision.test.ts` | C test | PENDING |  |
 | `lib/coaching/logicRevision.ts` | C | PENDING |  |
 | `lib/coaching/memoryPath.ts` | C | PENDING |  |
@@ -128,7 +128,7 @@ Rules:
 | `lib/coaching/memoryTriggers.ts` | C | PENDING |  |
 | `lib/coaching/named-session.ts` | C | PENDING |  |
 | `lib/coaching/namedSections.ts` | C | PENDING |  |
-| `lib/coaching/outlineExport.ts` | C | PENDING |  |
+| `lib/coaching/outlineExport.ts` | C | DELETED | Dead zero-live-caller legacy outline export helper deleted. |
 | `lib/coaching/paragraphShapes.ts` | C | PENDING |  |
 | `lib/coaching/probeLogic.ts` | C | KEPT | Probe submit transition helper with updated neutral step import. |
 | `lib/coaching/relevance.ts` | C | PENDING |  |
@@ -334,7 +334,7 @@ Rules:
 | `tests/unit/body-map.test.ts` | A test | PENDING |  |
 | `tests/unit/can-start-parse.test.ts` | C test | PENDING |  |
 | `tests/unit/chat-intake.test.ts` | C test | KEPT | Intake composer tests trimmed of retired BEGIN_COACHING grep. |
-| `tests/unit/chat-log.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog UI. |
+| `tests/unit/chat-log.test.ts` | C test | KEPT | Unit test updated for deleted formatNoteReadBack, retired Paste button, and deleted ChatLog UI while keeping chat-log helpers covered. |
 | `tests/unit/chat-thread.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired BEGIN_COACHING grep. |
 | `tests/unit/citation-article-search-ui.test.ts` | A test | PENDING |  |
 | `tests/unit/citation-article-search.test.ts` | A test | PENDING |  |
@@ -346,7 +346,7 @@ Rules:
 | `tests/unit/coaching-example-copy-guard.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/coaching-loop-hooks.test.ts` | C test | KEPT | Hooks-order regression test with deleted SkeletonPauHandoffChat case removed. |
 | `tests/unit/coaching-question.test.ts` | C test | PENDING |  |
-| `tests/unit/confirm-paste.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog assertions. |
+| `tests/unit/confirm-paste.test.ts` | C test | KEPT | Unit test updated for retired Paste button and deleted formatNoteReadBack while keeping applyPaste and replyBoxAfterPaste covered. |
 | `tests/unit/draft-box-reload.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/draft-citation-coach-fetch.test.ts` | A test | PENDING |  |
 | `tests/unit/draft-visit-status.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -389,7 +389,7 @@ Rules:
 | `tests/unit/label-qa84.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/label-stable.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/later-stage-exit.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/lead-offer-recap.test.ts` | C test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
+| `tests/unit/lead-offer-recap.test.ts` | C test | KEPT | Unit test updated for deleted formatNoteReadBack and end-of-loop chat continuation without /app push. |
 | `tests/unit/leads-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired BEGIN_COACHING grep. |
 | `tests/unit/length-not-sections.test.ts` | C test | PENDING |  |
 | `tests/unit/lesson-header.test.ts` | C test | PENDING |  |
@@ -460,8 +460,8 @@ Rules:
 | `tests/unit/pc39-qa114.test.ts` | C test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/pc39-research-loop.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and removed dark-overlay dock greps. |
 | `tests/unit/pc39-stage1-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired beginCoachingCta grep. |
-| `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit tests with deleted section-lookahead.ts and story-pick/route.ts checks removed. |
-| `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit tests with deleted story-pick/route.ts check removed while keeping assignment-intake guard. |
+| `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit tests with deleted section-lookahead.ts, story-pick/route.ts, and retired data-go-back checks removed. |
+| `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit tests with deleted story-pick/route.ts and retired data-go-back checks removed while keeping assignment-intake guard. |
 | `tests/unit/pc39-t302.test.ts` | C test | PENDING |  |
 | `tests/unit/prc-slot-save-order.test.ts` | A test | KEPT | Unit tests verifying single-flight serialization, per-op opIds idempotency across retries and reload, route pass-through, and SkeletonWorkspacePanel sync status honesty. |
 | `tests/unit/qa-0116.test.ts` | A test | KEPT | Rapid-send and intake tests trimmed of retired BEGIN_COACHING grep. |
@@ -514,7 +514,7 @@ Rules:
 | `tests/unit/qa-n155-export-cites.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-n188-pau-grade.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-paste-grader-flow.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-paste-section-193.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog render check. |
+| `tests/unit/qa-paste-section-193.test.ts` | C test | KEPT | Unit test updated with inline read-back fixture after formatNoteReadBack deletion. |
 | `tests/unit/qa-pau-flow-export.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-prod-60d.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/reading-backfill-flow.test.ts` | A test | PENDING |  |
@@ -558,6 +558,6 @@ Rules:
 | `tests/unit/topic-phrase.test.ts` | C test | PENDING |  |
 | `tests/unit/transcript.test.ts` | C test | PENDING |  |
 | `tests/unit/unlimited-access.test.ts` | C test | PENDING |  |
-| `tests/unit/unsure-teach-ask.test.ts` | A test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
+| `tests/unit/unsure-teach-ask.test.ts` | A test | KEPT | Unit test updated after formatNoteReadBack deletion while keeping unsure teach-then-ask assertions intact. |
 | `tests/unit/voice-spark.test.ts` | A test | PENDING |  |
 | `tests/unit/welcome-back-stage.test.ts` | C test | PENDING |  |

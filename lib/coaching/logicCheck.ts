@@ -8,9 +8,6 @@ import { isVerbatimSubstring } from "@/lib/coaching/lesson";
 import { wordCount } from "@/lib/utils";
 
 export const LOGIC_OPENER = "Quick logic check. You feel good about this?";
-export const LOGIC_YES = "Yes, check it";
-export const LOGIC_TWEAK = "Let me tweak it first";
-export const LOGIC_PASS = "Logic check ✓ Looks solid.";
 export const LOGIC_ALERT_LABEL = "Logic alert";
 export const LOGIC_STRONG_HEADLINE = "Hold up. This needs a fix before you move on.";
 export const LOGIC_STRONG_DETAIL = "This claim doesn't hold up as written.";
