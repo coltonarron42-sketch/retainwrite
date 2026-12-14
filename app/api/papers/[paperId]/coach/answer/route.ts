@@ -366,7 +366,8 @@ export async function POST(request: Request, ctx: Ctx) {
       if (!(body.flagContext && isFlagCoachingAsk(body.message))) {
         const paras = writeRequestReply(body.section ?? "", body.message);
         const flagId = body.flagContext?.id?.trim() || null;
-        const persistMs = body.flagContext ? await persistTypedTurns(paras, flagId, true) : 0;
+        // P2 #454: the continuous chat keeps every turn, including a write request and its decline.
+        const persistMs = body.flagContext || body.continuous === true ? await persistTypedTurns(paras, flagId, true) : 0;
         const totalMs = Date.now() - started;
         if (body.flagContext) {
           serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });

@@ -80,6 +80,8 @@ export function progressForPau(input: {
   sections: { title: string; state: string }[];
   finishedBySaying: string[];
   justFinished: string | null;
+  /** What the Skeleton really holds in the section the student just called done (P3, QA n=240). */
+  justFinishedState: string | null;
   nextInOutlineOrder: string | null;
   lastQuestionPauAsked: string | null;
 } {
@@ -93,6 +95,7 @@ export function progressForPau(input: {
     sections: pr.secs.map((x) => ({ title: sectionLabel(x.title), state: stateOf(x) })),
     finishedBySaying: pr.secs.filter((x) => pr.finished.has(x.id)).map((x) => sectionLabel(x.title)),
     justFinished: pr.justFinished ? sectionLabel(pr.justFinished.title) : null,
+    justFinishedState: pr.justFinished ? stateOf(pr.justFinished) : null,
     nextInOutlineOrder: at >= 0 && pr.secs[at + 1] ? sectionLabel(pr.secs[at + 1]!.title) : null,
     lastQuestionPauAsked: (lastPau ? lastQuestionOf(lastPau.text) : "") || null,
   };
