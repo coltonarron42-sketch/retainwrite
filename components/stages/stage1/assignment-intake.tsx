@@ -53,7 +53,6 @@ import {
 } from "@/lib/stage1/source-capture";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import { FocusOpener, useFocusReturn } from "@/components/stages/stage1/welcome-back";
-import { ChatToolsBar as FocusBar, ChatHistoryDrawer as PastChatPanel } from "@/components/chat/history-drawer";
 import { INTAKE_PAST_KEY as STAGE1_PAST_KEY, readPastLines as parsePastLines, type PastLine } from "@/lib/chat/past-chat";
 import { useSkeleton } from "@/lib/skeleton/use-skeleton";
 import { openSkeleton, usePublishSkeleton } from "@/lib/skeleton/live";
@@ -83,7 +82,7 @@ import {
   trimSent,
   type SentMessage,
 } from "@/components/stages/stage1/chat-bubbles";
-import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, BEGIN_COACHING, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, askKind, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
+import { ASSIGNMENT_ASK, ASSIGNMENT_GREETING, ASSIGNMENT_UPLOAD_HINT, INTRO_BUBBLES, PLACEHOLDERS, MORE_WORDS_NOTE, isSolidReason, moreWordsNote } from "@/lib/stage1/chat-copy";
 import { buildStage1CoachingPlan, stage1SkipsEarlyTake } from "@/lib/stage1/coaching-plan";
 import { requirementsHaveFacts } from "@/lib/assignment/coerce";
 import { proposeProvisionalTitle } from "@/lib/assignment/paper-title";
@@ -178,7 +177,6 @@ type Screen =
   | "upload"
   | "parsing"
   | "card"
-  | "followup"
   | "coaching";
 
 export type IntakeCompletePayload = {
@@ -647,7 +645,6 @@ export function AssignmentIntake({
   const [stanceSent, setStanceSent] = useState<string | null>(null);
   // Bumps on every edit so read-aloud treats the re-asked question as new.
   const [editSeq, setEditSeq] = useState(0);
-  const [followupAsked, setFollowupAsked] = useState(false);
   const [checklistConfirmed, setChecklistConfirmed] = useState(false);
   const cardOkRef = useRef(false);
   // North star (Colton t161u): the paper context — plain read-back, the material
@@ -796,7 +793,7 @@ export function AssignmentIntake({
   const [editingDetails, setEditingDetails] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const confirmingRef = useRef(confirming);
-  const [startingStance, setStartingStance] = useState(false);
+  const [, setStartingStance] = useState(false);
   const completeStage1Ref = useRef<(() => Promise<boolean>) | null>(null);
   const storyAngles: StoryAngle[] = [];
   const storyAngle = null;
@@ -1072,9 +1069,6 @@ export function AssignmentIntake({
     setRawText(initialRawText);
     const confirmed = Boolean(initialRequirements.topic.confirmed || initialRequirements.promptQuestion.confirmed);
     if (confirmed) setChecklistConfirmed(true);
-    // Already confirmed with Pau ("Let's go"): a reload goes on to the
-    // first question instead of showing the read-back again.
-    setScreen((current) => (current === "upload" ? "card" : current));
   }, [paperId, accountPaper, initialRequirements, initialRawText, resumeReady]);
 
   useEffect(() => {
@@ -1338,19 +1332,6 @@ export function AssignmentIntake({
     stage1Fill(screen, qIndex),
   );
   const welcomeLine = focus.line;
-  const [panel, setPanel] = useState<"skeleton" | "past" | null>(null);
-  // What was already on screen when the clean chat opened: hidden from the active chat.
-  const focusSnap = useRef<{ confirm: number; answered: Set<string>; story: boolean; asides: Set<number>; gateSaid: number } | null>(null);
-  if (focus.focused && !focusSnap.current) {
-    focusSnap.current = {
-      confirm: confirmTurns.length,
-      answered: new Set(answers.filter((a) => a.answerText.trim()).map((a) => a.questionId)),
-      story: Boolean(storyAngle),
-      asides: new Set(qaAsides.map((a) => a.id)),
-      gateSaid: gateSaid.length,
-    };
-  }
-  const snap = focus.focused ? focusSnap.current : null;
   const skeletonView = useSkeleton(paperId, { enabled: checklistConfirmed, fallbackText: rawText, refreshKey: `${brief?.decision?.answer ?? ""}|${brief?.leader?.answer ?? ""}` });
   // PC-30: The Skeleton (full screen, opened from the right-edge tab) shows this. Stage 1 has no
   // finished sections yet, so it's the paper's shape, titles only.
@@ -1366,16 +1347,6 @@ export function AssignmentIntake({
           ? "Reading your assignment. Your skeleton starts building the moment you confirm the details."
           : "Share your assignment and I'll sketch your skeleton right away.",
   });
-  const focusTools = (
-    <>
-      <FocusBar onPast={() => setPanel("past")} hasPast={Boolean(sentMessage) || confirmTurns.length > 0 || answers.length > 0} />
-      {panel === "past" ? <PastChatPanel lines={stage1PastLines()} onClose={() => setPanel(null)} /> : null}
-    </>
-  );
-  // Round 4 #3: Past chat is a recording of the bubbles as they rendered (lib/chat/turn-recorder).
-  function stage1PastLines(): PastLine[] {
-    return recordedPast;
-  }
   const savedPastLoaded = useRef(false);
   useEffect(() => {
     if (demoMode || !paperId) return;
@@ -1412,14 +1383,13 @@ export function AssignmentIntake({
     brief?.northstar && !answers.some((a) => a.questionId === "decision_pick")
       ? informedSaying(answers.find((a) => a.questionId === "material_check")?.answerText ?? "", brief.options?.options ?? [])?.stance ?? null
       : null;
-  // Short Stage 1: assignment, summary, Begin coaching. Demo and an unset flag stay here.
+  // Short intake: assignment goes straight into coaching. Demo and an unset flag stay here.
   // A legacy paper that already wrote an early take keeps that gate.
   const shortStage1 = stage1SkipsEarlyTake({
     demoMode,
     northstar: brief?.northstarSet ? brief.northstar : null,
     hasEarlyTake: Boolean(earlyStance?.answerText.trim()),
   });
-  const beginCoachingCta = shortStage1;
   // A refresh after the card was confirmed used to reopen the ideas question; send them back to the summary.
   useEffect(() => {
     if (checklistConfirmed) cardOkRef.current = true;
@@ -3342,104 +3312,7 @@ export function AssignmentIntake({
     );
   }
 
-  if (screen === "followup" && requirements) {
-    return (
-      <div className="mx-auto max-w-[680px]">
-        <p className={dsEyebrow}>One quick check</p>
-        <h1 className={cn(dsH1, "mt-2")}>
-          Anything else for the assignment?
-        </h1>
-        <p className="mt-4 text-[16px] leading-[1.6] text-ds-muted">
-          Is there any other context or page you want to add so I fully understand
-          the assignment?
-        </p>
-        {error ? (
-          <p className="mt-4 text-[16px] leading-[1.6] text-ds-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="mt-8 flex flex-wrap gap-4">
-          <DsButton
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setFollowupAsked(true);
-              setScreen("upload");
-            }}
-          >
-            Add files or text
-          </DsButton>
-          <DsButton
-            type="button"
-            variant="primary"
-            onClick={() => {
-              setFollowupAsked(true);
-              void fetch(`/api/papers/${paperId}/assignment/followup`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ done: true }),
-              }).catch(() => undefined);
-              setScreen("card");
-            }}
-          >
-            No, that&apos;s everything
-          </DsButton>
-        </div>
-      </div>
-    );
-  }
-
-  if (screen === "card" && requirements && !editingDetails) {
-    return (
-      <div className="mx-auto max-w-[680px]">
-        <ChatHeader eyebrow={intakeEyebrow} eyebrowClassName={dsEyebrow} hideVoice={hideReadAloud} />
-        {focusTools}
-        <div className="mt-4 space-y-6">
-          {snap ? null : <PauPauGroup showName bubbles={[ASSIGNMENT_GREETING, ASSIGNMENT_ASK]} />}
-          {sentMessage && !snap ? <StudentBubble message={sentMessage} /> : null}
-          {confirmReady ? (
-            <div className="space-y-4 rounded-[10px] border border-ds-border bg-ds-surface p-6">
-              <PauPauGroup
-                bubbles={[
-                  requirements.topic.value
-                    ? `Got your assignment on ${requirements.topic.value}. Ready to start coaching?`
-                    : "Got your assignment. Ready to start coaching?",
-                ]}
-              />
-              {error ? (
-                <p id="confirm-error" className="text-[15px] text-ds-error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              <div className="flex gap-3 flex-wrap">
-                <DsButton
-                  type="button"
-                  disabled={confirming || startingStance}
-                  onClick={() => void confirmCard()}
-                >
-                  {confirming || startingStance ? "Opening chat…" : BEGIN_COACHING}
-                </DsButton>
-                <DsButton
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setConfirmTurns([]);
-                    setScreen("upload");
-                  }}
-                >
-                  Start over
-                </DsButton>
-              </div>
-            </div>
-          ) : (
-            <ReadingBubble status="Getting your conversation back…" startedAt={Date.now()} />
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (screen === "card" && requirements) {
+  if (screen === "card" && requirements && editingDetails) {
     return (
       <div className="mx-auto max-w-[680px]">
         <h1 className={dsH1}>Fix the details</h1>

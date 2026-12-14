@@ -49,7 +49,5 @@ describe("intake Continue feedback", () => {
   it("disables Continue and shows Saving… while the answer save is in flight", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).not.toContain("pickingStory === \"own\"");
-    expect(intake).toContain("BEGIN_COACHING");
-    expect(intake).toContain("BEGIN_COACHING");
   });
 });

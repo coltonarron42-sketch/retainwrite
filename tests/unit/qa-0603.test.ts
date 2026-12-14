@@ -134,7 +134,6 @@ describe("3. decision", () => {
     // t268u: the leader, the decision's reason, and the ideas question live in Stage 2.
     expect(intake).not.toContain('id: "leader_pick"');
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief)))");
-    expect(intake).toContain("BEGIN_COACHING");
   });
   it("Stage 2 'just tell me some options' is recognized and chips stay wired", () => {
     expect(isOptionsRequest("just tell me some options")).toBe(true);

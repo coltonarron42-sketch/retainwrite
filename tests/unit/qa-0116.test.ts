@@ -62,7 +62,6 @@ describe("QA 1:16: composer never drops a message", () => {
   const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
   it("rapid different sends merge into one turn; a turned-back send restores the text", () => {
     expect(intake).not.toContain("coalesce.current.text");
-    expect(intake).toContain("BEGIN_COACHING");
     expect(intake).not.toContain("data-pending-said");
     expect(composer).not.toContain("cursor-not-allowed opacity-60\" : \"\"}");
   });

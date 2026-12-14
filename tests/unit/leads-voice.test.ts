@@ -21,7 +21,6 @@ describe("F: Pau introduces leads in her own voice, then links", () => {
     expect(src).not.toContain('[{ key: "leads:intro", text: LEADS_INTRO }]');
     expect(src).not.toMatch(/key: `lead:/);
     expect(src).toContain('target="_blank"');
-    expect(src).toContain("BEGIN_COACHING");
     expect(src).not.toContain('headingId="gate-ask"');
   });
 });
