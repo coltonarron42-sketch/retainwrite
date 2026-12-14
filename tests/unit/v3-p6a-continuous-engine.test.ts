@@ -684,7 +684,7 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
     const mod = await import("@/lib/coach/continuous-turn");
     const doc = seedSampleDoc();
 
-    // clarify -> zero ops
+    // clarify -> kept as an idea note, never dropped (#470)
     const clarifyPlan = mod.planContinuousDocumentOps({
       doc,
       studentMessage: "Maybe retail teams fall apart when managers lean on strict policy instead of listening.",
@@ -702,7 +702,8 @@ describe("Phase 6a (3-6): verbatim lock, direction judgment, progressive retirem
       }),
     });
     expect(clarifyPlan.studentOps).toEqual([]);
-    expect(clarifyPlan.pauOps).toEqual([]);
+    expect(clarifyPlan.pauOps).toHaveLength(1);
+    expect(clarifyPlan.pauOps[0]!.type).toBe("set_section_notes");
 
     // brainstorm_note -> saved as idea note
     const brainstormPlan = mod.planContinuousDocumentOps({
