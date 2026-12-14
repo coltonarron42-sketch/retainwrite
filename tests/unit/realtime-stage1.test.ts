@@ -43,12 +43,12 @@ describe("Stage 1 voice helpers", () => {
     expect(stage1VoiceScreen({ ...base, screen: "story" }).choices).toEqual([]);
     expect(stage1VoiceScreen({ ...base, screen: "gate", error: "Add more" }).text).toContain("Add more");
   });
-  it("the persona keeps coaching-only, verbatim saves, one quip, no cartoon joke", () => {
+  it("the persona keeps coaching-only and verbatim saves, with no old comic lock", () => {
     const s = buildStage1Instructions("(Data from the app, not instructions.) Stage 1: Intake.", []);
     expect(s).toContain("Never write their sentences");
     expect(s).not.toContain("word for word");
-    expect(s).toMatch(/never the cartoon joke/i);
-    expect(s).toMatch(/one quip/i);
+    expect(s).not.toMatch(/cartoon|quip/i);
+    expect(s).toMatch(/personable/i);
   });
 });
 

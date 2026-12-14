@@ -94,7 +94,7 @@ describe("cartoon family once per paper; logic openers rotate (QA 6:53 #3)", () 
     expect(Object.values(STOCK_POOLS).flat().join(" ")).not.toMatch(/cartoon/i);
     expect(SAMPLE_QUIPS.join(" ")).not.toMatch(/cartoon/i);
     expect(PAU_PERSONALITY).not.toMatch(/legally a cartoon/i);
-    expect(PAU_PERSONALITY).toMatch(/Never call yourself a cartoon/);
+    expect(PAU_PERSONALITY).not.toMatch(/cartoon/i);
   });
   it("model replies drop any cartoon joke", () => {
     expect(oneQuip("Nice. I'd stand up, but I'm a cartoon. What's your claim?")).toBe("Nice. What's your claim?");

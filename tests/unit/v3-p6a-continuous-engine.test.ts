@@ -990,7 +990,7 @@ describe("Phase 6a (8): v3 prompt copy cleanup", () => {
     expect(PAU_GOAL).not.toMatch(/section roadmap/i);
     expect(PAU_GOAL).not.toMatch(/lock the idea/i);
     expect(PAU_CORE_PROMPT).toMatch(/Keep the student focused on their paper/);
-    expect(PAU_CORE_PROMPT).toMatch(/Teach, then ask/);
+    expect(PAU_CORE_PROMPT).toMatch(/teach first or ask first is your judgment/);
     expect(PAU_CORE_PROMPT).toMatch(/Never write their sentences/);
 
     const stageCopy = `${STAGE_PURPOSE[1]} ${STAGE_PURPOSE[2]} ${STAGE_PURPOSE[3]}`;
