@@ -105,7 +105,7 @@ Rules:
 | `lib/chat/turn-recorder.ts` | A | KEPT | Chat turn recorder with updated loop-line type import. |
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
 | `lib/coach/effort.ts` | A | PENDING |  |
-| `lib/coach/pau-prompt.ts` | A | PENDING |  |
+| `lib/coach/pau-prompt.ts` | A | REWRITTEN | Pau core coaching goal updated to v3 continuous exploration and drafting with Begin coaching and legacy stage scripts removed. |
 | `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back resolver supporting memory-grounded days-away recaps alongside post-lock step resolution. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
 | `lib/coaching/citation-coaching.ts` | A | REWRITTEN | Citation coaching counters and sentence checks counting distinct in-text citations alongside listed required readings. |
@@ -293,7 +293,7 @@ Rules:
 | `lib/stage1/leads.ts` | C | PENDING |  |
 | `lib/stage1/local-position.ts` | C | PENDING |  |
 | `lib/stage1/north-turns.ts` | C | KEPT-BRIDGE | Intake turn helpers plus neutral affirmation, leader, and word-count helpers. |
-| `lib/stage1/paper-context.ts` | A | REWRITTEN | Paper context types and helpers carrying optional openingCoachingTurn from v3 intake into continuous coaching. |
+| `lib/stage1/paper-context.ts` | A | REWRITTEN | Paper context types and helpers carrying optional openingCoachingTurn and stage-free continuous coaching purpose copy. |
 | `lib/stage1/readback-reading-label.ts` | C | KEPT | APA reference label parser with const lint fix. |
 | `lib/stage1/reading-label.ts` | C | PENDING |  |
 | `lib/stage1/reading-merge.ts` | A | PENDING |  |

@@ -413,9 +413,9 @@ export function paperContextBlock(ctx: PaperContext, extra: ContextExtras = {}):
 /* ------------------------- stage and section purpose ------------------------- */
 
 export const STAGE_PURPOSE: Record<1 | 2 | 3, string> = {
-  1: "Stage 1 is the assignment, a short summary, and Begin coaching. Research starts in Stage 2.",
-  2: "Stage 2 opens with the section roadmap, then one section at a time: teach, probe, sources, your idea, confirm, and lock.",
-  3: "Drafting is sentence by sentence from the ideas you locked. You write each sentence, and My Papers keeps the skeleton.",
+  1: "Read the assignment, pull out the key requirements, and open one continuous coaching conversation.",
+  2: "Explore ideas section by section alongside the living Skeleton: teach, ask, capture emerging notes, and clarify direction with no lock gates.",
+  3: "Draft directly in the same conversation: the student writes every sentence, covered notes retire one by one, and the living Skeleton stays current.",
 };
 
 /** Why this section exists, in one teaching line. */
