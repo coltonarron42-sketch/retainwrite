@@ -150,16 +150,23 @@ export function buildFlowSessionView(input: {
   const empty = input.emptySections ?? [];
   const CLEAN_PHASES = ["flow_clean", "final_pass", "formatting_style_pick", "formatting_opt_in", "formatting_prompt", "formatting_result", "export_step"];
   if (empty.length > 0 && CLEAN_PHASES.includes(phase)) {
-    const names = empty.length === 1 ? `the ${empty[0]}` : `the ${empty.slice(0, -1).join(", the ")} and the ${empty[empty.length - 1]}`;
-    const verb = empty.length === 1 ? "has" : "have";
-    const cap = `${names[0]!.toUpperCase()}${names.slice(1)}`;
+    const plain = empty.filter((e) => !e.includes(" has an idea, no sentences yet"));
+    const ideas = empty.filter((e) => e.includes(" has an idea, no sentences yet")).map((e) => e.replace(" has an idea, no sentences yet", ""));
+    const join = (xs: string[]) => (xs.length === 1 ? `the ${xs[0]}` : `the ${xs.slice(0, -1).join(", the ")} and the ${xs[xs.length - 1]}`);
+    const parts: string[] = [];
+    if (plain.length) parts.push(`${join(plain)} ${plain.length === 1 ? "has" : "have"} none of your writing yet`);
+    if (ideas.length) parts.push(`${join(ideas)} ${ideas.length === 1 ? "has" : "have"} an idea, no sentences yet`);
+    const sentence = parts.join(", and ");
+    const names = sentence;
+    const verb = "";
+    const cap = `${sentence[0]!.toUpperCase()}${sentence.slice(1)}`;
     const emptyView: Record<string, unknown> = {
       ok: true,
       phase: "flow_clean",
       flagCount: flags.length,
       resolvedCount: Object.keys(input.progress.resolved).length,
       emptySections: empty,
-      message: `${cap} ${verb} none of your writing yet, so I can only check what's there. Want to go back and add it?`,
+      message: `${cap}, so I can only check what's there. Want to go back and add it?`,
       review: reviewItems(flags, input.progress, input.sentences),
     };
     return clientSafeFlowChecksPayload(emptyView);

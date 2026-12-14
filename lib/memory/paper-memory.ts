@@ -484,10 +484,10 @@ function selectRecentConversationTurns(
 
 function formatRecentTurnLines(turns: readonly ConversationTurn[], firstPerson = false): string[] {
   if (firstPerson) {
-    return turns.map((turn) => `- ${turn.who === "student" ? "Student said" : "You said"}: ${clip(turn.text, 240)}`);
+    return turns.map((turn) => `- ${turn.who === "student" ? "Student said" : "You said"}: ${turn.text.trim()}`);
   }
   return turns.map(
-    (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${clip(turn.text, 240)}`,
+    (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${turn.text.trim()}`,
   );
 }
 
@@ -601,8 +601,8 @@ export function formatPaperMemoryBlock(
     push(`Section progress: ${snapshot.progressBySection.map((s) => `${s.title} [${s.state}, ${s.sentenceCount}s, ${s.activeIdeaCount} active/${s.retiredIdeaCount} retired notes]`).join("; ")}`);
   }
   for (const sec of snapshot.document.sections) {
-    if (sec.prose) push(`Draft (${sec.title}, student text): ${clip(sec.prose, activeKey && sec.id === activeKey ? 700 : 220)}`);
-    if (sec.activeNotes.length) push(`Notes (${sec.title}): ${clip(sec.activeNotes.slice(-4).join(" | "), 240)}`);
+    if (sec.prose) push(`Draft (${sec.title}, student text): ${sec.prose.trim()}`);
+    if (sec.activeNotes.length) push(`Notes (${sec.title}): ${sec.activeNotes.slice(-4).join(" | ")}`);
   }
 
   pushRetrieved(4, 200);
