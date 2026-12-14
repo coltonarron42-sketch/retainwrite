@@ -20,6 +20,14 @@ export function sectionHasWriting(sec: SecLike): boolean {
   );
 }
 
+/**
+ * A section has the student's writing when it holds their sentences or prose. A note is an idea
+ * saved for later, not writing, so a note-only section is still empty for Flow Check (P2 #440).
+ */
+export function sectionHasStudentText(sec: Pick<SecLike, "sentences" | "prose">): boolean {
+  return sec.sentences.length > 0 || sec.prose.trim().length > 0;
+}
+
 export function activeSectionFor<S extends SecLike>(input: {
   doc: { sections: readonly S[] };
   pauSectionId?: string | null;
