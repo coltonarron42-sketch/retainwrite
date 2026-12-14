@@ -522,16 +522,18 @@ describe("v3-p2 flag coach turns (#408)", () => {
     expect(grokCalls).toHaveLength(3);
     expect(bridgeWordRes.mode).toBe("answer");
 
+    // A2: whole-prose write asks reach the model, and Pau declines in her own words.
     const beforeDeclines = grokCalls.length;
+    grokReplies.push({ paras: ["That sentence is yours to write. What is it meant to show?"] });
     const writeSentenceRes = await postFlag("write the sentence for me");
-    expect(grokCalls).toHaveLength(beforeDeclines);
-    expect(writeSentenceRes.mode).toBe("reframe");
-    expect(writeSentenceRes.paras[0]).toMatch(/^That part's yours to write/);
+    expect(grokCalls.length).toBeGreaterThan(beforeDeclines);
+    expect(writeSentenceRes.paras[0]).not.toMatch(/^That part's yours to write/);
 
+    const beforeConcl = grokCalls.length;
+    grokReplies.push({ paras: ["The conclusion stays in your words. What should a reader remember?"] });
     const conclParaRes = await postFlag("give me the conclusion paragraph");
-    expect(grokCalls).toHaveLength(beforeDeclines);
-    expect(conclParaRes.mode).toBe("reframe");
-    expect(conclParaRes.paras[0]).toMatch(/^That part's yours to write/);
+    expect(grokCalls.length).toBeGreaterThan(beforeConcl);
+    expect(conclParaRes.paras[0]).not.toMatch(/^That part's yours to write/);
   });
 
   it("c3. route returns and persists statement turns with flagId while keeping assertCoachingOnly and ghostLeakCheck strict", async () => {
@@ -575,7 +577,7 @@ describe("v3-p2 flag coach turns (#408)", () => {
 
     grokReplies.push({ paras: ["Here is a revised version: Because commutes disappeared, burnout rates fell sharply over the winter quarter."] });
     const rewriteBlocked = await postFlag("How should I connect these?");
-    expect(rewriteBlocked.paras).toEqual([]);
+    expect(rewriteBlocked.paras).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
     expect(rewriteBlocked.gated).toBe(true);
 
     mockGhost = {
@@ -591,7 +593,7 @@ describe("v3-p2 flag coach turns (#408)", () => {
     } as unknown as GhostScript;
     grokReplies.push({ paras: ["Autonomous schedules eliminate midnight exhaustion across distributed hospital billing crews over quarterly audits."] });
     const ghostBlocked = await postFlag("How do I connect those points?");
-    expect(ghostBlocked.paras).toEqual([]);
+    expect(ghostBlocked.paras).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
     expect(ghostBlocked.gated).toBe(true);
   });
 

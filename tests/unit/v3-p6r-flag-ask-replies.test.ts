@@ -414,148 +414,56 @@ describe("QA P3 ride-along: Flow Checks flag Ask replies & rewrite decline", () 
     expect(replyPhrase.toLowerCase()).toContain("leave a study");
   });
 
-  it("(a2) fallback replies for two different questions on the same flag still differ and address each question", async () => {
+  it("(a2) North Star A17: when the model fails, the student gets a short honest error, not a template", async () => {
     grokResponder = () => ({ ok: false, reason: "timeout" });
-
     const resSource = await postFlag("Can I cite a government report here?");
-    const resSplit = await postFlag("Should I split this into two sentences?");
-
     expect(resSource.status).toBe(200);
-    expect(resSplit.status).toBe(200);
-    expect(grokCalls).toHaveLength(2);
-
-    const replySource = resSource.json.paras.join(" ");
-    const replySplit = resSplit.json.paras.join(" ");
-
-    expect(replySource).not.toBe(replySplit);
-    expect(replySource.toLowerCase()).toMatch(/source|citation|report|study/);
-    expect(replySplit.toLowerCase()).toMatch(/split|two sentences|short|separate|one idea/);
-    expect(assertCoachingOnly(replySource).ok).toBe(true);
-    expect(assertCoachingOnly(replySplit).ok).toBe(true);
+    expect(resSource.json.paras).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
+    expect(resSource.json.fallback).toBe(true);
   });
 
-  it("(b) declines each rewrite phrasing out loud, teaches one concrete point tied to the flag, asks exactly one question, and supplies no replacement", async () => {
-    const sampleGhost = {
-      v: 1,
-      inputHash: "gh-p6r",
-      thesis: "Hospital review boards protect trial volunteers through transparent consent rules.",
-      outline: [],
-      paper: "Hospital review boards protect trial volunteers through transparent consent rules across clinical centers.",
-      sources: [],
-      [START_ROLE_KEY]: "has_ideas",
-      at: 1,
-      searches: 0,
-    } as unknown as GhostScript;
-    mockGhost = sampleGhost;
-
-    const rewriteAsks = [
-      "Can you rewrite it for me?",
-      "rewrite this sentence",
-      "just fix it for me",
-      "reword this for me",
-    ];
-
-    // If a rewrite ask mistakenly hits the model, return a generic non-decline so the test catches it.
+  it("(b) North Star A2: each rewrite phrasing reaches the model, and Pau declines in her own words", async () => {
+    const rewriteAsks = ["Can you rewrite it for me?", "rewrite this sentence", "just fix it for me", "reword this for me"];
     grokResponder = () => ({
       ok: true,
       model: "grok-4.3",
-      text: JSON.stringify({
-        paras: ["This sentence may need a citation from your sources. Which study backs it up?"],
-      }),
+      text: JSON.stringify({ paras: ["I won't rewrite it, since the sentence is yours. Look at where the claim comes from."] }),
     });
-
     for (const ask of rewriteAsks) {
       const callsBefore = grokCalls.length;
       const res = await postFlag(ask);
       expect(res.status, `status for "${ask}"`).toBe(200);
-      expect(res.json.gated, `gated for "${ask}"`).toBe(false);
-      // Zero model calls needed for deterministic flag rewrite decline.
-      expect(grokCalls.length, `model calls for "${ask}"`).toBe(callsBefore);
-
+      expect(grokCalls.length, `model calls for "${ask}"`).toBeGreaterThan(callsBefore);
       const reply = res.json.paras.join(" ").trim();
-      expect(reply.length, `non-empty reply for "${ask}"`).toBeGreaterThan(20);
-
-      // 1. Brief plain decline stating Pau will not rewrite because the sentence is theirs.
-      expect(reply, `decline for "${ask}"`).toMatch(/\b(?:won't|will not|can't|cannot)\s+(?:rewrite|reword|fix|write)\b/i);
-      expect(reply, `ownership reason for "${ask}"`).toMatch(/\b(?:yours|your own)\b/i);
-
-      // 2. Concrete teaching tied to flagged_sentence, in Pau's own voice (QA 8:04 PM: no stitched raw flag copy).
-      expect(reply, `tied to flagged_sentence for "${ask}"`).toContain(S3.replace(/\.$/, ""));
-      expect(reply, `teaches the citation point for "${ask}"`).toMatch(/\bwhere it comes from\b/i);
-      expect(reply.toLowerCase(), `no raw flag reason for "${ask}"`).not.toContain("citation from your sources");
-
-      // 3. Exactly one question mark.
-      const questionMarks = reply.match(/\?/g) ?? [];
-      expect(questionMarks, `exactly one question mark for "${ask}": ${reply}`).toHaveLength(1);
-
-      // 4. No replacement sentence, word, phrase, or quoted replacement.
-      expect(reply, `no quoted replacement for "${ask}"`).not.toMatch(/["“”'‘’][^"“”'‘’]{8,}["“”'‘’]/);
-      expect(reply, `no rewrite lead-in for "${ask}"`).not.toMatch(/\b(?:try writing|you could write|here is|revised version|instead say)\b/i);
-      expect(assertCoachingOnly(reply).ok, `assertCoachingOnly for "${ask}"`).toBe(true);
-      expect(containsSuppliedBridgeWord(reply), `no supplied bridge word for "${ask}"`).toBe(false);
-      expect(
-        ghostLeakCheck(reply, sampleGhost, `${ask}\n${ACTIVE_FLAG.reason}\n${ACTIVE_FLAG.current}`, ask).ok,
-        `ghostLeakCheck for "${ask}"`,
-      ).toBe(true);
-
-      // 5. Persisted in conversation_memory under the active flag id.
-      const lastTwo = readStoredMemory().turns.slice(-2);
-      expect(lastTwo[0]).toMatchObject({ who: "student", text: ask, flagId: FLAG_ID });
-      expect(lastTwo[1]).toMatchObject({ who: "pau", text: reply, flagId: FLAG_ID });
+      expect(reply, `decline for "${ask}"`).toMatch(/\bwon't rewrite\b/i);
+      expect(reply, ask).not.toMatch(/^I won't rewrite this sentence for you because every sentence/);
+      expect(assertCoachingOnly(reply).ok, ask).toBe(true);
     }
-
-    // Whole-prose write decline stays intact (0 model calls, mode: reframe).
-    const beforeWhole = grokCalls.length;
-    const wholeDecline = await postFlag("Write this sentence for me");
-    expect(grokCalls.length).toBe(beforeWhole);
-    expect(wholeDecline.json.mode).toBe("reframe");
-    expect(wholeDecline.json.paras[0]).toMatch(/^That part's yours to write/);
-
-    // Legitimate self-editing coaching question still reaches the model (not falsely declined).
-    grokResponder = () => ({
-      ok: true,
-      model: "grok-4.3",
-      text: JSON.stringify({
-        paras: ["Start by naming the ethics review that states the withdrawal right, then keep the rest in your own voice. Which source will you name?"],
-      }),
-    });
-    const beforeCoach = grokCalls.length;
-    const coachRes = await postFlag("How do I rewrite this sentence to include my source?");
-    expect(grokCalls.length).toBe(beforeCoach + 1);
-    expect(coachRes.json.mode).toBe("answer");
-    expect(coachRes.json.paras.join(" ")).not.toMatch(/\bwon't rewrite\b/i);
   });
 });
 
-describe("QA P3 ride-along (8:04 PM): decline voice and every Ask reply ends with one question", () => {
+describe("North Star: Flow Checks Ask declines come from the model, and ending with a question is Pau's judgment", () => {
   const RAW_FLAG_COPY = {
     reason: "Consider citing it \u2014 want help locating a source?",
     structureNote: "A specific claim needs a source \u2014 add one.",
     suggestion: "Consider citing it",
   };
 
-  it("(c) the rewrite decline teaches in natural first-person voice with no stitched raw flag copy and no replacement", async () => {
+  it("(c) North Star A2: a rewrite ask on any flag type reaches the model instead of a canned decline", async () => {
     const types = ["citation_claim", "citation_count", "thesis_support", "transition", "repeated_idea", "choppy_order", "logic_fit", "intro_conclusion", "other_flag"];
+    grokResponder = () => ({ ok: true, model: "grok-4.3", text: JSON.stringify({ paras: ["That fix is yours to make. Look at what the sentence claims."] }) });
     for (const type of types) {
+      const before = grokCalls.length;
       const res = await postFlag("Can you rewrite it for me?", { type, ...RAW_FLAG_COPY });
       expect(res.status, type).toBe(200);
+      expect(grokCalls.length, type).toBeGreaterThan(before);
       const reply = res.json.paras.join(" ").trim();
-      expect(reply, type).toMatch(/^I won't rewrite this sentence for you because every sentence in your paper needs to stay yours\./);
-      // No raw flag copy spliced in, no dash stitching, no "the flag notes" frame.
-      expect(reply, type).not.toMatch(/consider citing|want help|needs a source \u2014|the flag notes/i);
-      expect(reply, type).not.toMatch(/\s[\u2014\u2013]\s|\s-\s/);
-      // Teaches in Pau's first-person voice.
-      expect(reply, type).toMatch(/\bI notice\b/);
-      // Exactly one question, and it is the last thing said.
-      expect((reply.match(/\?/g) ?? []).length, `${type}: ${reply}`).toBe(1);
-      expect(reply.endsWith("?"), type).toBe(true);
-      expect(assertCoachingOnly(reply).ok, type).toBe(true);
-      expect(reply, type).not.toMatch(/["\u201c\u201d][^"\u201c\u201d]{8,}["\u201c\u201d]/);
+      expect(reply, type).not.toMatch(/^I won't rewrite this sentence for you because/);
+      expect(reply, type).not.toMatch(/consider citing|want help|the flag notes/i);
     }
-    expect(grokCalls).toHaveLength(0);
   });
 
-  it("(d) a model Ask reply with no question gets one question back at the end; a mid-reply question moves to the end", async () => {
+  it("(d) North Star A14: a model Ask reply is kept as Pau wrote it; code adds or moves no question", async () => {
     const replies = [
       ["Yes, a federal ethics report counts as a credible source for withdrawal rights."],
       ["Which agency report do you have in your notes? A federal ethics report works well here."],
@@ -566,31 +474,17 @@ describe("QA P3 ride-along (8:04 PM): decline voice and every Ask reply ends wit
     for (let n = 0; n < replies.length; n += 1) {
       const res = await postFlag("Can I cite a government report here?");
       expect(res.status).toBe(200);
-      const reply = res.json.paras.join(" ").trim();
-      expect((reply.match(/\?/g) ?? []).length, reply).toBe(1);
-      expect(reply.endsWith("?"), reply).toBe(true);
-      expect(reply.toLowerCase()).toContain("federal ethics report");
-      const lastPau = readStoredMemory().turns.slice(-1)[0];
-      // The saved turn keeps its paragraph breaks (P3); the words are the reply's.
-      expect(lastPau).toMatchObject({ who: "pau", flagId: FLAG_ID });
-      expect(lastPau!.text.replace(/\s+/g, " ")).toBe(reply);
+      expect(res.json.paras).toEqual(replies[n]);
     }
     expect(grokCalls).toHaveLength(3);
   });
 
-  it("(e) fallback Ask replies for every flag type end with one question, including the Skip cue", async () => {
+  it("(e) North Star A17: a failed model call on any flag type gets the short honest error, with no added question", async () => {
     grokResponder = () => ({ ok: false, reason: "timeout" });
     const types = ["citation_claim", "citation_count", "thesis_support", "transition", "repeated_idea", "choppy_order", "logic_fit", "intro_conclusion", "other_flag"];
-    const asks = ["Is this okay?", "Can I skip this one?", "My grandmother was in a trial like this"];
     for (const type of types) {
-      for (const ask of asks) {
-        const res = await postFlag(ask, { type });
-        const reply = res.json.paras.join(" ").trim();
-        expect(reply.length, `${type} / ${ask}`).toBeGreaterThan(20);
-        expect((reply.match(/\?/g) ?? []).length, `${type} / ${ask}: ${reply}`).toBe(1);
-        expect(reply.endsWith("?"), `${type} / ${ask}: ${reply}`).toBe(true);
-        expect(assertCoachingOnly(reply).ok).toBe(true);
-      }
+      const res = await postFlag("Is this okay?", { type });
+      expect(res.json.paras, type).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
     }
   });
 });

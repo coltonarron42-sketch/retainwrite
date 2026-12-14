@@ -287,7 +287,7 @@ describe("PR #408c flag Ask voice, anchor, recall, guarded retry, and latency", 
     expect(tplRes.json.gated).toBe(false);
     expect(tplRes.json.fallback).toBe(true);
     const tplText = tplRes.json.paras[0]!;
-    expect(tplText).toContain(S3);
+    expect(tplText).toBe("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     expect(tplText).toMatch(/\bI\b/);
     expect(tplText).not.toContain("Pau's");
     expect(assertCoachingOnly(tplText).ok).toBe(true);
@@ -305,12 +305,8 @@ describe("PR #408c flag Ask voice, anchor, recall, guarded retry, and latency", 
     expect(grokCalls).toHaveLength(2);
     expect([restateRes.json.fallback, restateRes.json.gated]).toEqual([true, false]);
     const bridgeTpl = restateRes.json.paras.join(" ");
-    expect(bridgeTpl).toMatch(/\bI\b/);
-    for (const fam of ["addition", "contrast", "cause and effect", "example", "sequence", "concession"]) expect(bridgeTpl.toLowerCase()).toContain(fam);
-    expect(bridgeTpl).toContain(S2);
-    expect(bridgeTpl).toContain(S3);
-    expect(bridgeTpl.toLowerCase()).toMatch(/read.*aloud/);
-    expect(bridgeTpl.trim().endsWith("?")).toBe(true);
+    // A17: no template fallback; a failed reply gets the short honest error.
+    expect(bridgeTpl).toBe("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     expect(containsSuppliedBridgeWord(bridgeTpl)).toBe(false);
     expect(bridgeTpl.toLowerCase()).not.toContain("you asked");
     expect(assertCoachingOnly(bridgeTpl).ok).toBe(true);
@@ -332,13 +328,8 @@ describe("PR #408c flag Ask voice, anchor, recall, guarded retry, and latency", 
     const scrubTwice = await postActiveFlag(QA_BRIDGE_ASK);
     expect(grokCalls).toHaveLength(2);
     expect([scrubTwice.json.gated, scrubTwice.json.fallback]).toEqual([true, true]);
-    expect(scrubTwice.json.paras).toEqual([]);
-    const fb = scrubTwice.json.fallbackReply ?? "";
-    expect(fb).toMatch(/\bI\b/);
-    expect(fb).toContain(S2);
-    expect(fb).toContain(S3);
-    for (const fam of ["addition", "contrast", "cause and effect", "example", "sequence", "concession"]) expect(fb.toLowerCase()).toContain(fam);
-    expect(fb.toLowerCase()).toMatch(/read.*aloud/);
+    expect(scrubTwice.json.paras).toEqual(["Sorry, I couldn't answer that just now. Please send it again in a moment."]);
+    const fb = scrubTwice.json.paras[0] ?? "";
     expect(containsSuppliedBridgeWord(fb)).toBe(false);
     expect(readStoredMemory().turns.slice(-1)[0]).toMatchObject({ who: "pau", text: fb, flagId: ACTIVE_FLAG_ID });
   });
@@ -389,10 +380,8 @@ describe("PR #408c flag Ask voice, anchor, recall, guarded retry, and latency", 
     expect(grokCalls).toHaveLength(5);
     expect([echoRes.json.gated, echoRes.json.fallback]).toEqual([false, true]);
     const recallText = echoRes.json.paras.join(" ");
-    expect(recallText).toContain(QA_WHY_CARE);
+    expect(recallText).toBe("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     expect(recallText).not.toContain(QA_WHAT_ASKED);
-    expect(recallText).toContain(S3);
-    expect(recallText).toMatch(/\b(?:I|me|we)\b/);
     expect(recallText).not.toContain("Pau's");
     expect(assertCoachingOnly(recallText).ok).toBe(true);
     expect(readStoredMemory().turns.slice(-1)[0]).toMatchObject({ who: "pau", text: recallText, flagId: ACTIVE_FLAG_ID });
@@ -407,7 +396,7 @@ describe("PR #408c flag Ask voice, anchor, recall, guarded retry, and latency", 
     const slowRes = await postActiveFlag(QA_STATEMENT);
     expect(grokCalls).toHaveLength(1);
     expect(slowRes.json.fallback).toBe(true);
-    expect(slowRes.json.paras[0]).toContain(S3);
+    expect(slowRes.json.paras[0]).toBe("Sorry, I couldn't answer that just now. Please send it again in a moment.");
     const slowLog = infoSpy.mock.calls.filter((c) => c[0] === "[coach-answer]").at(-1)?.[1] as Record<string, unknown>;
     expect([slowLog.regenAttempted, slowLog.regenUsed, slowLog.regenMs]).toEqual([false, false, 0]);
 
