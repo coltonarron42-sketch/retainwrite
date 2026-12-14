@@ -243,6 +243,9 @@ export function ContinuousCoachChat({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [answerStatus, setAnswerStatus] = useState<string | null>(null);
+  // Pau's words as they stream in; the saved turn replaces them when the answer is complete.
+  const [streamedParas, setStreamedParas] = useState<string[]>([]);
+  const streamedTextRef = useRef("");
   const [statusStartedAt, setStatusStartedAt] = useState<number>(() => Date.now());
   const [draftRevision, setDraftRevision] = useState(0);
   const hydratedAutosaveRef = useRef(false);
@@ -441,8 +444,24 @@ export function ContinuousCoachChat({
             ...(demoMode ? { demoDoc: sharedDoc.document } : {}),
           },
           fetchOpts,
+          {
+            onDelta: (piece: string) => {
+              streamedTextRef.current += piece;
+              setStreamedParas(splitParagraphs(streamedTextRef.current));
+            },
+            onReset: () => {
+              streamedTextRef.current = "";
+              setStreamedParas([]);
+            },
+            onReply: (final: string[]) => {
+              streamedTextRef.current = final.join("\n\n");
+              setStreamedParas(final);
+            },
+          },
         )) as ContinuousPauAnswer | null;
       } finally {
+        streamedTextRef.current = "";
+        setStreamedParas([]);
         setAnswerStatus(null);
         setSending(false);
       }
@@ -634,7 +653,9 @@ export function ContinuousCoachChat({
           );
         })}
 
-        {answerStatus ? (
+        {streamedParas.length > 0 ? <PauPauGroup bubbles={streamedParas} /> : null}
+
+        {answerStatus && streamedParas.length === 0 ? (
           <ReadingBubble status={answerStatus} startedAt={statusStartedAt} />
         ) : null}
 
@@ -647,7 +668,7 @@ export function ContinuousCoachChat({
           />
         ) : null}
 
-        <ScrollToNewest signal={`${turns.length}:${answerStatus ?? ""}`} />
+        <ScrollToNewest signal={`${turns.length}:${answerStatus ?? ""}:${streamedParas.join("").length}`} />
       </MainChatThread>
 
       <ComposerDock>
