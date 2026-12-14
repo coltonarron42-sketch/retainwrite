@@ -354,6 +354,33 @@ function scheduleRetryFlush(paperId: string): void {
 const refreshStarted = new Map<string, number>();
 const refreshApplied = new Map<string, number>();
 
+function installServerDocument(paperId: string, serverDoc: SharedPaperDocument, seq: number): void {
+  const latest = entries.get(paperId);
+  if (!latest) return;
+  let nextDoc = serverDoc;
+  if (latest.pendingOps.length > 0) {
+    const replayed = applyDocumentPatch({
+      current: nextDoc,
+      revisions: latest.revisions,
+      baseVersion: nextDoc.version,
+      actor: "student",
+      ops: latest.pendingOps,
+    });
+    if (replayed.ok) nextDoc = replayed.document;
+  }
+  // A slower, older response must never roll back a newer Skeleton (P2 #442).
+  if (seq < (refreshApplied.get(paperId) ?? 0)) return;
+  refreshApplied.set(paperId, seq);
+  const synced: SharedDocSnapshot = {
+    ...latest,
+    document: nextDoc,
+    hydrated: true,
+  };
+  entries.set(paperId, synced);
+  writeLocalEnvelope(paperId, synced);
+  notify();
+}
+
 async function refreshDocumentFromServer(paperId: string): Promise<void> {
   const seq = (refreshStarted.get(paperId) ?? 0) + 1;
   refreshStarted.set(paperId, seq);
@@ -362,33 +389,20 @@ async function refreshDocumentFromServer(paperId: string): Promise<void> {
     if (!res.ok) return;
     const data = (await res.json()) as { ok?: boolean; document?: SharedPaperDocument };
     if (!data?.document) return;
-    const latest = entries.get(paperId);
-    if (!latest) return;
-    let nextDoc = data.document;
-    if (latest.pendingOps.length > 0) {
-      const replayed = applyDocumentPatch({
-        current: nextDoc,
-        revisions: latest.revisions,
-        baseVersion: nextDoc.version,
-        actor: "student",
-        ops: latest.pendingOps,
-      });
-      if (replayed.ok) nextDoc = replayed.document;
-    }
-    // A slower, older response must never roll back a newer Skeleton (P2 #442).
-    if (seq < (refreshApplied.get(paperId) ?? 0)) return;
-    refreshApplied.set(paperId, seq);
-    const synced: SharedDocSnapshot = {
-      ...latest,
-      document: nextDoc,
-      hydrated: true,
-    };
-    entries.set(paperId, synced);
-    writeLocalEnvelope(paperId, synced);
-    notify();
+    installServerDocument(paperId, data.document, seq);
   } catch {
     // Keep current error state if offline.
   }
+}
+
+/** Shows the document a coach turn returned right away, with no second request (P3: captures render from the turn response). */
+export function applyServerDocument(paperId: string, serverDoc: SharedPaperDocument): void {
+  if (!paperId || !serverDoc) return;
+  const entry = getOrCreateEntry(paperId, false);
+  if (entry.demoMode) return;
+  const seq = (refreshStarted.get(paperId) ?? 0) + 1;
+  refreshStarted.set(paperId, seq);
+  installServerDocument(paperId, serverDoc, seq);
 }
 
 export async function refreshSharedDocument(paperId: string): Promise<void> {

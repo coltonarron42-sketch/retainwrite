@@ -20,6 +20,7 @@ import {
   type FormattingStageItem,
 } from "@/lib/flow-checks/formatting-stage";
 import { flowFormattingContext } from "@/lib/flow-checks/flow-formatting-context";
+import { emptySectionLabelsFromSaves } from "@/lib/flow-checks/empty-sections";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import {
@@ -222,6 +223,7 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!flag) {
       return NextResponse.json(
         await buildFlowChecksSessionView({
+        emptySections: emptySectionLabelsFromSaves(saves ?? []),
           userId: user.id,
           paperId,
           analysis,
@@ -372,6 +374,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const refreshedSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
   return NextResponse.json(
     await buildFlowChecksSessionView({
+        emptySections: emptySectionLabelsFromSaves(saves ?? []),
       userId: user.id,
       paperId,
       analysis,

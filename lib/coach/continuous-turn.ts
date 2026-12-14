@@ -319,6 +319,14 @@ function isStudentStatement(message: string): boolean {
   return !NOT_A_STATEMENT.test(text);
 }
 
+/**
+ * Naming the author of an assigned reading starts the reading search only when the student is
+ * asking about it. In the continuous chat a plain statement stays in the chat, so the Skeleton captures it (#442).
+ */
+export function readingNameStartsResearch(input: { message: string; continuous: boolean }): boolean {
+  return !(input.continuous && isStudentStatement(input.message));
+}
+
 export function planContinuousDocumentOps(input: {
   doc: SharedPaperDocument;
   studentMessage: string;

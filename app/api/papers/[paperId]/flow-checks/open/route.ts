@@ -6,6 +6,7 @@ import {
   unchangedSentenceKeysInSections,
 } from "@/lib/flow-checks/incremental-analysis";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
+import { emptySectionLabelsFromSaves } from "@/lib/flow-checks/empty-sections";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import {
   FLOW_CHECKS_PROGRESS_KEY,
@@ -153,6 +154,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   return NextResponse.json(
     await buildFlowChecksSessionView({
+        emptySections: emptySectionLabelsFromSaves(saveRows),
       userId: user.id,
       paperId,
       analysis,

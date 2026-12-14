@@ -35,3 +35,45 @@ export function activeSectionFor<S extends SecLike>(input: {
     null
   );
 }
+
+/** A short spoken name for a section ("summary paragraph"), cut before the rubric wording. */
+export function sectionLabel(title: string): string {
+  const t = title.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  const cut = t.split(/\s+(?:leading|presenting|restating|supporting|tying|of|that|which|with|about)\b/i)[0] ?? t;
+  return cut.trim().toLowerCase() || t;
+}
+
+/**
+ * Which surface the paper's chat page shows (P2 #447). The coaching chat is home: the page opened
+ * with ?mode=coach or ?section=, or a student who chose "Back to coaching", always gets the chat,
+ * whatever the stored Flow Check progress says. Flow Check shows only when asked for or resumed.
+ */
+export function showFlowChecksSurface(input: {
+  flowChecksRevealed: boolean;
+  backToChat: boolean;
+  openCoach: boolean;
+  isLaterStage: boolean;
+  flowChecksOpen: boolean;
+  flowByStep: boolean;
+  flowByScreen: boolean;
+}): boolean {
+  if (input.flowChecksRevealed) return true;
+  if (input.backToChat || input.openCoach) return false;
+  return input.isLaterStage && (input.flowChecksOpen || input.flowByStep || input.flowByScreen);
+}
+
+/** ?mode=coach and ?section= send a paper that is still being drafted to the chat; one already at formatting or export keeps its later step. */
+export function coachLinkWinsOverFlow(input: {
+  openCoach: boolean;
+  currentStage: number;
+  laterStep: string | null;
+  resumeScreen: string | null;
+}): boolean {
+  const past =
+    input.currentStage >= 5 ||
+    input.laterStep === "formatting" ||
+    input.laterStep === "export" ||
+    input.resumeScreen === "formatting" ||
+    input.resumeScreen === "export";
+  return input.openCoach && !past;
+}
