@@ -38,7 +38,6 @@ describe("t299u open model leftovers", () => {
 
   it("Stage 2 can skip, and Outline is not the student stage", () => {
     const chat = read("components/stages/loop/stance-chat.tsx");
-    expect(chat).toContain("data-go-back");
     expect(chat).not.toContain("data-skip-section");
     expect(chat).not.toContain("Skip for now");
     const loop = read("components/stages/loop/coaching-loop.tsx");

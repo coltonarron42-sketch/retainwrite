@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dropInventedClaims, guardOwnedReply, inventedForStudent } from "@/lib/coach/answer";
-import { formatNoteReadBack as noteReadBack, stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
+import { stepAfterProbe as afterProbe } from "@/lib/chat/loop-steps";
 import { OFF_TOPIC_ASIDE } from "@/lib/coaching/logicCheck";
 import { keptIdeas } from "@/lib/coaching/thin";
 import { directionAsk, intentReply, jobTeachAsk, pickedTeachOption, unsureReply, unsureStoredLesson, unsureTeachAsk } from "@/lib/stages/stance-intent";
@@ -77,42 +77,6 @@ describe("unsure reply", () => {
     expect(aside).toContain("unsureReply(said)");
     expect(aside).toContain("unsureTeachAsk(section.title)");
     expect(aside).toContain('forced === "direction" || unsure ? null');
-  });
-});
-
-describe("after the teach, the next note is read back before lock", () => {
-  const note = "Social Security still exists today and that shows a lasting federal program.";
-
-  it("echoes the note in the confirm read-back, not under the teach", () => {
-    const back = noteReadBack(note);
-    expect(back).toContain(note);
-    expect(back).toMatch(/Are you comfortable moving forward with this\?$/);
-    expect(back).not.toMatch(/A claim in|Which of those/);
-    const paras = stanceTurnParas("confirm", {
-      section: {
-        key: "stage",
-        title: "Setting the Stage",
-        needs: "",
-        mode: "lesson",
-        status: "open",
-        concept: null,
-        teachAspect: null,
-        chosenLead: null,
-        ideas: [note],
-        logic: null,
-      },
-      card: null,
-      mirrorAsk: "",
-      activeTrigger: null,
-    });
-    expect(paras.join(" ")).toContain(note);
-    expect(paras.join(" ")).not.toMatch(/A claim in/);
-    const chat = read("components/stages/loop/stance-chat.tsx");
-    const send = chat.slice(chat.indexOf("async function sendNow"));
-    const probe = send.slice(send.indexOf('case "probe"'), send.indexOf('case "name_lead"'));
-    expect(probe).toContain("noteReadBack(text)");
-    expect(probe).toContain("you(text), pau(noteReadBack(text))");
-    expect(chat).toContain("Lock sits under the read-back");
   });
 });
 

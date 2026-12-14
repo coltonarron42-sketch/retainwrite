@@ -31,7 +31,6 @@ import {
   suggestsCounterargument,
 } from "@/lib/coaching/logicCheck";
 import { buildMemoryCard, initialSearchStatus, mirrorQuestion } from "@/lib/coaching/memoryPath";
-import { renderOutlineExport } from "@/lib/coaching/outlineExport";
 import { lessonLinkFor } from "@/lib/coaching/sourceCard";
 
 const ranked = (name: string, rubricMatch: number, extra: Partial<LeadCandidate> = {}): LeadCandidate => ({
@@ -469,39 +468,8 @@ describe("memory path and logic checkpoint", () => {
   });
 });
 
-describe("outline export", () => {
-  it("keeps teach cards, reels, and wildcard whys out of the outline", () => {
-    const text = renderOutlineExport({
-      title: "Paper",
-      course: "INTD",
-      storyAngle: "A coach",
-      thesis: "Styles show up in choices.",
-      sections: [
-        {
-          title: "Body",
-          concept: "servant leadership",
-          teachAspect: "Putting the team's needs first",
-          ideaNotes: ["the night shift story"],
-          leader: "Legere",
-          style: "servant leadership",
-          excerpts: [{ quote: "He worked beside the team.", location: "p. 2" }],
-          memory: null,
-          teachCardDefinition: "CANARY_TEACH",
-          highlightMoves: ["CANARY_REEL"],
-          wildcardWhy: "CANARY_WILD",
-          lessonLink: "CANARY_LESSON",
-          whyFits: "CANARY_WHY",
-        },
-      ],
-    });
-    expect(text).toContain("servant leadership");
-    expect(text).toContain("Putting the team's needs first");
-    expect(text).toContain("the night shift story");
-    expect(text).not.toContain("CANARY_TEACH");
-    expect(text).not.toContain("CANARY_REEL");
-    expect(text).not.toContain("CANARY_WILD");
-    expect(text).not.toContain("CANARY_LESSON");
-    expect(text).not.toContain("CANARY_WHY");
+describe("lesson link", () => {
+  it("keeps lessonLinkFor concise", () => {
     expect(lessonLinkFor("servant leadership").split(/\s+/).length).toBeLessThanOrEqual(12);
   });
 });

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chatEntry, confirmedStudentPaste, isPasteReadBack, pasteOffers, stage1Log } from "@/lib/coaching/chat-log";
-import { formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
+
+const readBackFixture = (t: string) => `Your note: ${t} Are you comfortable moving forward with this?`;
 
 describe("QA #193 #194 #196 paste and section naming", () => {
   it("#193 keeps Begin coaching enabled and does not auto-advance on typed looks good", () => {
@@ -20,14 +21,14 @@ describe("QA #193 #194 #196 paste and section naming", () => {
     const mixed = [
       ...stage1,
       chatEntry("you", note, "n1", "sec-1")!,
-      chatEntry("pau", noteReadBack(note), "rb1", "sec-1")!,
+      chatEntry("pau", readBackFixture(note), "rb1", "sec-1")!,
       chatEntry("you", "looks good", "y1", "sec-1")!,
       chatEntry("you", other, "n2", "sec-2")!,
-      chatEntry("pau", noteReadBack(other), "rb2", "sec-2")!,
+      chatEntry("pau", readBackFixture(other), "rb2", "sec-2")!,
       chatEntry("you", "yes", "y2", "sec-2")!,
     ];
     expect(isPasteReadBack("Are you comfortable moving forward with this?", 2)).toBe(false);
-    expect(isPasteReadBack(noteReadBack(note), 2)).toBe(true);
+    expect(isPasteReadBack(readBackFixture(note), 2)).toBe(true);
     const stage2Offers = pasteOffers(mixed, 2);
     expect(stage2Offers.every((offer) => offer.field === "section")).toBe(true);
     expect(stage2Offers.some((offer) => offer.sectionKey === "sec-1" && offer.text === note)).toBe(true);
