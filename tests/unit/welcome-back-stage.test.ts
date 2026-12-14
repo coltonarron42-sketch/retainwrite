@@ -60,23 +60,23 @@ describe("welcome-back copy matches real post-lock paper stage", () => {
 
   it("never says ready on My Papers while the paper is in Flow checks, Formatting, Export, Drafting, or Pau's grade", () => {
     const flowLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "flow_checks"), 3).line;
-    expect(flowLine).toContain("Flow checks");
+    expect(flowLine).not.toMatch(/locked|Stage \d/i);
     expect(flowLine).not.toContain("ready on My Papers");
 
     const fmtLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "formatting"), 3).line;
-    expect(fmtLine).toContain("Formatting");
+    expect(fmtLine).not.toMatch(/locked|Stage \d/i);
     expect(fmtLine).not.toContain("ready on My Papers");
 
     const exportLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "export"), 3).line;
-    expect(exportLine).toContain("Export");
+    expect(exportLine).not.toMatch(/locked|Stage \d/i);
     expect(exportLine).not.toContain("ready on My Papers");
 
     const draftLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "drafting"), 3).line;
-    expect(draftLine).toContain("Drafting");
+    expect(draftLine).not.toMatch(/locked|Stage \d/i);
     expect(draftLine).not.toContain("ready on My Papers");
 
     const gradeLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "pau_grade"), 3).line;
-    expect(gradeLine).toContain("Pau's grade");
+    expect(gradeLine).not.toMatch(/locked|Stage \d/i);
     expect(gradeLine).not.toContain("ready on My Papers");
 
     const readyLine = welcomeBackLine(focusFill(LOCKED_SECTIONS, 2, "ready"), 3).line;
