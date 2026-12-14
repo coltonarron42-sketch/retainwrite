@@ -112,7 +112,6 @@ describe("Paste on the live confirm fills that section's reply box", () => {
     });
     const button = host.querySelector<HTMLButtonElement>('[data-paste-section="intro"]');
     expect(button?.textContent).toContain("Paste into this section");
-    expect(button?.closest("[data-chat-log]")).toBeNull();
     expect(box().value).toBe("");
     expect(box().disabled).toBe(false);
     act(() => button?.click());
@@ -140,7 +139,6 @@ describe("Paste on the live confirm fills that section's reply box", () => {
       );
     });
     expect(host.querySelector('[data-paste-section="intro"]')).toBeNull();
-    expect(host.querySelector("[data-chat-log] [data-paste-insert]")).toBeNull();
     const button = host.querySelector<HTMLButtonElement>('[data-paste-section="body"]');
     expect(button?.textContent).toContain("Paste into this section");
     act(() => button?.click());

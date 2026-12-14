@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PauPauGroup } from "@/components/stages/stage1/chat-bubbles";
 import { freshWelcomeIndex, welcomeBackLine, type WelcomeFill } from "@/lib/coach/welcome-back";
-import { DsButton } from "@/components/ui/ds-button";
 import { useChatPrefs } from "@/lib/voice/prefs";
 import { markHeard, speak } from "@/lib/voice/speech";
 
@@ -123,14 +122,13 @@ export function FocusOpener({
   scope,
   signal,
   silent = false,
-  onProgress,
   onOpen,
 }: {
   line: string | null;
   scope: string;
   signal: string | number;
   silent?: boolean;
-  onProgress: () => void;
+  onProgress?: () => void;
   /** QA 1:11 AM #5: true while her opener question is waiting (the turn below holds its own question). */
   onOpen?: (open: boolean) => void;
 }) {
@@ -158,13 +156,7 @@ export function FocusOpener({
   if (!line || (atSignal !== null && atSignal !== signal)) return null;
   return (
     <div data-welcome-back data-focus-opener>
-      <PauPauGroup bubbles={[line]}>
-        <div className="pt-1 flex flex-wrap gap-2">
-          <DsButton type="button" size="sm" variant="secondary" data-focus-progress onClick={onProgress}>
-            See skeleton
-          </DsButton>
-        </div>
-      </PauPauGroup>
+      <PauPauGroup bubbles={[line]} />
     </div>
   );
 }

@@ -353,7 +353,7 @@ export function SkeletonWorkspacePanel({
       onStudentEdit?.(nextDoc);
       setUndoBanner({
         type: "sentence",
-        label: `Updated ${sectionTitle}`,
+        label: `Removed sentence ${sentencePos + 1} from ${sectionTitle}`,
         sectionId,
         priorSentences,
       });
@@ -365,7 +365,7 @@ export function SkeletonWorkspacePanel({
     if (normNext !== normPrior) {
       setUndoBanner({
         type: "sentence",
-        label: `Updated ${sectionTitle}`,
+        label: `Edited sentence ${sentencePos + 1} in ${sectionTitle}`,
         sectionId,
         priorSentences,
       });
@@ -384,7 +384,7 @@ export function SkeletonWorkspacePanel({
       onStudentEdit?.(nextDoc);
       setUndoBanner({
         type: "sentence",
-        label: `Updated ${target?.title ?? sectionId}`,
+        label: `Added sentence ${insertAt + 1} to ${target?.title ?? sectionId}`,
         sectionId,
         priorSentences,
       });

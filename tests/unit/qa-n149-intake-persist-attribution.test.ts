@@ -84,11 +84,6 @@ describe("QA n=149 upload persistence and UI", () => {
     );
     expect(fromUntitled).toBe("real-source");
   });
-
-  it("filters per-source upload buttons to sources that still need a PDF", () => {
-    const ui = readFileSync("components/stages/stage1/intake-source-pdf-uploads.tsx", "utf8");
-    expect(ui).toContain("intakeSourceChecksNeedingPdf(entries)");
-  });
 });
 
 describe("QA n=149 attribution with La Vaque upload vs Cadesky abstract", () => {

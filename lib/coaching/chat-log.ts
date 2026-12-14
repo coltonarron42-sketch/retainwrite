@@ -17,7 +17,7 @@ export type ChatLogEntry = {
   sectionKey?: string | null;
 };
 
-export type PasteField = "assignment" | "section" | "stance";
+type PasteField = "assignment" | "section" | "stance";
 
 export type PasteOffer = {
   field: PasteField;

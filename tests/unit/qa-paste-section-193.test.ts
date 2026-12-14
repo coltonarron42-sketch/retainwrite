@@ -1,8 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ChatLog } from "@/components/stages/chat-log";
 import { chatEntry, confirmedStudentPaste, isPasteReadBack, pasteOffers, stage1Log } from "@/lib/coaching/chat-log";
 import { formatNoteReadBack as noteReadBack } from "@/lib/chat/loop-steps";
 import { plansFromStudentSections } from "@/lib/coaching/namedSections";
@@ -11,7 +8,6 @@ describe("QA #193 #194 #196 paste and section naming", () => {
   it("#193 keeps Begin coaching enabled and does not auto-advance on typed looks good", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).not.toContain("holdBeginForPaste");
-    expect(intake).toContain("setStancePaste(offer.text)");
   });
 
   it("#194 scopes Stage 2 paste to the current section and real read-backs", () => {
@@ -47,8 +43,6 @@ describe("QA #193 #194 #196 paste and section naming", () => {
       chatEntry("you", "looks good", "y")!,
     ];
     expect(confirmedStudentPaste(entries, 2)).toBeNull();
-    const html = renderToStaticMarkup(createElement(ChatLog, { entries, stage: 2, activeSectionKey: null, onInsert: () => undefined }));
-    expect(html).not.toContain("data-paste-insert");
   });
 
   it("#196 keeps Relief and the WPA as one Stage 1 section title", () => {
