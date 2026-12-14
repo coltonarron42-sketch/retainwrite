@@ -37,6 +37,8 @@ import {
   buildFlagRecallFallback,
   buildFlagRegenSuffix,
   buildFlagRewriteDeclineReply,
+  endFlagReplyWithQuestion,
+  FLAG_RECALL_FOLLOW_UP,
   classifyFlagRecallAsk,
   containsSuppliedBridgeWord,
   explainFlag,
@@ -671,6 +673,9 @@ export async function POST(request: Request, ctx: Ctx) {
         if (gated) fallbackReply = safeFallback.join("\n\n");
         else paras = safeFallback;
       }
+      const followUp = recallType ? FLAG_RECALL_FOLLOW_UP : undefined;
+      paras = endFlagReplyWithQuestion(paras, fc.type, followUp);
+      if (fallbackReply) fallbackReply = endFlagReplyWithQuestion(fallbackReply.split("\n\n"), fc.type, followUp).join("\n\n");
       const persistedParas = paras.length ? paras : fallbackReply ? [fallbackReply] : [];
       const persistMs = await persistTypedTurns(persistedParas, flagId, true);
       const totalMs = Date.now() - started;

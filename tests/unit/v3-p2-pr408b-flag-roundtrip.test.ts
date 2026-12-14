@@ -8,6 +8,7 @@ import { FLOW_CHECKS_ANALYSIS_KEY, FLOW_CHECKS_FORMATTING_KEY, FLOW_CHECKS_PROGR
 import { PAPER_CONTEXT_FIELD } from "@/lib/stage1/paper-context";
 import { CONVERSATION_MEMORY_KEY, parseConversationMemory } from "@/lib/memory/paper-memory";
 import { ghostLeakCheck, type GhostScript } from "@/lib/ghost/script";
+import { FLAG_RECALL_FOLLOW_UP } from "@/lib/flow-checks/flag-ask-coach";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = function () {};
@@ -375,7 +376,7 @@ describe("PR #408b Flow Check flag Ask persistence, reload, recall, word-level c
 
     // Final portal reload confirms all 4 Pau replies in order and zero sentence saves
     const finalPortal = await realLoadPaperPortal(USER_ID, PAPER_ID);
-    expect((finalPortal!.flagAskTurns?.[FLAG_ID] ?? []).filter((t) => t.who === "pau").map((t) => t.text)).toEqual([turn1Reply, turn2Reply, turn3Reply, turn4Reply]);
+    expect((finalPortal!.flagAskTurns?.[FLAG_ID] ?? []).filter((t) => t.who === "pau").map((t) => t.text)).toEqual([turn1Reply, turn2Reply, `${turn3Reply} ${FLAG_RECALL_FOLLOW_UP}`, `${turn4Reply} ${FLAG_RECALL_FOLLOW_UP}`]);
     expect(autosaveOf(SHARED_DOCUMENT_FIELD_KEY)!.draft_text).toBe(beforeShared);
     expect(autosaveOf("draft:body")!.draft_text).toBe(beforeBody);
     expect(autosaveOf(FLOW_CHECKS_PROGRESS_KEY)!.draft_text).toBe(beforeFlow);

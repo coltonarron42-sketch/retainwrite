@@ -28,7 +28,7 @@ export const FLAG_ASK_SYSTEM =
   'You are Professor Pau coaching a student during Flow Checks. Speak directly to the student as "I" and "you"; never refer to yourself in third person, and never narrate past exchanges, mention a log or memory, or recap earlier replies. Coaching only: never write, rewrite, or supply a replacement sentence, word, phrase, or starter wording. Anchor every detail to flagged_sentence (using sentence_before and sentence_after only as local context) and the flag\'s plain-English flag_label, reason, structureNote, and suggestion; ignore earlier flags\' sentences. Treat "Recent conversation" in paper_context as quiet background only, referencing a past turn solely when asked for recall or when personal context clearly helps. For a recall question ("what did I ask" or "why did I say..."), answer directly in first person in 1-2 sentences using previous_student_turn or earlier_student_statements without repeating student_question or recapping earlier replies, then tie one brief question to flagged_sentence. For a personal or reflective statement, respond warmly to what they shared, tie it straight to flagged_sentence, and ask one question leading back to their own wording. For a request for a word, phrase, or starter (including a bridge word or connector), answer that ask first even on a citation or thesis flag: never give, quote, or list any connector word, transition word, phrase, or starter, and never restate the question; ground your coaching in the real shift between sentence_before and flagged_sentence, choose the 2-3 best-fitting relationship families for this pair from the pool (addition, contrast, cause and effect, example, sequence, and concession) rather than reciting all six mechanically, vary your opening and closing question to fit those two lines, tell them to try their own word between sentence_before and flagged_sentence and read both sentences aloud together, and ask one focused question about which relationship links the two sentences. Otherwise answer student_question directly first, tailored to the specific question they asked about flagged_sentence (do not repeat a generic explanation of why it was flagged unless they asked for one), then connect back to one concrete adjustment they can make in their own words. Use plain flag language (never raw code names, underscore labels, or space-separated type labels like "citation claim"). Never mention Formatting, title pages, or bibliography setup. Reply in 1-2 short plain paragraphs with at most 1 brief question. Return JSON {"paras": string[]}.';
 
 export const FLAG_DIRECT_ANSWER_INSTRUCTION =
-  "Direct-answer rule: your first sentence must answer student_question directly rather than repeating the flag's reason verbatim. Address the exact angle the student asked about, keep it tied to flagged_sentence, and end with at most one brief question.";
+  "Direct-answer rule: your first sentence must answer student_question directly rather than repeating the flag's reason verbatim. Address the exact angle the student asked about, keep it tied to flagged_sentence, and end with exactly one brief question back to the student.";
 
 export const FLAG_NEUTRAL_FALLBACK =
   "Look at why this sentence was flagged, then adjust the wording in your own words. Which part feels clearest to change first?";
@@ -402,72 +402,118 @@ export function buildFlagRegenSuffix(opts: {
 function rewriteDeclineTeachingPair(flagType: string): { lesson: string; question: string } {
   if (flagType === "citation_count") {
     return {
-      lesson: "your draft needs enough distinct named sources to meet the assignment's source coverage",
+      lesson:
+        "I notice this section leans on fewer named sources than the assignment asks for. Pointing a reader to another source you already read, in your own words, is what spreads that support across the paper.",
       question: "Which claim in this section can you tie to another source from your notes?",
     };
   }
   if (flagType === "citation_claim") {
     return {
-      lesson: "a specific claim needs a named source so a reader can verify where it comes from",
+      lesson:
+        "I notice you are stating a specific point that a reader will want to check. Saying where it comes from, in your own words, is what makes a claim like this trustworthy.",
       question: "Which source from your notes backs up this point?",
     };
   }
   if (flagType === "thesis_support") {
     return {
-      lesson: "a body detail works best when the reader can see how it supports your main claim",
+      lesson:
+        "I notice the reader cannot quite see yet how this detail helps your main claim. When you spell out that link yourself, the detail starts pulling its weight.",
       question: "How does this detail strengthen your main argument?",
     };
   }
   if (flagType === "transition") {
     return {
-      lesson: "a clear bridge signals how this thought connects to the line beside it",
+      lesson:
+        "I notice the jump from the line before this one feels sudden. A clear signal of how the two thoughts relate lets the reader follow you without guessing.",
       question: "What relationship links the previous sentence to this one?",
     };
   }
   if (flagType === "repeated_idea") {
     return {
-      lesson: "each sentence should add a fresh detail or sharpen the point rather than repeating an earlier line",
+      lesson:
+        "I notice this line covers ground an earlier sentence already covered. Each sentence earns its spot when it adds something new or sharpens the point.",
       question: "What new detail or sharper angle do you want this sentence to carry?",
     };
   }
   if (flagType === "choppy_order") {
     return {
-      lesson: "ordering ideas step by step helps the reader follow your reasoning without abrupt jumps",
+      lesson:
+        "I notice the steps here arrive a little out of order. Putting the pieces in the order a reader needs them makes your reasoning easy to follow.",
       question: "Which piece of this thought should come first so the flow reads smoothly?",
     };
   }
   if (flagType === "logic_fit") {
     return {
-      lesson: "the reader needs to see the reasoning step connecting your evidence to this conclusion",
+      lesson:
+        "I notice there is a step missing between your evidence and this conclusion. Once you name that step yourself, the reader can see why the point holds.",
       question: "What step in your reasoning links your evidence to this claim?",
     };
   }
   if (flagType === "intro_conclusion") {
     return {
-      lesson: "your opening promise and your closing takeaway should line up cleanly",
+      lesson:
+        "I notice your opening and your closing are not quite making the same promise yet. When the two ends match, the whole paper feels finished.",
       question: "How can you bring this sentence closer to what you set up at the other end of your paper?",
     };
   }
   return {
-    lesson: "focusing on the exact gap named by the flag lets you revise while keeping your own voice",
+    lesson:
+      "I notice this spot could land more clearly for a reader. Working on one small part at a time keeps the revision manageable and keeps the voice yours.",
     question: "Which part of this sentence do you want to adjust first in your own words?",
   };
 }
 
+function flagFollowUpQuestion(flagType: string): string {
+  return rewriteDeclineTeachingPair(flagType).question;
+}
+
+function splitFlagSentences(text: string): string[] {
+  return (text.match(/[^.?!]+(?:[.?!]+["”’)]*|$)/g) ?? [text]).map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * Every flag Ask reply ends with one question back to the student (teach, then ask).
+ * A reply with no question gets the flag type's follow-up question; a reply whose last
+ * question sits mid-reply has that question moved to the end.
+ */
+export const FLAG_RECALL_FOLLOW_UP = "How do you want to carry that into this sentence in your own words?";
+
+export function endFlagReplyWithQuestion(paras: readonly string[], flagType: string, followUp?: string): string[] {
+  const out = paras.map((p) => p.trim()).filter(Boolean);
+  if (!out.length) return out;
+  const lastPos = out.length - 1;
+  if (/\?["”’)]*$/.test(out[lastPos]!)) return out;
+  for (let p = lastPos; p >= 0; p -= 1) {
+    const parts = splitFlagSentences(out[p]!);
+    for (let s = parts.length - 1; s >= 0; s -= 1) {
+      if (!parts[s]!.includes("?")) continue;
+      const question = parts[s]!;
+      parts.splice(s, 1);
+      out[p] = parts.join(" ").trim();
+      const kept = out.filter(Boolean);
+      if (!kept.length) return [question];
+      kept[kept.length - 1] = `${kept[kept.length - 1]} ${question}`;
+      return kept;
+    }
+  }
+  out[lastPos] = `${out[lastPos]} ${followUp ?? flagFollowUpQuestion(flagType)}`;
+  return out;
+}
+
 export function buildFlagRewriteDeclineReply(flag: FlagExplainInput): string {
-  const cleanReason = humanizeFlagLabels(flag.reason.replace(/\?/g, ".").trim().replace(/[.!?]+$/, ""));
   const rawCurr = (flag.context?.current ?? flag.current ?? "").replace(/["“”]/g, "").replace(/\?/g, "").trim();
   const currClip = rawCurr ? clipShort(rawCurr, 110).replace(/[.!?]+$/, "") : "";
   const { lesson, question } = rewriteDeclineTeachingPair(flag.type);
   const decline = "I won't rewrite this sentence for you because every sentence in your paper needs to stay yours.";
-  const reasonLead = cleanReason || "this spot needs a closer revision";
-  const teach = currClip
-    ? `On your sentence (${currClip}), the flag notes: ${reasonLead} — ${lesson}.`
-    : `On this flagged spot, the flag notes: ${reasonLead} — ${lesson}.`;
+  const teach = currClip ? `Reading your sentence (${currClip}), ${lesson}` : lesson;
   return humanizeFlagLabels(`${decline} ${teach} ${question}`);
 }
 
 export function explainFlag(flag: FlagExplainInput, question?: string): string {
+  return endFlagReplyWithQuestion([explainFlagBody(flag, question)], flag.type).join(" ");
+}
+
+function explainFlagBody(flag: FlagExplainInput, question?: string): string {
   const reason = humanizeFlagLabels(flag.reason.trim().replace(/[.!?]+$/, ""));
   const note = humanizeFlagLabels((flag.structureNote ?? flag.suggestion ?? "").trim().replace(/[.!?]+$/, ""));
   const asksSkip = Boolean(question && /\bskip\b/i.test(question));
