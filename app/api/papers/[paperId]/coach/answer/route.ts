@@ -33,6 +33,7 @@ import {
   sectionInFocusFor,
 } from "@/lib/coach/continuous-progress";
 import { runContinuousTurn } from "@/lib/coach/continuous-run";
+import { createStreamGate } from "@/lib/coach/stream-gate";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
   buildContinuousCaptureSystem,
@@ -1061,8 +1062,17 @@ export async function POST(request: Request, ctx: Ctx) {
           progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
           turns: memoryTurns,
         };
-      // Pau's words go to the student as they are written, except where a copy or paste check could still pull them back.
-      const streamWords = streaming && !ghost && turn.intent !== "write_request";
+      // Pau's words go to the student as they are written, except where a paste check could still pull them back.
+      // With a ghost script they go out sentence by sentence, each only after the text so far passes the copy
+      // check and states no thesis for them, so a reply that needs redoing never shows the part that failed.
+      const streamWords = streaming && turn.intent !== "write_request";
+      const gate = streamWords && ghost
+        ? createStreamGate({
+            send: (text) => sendEvent({ type: "delta", text }),
+            sendReset: () => sendEvent({ type: "reset" }),
+            allows: (soFar) => passesGhost(soFar) && !soFar.split(/(?<=[.!?])\s+/).some((x) => THESIS_FOR_THEM.test(x)),
+          })
+        : null;
       prepMs = Date.now() - started;
       const run = await runContinuousTurn({
         call: (a) =>
@@ -1086,15 +1096,18 @@ export async function POST(request: Request, ctx: Ctx) {
           ? {
               onDelta: (text: string) => {
                 firstTextMs ??= Date.now() - started;
-                sendEvent({ type: "delta", text });
+                if (gate) gate.push(text);
+                else sendEvent({ type: "delta", text });
               },
-              onReset: () => sendEvent({ type: "reset" }),
+              onReset: () => (gate ? gate.reset() : sendEvent({ type: "reset" })),
             }
           : {}),
         // Only words the student already saw stream are announced; a reply held back for a check goes out in `done`.
         ...(streamWords
           ? {
               onReply: (final: string[]) => {
+                // Her final reply has passed every check, so whatever was held back goes out now.
+                gate?.flush();
                 repliedToChat = final;
                 // The page address can follow the section as soon as her words are final, not when the bookkeeping is done.
                 sendEvent({ type: "reply", paras: final, activeSectionId: activeSectionIdFor(final) });
