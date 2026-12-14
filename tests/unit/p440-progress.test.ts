@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { shapeContinuousReply } from "@/lib/coach/continuous-progress";
+import {
+  announcedSectionFor,
+  flowCheckAsk,
+  recentConversationForPrompt,
+  shapeContinuousReply,
+} from "@/lib/coach/continuous-progress";
+import { activeSectionFor } from "@/lib/papers/active-section";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 // Real Pau replies and student lines from QA paper 248e56b1 (read-only copy).
@@ -140,50 +146,118 @@ describe("P2 #440: finished sections stay finished", () => {
   });
 });
 
-describe("P2 #440: Flow Check handoff", () => {
+function writtenDoc(skip: string[] = []): SharedPaperDocument {
+  const d = doc();
+  for (const sec of d.sections) {
+    if (skip.includes(sec.id)) continue;
+    (sec.notes as unknown[]).push({ id: `${sec.id}-n`, text: "A real idea in the student's words.", updatedAt: AT, updatedBy: "pau" });
+  }
+  return d;
+}
+
+describe("P2 #440: Flow Check handoff (offered only when every section has the student's writing)", () => {
   const all: T[] = [];
   for (const [i, [, title]] of SECTIONS.entries()) {
     all.push(s(`${title.split(" ")[0]} is done, what's next?`, title));
     all.push(p(`Okay, moving on number ${i}. What do you want to say about it?`, title));
   }
-  it("offers Flow Check once every section is finished", () => {
+  const CONCLUSION = SECTIONS[4]![1];
+  it("offers Flow Check when the last section is marked done and every section has writing", () => {
     const out = shapeContinuousReply({
       paras: ["Conclusion is in good shape."],
       message: "Conclusion is done, what's next?",
-      doc: doc(),
+      doc: writtenDoc(),
       turns: all.slice(0, -2),
-      sectionHint: SECTIONS[4]![1],
+      sectionHint: CONCLUSION,
     });
     expect(out.join(" ")).toMatch(/Flow Check/);
     expect(lastParaHasQuestion(out)).toBe(true);
   });
-  it("offers it after about 20 turns when most sections are finished", () => {
+  it("does not offer it while a section has none of the student's writing; names that section instead", () => {
+    const out = shapeContinuousReply({
+      paras: ["Conclusion is in good shape."],
+      message: "Conclusion is done, what's next?",
+      doc: writtenDoc(["body"]),
+      turns: all.slice(0, -2),
+      sectionHint: CONCLUSION,
+    });
+    expect(out.join(" ")).not.toMatch(/Flow Check/);
+    expect(out.join(" ")).toMatch(/analysis/i);
+    expect(lastParaHasQuestion(out)).toBe(true);
+  });
+  it("does not offer it early on a long thread with three sections done (QA: offered at turn 2)", () => {
     const filler: T[] = [];
     for (let i = 0; i < 14; i += 1) filler.push(s(`Another detail number ${i} about how Kozol tells the stories.`, SUMMARY), p(`Noted ${i}. What next?`, SUMMARY));
     const out = shapeContinuousReply({
       paras: ["Nice detail. Which story is next?"],
-      message: "Thesis is done, what's next?",
-      doc: doc(),
-      turns: [
-        s("I'm done with the intro, what's next?", INTRO),
-        p("ok. What next?", SUMMARY),
-        s("That's my summary done, what's next?", SUMMARY),
-        p("ok. What next?", SUMMARY),
-        ...filler,
-      ],
+      message: "He also describes a school with no working heat in winter.",
+      doc: writtenDoc(),
+      turns: [s("I'm done with the intro, what's next?", INTRO), p("ok. What next?", SUMMARY), s("That's my summary done, what's next?", SUMMARY), p("ok. What next?", SUMMARY), s("Thesis is done, what's next?", SUMMARY), p("ok. What next?", SUMMARY), ...filler],
       sectionHint: SUMMARY,
     });
-    expect(out.join(" ")).toMatch(/Flow Check/);
+    expect(out.join(" ")).not.toMatch(/Flow Check/);
   });
   it("does not offer it twice in a row", () => {
     const out = shapeContinuousReply({
       paras: ["Conclusion is in good shape."],
       message: "Conclusion is done, what's next?",
-      doc: doc(),
+      doc: writtenDoc(),
       turns: [...all, p("Want to run a Flow Check now, or keep going?", SUMMARY)],
-      sectionHint: SECTIONS[4]![1],
+      sectionHint: CONCLUSION,
     });
     expect(out.join(" ")).not.toMatch(/Flow Check/);
+  });
+});
+
+describe("P2 #440: typing 'let's do Flow Check' always starts it", () => {
+  it.each(["Let's do Flow Check", "can we run flow check now?", "I'm ready for Flow Check"])("%s", (message) => {
+    const r = flowCheckAsk({ message, doc: writtenDoc(["body"]) });
+    expect(r?.ready).toBe(true);
+    expect(r?.paras.join(" ")).toMatch(/Flow Check/);
+    expect(r?.paras.join(" ")).toMatch(/analysis/i);
+  });
+  it("says it plainly when everything has writing", () => {
+    const r = flowCheckAsk({ message: "let's do flow check", doc: writtenDoc() });
+    expect(r?.ready).toBe(true);
+    expect(r?.paras.join(" ")).not.toMatch(/none of your writing/i);
+  });
+  it("ignores unrelated messages", () => {
+    expect(flowCheckAsk({ message: "The flow of my intro feels off to me.", doc: writtenDoc() })).toBeNull();
+  });
+});
+
+describe("P2 #442: a reply's question matches the section the reply names", () => {
+  it("'Next up is the analysis section' gets an analysis question, not a summary one (QA turns 3 and 5)", () => {
+    const paras = ["Got it. Next up is the analysis section, where you show how Kozol's methods actually work on readers."];
+    const out = shapeContinuousReply({
+      paras,
+      message: "Next section please.",
+      doc: writtenDoc(["body"]),
+      turns: [s("x", SUMMARY), p("ok. Which tone did he use?", SUMMARY)],
+      sectionHint: SUMMARY,
+    });
+    expect(out.at(-1)).toMatch(/analysis/);
+    expect(out.at(-1)).not.toMatch(/summary/);
+    expect(announcedSectionFor(paras, writtenDoc())?.id).toBe("body");
+  });
+});
+
+describe("P2 #442: Pau sees the real conversation", () => {
+  it("keeps the last 16 turns and up to 700 characters of each", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ who: i % 2 ? ("pau" as const) : ("student" as const), text: `turn ${i} ` + "x".repeat(i === 25 ? 650 : 20) }));
+    const out = recentConversationForPrompt(many);
+    expect(out).toHaveLength(16);
+    expect(out[0]!.text.startsWith("turn 14")).toBe(true);
+    expect(out.filter((t) => t.text.startsWith("turn 25"))[0]!.text.length).toBeGreaterThan(600);
+  });
+});
+
+describe("P2 #442: one section is the single source of truth for Pau, the save and the page", () => {
+  it("Pau's announced section beats the page's section; with neither, the first section with no writing wins", () => {
+    const d = writtenDoc(["body"]);
+    expect(activeSectionFor({ doc: d, pauSectionId: "body", urlSectionId: "intro" })?.id).toBe("body");
+    expect(activeSectionFor({ doc: d, pauSectionId: null, urlSectionId: "intro" })?.id).toBe("intro");
+    expect(activeSectionFor({ doc: d, pauSectionId: null, urlSectionId: null })?.id).toBe("body");
   });
 });
 

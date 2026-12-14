@@ -20,7 +20,14 @@ import {
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
-import { shapeContinuousReply } from "@/lib/coach/continuous-progress";
+import { sectionHasWriting } from "@/lib/papers/active-section";
+import {
+  announcedSectionFor,
+  flowCheckAsk,
+  focusSectionFor,
+  recentConversationForPrompt,
+  shapeContinuousReply,
+} from "@/lib/coach/continuous-progress";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
   buildContinuousCoachSystem,
@@ -976,26 +983,40 @@ export async function POST(request: Request, ctx: Ctx) {
         ? parseSharedDocument(typeof body.demoDoc === "string" ? body.demoDoc : JSON.stringify(body.demoDoc))
         : null);
     let continuousPayload: ContinuousTurnPayload | null = null;
+    let focusSectionIdForTurn: string | null = null;
     let docUpdated = false;
     let updatedTitle: string | null = null;
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
+    let forceFlowCheck = false;
+    if (!paras.length && isContinuous) {
+      // "Let's do Flow Check" always starts it, whatever a model call would have said (#442).
+      const flowAsk = flowCheckAsk({ message: body.message, doc: activeDoc });
+      if (flowAsk) {
+        paras = flowAsk.paras;
+        forceFlowCheck = true;
+      }
+    }
+
     if (!paras.length && isContinuous) {
       path = "continuous";
       const recentPauTexts = memoryTurns.filter((t) => t.who === "pau").map((t) => t.text).slice(-4);
+      const focusSection = focusSectionFor({ doc: activeDoc, turns: memoryTurns, message: body.message });
+      focusSectionIdForTurn = focusSection?.id ?? null;
       const contSys = buildContinuousCoachSystem({
         mode,
         ghostGuidanceText: ghost ? ghostGuidance(ghost) : null,
       });
       const contUser = JSON.stringify({
         mode,
-        section: body.section ?? "",
+        section: focusSection?.title ?? body.section ?? "",
         coach_asked: body.ask ?? "",
         student_message: body.message,
         paper_context: block,
         skeleton: formatSkeletonContextForContinuousPrompt(activeDoc),
         recent_pau_replies: recentPauTexts,
+        conversation: recentConversationForPrompt(memoryTurns),
       });
       const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
         const res = await grokChatJson({
@@ -1252,6 +1273,7 @@ export async function POST(request: Request, ctx: Ctx) {
           assignmentRow: preloadedAssignmentRow,
           studentMessage: body.message,
           sectionHint: body.section ?? null,
+          focusSectionId: focusSectionIdForTurn,
           payload: continuousPayload,
           corrections,
         });
@@ -1263,6 +1285,7 @@ export async function POST(request: Request, ctx: Ctx) {
           doc: activeDoc,
           studentMessage: body.message,
           sectionHint: body.section ?? null,
+          focusSectionId: focusSectionIdForTurn,
           payload: continuousPayload,
         });
         demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
@@ -1283,7 +1306,10 @@ export async function POST(request: Request, ctx: Ctx) {
           docUpdated,
           updatedTitle,
           correctedFields,
-          readyForFlowCheck: continuousPayload?.readyForFlowCheck ?? false,
+          readyForFlowCheck:
+            forceFlowCheck ||
+            (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasWriting) ?? false)),
+          activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn,
           ...(demoOps ? { demoOps } : {}),
         }
       : {};

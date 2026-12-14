@@ -143,6 +143,7 @@ export async function applyContinuousTurnSideEffects(
     assignmentRow?: { raw_text?: string | null; requirements?: unknown } | null;
     studentMessage: string;
     sectionHint?: string | null;
+    focusSectionId?: string | null;
     payload: ContinuousTurnPayload | null;
     corrections: ExtractedCorrections;
   },
@@ -158,6 +159,7 @@ export async function applyContinuousTurnSideEffects(
       doc: currentDoc,
       studentMessage,
       sectionHint,
+      focusSectionId: input.focusSectionId ?? null,
       payload,
       assignmentRawText: assignmentRow?.raw_text ?? null,
     });

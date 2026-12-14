@@ -351,7 +351,12 @@ function scheduleRetryFlush(paperId: string): void {
   );
 }
 
+const refreshStarted = new Map<string, number>();
+const refreshApplied = new Map<string, number>();
+
 async function refreshDocumentFromServer(paperId: string): Promise<void> {
+  const seq = (refreshStarted.get(paperId) ?? 0) + 1;
+  refreshStarted.set(paperId, seq);
   try {
     const res = await fetch(`/api/papers/${paperId}/document`, { cache: "no-store" });
     if (!res.ok) return;
@@ -370,6 +375,9 @@ async function refreshDocumentFromServer(paperId: string): Promise<void> {
       });
       if (replayed.ok) nextDoc = replayed.document;
     }
+    // A slower, older response must never roll back a newer Skeleton (P2 #442).
+    if (seq < (refreshApplied.get(paperId) ?? 0)) return;
+    refreshApplied.set(paperId, seq);
     const synced: SharedDocSnapshot = {
       ...latest,
       document: nextDoc,
@@ -687,6 +695,8 @@ export function resetSharedDocumentStoreForTests(): void {
   entries.clear();
   inFlight.clear();
   hydratedStarted.clear();
+  refreshStarted.clear();
+  refreshApplied.clear();
   ssrCache.clear();
   notify();
 }

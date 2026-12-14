@@ -15,7 +15,9 @@ const TRAILING_CITATION_RE =
   /([.?!][”"')\]]*)(\s+)(\([^()]*?(?:\b(?:1[5-9]\d{2}|20\d{2})[a-z]?\b|\b[nN]\u2024[dD]\u2024?(?![A-Za-z]))[^()]*?\))([.?!][”"')\]]*)?(?=\s*$|\s+[A-Z“"‘'\[\(])/g;
 
 // Always part of a name/phrase: never end a sentence after these.
-const TITLES = /\b(vs|cf|Prof|Dr|Mr|Mrs|Ms|Mx|St|Mt|Jr|Sr|Rev|Gen|Sen|Rep|Gov|Capt|Lt|Col|Sgt|Fr|Vol|pp|fig|approx|dept|Ave|Blvd|Inc|Ltd|Co|Corp)\.(?=\s)/g;
+const TITLES = /\b(vs|v|cf|Hon|Bros|Eq|Ch|Sec|Prof|Dr|Mr|Mrs|Ms|Mx|St|Mt|Jr|Sr|Rev|Gen|Sen|Rep|Gov|Capt|Lt|Col|Sgt|Fr|Vol|pp|fig|approx|dept|Ave|Blvd|Inc|Ltd|Co|Corp)\.(?=\s)/g;
+// Month abbreviations before a day number: "Dec. 5".
+const MONTHS = /\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/g;
 // Dotted abbreviations: U.S., U.K., e.g., i.e., a.m., p.m., Ph.D.
 const DOTTED = /\b(?:[A-Za-z]\.){2,}(?=\s)/g;
 // "etc." only when the text clearly continues (lower-case or a digit next).
@@ -33,6 +35,7 @@ function protect(text: string): string {
     )
     .replace(DOTTED, (m) => m.replace(/\./g, HOLD))
     .replace(TITLES, (m) => m.replace(".", HOLD))
+    .replace(MONTHS, (m) => m.replace(".", HOLD))
     .replace(SOFT, (m) => m.replace(".", HOLD))
     .replace(INITIAL, (m) => m.replace(".", HOLD));
 }

@@ -325,6 +325,8 @@ export function planContinuousDocumentOps(input: {
   payload: ContinuousTurnPayload;
   /** The section the student is working in (the chat's section title or id). */
   sectionHint?: string | null;
+  /** Section the student is talking about right now (named by them or announced by Pau); wins over the model's target. */
+  focusSectionId?: string | null;
   assignmentRawText?: string | null;
   requiredTitle?: string | null;
 }): PlannedContinuousOps {
@@ -356,6 +358,7 @@ export function planContinuousDocumentOps(input: {
   }
 
   const targetSecId =
+    resolveSectionId(doc, input.focusSectionId ?? "") ??
     resolveSectionId(doc, payload.targetSectionId) ??
     resolveSectionId(doc, input.sectionHint ?? "") ??
     doc.sections[0]?.id ??

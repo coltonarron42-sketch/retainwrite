@@ -1,5 +1,6 @@
 "use client";
 
+import { activeSectionFor } from "@/lib/papers/active-section";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MainChatThread,
@@ -71,6 +72,7 @@ type ContinuousPauAnswer = PauAnswer & {
   updatedTitle?: string | null;
   correctedFields?: string[];
   readyForFlowCheck?: boolean;
+  activeSectionId?: string | null;
   demoOps?: {
     studentOps?: SharedDocumentOp[];
     pauOps?: SharedDocumentOp[];
@@ -331,15 +333,24 @@ export function ContinuousCoachChat({
     [orderedSections],
   );
 
-  const activeSectionTitle = useMemo(() => {
-    if (focusSection) {
-      for (const sec of orderedSections) {
-        if (sec.id === focusSection) return sec.title;
-      }
-    }
-    const firstUndrafted = orderedSections.filter((sec) => sec.sentences.length === 0)[0];
-    return firstUndrafted?.title ?? orderedSections[0]?.title ?? "";
-  }, [focusSection, orderedSections]);
+  // One section drives both what Pau is told and the page address: the one Pau last
+  // announced, else the one the page opened on, else the first with none of the student's writing.
+  const [pauSectionId, setPauSectionId] = useState<string | null>(null);
+  useEffect(() => {
+    setPauSectionId(null);
+  }, [focusSection]);
+  const activeSection = useMemo(
+    () => activeSectionFor({ doc: sharedDoc.document, pauSectionId, urlSectionId: focusSection }),
+    [focusSection, pauSectionId, sharedDoc.document],
+  );
+  const activeSectionTitle = activeSection?.title ?? "";
+  useEffect(() => {
+    if (!pauSectionId || typeof globalThis.location === "undefined") return;
+    const url = new URL(globalThis.location.href);
+    if (url.searchParams.get("section") === pauSectionId) return;
+    url.searchParams.set("section", pauSectionId);
+    globalThis.history.replaceState(globalThis.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [pauSectionId]);
 
   // Read-only context summary from the live Skeleton (never triggers chat messages).
   const liveSkeletonNotes = useMemo(() => {
@@ -423,6 +434,9 @@ export function ContinuousCoachChat({
       const srcLine = sourcesLine(answer?.sources as SourceRef[] | undefined);
       const displayParas = [...rawParas, ...(srcLine ? [srcLine] : [])];
 
+      if (typeof answer?.activeSectionId === "string" && answer.activeSectionId) {
+        setPauSectionId(answer.activeSectionId);
+      }
       const explicitFlow = EXPLICIT_FLOW_CHECK_ASK.test(text);
       const shouldOpenFlow =
         answer?.readyForFlowCheck === true || (!answer && explicitFlow && hasDraftProse);
