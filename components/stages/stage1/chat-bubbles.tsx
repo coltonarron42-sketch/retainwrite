@@ -138,7 +138,7 @@ export function PauPauGroup({
         <SpeakingWaves active={speaking} />
         <div className={cn(BUBBLE, "block w-fit space-y-3")} aria-live={live ? "polite" : undefined}>
           {shown.map(({ b, i }) => {
-            const Tag = i === headingIndex ? "h1" : typeof b === "string" ? "p" : "div";
+            const Tag = typeof b === "string" || i === headingIndex ? "p" : "div";
             return (
               <Tag
                 key={i}

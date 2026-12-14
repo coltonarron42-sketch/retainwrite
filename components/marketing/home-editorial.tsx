@@ -13,8 +13,8 @@ import Link from "next/link";
 
 const PROOF_POINTS = [
   "You learn the material while the paper gets done.",
-  "One question at a time.",
-  "We teach a concept, then ask about it.",
+  "One continuous conversation with Pau, beside a living Skeleton you can edit anytime.",
+  "Every sentence stays yours.",
   "Progress saves as you go. Leave and resume anytime.",
 ];
 
