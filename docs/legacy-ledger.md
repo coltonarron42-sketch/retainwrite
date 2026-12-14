@@ -75,15 +75,15 @@ Rules:
 | `components/stages/chat/pau-grade-in-chat.tsx` | C | REWRITTEN | Pau Grade chat panel with deleted improve-walk UI removed. |
 | `components/stages/chat/pau-grade-report-card.tsx` | A | PENDING |  |
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
-| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
+| `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat, blocking conversational replies from sentence saves, and removing the Continue anyway button. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | DELETED | Dead legacy Flow Check flag panel deleted; removed from LEGACY_DEBT in legacy-guard.test.ts. |
 | `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally and rewrite-ask guards to shared flag-ask-coach, setting --rw-dock-h to 0px while mounted, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask or rewrite asks. |
-| `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
+| `components/stages/loop/coaching-loop.tsx` | C | REWRITTEN | Legacy Stage 2 loop unmounted from live app with "This looks right", SkeletonPauHandoffChat, and ProductNotes "Your note:" removed (LEGACY_DEBT cleared). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
-| `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
-| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat rendering optional tailored intro.openingTurn on the first continuous turn and forwarding memoryRecap into focusFill and useFocusReturn with duplicate ChatLog unmounted. |
+| `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | DELETED | Unreachable legacy "Not yet" Skeleton handoff chat deleted (LEGACY_DEBT cleared). |
+| `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat with optional openingTurn, memoryRecap forwarding, duplicate ChatLog unmounted, and Continue anyway off-task button removed. |
 | `components/stages/source-hint.tsx` | C | DELETED | Dead legacy source-hint UI deleted (zero live callers, zero tests). |
 | `components/stages/stage1/assignment-intake.tsx` | C | REWRITTEN | Reload-safe intake composer transitioning straight to Pau's first coaching turn with reattachNote, Continue anyway, Begin coaching CTA, confirm card, confirmCard fetch helper, and followup screen removed. |
 | `components/stages/stage1/chat-bubbles.tsx` | A | REWRITTEN | Chat bubble layout collapsing long pasted student assignments with an inline toggle while preserving short turns. |
@@ -118,9 +118,9 @@ Rules:
 | `lib/coaching/leadOffer.ts` | C | PENDING |  |
 | `lib/coaching/leadPolicy.ts` | C | PENDING |  |
 | `lib/coaching/lesson.ts` | C | PENDING |  |
-| `lib/coaching/lessonLoop.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `lib/coaching/lessonLoop.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired LOGIC_CONTINUE export. |
 | `lib/coaching/locked-notes.ts` | C | PENDING |  |
-| `lib/coaching/logicCheck.ts` | C | PENDING |  |
+| `lib/coaching/logicCheck.ts` | C | REWRITTEN | Logic check helper with legacy LOGIC_CONTINUE ("Continue anyway") deleted (LEGACY_DEBT cleared). |
 | `lib/coaching/logicRevision.test.ts` | C test | PENDING |  |
 | `lib/coaching/logicRevision.ts` | C | PENDING |  |
 | `lib/coaching/memoryPath.ts` | C | PENDING |  |
@@ -275,8 +275,8 @@ Rules:
 | `lib/skeleton/living-model.ts` | A | DELETED | Legacy Living Skeleton model deleted; live autosave and post-drafting helpers relocated to lib/skeleton/sections.ts. |
 | `lib/skeleton/living-nav.ts` | A | DELETED | Legacy 4-screen Skeleton modal nav stack deleted with SkeletonOverlay. |
 | `lib/skeleton/pau-handoff-coach.ts` | C | PENDING |  |
-| `lib/skeleton/pau-handoff.ts` | C | KEPT | Skeleton handoff prompt helper targeting chat route. |
-| `lib/skeleton/replacement-sentence.ts` | C | PENDING |  |
+| `lib/skeleton/pau-handoff.ts` | C | KEPT | Skeleton handoff type and chat-route href helper with dead event/hook exports removed. |
+| `lib/skeleton/replacement-sentence.ts` | C | DELETED | Dead handoff replacement-sentence helper deleted together with skeleton-pau-handoff-chat.tsx. |
 | `lib/skeleton/sections.ts` | A | KEPT | Skeleton section builder plus relocated isPaperPastDrafting, flowProgressRawFromAutosavePayload, and sentenceRecordsFromAutosavePayload helpers. |
 | `lib/skeleton/shape.ts` | A | PENDING |  |
 | `lib/skeleton/tidy.ts` | C | PENDING |  |
@@ -344,7 +344,7 @@ Rules:
 | `tests/unit/citation-page-meta.test.ts` | A test | PENDING |  |
 | `tests/unit/citation-pubmed-meta.test.ts` | A test | PENDING |  |
 | `tests/unit/coaching-example-copy-guard.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/coaching-loop-hooks.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/coaching-loop-hooks.test.ts` | C test | KEPT | Hooks-order regression test with deleted SkeletonPauHandoffChat case removed. |
 | `tests/unit/coaching-question.test.ts` | C test | PENDING |  |
 | `tests/unit/confirm-paste.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and deleted ChatLog assertions. |
 | `tests/unit/draft-box-reload.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -472,7 +472,7 @@ Rules:
 | `tests/unit/qa-0937.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1021.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-103-probe-ui.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-1038.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-1038.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and retired LOGIC_CONTINUE button. |
 | `tests/unit/qa-111-stage1-crash.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1140-logic.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-1140.test.ts` | A test | PENDING |  |
@@ -488,8 +488,8 @@ Rules:
 | `tests/unit/qa-1642.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1703.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-172-174.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/qa-1744.test.ts` | A test | KEPT | Unit test updated for empty-on-open outline reply box behavior. |
-| `tests/unit/qa-179-180.test.ts` | C test | PENDING |  |
+| `tests/unit/qa-1744.test.ts` | A test | KEPT | Unit test updated for empty-on-open outline reply box and removed useSkeletonPauHandoff hook. |
+| `tests/unit/qa-179-180.test.ts` | C test | KEPT | Logic-check unit test trimmed of retired LOGIC_CONTINUE button greps. |
 | `tests/unit/qa-1853.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-1921.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-2008.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
@@ -545,7 +545,7 @@ Rules:
 | `tests/unit/single-reply.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/skeleton-fix.test.ts` | A test | KEPT | Shape, title, and direction unit tests with obsolete SkeletonOverlay dock grep removed. |
 | `tests/unit/skeleton-hand-edit.test.ts` | A test | DELETED | Superseded SkeletonHandEditPane test deleted (covered by v3-p3a and v3-p3b suites). |
-| `tests/unit/skeleton-pau-handoff.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/skeleton-pau-handoff.test.ts` | A test | DELETED | Deleted together with sole subjects skeleton-pau-handoff-chat.tsx and replacement-sentence.ts. |
 | `tests/unit/source-hints.test.ts` | A test | PENDING |  |
 | `tests/unit/source-tiers.test.ts` | C test | PENDING |  |
 | `tests/unit/stage-progress-race.test.ts` | C test | DELETED | Deleted B test for removed stage-progress route race. |
