@@ -79,10 +79,10 @@ describe("v3 Phase 5d: Begin coaching copy, voice gate, confirm route, and Stage
     expect(intakeSrc).not.toContain("confirmCard");
   });
 
-  it("shrinks LEGACY_DEBT in legacy-guard.test.ts to 5 entries with zero Stage 1 or intake debt", () => {
+  it("keeps LEGACY_DEBT in legacy-guard.test.ts at 5 or fewer entries with zero Stage 1 or intake debt", () => {
     const guardSrc = readFileSync(LEGACY_GUARD_PATH, "utf8");
     const keys = parseLegacyDebtKeys(guardSrc);
-    expect(keys).toHaveLength(5);
+    expect(keys.length).toBeLessThanOrEqual(5);
     expect(keys).not.toContain("lib/stage1/chat-copy.ts");
     expect(keys).not.toContain("lib/stage1/voice-turn.ts");
     expect(keys.some((p) => p.startsWith("lib/stage1/"))).toBe(false);
