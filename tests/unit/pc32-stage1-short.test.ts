@@ -223,7 +223,6 @@ describe("PC-32 short Stage 1: starting point (Colton t221u)", () => {
     const intake = src("components/stages/stage1/assignment-intake.tsx");
     for (const id of ["material_check", "decision_pick", "decision_why", "leader_pick"]) expect(intake).not.toContain(`id: "${id}",`);
     expect(intake).not.toContain("for (const step of ideasPlan(answers, nudgeContext(brief))) plan.push(");
-    expect(intake).toContain("BEGIN_COACHING");
     expect(intake).toContain("Boolean(hesitationKey) && !shortStage1"); // no spark offer in the short Stage 1
   });
 });

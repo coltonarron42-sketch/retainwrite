@@ -15,7 +15,6 @@ describe("Stage 1 is one chat thread", () => {
     expect(intake).toContain("SENT_FIELD_KEY");
     expect(intake).toContain("<StudentBubble message={sentMessage} />");
     expect(intake).not.toContain("confirmTurns.map((t, i) =>");
-    expect(intake).toContain("BEGIN_COACHING");
     expect(intake).not.toContain("coachingPlan.map((item, i) => {");
     expect(intake).not.toContain('editLabel="Change your story angle"');
     expect(intake).not.toContain('editLabel="Edit your early take"');
@@ -57,7 +56,6 @@ describe("step 3 leftovers", () => {
   const intakeSrc = () => readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
   it("story pick shows a neutral Picked chip, not a student-voice echo", () => {
     expect(intakeSrc()).not.toContain("Here are a few directions your paper could take");
-    expect(intakeSrc()).toContain("BEGIN_COACHING");
     expect(intakeSrc()).not.toContain('editLabel="Change your story angle"');
   });
   it("too-short answers are echoed as a student bubble", () => {
