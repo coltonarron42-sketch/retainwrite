@@ -31,8 +31,9 @@ import {
   CONVERSATION_MEMORY_KEY,
   parseConversationMemory,
 } from "@/lib/memory/paper-memory";
-import type { SharedDocumentOp } from "@/lib/papers/shared-document";
+import type { SharedDocumentOp, SharedPaperDocument } from "@/lib/papers/shared-document";
 import {
+  applyServerDocument,
   applySharedDocumentOps,
   refreshSharedDocument,
   useSharedDocument,
@@ -73,6 +74,7 @@ type ContinuousPauAnswer = PauAnswer & {
   correctedFields?: string[];
   readyForFlowCheck?: boolean;
   activeSectionId?: string | null;
+  document?: SharedPaperDocument;
   demoOps?: {
     studentOps?: SharedDocumentOp[];
     pauOps?: SharedDocumentOp[];
@@ -482,7 +484,8 @@ export function ContinuousCoachChat({
         }
         setDraftRevision((n) => n + 1);
       } else if (!demoMode && answer?.docUpdated) {
-        await refreshSharedDocument(paperId);
+        if (answer.document) applyServerDocument(paperId, answer.document);
+        else await refreshSharedDocument(paperId);
         setDraftRevision((n) => n + 1);
       }
 

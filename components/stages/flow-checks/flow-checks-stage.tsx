@@ -171,6 +171,7 @@ type SessionView = {
   flag?: FlagView;
   message?: string;
   flowCleanNote?: string;
+  emptySections?: string[];
   review?: ReviewRow[];
   readOnly?: boolean;
   formatting?: ClientFormattingSummary;
@@ -1232,6 +1233,17 @@ export function FlowChecksStage({
             </div>
           </FlowPanel>
           {renderPanelChat("formatting_opt_in")}
+        </section>
+        {gradeBlock}
+      </div>
+    );
+  }
+
+  if (activeSession?.phase === "flow_clean" && activeSession.emptySections?.length) {
+    return (
+      <div className="space-y-4 pb-24 lg:pb-0" data-flow-stage-wrapper>
+        <section className="space-y-4 rounded-lg border border-ds-border bg-ds-surface p-4" data-flow-checks-panel data-flow-empty-sections>
+          <p className="text-[16px] leading-[1.6] text-ds-ink">{activeSession.message}</p>
         </section>
         {gradeBlock}
       </div>

@@ -6,7 +6,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { lastQuestionOf, normQ } from "@/lib/coach/continuous-turn";
-import { sectionHasWriting } from "@/lib/papers/active-section";
+import { sectionHasWriting, sectionLabel } from "@/lib/papers/active-section";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type Turn = { who: "student" | "pau"; text: string; sectionKey?: string | null };
@@ -25,13 +25,6 @@ const DONE =
   /\b(?:is|are|'s)\s+(?:done|finished|set|complete)\b|\b(?:done|finished) with\b|\bmove on\b|\bnext section\b|what'?s next/i;
 
 const ordered = (doc: SharedPaperDocument): Sec[] => doc.sections.slice().sort((a, b) => a.order - b.order);
-
-/** A short spoken name for a section ("summary paragraph"), cut before the rubric wording. */
-function sectionLabel(title: string): string {
-  const t = title.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-  const cut = t.split(/\s+(?:leading|presenting|restating|supporting|tying|of|that|which|with|about)\b/i)[0] ?? t;
-  return cut.trim().toLowerCase() || t;
-}
 
 function byKey(secs: Sec[], key: string | null | undefined): Sec | null {
   const k = (key ?? "").trim().toLowerCase();
@@ -125,7 +118,8 @@ export function shapeContinuousReply(input: {
   const recentPau = input.turns.filter((t) => t.who === "pau").map((t) => t.text);
   const text = paras.join(" ");
   const announced = announcedSectionFor(paras, doc);
-  const focus = announced ?? pr.justFinished ?? focusSectionFor({ doc, turns: input.turns, message: input.message }) ?? pr.current;
+  const studentFocus = focusSectionFor({ doc, turns: input.turns, message: input.message });
+  const focus = announced ?? studentFocus ?? pr.justFinished ?? pr.current;
   const label = sectionLabel(focus?.title ?? "paper");
   const nextLabel = pr.next ? sectionLabel(pr.next.title) : null;
   const allDone = pr.finished.size >= pr.secs.length;
@@ -144,8 +138,12 @@ export function shapeContinuousReply(input: {
       "Want to run a Flow Check on what you have, or keep going on something first?",
     ];
   }
-  if (pr.justFinished && pr.next && !announced && !mentions(text, pr.next)) {
-    return [`Good, the ${label} is set.`, `Next up is the ${nextLabel}. What do you already know you want to say there?`];
+  const upNext = studentFocus && studentFocus.id !== pr.justFinished?.id ? studentFocus : pr.next;
+  if (pr.justFinished && upNext && !announced && !mentions(text, upNext)) {
+    return [
+      `Good, the ${sectionLabel(pr.justFinished.title)} is set.`,
+      `Next up is the ${sectionLabel(upNext.title)}. What do you already know you want to say there?`,
+    ];
   }
   const msg = normQ(input.message);
   if (msg.split(" ").length >= 6 && normQ(text).includes(msg) && normQ(text).length <= msg.length + 20) {
@@ -179,8 +177,25 @@ export function focusSectionFor(input: {
 }): Sec | null {
   if (!input.doc) return null;
   const secs = ordered(input.doc);
-  const named = namedIn(input.message, secs);
-  if (named) return named;
+  // The student's own stated move wins: "Next is the conclusion", "moving on to the thesis".
+  const ownMove = STATED_MOVE.exec(input.message)?.[1];
+  const moved = ownMove ? namedIn(ownMove, secs) : null;
+  if (moved) return moved;
+  // Otherwise the last section a sentence names without closing it ("Analysis is done. For my conclusion, ...").
+  const parts = input.message.split(/(?<=[.!?])\s+/).filter(Boolean);
+  let target: Sec | null = null;
+  let closed = false;
+  for (const part of parts) {
+    const named = namedIn(part, secs);
+    if (!named) continue;
+    if (DONE.test(part)) {
+      closed = true;
+      continue;
+    }
+    target = named;
+  }
+  if (target) return target;
+  if (closed) return null;
   const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
   const move = lastPau ? STATED_MOVE.exec(lastPau.text)?.[1] : null;
   return move ? namedIn(move, secs) : null;

@@ -10,6 +10,7 @@ import {
   ContinuousCoachChat,
   type ContinuousPaperUpdate,
 } from "@/components/stages/chat/continuous-coach-chat";
+import { coachLinkWinsOverFlow, showFlowChecksSurface } from "@/lib/papers/active-section";
 import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ export function PaperChatBridge({
   const [liveRawText, setLiveRawText] = useState<string>(initialRawText);
   const [openingTurn, setOpeningTurn] = useState<string | null>(null);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
+  const [backToChat, setBackToChat] = useState(false);
   const [skeletonOpen, setSkeletonOpen] = useState(false);
   const sharedDoc = useSharedDocument(paperId, { demoMode, skipFetch: !paper });
   const prevSharedTitleRef = useRef<string | null>(sharedDoc.document.title ?? null);
@@ -191,9 +193,20 @@ export function PaperChatBridge({
     resumeScreen === "flow_checks" ||
     resumeScreen === "formatting" ||
     resumeScreen === "export";
-  const showFlowChecks =
-    flowChecksRevealed ||
-    (isLaterStage && Boolean(later?.flowChecksOpen || flowByStep || flowByScreen));
+  const showFlowChecks = showFlowChecksSurface({
+    flowChecksRevealed,
+    backToChat,
+    openCoach: coachLinkWinsOverFlow({
+      openCoach,
+      currentStage: paper.current_stage,
+      laterStep: effectiveLaterStep,
+      resumeScreen,
+    }),
+    isLaterStage,
+    flowChecksOpen: Boolean(later?.flowChecksOpen),
+    flowByStep,
+    flowByScreen,
+  });
   const showContinuousChat = !showFlowChecks && (showCoach || isLaterStage);
   const effectivePaperTitle = paper.title?.trim() || sharedDoc.document.title?.trim() || null;
   const resolvedFocusSection =
@@ -214,6 +227,19 @@ export function PaperChatBridge({
       >
         {showFlowChecks ? (
           <div className="mx-auto w-full max-w-[760px] space-y-6 font-ds-sans">
+            <div>
+              <button
+                type="button"
+                className="ds-focus text-[15px] font-semibold text-ds-ink underline underline-offset-4"
+                data-back-to-coaching
+                onClick={() => {
+                  setFlowChecksRevealed(false);
+                  setBackToChat(true);
+                }}
+              >
+                Back to coaching chat
+              </button>
+            </div>
             <FlowChecksStage
               paperId={paperId}
               laterStep={effectiveLaterStep}
@@ -233,7 +259,10 @@ export function PaperChatBridge({
             initialTurns={initialConversationTurns}
             initialPauGrade={later?.initialPauGrade ?? null}
             assignmentPrompt={paper.assignment_prompt}
-            onOpenFlowChecks={() => setFlowChecksRevealed(true)}
+            onOpenFlowChecks={() => {
+              setBackToChat(false);
+              setFlowChecksRevealed(true);
+            }}
             onPaperUpdated={handlePaperUpdated}
           />
         ) : (
