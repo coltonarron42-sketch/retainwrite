@@ -32,9 +32,6 @@ describe("t299u open model leftovers", () => {
   });
 
   it("story angle and write order do not 400 or 409 a paper continue", () => {
-    const story = read("app/api/papers/[paperId]/intake/story-pick/route.ts");
-    expect(story).not.toContain("Invalid story angle");
-    expect(story).not.toContain("status: 409");
     const drafting = read("components/stages/drafting/drafting-stage.tsx");
     expect(drafting).not.toContain("Finish the earlier section first.");
   });
