@@ -50,11 +50,11 @@ vi.mock("@/lib/server/flow-checks/store", () => ({
   readFlowAnalysis: async () => null,
 }));
 
-const coachingLoopCalls: { stage?: number; paperStage?: number }[] = [];
-vi.mock("@/components/stages/loop/coaching-loop", () => ({
-  CoachingLoop: (props: { stage?: number; paperStage?: number }) => {
-    coachingLoopCalls.push({ stage: props.stage, paperStage: props.paperStage });
-    return createElement("div", { "data-mock-coaching-loop": String(props.stage) }, "mock-coaching-loop");
+const continuousChatCalls: { paperId?: string }[] = [];
+vi.mock("@/components/stages/chat/continuous-coach-chat", () => ({
+  ContinuousCoachChat: (props: { paperId?: string }) => {
+    continuousChatCalls.push({ paperId: props.paperId });
+    return createElement("div", { "data-mock-continuous-chat": "true" }, "mock-continuous-chat");
   },
 }));
 
@@ -168,7 +168,7 @@ function lockedLoopSessionJson() {
 }
 
 beforeEach(() => {
-  coachingLoopCalls.length = 0;
+  continuousChatCalls.length = 0;
   routerPush.mockReset();
   routerRefresh.mockReset();
   localStorage.clear();
@@ -264,7 +264,7 @@ describe("hotfix 392b: /chat page + bridge mount real later surface for current_
     });
     await flush();
 
-    expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
+    expect(continuousChatCalls).toEqual([]);
     expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     const flowPanel = host.querySelector("[data-flow-checks-panel]");
     expect(flowPanel).not.toBeNull();
@@ -328,13 +328,13 @@ describe("hotfix 392b: /chat page + bridge mount real later surface for current_
     });
     await flush();
 
-    expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
+    expect(continuousChatCalls).toEqual([]);
     expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     expect(host.querySelector("[data-flow-checks-panel]")).not.toBeNull();
     expect(host.querySelector("[data-flow-formatting-style-pick]")).not.toBeNull();
   });
 
-  it("still mounts CoachingLoop stage 2 for a genuine stage-2 paper with no drafts and no flow row", async () => {
+  it("mounts the continuous coaching chat for a genuine stage-2 paper with no drafts and no flow row", async () => {
     activeMock = {
       paper: {
         id: PAPER_GENUINE_S2,
@@ -378,9 +378,8 @@ describe("hotfix 392b: /chat page + bridge mount real later surface for current_
     });
     await flush();
 
-    expect(coachingLoopCalls.length).toBeGreaterThan(0);
-    expect(coachingLoopCalls[0]?.stage).toBe(2);
-    expect(coachingLoopCalls[0]?.paperStage).toBe(2);
+    expect(continuousChatCalls.length).toBeGreaterThan(0);
+    expect(continuousChatCalls[0]?.paperId).toBe(PAPER_GENUINE_S2);
     expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
     expect(host.querySelector("[data-flow-checks-panel]")).toBeNull();
   });

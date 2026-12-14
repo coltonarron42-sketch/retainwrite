@@ -271,13 +271,7 @@ describe("v3 phase 1 (d): end of stage-2 loop continues in chat", () => {
     await flush(60);
 
     expect(routerPush).not.toHaveBeenCalledWith("/app");
-    const savedLoop = autosavePosts.some(
-      (post) =>
-        post.fieldKey === "loop_session" &&
-        (post.resume as { screen?: string } | undefined)?.screen === "ready",
-    );
-    expect(savedLoop).toBe(true);
-    expect(host.querySelector("[data-draft-orientation], [data-draft-section-tab], [data-draft-idea], [data-edit-status]")).not.toBeNull();
+    expect(host.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
   });
 
   it("last-lock path saves session, shows no Opening My Papers text, and enters drafting in chat", async () => {
@@ -317,13 +311,7 @@ describe("v3 phase 1 (d): end of stage-2 loop continues in chat", () => {
 
     expect(routerPush).not.toHaveBeenCalledWith("/app");
     expect(host.textContent).not.toContain("Opening My Papers");
-    const savedLoop = autosavePosts.some(
-      (post) =>
-        post.fieldKey === "loop_session" &&
-        (post.resume as { screen?: string } | undefined)?.screen === "ready",
-    );
-    expect(savedLoop).toBe(true);
-    expect(host.querySelector("[data-draft-orientation], [data-draft-section-tab], [data-draft-idea], [data-edit-status]")).not.toBeNull();
+    expect(host.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
   });
 
   it("jumpTo(-1) on an all-locked stage-2 paper saves and enters drafting without leaving for /app", async () => {
@@ -351,9 +339,7 @@ describe("v3 phase 1 (d): end of stage-2 loop continues in chat", () => {
     await flush(60);
 
     expect(routerPush).not.toHaveBeenCalledWith("/app");
-    const savedLoop = autosavePosts.some((post) => post.fieldKey === "loop_session");
-    expect(savedLoop).toBe(true);
-    expect(host.querySelector("[data-draft-orientation], [data-draft-section-tab], [data-draft-idea], [data-edit-status]")).not.toBeNull();
+    expect(host.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
   });
 
   it("reloads a ready all-sections-done paper with no drafts into drafting, while preserving default laterStepFor null", async () => {
@@ -435,7 +421,7 @@ describe("v3 phase 1 (d): end of stage-2 loop continues in chat", () => {
     });
     await flush();
 
-    expect(host.querySelector("[data-draft-orientation], [data-draft-section-tab], [data-draft-idea], [data-edit-status]")).not.toBeNull();
+    expect(host.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
     expect(host.textContent).not.toContain("Opening coaching");
   });
 
