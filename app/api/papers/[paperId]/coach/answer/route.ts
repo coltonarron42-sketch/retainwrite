@@ -79,6 +79,7 @@ import {
   COACH_ANSWER_STRUCTURED,
   FACTS_RETRY_INSTRUCTION,
   THESIS_FOR_THEM,
+  offeredPasteReadyClaim,
   cleanCoachAnswer,
   cleanPauParas,
   coachAnswerSystem,
@@ -1076,6 +1077,16 @@ export async function POST(request: Request, ctx: Ctx) {
             salvage: (p: string[]) => p.map((x) => x.split(/(?<=[.!?])\s+/).filter((y) => !THESIS_FOR_THEM.test(y)).join(" ")).filter(Boolean),
           };
         }
+        // Never a paste-ready claim for their paper, even quoted as an example (#480): she answers again with the reason.
+        const claimCtx = { studentTexts: [body.message, ...priorStudentTexts], topicText: `${block}\n${body.section ?? ""}` };
+        const handsClaim = (t: string) => offeredPasteReadyClaim(t, claimCtx);
+        if (draft.some(handsClaim)) {
+          if (!path.includes("→retry")) path += "→retry";
+          return {
+            note: "A sentence stated the student's thesis for them: your draft offered a claim they could paste into their paper. Teach what makes their line stronger and let them write the stronger version.",
+            salvage: (p: string[]) => p.map((x) => x.split(/(?<=[.!?]["”'’]?)\s+/).filter((y) => !handsClaim(y)).join(" ")).filter(Boolean),
+          };
+        }
         const g = ghost && draft.length ? ghostGate(draft) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
         if (!ghostInfo.first) ghostInfo.first = { rule: g.rule, hits5: g.hits5, hits8: g.hits8, hitsFact: g.hitsFact };
         if (!g.ok) {
@@ -1112,7 +1123,10 @@ export async function POST(request: Request, ctx: Ctx) {
         ? createStreamGate({
             send: (text) => sendEvent({ type: "delta", text }),
             sendReset: () => sendEvent({ type: "reset" }),
-            allows: (soFar) => passesGhost(soFar) && !soFar.split(/(?<=[.!?])\s+/).some((x) => THESIS_FOR_THEM.test(x)),
+            allows: (soFar) =>
+              passesGhost(soFar) &&
+              !soFar.split(/(?<=[.!?])\s+/).some((x) => THESIS_FOR_THEM.test(x)) &&
+              !offeredPasteReadyClaim(soFar, { studentTexts: [body.message, ...priorStudentTexts], topicText: `${block}\n${body.section ?? ""}` }),
           })
         : null;
       prepMs = Date.now() - started;
