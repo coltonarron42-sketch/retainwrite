@@ -332,8 +332,19 @@ export function isReadbackRequirementLine(title: string): boolean {
   return false;
 }
 
+const PART_WORD = /\b(?:intro\w*|body|conclus\w*|paragraphs?|sections?|thesis|summary|analysis|counter\w*|rebuttal)\b/i;
+
+/** Rubric rules about the whole paper (title wording, point of view), not a part to coach (P1 #436). */
+function isWholePaperRuleLine(title: string): boolean {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (PART_WORD.test(t)) return false;
+  if (/\btitle\b/i.test(t) && !/\btitle page\b/i.test(t)) return true;
+  if (/\b(?:first|second|third)[- ]person\b|\bpoint of view\b|\bcontractions?\b/i.test(t)) return true;
+  return false;
+}
+
 function skipCoachingSectionLabel(title: string): boolean {
-  return isReadbackRequirementLine(title);
+  return isReadbackRequirementLine(title) || isWholePaperRuleLine(title);
 }
 
 export function coachingSectionsFromTitles(titles: string[], opts?: { exact?: boolean }): PaperSectionPlan[] {
