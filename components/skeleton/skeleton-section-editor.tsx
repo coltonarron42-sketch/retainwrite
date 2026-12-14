@@ -91,7 +91,39 @@ export function SkeletonSectionEditor({
   const [headingDraft, setHeadingDraft] = useState(section.title);
   const [menuOpen, setMenuOpen] = useState(false);
   const [edit, setEdit] = useState<LocalEdit | null>(null);
+  const [freshNoteIds, setFreshNoteIds] = useState<Set<string>>(() => new Set());
+  const seenNotesRef = useRef<Map<string, string> | null>(null);
   const menuWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const nextMap = new Map<string, string>();
+    for (const note of section.notes) {
+      nextMap.set(note.id, `${note.tone}:${note.text}`);
+    }
+    const prevMap = seenNotesRef.current;
+    seenNotesRef.current = nextMap;
+    if (!prevMap) return;
+
+    const updatedIds: string[] = [];
+    for (const [id, sig] of nextMap) {
+      if (prevMap.get(id) !== sig) updatedIds.push(id);
+    }
+    if (!updatedIds.length) return;
+
+    setFreshNoteIds((prev) => {
+      const next = new Set(prev);
+      for (const id of updatedIds) next.add(id);
+      return next;
+    });
+    const timer = globalThis.setTimeout(() => {
+      setFreshNoteIds((prev) => {
+        const next = new Set(prev);
+        for (const id of updatedIds) next.delete(id);
+        return next;
+      });
+    }, 2200);
+    return () => globalThis.clearTimeout(timer);
+  }, [section.notes]);
 
   useEffect(() => {
     if (autoEditHeading) {
@@ -315,18 +347,29 @@ export function SkeletonSectionEditor({
         </div>
       </div>
 
+      {section.notes.length === 0 && section.sentences.length === 0 ? (
+        <p
+          data-skeleton-section-empty
+          className="font-sans text-[13px] italic leading-[1.5] text-ds-muted/80"
+        >
+          Your words will appear here as the conversation goes.
+        </p>
+      ) : null}
+
       {section.notes.length > 0 ? (
         <div className="space-y-2">
           {section.notes.map((note) => {
             const isEditingNote = edit?.type === "note" && edit.noteId === note.id;
+            const isFresh = freshNoteIds.has(note.id);
             return (
               <div
                 key={note.id}
                 data-skeleton-note-card={note.tone}
+                data-skeleton-note-fresh={isFresh ? "true" : undefined}
                 className={
                   note.tone === "direction"
-                    ? "rounded-[8px] border-l-[3px] border-[#2E6B3E] bg-[#F2F7F3] px-3.5 py-2.5"
-                    : "rounded-[8px] border border-dashed border-[#B7C2B7] bg-[#FAFBF9] px-3.5 py-2.5"
+                    ? `rounded-[8px] border-l-[3px] border-[#2E6B3E] bg-[#F2F7F3] px-3.5 py-2.5 transition-shadow duration-500 ${isFresh ? "ring-2 ring-[#E8B931]/60" : ""}`
+                    : `rounded-[8px] border border-dashed border-[#B7C2B7] bg-[#FAFBF9] px-3.5 py-2.5 transition-shadow duration-500 ${isFresh ? "ring-2 ring-[#E8B931]/60" : ""}`
                 }
               >
                 <div className="flex items-center justify-between gap-2">

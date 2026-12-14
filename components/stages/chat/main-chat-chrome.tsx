@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { PauScholarIcon } from "@/components/coach/pau-scholar-icon";
 
 export function PinnedAssignmentCard({
   title,
@@ -63,29 +62,6 @@ export function SectionProgressRule({
         return <span key={i} className={className} />;
       })}
     </div>
-  );
-}
-
-export function SessionSectionPill({
-  sectionTitle,
-  index,
-  total,
-}: {
-  sectionTitle: string;
-  index: number;
-  total: number;
-}) {
-  return (
-    <span
-      className="inline-flex h-10 items-center gap-2 rounded-full border border-ds-border bg-white px-2.5 text-[15px] font-semibold text-ds-ink"
-      data-session-section-pill
-    >
-      <PauScholarIcon size={22} face="dark" />
-      {sectionTitle}{" "}
-      <small className="text-[13px] font-normal text-ds-muted">
-        {index + 1} of {total}
-      </small>
-    </span>
   );
 }
 
