@@ -13,7 +13,7 @@ export type PauStreamHooks = {
   onReset?: () => void;
   /** `meta.activeSectionId` is the section her reply is about, known as soon as her words are final. */
   onReply?: (paras: string[], meta?: { activeSectionId?: string | null }) => void;
-  /** The saved Skeleton, as soon as the bookkeeping call has saved it (often before her reply is done). */
+  /** The saved Skeleton, the moment the bookkeeping call has saved it (right after her reply). */
   onDocument?: (document: unknown) => void;
 };
 
