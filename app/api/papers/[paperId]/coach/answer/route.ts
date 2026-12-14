@@ -20,6 +20,7 @@ import {
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
+import { shapeContinuousReply } from "@/lib/coach/continuous-progress";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
   buildContinuousCoachSystem,
@@ -994,6 +995,7 @@ export async function POST(request: Request, ctx: Ctx) {
         student_message: body.message,
         paper_context: block,
         skeleton: formatSkeletonContextForContinuousPrompt(activeDoc),
+        recent_pau_replies: recentPauTexts,
       });
       const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
         const res = await grokChatJson({
@@ -1056,6 +1058,7 @@ export async function POST(request: Request, ctx: Ctx) {
         paras = cleanContParas(fb.paras);
       }
       paras = guardRepeatQuestion({ paras, recentPauTexts, message: body.message, mode, doc: activeDoc });
+      paras = shapeContinuousReply({ paras, message: body.message, doc: activeDoc, turns: memoryTurns, sectionHint: body.section ?? null });
     } else if (!paras.length) {
       if (path !== "chat") path += "→chat";
       // #79 (QA 6:15 PM): content answers ("answer") come back structured (readings, background facts, one question).

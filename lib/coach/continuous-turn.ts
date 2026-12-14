@@ -127,7 +127,9 @@ Follow these rules every turn:
 9. Set refinedTitle only when the paper's direction clarifies a better provisional title (tell them in paras they can change it anytime). Leave refinedTitle empty if the assignment mandates a required title or if the student edited the title (unless they explicitly ask in chat to change it, in which case set titleRequestedByStudent: true).
 10. If the student corrects assignment requirements in chat (length, due date, citation style, course, formatting rules), populate only the corrected fields in assignmentPatch and confirm plainly in paras.
 11. Set readyForFlowCheck: true only when the paper's sections are drafted and ready for Flow Check, or when the student explicitly asks in chat to start Flow Check — and post a plain transition message in paras with no Start or Confirm button.
-12. paragraphIntent "none" is only for questions, greetings, and procedural lines such as "what's next". When the student states their own point, example, detail, or sentence, it is "brainstorm_note" (or "paper_sentence" for finished paper prose), and targetSectionId is the section they are working in.`;
+12. paragraphIntent "none" is only for questions, greetings, and procedural lines such as "what's next". When the student states their own point, example, detail, or sentence, it is "brainstorm_note" (or "paper_sentence" for finished paper prose), and targetSectionId is the section they are working in.
+13. End every reply with exactly one question to the student. Never repeat a checklist or point already in recent_pau_replies; if the student did not act on it, move on to something new.
+14. When the student says a section is done, it is finished: never return to it unless they ask, and move to the next unfinished section with one question about it.`;
 
 export function buildContinuousCoachSystem(opts?: {
   mode?: PauTextMode;
@@ -578,11 +580,11 @@ export function planContinuousDocumentOps(input: {
 type FallbackSection = SharedPaperDocument["sections"][number];
 
 /** Last question sentence in a Pau reply ("" when none). */
-function lastQuestionOf(text: string): string {
+export function lastQuestionOf(text: string): string {
   return (text.match(/[^.!?\n]*\?/g) ?? []).map((x) => x.trim()).filter(Boolean).at(-1) ?? "";
 }
 
-const normQ = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const normQ = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const MOVE_ASK = /\b(?:move on|go to|go back to|switch to|work on|start (?:on|with)|skip to|next|let'?s do|can we do|jump to)\b/i;
 const SECTION_ALIASES: RegExp[] = [
