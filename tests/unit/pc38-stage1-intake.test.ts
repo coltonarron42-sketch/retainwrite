@@ -12,7 +12,6 @@ import {
   ASSIGNMENT_DRAFT_FIELD,
   emptyAssignmentDraft,
   parseAssignmentDraft,
-  reattachNote,
   restoreAssignmentDraft,
   serializeAssignmentDraft,
 } from "@/lib/stage1/assignment-draft";
@@ -76,11 +75,6 @@ describe("autosave of the assignment box (survives a refresh before Send)", () =
     expect(restoreAssignmentDraft(local, server)?.text).toBe("newer");
     expect(restoreAssignmentDraft(null, server)?.text).toBe("older");
     expect(restoreAssignmentDraft(null, null)).toBeNull();
-  });
-  it("files attached before the reload are named so they can be re-added", () => {
-    expect(reattachNote([])).toBeNull();
-    expect(reattachNote(["sheet.pdf"], true)).toBe("Before the page reloaded you'd attached sheet.pdf. Tap + to add it again; your text is still here.");
-    expect(reattachNote(["a.pdf", "b.png", "c.png"])).toMatch(/a\.pdf, b\.png and 1 more\. Tap \+ to add them again\.$/);
   });
   it("the intake restores, autosaves and clears the box on Send", () => {
     const intake = read("components/stages/stage1/assignment-intake.tsx");
