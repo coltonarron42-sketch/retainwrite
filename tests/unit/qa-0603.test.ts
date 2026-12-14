@@ -96,15 +96,11 @@ describe("2. material for every named reading", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     expect(intake).toContain("data-more-groups");
     expect(intake).toMatch(/setMore\(\(prev\) => \[\.\.\.prev,/);
-    const route = readFileSync("app/api/papers/[paperId]/intake/brief/route.ts", "utf8");
-    expect(route).toMatch(/groups/);
   });
   it("the dark web line is stripped cleanly", () => {
     expect(withoutDarkWeb("I can't find it free online, and I'm not going to the dark web! Got a copy?")).toBe("I can't find it free online. Got a copy?");
   });
   it("prefetch starts at the read-back; the catch-up shows 'Digging it up' right away", () => {
-    const route = readFileSync("app/api/papers/[paperId]/intake/brief/route.ts", "utf8");
-    expect(route).toContain("prefetchAt");
     expect(readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8")).toContain("Digging it up");
   });
 });

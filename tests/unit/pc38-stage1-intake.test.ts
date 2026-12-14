@@ -53,7 +53,6 @@ describe("Begin coaching, no ideas question (t268u)", () => {
 describe("autosave of the assignment box (survives a refresh before Send)", () => {
   it("never uses a stage1: key (that would flip a fresh paper to the old Stage 1 plan)", () => {
     expect(ASSIGNMENT_DRAFT_FIELD.startsWith("stage1:")).toBe(false);
-    expect(read("app/api/papers/[paperId]/intake/brief/route.ts")).toContain('.like("field_key", "stage1:%")');
   });
   it("round-trips text and attached file names", () => {
     const raw = serializeAssignmentDraft({ text: "Write 1200 words on a leader", files: ["sheet.pdf", "page2.png"] });

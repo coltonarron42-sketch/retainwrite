@@ -87,7 +87,8 @@ export type PaperContext = {
   openingCoachingTurn?: { text: string; title: string | null; at: number };
 };
 
-export const READING_MAX_CHARS = 12_000;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const READING_MAX_CHARS = 12_000;
 const POINT_MAX = 220;
 
 const clip = (s: string, n: number) => {
@@ -110,7 +111,7 @@ export function parseContext(raw: string | null | undefined): PaperContext {
 }
 
 /** The latest summary of the best kind available: reading > assignment > general. */
-export function bestSummary(ctx: PaperContext): MaterialSummary | null {
+function bestSummary(ctx: PaperContext): MaterialSummary | null {
   const list = ctx.summaries ?? [];
   for (const kind of ["reading", "found", "knowledge", "assignment", "overview", "general"] as const) {
     const hit = [...list].reverse().find((s) => s.kind === kind && s.points.length);

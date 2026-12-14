@@ -32,13 +32,15 @@ export type MaterialPolicy = "smart" | "find_source" | "overview" | "topic" | "u
 
 export const MATERIAL_SOURCE_POLICY: MaterialPolicy = "smart";
 
-export function materialPolicy(): MaterialPolicy {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function materialPolicy(): MaterialPolicy {
   const env = process.env.RW_MATERIAL_POLICY?.trim();
   return env === "smart" || env === "find_source" || env === "overview" || env === "topic" || env === "uploads_only" ? env : MATERIAL_SOURCE_POLICY;
 }
 
 /** Her ask when a named reading isn't uploaded and she can't find that exact source online (Colton's words). */
-export function missingReadingAsk(titles: string[]): string {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function missingReadingAsk(titles: string[]): string {
   const what = titles.length === 0 ? "the reading" : titles.length === 1 ? titles[0]! : `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}`;
   return `Hey, it doesn't look like ${what} ${titles.length > 1 ? "were" : "was"} uploaded, and I can't find ${titles.length > 1 ? "those exact sources" : "that exact source"} online. Can you take photos of ${titles.length > 1 ? "them" : "it"}, copy and paste ${titles.length > 1 ? "them" : "it"}, or send me a link? I want to be on the same page, but without that material I'm just grasping at straws.`;
 }

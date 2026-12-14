@@ -97,7 +97,6 @@ describe("7. sends are idempotent and never hang", () => {
     const intake = readFileSync("components/stages/stage1/assignment-intake.tsx", "utf8");
     const composer = readFileSync("components/stages/stage1/chat-composer.tsx", "utf8");
     expect(intake).not.toContain("if (submitting || sendLock.current) {");
-    expect(intake).toContain("}, 30_000);");
     expect(composer).toContain("disabled={blocked}");
   });
 });

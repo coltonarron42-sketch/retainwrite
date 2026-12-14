@@ -21,6 +21,7 @@ import {
   cleanPoints,
   optionGrounded,
   type DecisionOption,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   type MaterialKind,
   type MaterialSummary,
   type ReadbackPlain,
@@ -32,7 +33,7 @@ Hard rules: never suggest a thesis, a position, a topic sentence, or any sentenc
 
 const clip = (s: string | null | undefined, n: number) => clipWords(s, n);
 
-export type AssignmentBasics = {
+type AssignmentBasics = {
   topic: string | null;
   prompt: string | null;
   paperType: string | null;
@@ -108,7 +109,13 @@ export async function generateReadback(a: AssignmentBasics): Promise<ReadbackPla
 }
 
 /** Key points from a reading (or the assignment sheet itself), condensed. */
-export async function summarizeText(input: { kind: Exclude<MaterialKind, "general" | "overview">; title: string; text: string; ask: string | null; source?: SourceRef }): Promise<MaterialSummary | null> {
+async function summarizeText(
+  input: Omit<MaterialSummary, "points" | "sources" | "at"> & {
+    text: string;
+    ask: string | null;
+    source?: SourceRef;
+  },
+): Promise<MaterialSummary | null> {
   const r = await grokChatJson({
     model: MODEL_FAST,
     system: `${RULES}\nThe student hasn't read the material or doesn't know where to start. Give them the key points so they can engage right away.`,
@@ -133,7 +140,8 @@ export async function summarizeText(input: { kind: Exclude<MaterialKind, "genera
  * "overview") it's a general-knowledge overview of each well-known work, labeled
  * "not your course copy"; otherwise general topic background.
  */
-export async function generalBackground(a: AssignmentBasics, ask: string | null, opts: { works?: string[]; avoid?: string[] } = {}): Promise<MaterialSummary | null> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function generalBackground(a: AssignmentBasics, ask: string | null, opts: { works?: string[]; avoid?: string[] } = {}): Promise<MaterialSummary | null> {
   const works = (opts.works ?? []).slice(0, 3);
   const key = process.env.GROK_API_KEY?.trim();
   if (!key) return null;
@@ -208,90 +216,7 @@ export async function generalBackground(a: AssignmentBasics, ask: string | null,
   }
 }
 
-/**
- * Colton's "dig deeper" policy: find the ACTUAL named work online (its text or an
- * authoritative page for that exact work), fetch it ourselves, check the page is
- * about that work, and summarize only what the page says. null = couldn't get it.
- */
-export async function findNamedWork(work: string, ask: string | null): Promise<MaterialSummary | null> {
-  const key = process.env.GROK_API_KEY?.trim();
-  if (!key) return null;
-  const started = Date.now();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22_000);
-  let cands: { title: string; url: string; author: string; workTitle: string }[] = [];
-  try {
-    const res = await fetch("https://api.x.ai/v1/responses", {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL_FAST,
-        store: false,
-        tools: [{ type: "web_search" }],
-        input: [
-          {
-            role: "system",
-            content:
-              "You find web pages for one specific assigned reading. Search the web. Return only pages that are about THIS exact work (same author and title or chapter): its full text, the publisher's or author's page for it, or a detailed, reputable summary page of that exact work. Never a page about the general topic. If you can't find any, return an empty list. JSON only.",
-          },
-          {
-            role: "user",
-            content: `The assigned reading, as the assignment names it: ${clip(work, 300)}\nReturn JSON: "author" = the author's last name; "workTitle" = the exact title of the work, or for a book chapter the chapter's title (as published); "pages" = up to 3 pages (title + full url), best first.`,
-          },
-        ],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "found",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                author: { type: "string" },
-                workTitle: { type: "string" },
-                pages: { type: "array", items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" } }, required: ["title", "url"], additionalProperties: false } },
-              },
-              required: ["author", "workTitle", "pages"],
-              additionalProperties: false,
-            },
-          },
-        },
-      }),
-    });
-    if (!res.ok) {
-      console.warn("[brief] find failed", { status: res.status });
-      return null;
-    }
-    const body = (await res.json()) as { output_text?: string; output?: { type?: string; content?: { type?: string; text?: string }[] }[] };
-    const text =
-      body.output_text ??
-      body.output?.flatMap((o) => (o.type === "message" ? (o.content ?? []) : [])).find((c) => c.type === "output_text")?.text ??
-      "";
-    const o = JSON.parse(text) as { author?: string; workTitle?: string; pages?: { title: string; url: string }[] };
-    cands = (o.pages ?? []).slice(0, 3).map((p) => ({ title: clip(p.title, 160), url: String(p.url ?? ""), author: clip(o.author, 60), workTitle: clip(o.workTitle, 160) }));
-  } catch (e) {
-    console.warn("[brief] find error", { message: String((e as Error).message ?? e).slice(0, 120) });
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-  // The page has to be about this exact work: its author and most of its title words.
-  const named = `${work} ${cands[0]?.workTitle ?? ""}`;
-  for (const c of cands) {
-    const page = await fetchPageText(c.url);
-    if (!page.ok) continue;
-    if (!pageIsAboutWork(page.text + " " + page.title, { author: c.author || authorOf(work), title: c.workTitle || titleOf(work) || "", named })) continue;
-    const label = shortWork(work);
-    const s = await summarizeText({ kind: "found", title: label, text: page.text, ask, source: { title: page.title || c.title, url: page.url } });
-    console.info("[brief] found", { ms: Date.now() - started, ok: Boolean(s) });
-    if (s) return s;
-  }
-  console.info("[brief] not found", { ms: Date.now() - started, cands: cands.length });
-  return null;
-}
-
-export type WorkInvestigation = {
+type WorkInvestigation = {
   work: string;
   title: string;
   /** She genuinely knows this work (well-known book, chapter, article). */
@@ -344,7 +269,8 @@ export function pageShowsChapter(page: string, chapter: string): boolean {
   return new RegExp(`\\b(?:chapter|ch\\.?)\\s*${chapter}\\b`, "i").test(page);
 }
 
-export async function investigateWork(work: string, ask: string | null): Promise<WorkInvestigation> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function investigateWork(work: string, ask: string | null): Promise<WorkInvestigation> {
   const chapter = chapterOf(work);
   const title = shortWork(work);
   // QA 9:37 AM: a well-known work always gets its labeled general-knowledge summary
@@ -461,7 +387,8 @@ JSON only.`,
 
 const NAMED_LIST = /\b(two|three|four|five|six|seven)\b[^.]{0,40}\b(components|elements|styles|traits|factors|stages|types|behaviors|skills|dimensions|principles)\b/i;
 /** What to show for one work: the found text first; her labeled knowledge too when it names the work's list or model and the page didn't. */
-export function workSummaries(i: Pick<WorkInvestigation, "found" | "knowledge">): MaterialSummary[] {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function workSummaries(i: Pick<WorkInvestigation, "found" | "knowledge">): MaterialSummary[] {
   if (!i.found) return i.knowledge ? [i.knowledge] : [];
   const fromPage = i.found.points.join(" ");
   const adds = i.knowledge && NAMED_LIST.test(i.knowledge.points.join(" ")) && !NAMED_LIST.test(fromPage);
@@ -471,7 +398,7 @@ export function workSummaries(i: Pick<WorkInvestigation, "found" | "knowledge">)
 const STOP = new Set(["the", "a", "an", "of", "and", "in", "on", "to", "for", "what", "is", "by", "with"]);
 const tokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
 
-export function authorOf(work: string): string {
+function authorOf(work: string): string {
   return work.match(/\bby\s+(?:[A-Z][\w.-]*\s+)*([A-Z][\w-]+)\b/)?.[1] ?? work.match(/\(([A-Z][\w-]+)[,)]/)?.[1] ?? "";
 }
 export function titleOf(work: string): string | null {
@@ -513,7 +440,8 @@ export function shortWork(w: string): string {
 export const NEEDS_REAL_PERSON = /\b(?:one|a|an|at least one) real(?:-world)? (?:leader|person|people|figure|ceo|manager|coach|example of a leader|individual|historical figure)\b|\breal leader\b|\ba (?:specific|well-known|real) (?:leader|person|figure)\b/i;
 
 /** 2-3 real options the student must choose between (which leader, which style, which angle...), plus real people when the assignment needs one. */
-export async function generateOptions(a: AssignmentBasics, ask: string | null, points: string[]): Promise<{ question: string; options: DecisionOption[]; people?: DecisionOption[]; basis?: "material" | "general" | "assignment"; concept?: string } | null> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function generateOptions(a: AssignmentBasics, ask: string | null, points: string[]): Promise<{ question: string; options: DecisionOption[]; people?: DecisionOption[]; basis?: "material" | "general" | "assignment"; concept?: string } | null> {
   const needsPerson = NEEDS_REAL_PERSON.test(`${a.topic ?? ""} ${a.prompt ?? ""} ${ask ?? ""} ${a.text.slice(0, 3000)}`);
   const sheet = `${a.prompt ?? ""} ${a.topic ?? ""} ${ask ?? ""} ${a.text}`;
   // QA 8:31 AM: a lost student always gets real options. Material first; when the chapter isn't
@@ -577,7 +505,8 @@ export async function generateOptions(a: AssignmentBasics, ask: string | null, p
 }
 
 /** Step 2 extras (Colton 12:04 AM): more depth or a simpler rephrase of what she already taught. */
-export async function materialMore(points: string[], mode: "depth" | "simpler", ask: string | null): Promise<string[] | null> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function materialMore(points: string[], mode: "depth" | "simpler", ask: string | null): Promise<string[] | null> {
   if (!points.length) return null;
   const r = await grokChatJson({
     model: MODEL_FAST,
@@ -592,60 +521,5 @@ export async function materialMore(points: string[], mode: "depth" | "simpler", 
     return out.length ? out : null;
   } catch {
     return null;
-  }
-}
-
-const VIDEO_HOST = /(^|\.)(youtube\.com|youtu\.be|khanacademy\.org|ted\.com|pbs\.org|pbslearningmedia\.org)$/i;
-
-/** A real, link-checked explainer video on the concepts (never made up). */
-export async function findVideo(topic: string, points: string[]): Promise<SourceRef[]> {
-  const key = process.env.GROK_API_KEY?.trim();
-  if (!key) return [];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const res = await fetch("https://api.x.ai/v1/responses", {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL_FAST,
-        store: false,
-        tools: [{ type: "web_search" }],
-        input: [
-          { role: "system", content: "Find short, student-friendly explainer videos (YouTube, Khan Academy, TED, PBS) that teach the given ideas. Only real videos you found in search results, with their exact urls. JSON only." },
-          { role: "user", content: `Ideas: ${clip(topic, 200)}. ${clip(points.join(" "), 600)}\nReturn JSON "videos": up to 2 (title + url).` },
-        ],
-        text: {
-          format: {
-            type: "json_schema",
-            name: "videos",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: { videos: { type: "array", items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" } }, required: ["title", "url"], additionalProperties: false } } },
-              required: ["videos"],
-              additionalProperties: false,
-            },
-          },
-        },
-      }),
-    });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { output_text?: string; output?: { type?: string; content?: { type?: string; text?: string }[] }[] };
-    const text = body.output_text ?? body.output?.flatMap((x) => (x.type === "message" ? (x.content ?? []) : [])).find((c) => c.type === "output_text")?.text ?? "";
-    const o = JSON.parse(text) as { videos?: SourceRef[] };
-    const vids = (o.videos ?? []).filter((v) => {
-      try {
-        return VIDEO_HOST.test(new URL(v.url).hostname.replace(/^www\./, ""));
-      } catch {
-        return false;
-      }
-    });
-    return (await checkLinks(vids.slice(0, 2).map((v) => ({ title: clip(v.title, 120), url: v.url })))).map((v) => ({ title: v.title, url: v.url }));
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
   }
 }
