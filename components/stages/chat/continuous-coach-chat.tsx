@@ -24,6 +24,7 @@ import {
 } from "@/components/stages/stage1/chat-bubbles";
 import { ChatComposer } from "@/components/stages/stage1/chat-composer";
 import { classifyTurn, resolveMode } from "@/lib/coach/effort";
+import { pauParasFromText } from "@/lib/coach/pau-text";
 import { fetchPauAnswer, type PauAnswer } from "@/lib/coach/pau-stream-client";
 import { sourcesLine, type SourceRef } from "@/lib/coach/sources-line";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
@@ -447,7 +448,7 @@ export function ContinuousCoachChat({
           {
             onDelta: (piece: string) => {
               streamedTextRef.current += piece;
-              setStreamedParas(splitParagraphs(streamedTextRef.current));
+              setStreamedParas(pauParasFromText(streamedTextRef.current));
             },
             onReset: () => {
               streamedTextRef.current = "";

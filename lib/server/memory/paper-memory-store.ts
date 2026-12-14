@@ -9,6 +9,7 @@ import {
   MAX_CONVERSATION_TURNS,
   mergeConversationTurns,
   parseConversationMemory,
+  tidyTurnText,
   type ConversationMemoryStore,
   type ConversationTurn,
   type MemoryChannel,
@@ -276,7 +277,7 @@ export async function appendConversationTurns(
     .map((t, slot) => ({
       id: t.id?.trim() || makeTurnId(t.who, slot),
       who: t.who,
-      text: t.text.replace(/\s+/g, " ").trim().slice(0, 2000),
+      text: tidyTurnText(t.text).slice(0, 6000),
       channel: t.channel,
       sectionKey: t.sectionKey ?? null,
       ...(t.flagId?.trim() ? { flagId: t.flagId.trim() } : {}),

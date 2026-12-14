@@ -990,6 +990,7 @@ export async function POST(request: Request, ctx: Ctx) {
         ? parseSharedDocument(typeof body.demoDoc === "string" ? body.demoDoc : JSON.stringify(body.demoDoc))
         : null);
     let continuousPayload: ContinuousTurnPayload | null = null;
+    let repliedToChat: string[] | null = null;
     let focusSectionIdForTurn: string | null = null;
     let docUpdated = false;
     let turnDocument: SharedPaperDocument | null = null;
@@ -1016,12 +1017,16 @@ export async function POST(request: Request, ctx: Ctx) {
       const contSys = buildContinuousCoachSystem({ ghostGuidanceText: ghost ? ghostGuidance(ghost) : null });
       const skeletonForPau = formatSkeletonContextForContinuousPrompt(activeDoc);
       const section = sectionInFocusFor({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null })?.title ?? focusSection?.title ?? body.section ?? "";
-      const cleanContParas = (rawParas: string[]) =>
-        cleanPauParas(rawParas)
-          .map((p) => p.split(/(?<=[.!?])\s+/).filter((x) => !THESIS_FOR_THEM.test(x)).join(" "))
-          .filter(Boolean);
       // The ghost copy check and the pasteable-prose check ask Pau to answer again; they never swap in text.
       const reviewReply = (draft: string[]) => {
+        // Never their thesis stated for them: she answers again with the reason, so what streamed is what stays.
+        if (draft.some((p) => p.split(/(?<=[.!?])\s+/).some((x) => THESIS_FOR_THEM.test(x)))) {
+          if (!path.includes("→retry")) path += "→retry";
+          return {
+            note: "A sentence stated the student's thesis for them. Ask what they think it should say instead.",
+            salvage: (p: string[]) => p.map((x) => x.split(/(?<=[.!?])\s+/).filter((y) => !THESIS_FOR_THEM.test(y)).join(" ")).filter(Boolean),
+          };
+        }
         const g = ghost && draft.length ? ghostGate(draft) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
         if (!ghostInfo.first) ghostInfo.first = { rule: g.rule, hits5: g.hits5, hits8: g.hits8, hitsFact: g.hitsFact };
         if (!g.ok) {
@@ -1069,10 +1074,17 @@ export async function POST(request: Request, ctx: Ctx) {
         effort: contEffort,
         replyMs: effort === "high" ? 20_000 : 12_000,
         retryMs: 9_000,
-        clean: cleanContParas,
         review: reviewReply,
         ...(streamWords ? { onDelta: (text: string) => sendEvent({ type: "delta", text }), onReset: () => sendEvent({ type: "reset" }) } : {}),
-        ...(streaming ? { onReply: (final: string[]) => sendEvent({ type: "reply", paras: final }) } : {}),
+        // Only words the student already saw stream are announced; a reply held back for a check goes out in `done`.
+        ...(streamWords
+          ? {
+              onReply: (final: string[]) => {
+                repliedToChat = final;
+                sendEvent({ type: "reply", paras: final });
+              },
+            }
+          : {}),
         stats: contStats,
       });
       continuousPayload = run.payload;
@@ -1189,7 +1201,9 @@ export async function POST(request: Request, ctx: Ctx) {
     const names = [paperCtx?.leader?.pick, ...(body.message.match(/\b[A-Z][a-z]{2,}\b/g) ?? [])].filter((n): n is string => Boolean(n));
     // Grounding (side answers): requirement counts only from the assignment; reading claims labeled when we lack the text.
     let grounded = { fixedCounts: [] as string[], labeled: 0 };
-    if (mode !== "research" && mode !== "reframe" && paras.length) {
+    // Her streamed words are final: the grounding relabel and the domain respacing never rewrite a chat reply.
+    const chatReplyAsWritten = isContinuous && path.startsWith("continuous");
+    if (mode !== "research" && mode !== "reframe" && paras.length && !chatReplyAsWritten) {
       const g = groundParas(paras, {
         source: `${block}\n${body.section ?? ""}`,
         unreadRefs: unread.titles,
@@ -1221,7 +1235,7 @@ export async function POST(request: Request, ctx: Ctx) {
       blocked = d.dropped;
     }
     if (mode === "reading" && paras.length) paras = withUploadInvite(paras);
-    paras = paras.map(joinSpacedDomains);
+    if (!chatReplyAsWritten) paras = paras.map(joinSpacedDomains);
 
     // Only links that resolve (the same checker the voice relay uses for show_sources).
     if (sources.length) {
@@ -1310,6 +1324,13 @@ export async function POST(request: Request, ctx: Ctx) {
       }
     }
 
+    // If a later check changed words the chat already showed, show the final words, so the chat, the saved turn and the answer match.
+    const shownInChat = repliedToChat as string[] | null;
+    if (shownInChat && shownInChat.join("\n\n") !== paras.join("\n\n")) {
+      sendEvent({ type: "reset" });
+      sendEvent({ type: "delta", text: paras.join("\n\n") });
+      sendEvent({ type: "reply", paras });
+    }
     await persistTypedTurns(paras);
     // Voice on: the relay speaks exactly these words (signed for this paper), so research turns run here with tools and the voice says the result.
     const spokenText = paras.length ? spokenFrom(paras) : "";

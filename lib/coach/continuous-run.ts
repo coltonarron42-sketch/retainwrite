@@ -6,6 +6,7 @@
  * is retried once, then the student sees a short honest error (North Star NS-13, NS-14).
  * // SOP: coaching only, never generate submission text
  */
+import { pauParasFromText } from "@/lib/coach/pau-text";
 import { pageCheckFor, skeletonConflictNote, withoutConflicts } from "@/lib/coach/continuous-progress";
 import { CONTINUOUS_CAPTURE_SCHEMA, parseContinuousTurnOutput, type ContinuousTurnPayload } from "@/lib/coach/continuous-turn";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
@@ -41,8 +42,8 @@ export async function runContinuousTurn(input: {
   effort: "none" | "low" | "high";
   replyMs: number;
   retryMs: number;
-  /** Route-side cleanup of Pau's paragraphs. */
-  clean: (paras: string[]) => string[];
+  /** Optional formatting-only pass over Pau's paragraphs. It must not remove her sentences. */
+  clean?: (paras: string[]) => string[];
   /** Route-side checks (ghost copy, pasteable prose). A note means: answer again with this reason. */
   review?: (paras: string[]) => Review;
   /** Streaming hooks (reply words only). `onReset` clears words already sent before a new attempt. */
@@ -64,23 +65,35 @@ export async function runContinuousTurn(input: {
     return res;
   };
 
+  // What has been sent to the chat since the last reset, so the final words can be matched to it.
+  let streamed = "";
+  const sendDelta = input.onDelta
+    ? (text: string) => {
+        streamed += text;
+        input.onDelta?.(text);
+      }
+    : undefined;
+  const sendReset = () => {
+    if (streamed) input.onReset?.();
+    streamed = "";
+  };
   let attempts = 0;
   const ask = async (timeoutMs: number, extra = ""): Promise<string[]> => {
-    if (attempts > 0) input.onReset?.();
+    if (attempts > 0) sendReset();
     attempts += 1;
     const res = await timed({
       system: extra ? `${input.replySystem}\n\n${extra}` : input.replySystem,
       user: replyUser,
       effort: input.effort,
       timeoutMs,
-      ...(input.onDelta ? { onDelta: input.onDelta } : {}),
+      ...(sendDelta ? { onDelta: sendDelta } : {}),
     });
     if (!res.ok) {
       input.stats.failure = res.reason;
       return [];
     }
-    // Plain text: paragraphs are separated by blank lines.
-    return input.clean(res.text.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean));
+    const parts = pauParasFromText(res.text);
+    return input.clean ? input.clean(parts) : parts;
   };
 
   const reviewOf = (paras: string[]): Review => {
@@ -114,6 +127,15 @@ export async function runContinuousTurn(input: {
     input.stats.usedFallback = true;
     input.stats.failure ??= "empty_reply";
     paras = [...CONTINUOUS_REPLY_FAILURE];
+  }
+  // What streamed is what stays: if the final words differ (a salvage, the honest error), the chat is reset
+  // and shown the final words, so the streamed text, the reply, the saved turn and the answer are one text.
+  if (streamed) {
+    const shown = pauParasFromText(streamed);
+    if (shown.length !== paras.length || shown.some((x, i) => x !== paras[i])) {
+      sendReset();
+      input.onDelta?.(paras.join("\n\n"));
+    }
   }
   // The student reads Pau's words now; the Skeleton updates when the bookkeeping call is done.
   input.onReply?.(paras);

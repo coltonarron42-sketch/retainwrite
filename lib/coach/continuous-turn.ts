@@ -10,7 +10,7 @@ import { splitSentences } from "@/lib/text/sentences";
 
 type DirectionChange = "none" | "tweak" | "new_direction";
 type ParagraphIntent = "none" | "brainstorm_note" | "paper_sentence" | "clarify";
-type NoteUpdateAction = "add_idea" | "settle_direction" | "replace_direction" | "retire_note";
+type NoteUpdateAction = "add_idea" | "settle_direction" | "replace_direction";
 
 type ContinuousNoteUpdate = {
   action: NoteUpdateAction;
@@ -71,7 +71,7 @@ export const CONTINUOUS_CAPTURE_SCHEMA = {
         type: "object",
         additionalProperties: false,
         properties: {
-          action: { type: "string", enum: ["add_idea", "settle_direction", "replace_direction", "retire_note"] },
+          action: { type: "string", enum: ["add_idea", "settle_direction", "replace_direction"] },
           sectionId: { type: "string" },
           noteId: { type: "string" },
           text: { type: "string" },
@@ -133,7 +133,7 @@ const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing c
 - paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one.
 - targetSectionId: the Skeleton section the student is talking about or working in.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
-- noteUpdates: "add_idea" saves the student's own thinking in their words. "retire_note" only for a note id the student's own sentences now cover. "replace_direction" when they change direction.
+- noteUpdates: "add_idea" saves the student's own thinking in their words. "replace_direction" saves the new direction when they change direction. You never remove or rewrite a note the student has; their notes stay until they remove them.
 - directionChange: "tweak" for a small refinement, "new_direction" when they move to a different argument or example.
 - refinedTitle: only when the paper's direction clearly suggests a better provisional title, and never when the assignment requires a title or the student set one.
 - assignmentPatch: only the assignment details (length, due date, citation style, course, formatting rules) the student corrected in this message.
@@ -252,8 +252,7 @@ export function parseContinuousTurnOutput(raw: unknown): ContinuousTurnPayload {
     if (
       action !== "add_idea" &&
       action !== "settle_direction" &&
-      action !== "replace_direction" &&
-      action !== "retire_note"
+      action !== "replace_direction"
     ) {
       continue;
     }
@@ -382,7 +381,6 @@ export function planContinuousDocumentOps(input: {
     null;
 
   // 1. Apply noteUpdates
-  const retiredBySection = new Map<string, string[]>();
   for (const upd of payload.noteUpdates) {
     const secId = resolveSectionId(doc, upd.sectionId) ?? targetSecId;
     if (!secId) continue;
@@ -391,36 +389,6 @@ export function planContinuousDocumentOps(input: {
     const secStatus = statusBySection.get(secId) ?? "open";
     const effTone = (n: MutableNote): SharedNoteTone =>
       n.tone ?? (secStatus === "confirmed" ? "direction" : "idea");
-
-    if (upd.action === "retire_note") {
-      let matched: MutableNote | null = null;
-      if (upd.noteId) {
-        for (const item of list) {
-          if (item.id === upd.noteId && !item.addressed) {
-            matched = item;
-            break;
-          }
-        }
-      }
-      if (!matched && upd.text) {
-        const key = normKey(upd.text);
-        for (const item of list) {
-          if (!item.addressed && normKey(item.text) === key) {
-            matched = item;
-            break;
-          }
-        }
-      }
-      if (matched) {
-        matched.addressed = true;
-        dirtySections.add(secId);
-        retiredNoteIds.push(matched.id);
-        const arr = retiredBySection.get(secId) ?? [];
-        arr.push(matched.id);
-        retiredBySection.set(secId, arr);
-      }
-      continue;
-    }
 
     if (upd.action === "add_idea") {
       const clean = upd.text.replace(/\s+/g, " ").trim();
@@ -435,6 +403,7 @@ export function planContinuousDocumentOps(input: {
     }
 
     if (upd.action === "settle_direction") {
+      // The student's note keeps its words. Settling only marks it as their direction; a different text is a new note.
       const clean = upd.text.replace(/\s+/g, " ").trim();
       let matched: MutableNote | null = null;
       if (upd.noteId) {
@@ -454,8 +423,7 @@ export function planContinuousDocumentOps(input: {
           }
         }
       }
-      if (matched) {
-        if (clean) matched.text = clean;
+      if (matched && (!clean || normKey(clean) === normKey(matched.text))) {
         matched.tone = "direction";
         dirtySections.add(secId);
       } else if (clean) {
@@ -466,27 +434,13 @@ export function planContinuousDocumentOps(input: {
     }
 
     if (upd.action === "replace_direction") {
+      // The new direction is added as a note. Earlier notes stay until the student removes them.
       const clean = upd.text.replace(/\s+/g, " ").trim();
       if (!clean) continue;
-      let retiredAny = false;
-      for (const item of list) {
-        if (item.addressed) continue;
-        if ((upd.noteId && item.id === upd.noteId) || effTone(item) === "direction") {
-          item.addressed = true;
-          retiredAny = true;
-          retiredNoteIds.push(item.id);
-        }
+      if (!list.some((n) => !n.addressed && normKey(n.text) === normKey(clean))) {
+        list.push({ id: nextNoteId(secId, list), text: clean, addressed: false, tone: "direction" });
+        dirtySections.add(secId);
       }
-      if (!retiredAny && payload.directionChange === "new_direction") {
-        for (const item of list) {
-          if (!item.addressed) {
-            item.addressed = true;
-            retiredNoteIds.push(item.id);
-          }
-        }
-      }
-      list.push({ id: nextNoteId(secId, list), text: clean, addressed: false, tone: "direction" });
-      dirtySections.add(secId);
     }
   }
 
@@ -506,7 +460,7 @@ export function planContinuousDocumentOps(input: {
   if (intent === "brainstorm_note" && targetSecId) {
     const list = notesBySection.get(targetSecId);
     const hasAdded = payload.noteUpdates.some(
-      (u) => (resolveSectionId(doc, u.sectionId) ?? targetSecId) === targetSecId && u.action !== "retire_note",
+      (u) => (resolveSectionId(doc, u.sectionId) ?? targetSecId) === targetSecId,
     );
     if (list && !hasAdded) {
       const snippet = studentMessage.replace(/\s+/g, " ").trim().slice(0, 320);
@@ -523,7 +477,7 @@ export function planContinuousDocumentOps(input: {
         const existingNorm = new Set(sec.sentences.map((s) => normKey(s.text)));
         const pieces = splitSentences(verified).filter((s) => s.trim().length > 0);
         const toInsert = pieces.length > 0 ? pieces : [verified];
-        const linkedIdeas = retiredBySection.get(targetSecId) ?? [];
+        const linkedIdeas: string[] = [];
         let offset = 0;
         for (const piece of toInsert) {
           const cleanPiece = piece.replace(/\s+/g, " ").trim();
