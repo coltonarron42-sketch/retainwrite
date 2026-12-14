@@ -6,11 +6,11 @@ import { outlineGap } from "@/lib/stages/outline-map";
 describe("PC-30 QA #1/#4: welcome-back on a finished (read-only) stage", () => {
   it("says the stage is done and read-only, never 'rolling into' or 'up next'", () => {
     const line = reviewWelcomeLine(2, "Stance", 3);
-    expect(line).toBe("Welcome back. Stage 2, Stance, is done, so this is a read-only look back at what you saved. Your work picks up in Stage 3.");
+    expect(line).toBe("Welcome back. Stance is done, so this is a read-only look back at what you saved.");
     expect(line).not.toMatch(/rolling|up next|is up|locked in/i);
     expect(isWelcomeLine(line)).toBe(true);
     expect(isWelcomeLine(reviewWelcomeLine(1, "Intake", 2))).toBe(true);
-    expect(reviewWelcomeLine(3, null, 3)).toBe("Welcome back. Stage 3 is done, so this is a read-only look back at what you saved.");
+    expect(reviewWelcomeLine(3, null, 3)).toBe("Welcome back. This part is done, so this is a read-only look back at what you saved.");
   });
 });
 
