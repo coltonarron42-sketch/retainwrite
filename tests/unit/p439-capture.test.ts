@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildContinuousCoachSystem, parseContinuousTurnOutput, planContinuousDocumentOps } from "@/lib/coach/continuous-turn";
+import { buildContinuousCaptureSystem, parseContinuousTurnOutput, planContinuousDocumentOps } from "@/lib/coach/continuous-turn";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 // Real student turns from QA paper 248e56b1 (read-only copy) and the doc the model saw.
@@ -133,7 +133,7 @@ describe("P1 #439: student statements are never dropped", () => {
 });
 
 describe("P1 #439: the model is told not to skip statements", () => {
-  it("the system prompt limits none to questions and procedural lines", () => {
-    expect(buildContinuousCoachSystem()).toMatch(/"none" is only for questions, greetings, and procedural lines/);
+  it("the bookkeeping prompt limits none to questions and procedural lines", () => {
+    expect(buildContinuousCaptureSystem()).toMatch(/"none" for questions, greetings and procedural lines/);
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { focusSectionFor, shapeContinuousReply } from "@/lib/coach/continuous-progress";
+import { focusSectionFor } from "@/lib/coach/continuous-progress";
 import { planContinuousDocumentOps, parseContinuousTurnOutput } from "@/lib/coach/continuous-turn";
 import { readingNameStartsResearch } from "@/lib/coach/continuous-turn";
 import { dropGroundedReadingLabel } from "@/lib/coach/skeleton-claims";
@@ -61,18 +61,6 @@ describe("P2 #442: 'Analysis is done. Next is the conclusion.' moves to the conc
   });
   it("'Analysis is done.' alone names no new section", () => {
     expect(focusSectionFor({ doc: doc(), turns: [], message: "Analysis is done." })).toBeNull();
-  });
-  it("the reply asks about the conclusion, not the analysis (QA n=234 turn 6)", () => {
-    const out = shapeContinuousReply({
-      paras: ["Got it."],
-      message: "Analysis is done. Next is the conclusion.",
-      doc: doc(),
-      turns: [],
-      sectionHint: SECTIONS[3]![1],
-    });
-    expect(out.join(" ")).toMatch(/conclusion/i);
-    expect(out.at(-1)).not.toMatch(/analysis/i);
-    expect(out.at(-1)).toMatch(/\?$/);
   });
   it("the conclusion statement is saved under the conclusion", () => {
     const message = "In conclusion, Kozol's emotional appeal works because it makes the gap between schools feel personal to the reader.";

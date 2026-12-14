@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { flowCheckAsk, shapeContinuousReply } from "@/lib/coach/continuous-progress";
+import { flowCheckAsk } from "@/lib/coach/continuous-progress";
 import { missingEarlierLine } from "@/lib/coach/skeleton-claims";
 import { emptySectionLabels, emptySectionLabelsFromSaves } from "@/lib/flow-checks/empty-sections";
 import { buildFlowSessionView } from "@/lib/flow-checks/session-view";
@@ -221,31 +221,6 @@ describe("P2 #440 (second repeat): a made-up earlier line is not accepted", () =
   });
 });
 
-describe("P3: no 'finished' for a section with none of the student's writing", () => {
-  it("QA after #448: 'Analysis is done. Next is the conclusion.' before the conclusion had writing", () => {
-    const before = JSON.parse(JSON.stringify(REAL)) as SharedPaperDocument;
-    const concl = before.sections.filter((s) => s.id === "conclusion")[0]!;
-    concl.sentences = [];
-    concl.prose = "";
-    const out = shapeContinuousReply({
-      paras: ["Got it. The conclusion is finished, so we're moving on.", "What's the next detail you want to add to the conclusion?"],
-      message: "Analysis is done. Next is the conclusion.",
-      doc: before,
-      turns: [],
-    });
-    expect(out.join(" ")).not.toMatch(/conclusion is finished/i);
-    expect(out.join(" ")).toMatch(/conclusion has none of your writing yet/i);
-  });
-  it("a section that has writing keeps Pau's wording", () => {
-    const out = shapeContinuousReply({
-      paras: ["Got it. The conclusion is finished, so we're moving on.", "What next?"],
-      message: "The conclusion is done.",
-      doc: REAL,
-      turns: [],
-    });
-    expect(out.join(" ")).not.toMatch(/none of your writing yet/i);
-  });
-});
 
 describe("P3: the chat is not stale after returning from Flow Check", () => {
   it("the chat seeds from the live conversation kept while the page is open", () => {

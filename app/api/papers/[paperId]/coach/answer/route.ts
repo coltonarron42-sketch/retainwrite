@@ -21,21 +21,20 @@ import {
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
 import { continuousLogFields, formatContinuousServerTiming } from "@/lib/coach/continuous-log";
-import { dropGroundedReadingLabel, groundSkeletonClaims, missingEarlierLine } from "@/lib/coach/skeleton-claims";
+import { dropGroundedReadingLabel } from "@/lib/coach/skeleton-claims";
 import { sectionHasStudentText } from "@/lib/papers/active-section";
 import {
   announcedSectionFor,
   flowCheckAsk,
   focusSectionFor,
+  progressForPau,
   recentConversationForPrompt,
-  shapeContinuousReply,
 } from "@/lib/coach/continuous-progress";
+import { runContinuousTurn } from "@/lib/coach/continuous-run";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
+  buildContinuousCaptureSystem,
   buildContinuousCoachSystem,
-  CONTINUOUS_COACH_SCHEMA,
-  fallbackContinuousTurn,
-  guardRepeatQuestion,
   formatSkeletonContextForContinuousPrompt,
   parseContinuousTurnOutput,
   planContinuousDocumentOps,
@@ -121,7 +120,7 @@ const RETRY_INSTRUCTION =
  * system prompt (lib/coach/pau-prompt.ts), the full paper context, xAI's
  * server-side web_search on research turns, reasoning effort per turn
  * (lib/coach/effort.ts). An unlabeled submission after a write request is set aside.
- * Teaching and labeled examples stay. A question is optional.
+ * Teaching and labeled examples stay.
  * // SOP: coaching only, never generate submission text
  */
 const bodySchema = z.object({
@@ -908,7 +907,7 @@ export async function POST(request: Request, ctx: Ctx) {
           }
           emit(WRITING_LINE);
           const r3 = await grokResearch({
-            system: `${coachAnswerSystem(mode, { plain: true })}\nWeb search is done for this turn. Write 1-3 example bullets using ONLY facts stated in the excerpts in "pages". Each bullet comes from one page: name the real leader (a person, by full name) and organization exactly as that excerpt does, say in one sentence what they did and how it fits the style asked about, and end with that page's site in square brackets, like [hbr.org]. Skip a page that has no named real-world example. Never add a fact, name, number or date that isn't in the excerpt. If no excerpt has a named example, write no bullets. A question is optional.`,
+            system: `${coachAnswerSystem(mode, { plain: true })}\nWeb search is done for this turn. Write 1-3 example bullets using ONLY facts stated in the excerpts in "pages". Each bullet comes from one page: name the real leader (a person, by full name) and organization exactly as that excerpt does, say in one sentence what they did and how it fits the style asked about, and end with that page's site in square brackets, like [hbr.org]. Skip a page that has no named real-world example. Never add a fact, name, number or date that isn't in the excerpt. If no excerpt has a named example, write no bullets.`,
             user: JSON.stringify({ ...JSON.parse(userJson), pages }),
             effort: "low",
             search: false,
@@ -1008,110 +1007,65 @@ export async function POST(request: Request, ctx: Ctx) {
 
     if (!paras.length && isContinuous) {
       path = "continuous";
-      const recentPauTexts = memoryTurns.filter((t) => t.who === "pau").map((t) => t.text).slice(-4);
+      const priorStudentTexts = memoryTurns.filter((t) => t.who === "student").map((t) => t.text);
       const focusSection = focusSectionFor({ doc: activeDoc, turns: memoryTurns, message: body.message });
       focusSectionIdForTurn = focusSection?.id ?? null;
-      const contSys = buildContinuousCoachSystem({
-        mode,
-        ghostGuidanceText: ghost ? ghostGuidance(ghost) : null,
-      });
-      const contUser = JSON.stringify({
-        mode,
-        section: focusSection?.title ?? body.section ?? "",
-        coach_asked: body.ask ?? "",
-        student_message: body.message,
-        paper_context: block,
-        skeleton: formatSkeletonContextForContinuousPrompt(activeDoc),
-        recent_pau_replies: recentPauTexts,
-        conversation: recentConversationForPrompt(memoryTurns),
-      });
-      contStats.promptChars = contSys.length + contUser.length;
-      const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
-        const callStarted = Date.now();
-        contStats.calls += 1;
-        const res = await grokChatJson({
-          model: MODEL_FAST,
-          system: extra ? `${contSys}\n\n${extra}` : contSys,
-          user: contUser,
-          reasoningEffort: eff,
-          jsonSchema: { name: "continuous_coach_turn", schema: CONTINUOUS_COACH_SCHEMA },
-          timeoutMs,
-        });
-        contStats.modelMs += Date.now() - callStarted;
-        if (!res.ok) {
-          contStats.failure = res.reason;
-          return null;
-        }
-        try {
-          return parseContinuousTurnOutput(JSON.parse(res.text));
-        } catch {
-          contStats.failure = "bad_output";
-          return null;
-        }
-      };
+      const contSys = buildContinuousCoachSystem({ ghostGuidanceText: ghost ? ghostGuidance(ghost) : null });
+      const skeletonForPau = formatSkeletonContextForContinuousPrompt(activeDoc);
+      const conversation = recentConversationForPrompt(memoryTurns);
+      const section = focusSection?.title ?? body.section ?? "";
       const cleanContParas = (rawParas: string[]) =>
         cleanPauParas(rawParas)
           .map((p) => p.split(/(?<=[.!?])\s+/).filter((x) => !THESIS_FOR_THEM.test(x)).join(" "))
           .filter(Boolean);
-
-      // P1 #436: grok-4.3 at "low" with the strict turn schema ran past the 11s budget on
-      // every turn (logs: timeout at ~11.1s), so each reply was the fallback. The structured
-      // turn runs at "none" (intake JSON calls on the same model finish in 2-6s).
-      const contEffort: typeof effort = effort === "high" ? "low" : "none";
-      const chatMs = effort === "high" ? 20_000 : 12_000;
-      continuousPayload = await contOnce(contEffort, chatMs);
-      paras = continuousPayload ? cleanContParas(continuousPayload.paras) : [];
-
-      const first = ghost && paras.length ? ghostGate(paras) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
-      ghostInfo.first = { rule: first.rule, hits5: first.hits5, hits8: first.hits8, hitsFact: first.hitsFact };
-      if (!first.ok) {
-        ghostInfo.blocked = true;
-        ghostInfo.rule = first.rule;
-        path += "→retry";
-        contStats.retried = true;
-        const retryPayload = await contOnce(contEffort, chatMs, RETRY_INSTRUCTION);
-        const retryParas = retryPayload ? cleanContParas(retryPayload.paras) : [];
-        const g2 = retryParas.length && ghost ? ghostGate(retryParas) : null;
-        const regenOk = retryParas.length > 0 && (!g2 || g2.ok);
-        ghostInfo.regen = { ok: regenOk, rule: retryParas.length ? (g2?.rule ?? null) : "empty" };
-        if (regenOk && retryPayload) {
-          continuousPayload = retryPayload;
-          paras = retryParas;
-        } else {
-          paras = [];
+      // The ghost copy check and the pasteable-prose check ask Pau to answer again; they never swap in text.
+      const reviewReply = (draft: string[]) => {
+        const g = ghost && draft.length ? ghostGate(draft) : { ok: true, rule: null as string | null, hits5: 0, hits8: 0, hitsFact: 0 };
+        if (!ghostInfo.first) ghostInfo.first = { rule: g.rule, hits5: g.hits5, hits8: g.hits8, hitsFact: g.hitsFact };
+        if (!g.ok) {
+          ghostInfo.blocked = true;
+          ghostInfo.rule = g.rule;
+          if (!path.includes("→retry")) path += "→retry";
+          return { note: RETRY_INSTRUCTION, salvage: () => [] as string[] };
         }
-      }
-
-      if (!paras.length) {
-        contStats.usedFallback = true;
-        contStats.failure ??= "empty_reply";
-        const detCorr = extractAssignmentCorrections({ message: body.message });
-        const fb = fallbackContinuousTurn({
-          message: body.message,
-          mode,
-          doc: activeDoc,
-          correctedFields: detCorr.correctedFields,
-          recentPauTexts,
-        });
-        continuousPayload ??= fb;
-        paras = cleanContParas(fb.paras);
-      }
-      // A claim about an earlier line the student never wrote is dropped (#440 grounding).
-      const groundedParas = groundSkeletonClaims({
-        paras,
+        if (turn.intent === "write_request" && gateParas(draft, { afterWriteRequest: true, context: `${body.message} ${body.section ?? ""}`, seed: started, echo: body.message }).blocked) {
+          if (!path.includes("→retry")) path += "→retry";
+          return {
+            note: "Your draft contained sentences the student could paste into their paper. Teach what that part has to do and ask for their own words instead.",
+            salvage: (p: string[]) => gateParas(p, { afterWriteRequest: true, context: `${body.message} ${body.section ?? ""}`, seed: started, echo: body.message }).paras,
+          };
+        }
+        return null;
+      };
+      // P1 #436: the structured turn runs at "none" so it finishes inside the budget.
+      const contEffort: typeof effort = effort === "high" ? "low" : "none";
+      const run = await runContinuousTurn({
+        call: (a) => grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs }),
+        replySystem: contSys,
+        captureSystem: buildContinuousCaptureSystem(),
+        replyUser: {
+          section,
+          coach_asked: body.ask ?? "",
+          student_message: body.message,
+          paper_context: block,
+          skeleton: skeletonForPau,
+          progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
+          conversation,
+        },
+        captureUser: { section, student_message: body.message, skeleton: skeletonForPau, conversation: conversation.slice(-4) },
         doc: activeDoc,
-        studentTexts: [...memoryTurns.filter((t) => t.who === "student").map((t) => t.text), body.message],
+        message: body.message,
+        priorStudentTexts,
+        effort: contEffort,
+        replyMs: effort === "high" ? 20_000 : 12_000,
+        retryMs: 9_000,
+        clean: cleanContParas,
+        review: reviewReply,
+        stats: contStats,
       });
-      paras = groundedParas.length ? groundedParas : ["Got it."];
-      paras = guardRepeatQuestion({ paras, recentPauTexts, message: body.message, mode, doc: activeDoc });
-      paras = shapeContinuousReply({ paras, message: body.message, doc: activeDoc, turns: memoryTurns, sectionHint: body.section ?? null });
-      // A student pointing at an earlier line that is not there gets a gentle correction, not agreement (#440).
-      paras =
-        missingEarlierLine({
-          message: body.message,
-          doc: activeDoc,
-          priorStudentTexts: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
-        }) ?? paras;
+      continuousPayload = run.payload;
+      paras = run.paras;
+      if (ghostInfo.blocked) ghostInfo.regen = { ok: !run.failed, rule: run.failed ? "empty" : null };
     } else if (!paras.length) {
       if (path !== "chat") path += "→chat";
       // #79 (QA 6:15 PM): content answers ("answer") come back structured (readings, background facts, one question).
