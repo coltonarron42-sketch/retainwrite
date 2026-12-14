@@ -184,6 +184,16 @@ export function parseAssignmentFallback(
       break;
     }
   }
+  if (req.citationStyle.value == null) {
+    const turabian = text.match(/\bTurabian(?:\s+\d+(?:th)?(?:\s*ed\.?)?)?\b/i);
+    if (turabian) {
+      req.citationStyle = extractedField("other" as CitationStyle, 0.85, turabian[0], {
+        method: "paste",
+        excerpt: turabian[0],
+      });
+      req.citationStyleOther = "Turabian";
+    }
+  }
   // A style outside the list, written on a labeled line ("Citation style: ASA"):
   // keep its name as "other" so the read-back and the paper say ASA (QA 11:48 #9).
   if (req.citationStyle.value == null) {

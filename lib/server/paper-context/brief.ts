@@ -4,6 +4,7 @@
  * Pau's teaching content: never paper text, never a thesis for the student.
  * // SOP: coaching only, never generate submission text
  */
+import { clipWords } from "@/lib/copy/clip";
 import { dropInventedRestriction, groundedGraded } from "@/lib/stage1/readback-tidy";
 import { grokChatJson, MODEL_FAST } from "@/lib/ai/grok";
 import { wellKnownWork } from "@/lib/stage1/well-known";
@@ -29,7 +30,7 @@ import {
 const RULES = `You are Pau, a writing coach for students (some are minors). You coach; you never write any part of their paper.
 Hard rules: never suggest a thesis, a position, a topic sentence, or any sentence they could put in their paper. Never say what they "should argue". Plain words a 9th grader understands, no jargon (explain any term you must use). Be accurate: use only what the provided text says; if something isn't there, leave it out. Never claim what a numbered chapter of a book contains unless the provided text shows that chapter: chapter contents change between editions.`;
 
-const clip = (s: string | null | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const clip = (s: string | null | undefined, n: number) => clipWords(s, n);
 
 export type AssignmentBasics = {
   topic: string | null;

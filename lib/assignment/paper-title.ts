@@ -1,5 +1,7 @@
+import { assertCoachingOnly } from "@/lib/ai/guard";
+import { clipWords } from "@/lib/copy/clip";
 import { derivedPaperTitle } from "@/lib/copy/topic-phrase";
-import type { FieldSource } from "@/lib/assignment/schema";
+import type { AssignmentRequirements, FieldSource } from "@/lib/assignment/schema";
 
 /** Numbered choice lines on an assignment sheet (e.g. "1. Abraham Lincoln's Gettysburg Address (1863)"). */
 export function numberedAssignmentOptions(sheetText: string): string[] {
@@ -84,5 +86,77 @@ export function exportPaperTitle(input: {
   const topic = input.topicValue?.trim() || input.promptValue?.trim() || "";
   const fromSheet = paperTitleFromAssignmentSheet(input.assignmentSheet, topic || stored);
   if (fromSheet && topic.length > 80 && fromSheet.length < topic.length) return fromSheet;
-  return stored || fromSheet || derivedPaperTitle(topic) || "Untitled paper";
+  return stored || fromSheet || derivedPaperTitle(topic) || "New paper";
+}
+
+const PLACEHOLDER_TITLE =
+  /^(?:untitled paper|new paper|tbd|your(?: own)? title|a creative title|an? (?:appropriate|original|relevant|descriptive|engaging) title|title of your choice|something catchy|paper title|essay title|insert title(?: here)?)$/i;
+
+function cleanCandidateTitle(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[“"'\u2018\u2019]+|[”"'\u2018\u2019]+$/g, "")
+    .replace(/[\s.;:]+$/, "")
+    .trim();
+  if (trimmed.length < 2 || trimmed.length > 140) return "";
+  if (PLACEHOLDER_TITLE.test(trimmed)) return "";
+  return trimmed;
+}
+
+/**
+ * Extract an explicit required title stated on the assignment sheet, verbatim.
+ * Handles quoted directives (Title your paper "...") and labeled lines (Required title: ...).
+ */
+export function extractRequiredTitle(sheetText: string | null | undefined): string | null {
+  const text = (sheetText ?? "").replace(/\r\n/g, "\n");
+  if (!text.trim()) return null;
+
+  const quoted = text.match(
+    /\b(?:title\s+(?:your|this|the)\s+(?:paper|essay|report|assignment)|use\s+the\s+(?:exact\s+)?title|(?:paper|essay|report)\s+(?:must|should)\s+be\s+titled|(?:must|should)\s+be\s+titled)\s*[:\-–]?\s*[“"']([^”"'\n]{2,140})[”"']/i,
+  );
+  if (quoted?.[1]) {
+    const clean = cleanCandidateTitle(quoted[1]);
+    if (clean) return clean;
+  }
+
+  const labeled = text.match(
+    /^[ \t]*(?:required\s+title|exact\s+title|assigned\s+title|paper\s+title|essay\s+title)\s*[:\-–]\s*(.+?)\s*$/im,
+  );
+  if (labeled?.[1]) {
+    const clean = cleanCandidateTitle(labeled[1]);
+    if (clean) return clean;
+  }
+
+  return null;
+}
+
+/**
+ * Propose a provisional paper title:
+ * 1. Explicit required title from the assignment sheet (verbatim).
+ * 2. Model-suggested provisional title if coaching-safe and clean.
+ * 3. Derived title from assignment sheet options / topic / prompt.
+ * Returns null if none is available (never "Untitled paper").
+ */
+export function proposeProvisionalTitle(input: {
+  sheetText?: string | null;
+  requirements?: Pick<AssignmentRequirements, "topic" | "promptQuestion" | "course" | "paperType"> | null;
+  modelTitle?: string | null;
+}): string | null {
+  const required = extractRequiredTitle(input.sheetText);
+  if (required) return required;
+
+  const modelCandidate = cleanCandidateTitle(input.modelTitle);
+  if (modelCandidate && modelCandidate.length <= 110 && assertCoachingOnly(modelCandidate).ok) {
+    return modelCandidate;
+  }
+
+  const topicOrPrompt =
+    input.requirements?.topic?.value?.trim() ||
+    input.requirements?.promptQuestion?.value?.trim() ||
+    "";
+  const fromSheet = paperTitleFromAssignmentSheet(input.sheetText ?? "", topicOrPrompt);
+  const derived = cleanCandidateTitle(fromSheet || derivedPaperTitle(topicOrPrompt));
+  if (!derived) return null;
+  return derived.length > 90 ? clipWords(derived, 90) : derived;
 }
