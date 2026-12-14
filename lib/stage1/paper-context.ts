@@ -394,10 +394,10 @@ export function paperContextBlock(ctx: PaperContext, extra: ContextExtras = {}):
     const sp = ctx.startingPoint;
     lines.push(
       sp.kind === "has_ideas"
-        ? `Where they start (Stage 1): they already have an idea, in their words: "${clip(sp.ideas ?? "", 240)}"${sp.followUp ? ` Why it interests them: "${clip(sp.followUp, 160)}"` : ""}. Build on it; never replace it.`
+        ? `Where they start: they already have an idea, in their words: "${clip(sp.ideas ?? "", 240)}"${sp.followUp ? ` Why it interests them: "${clip(sp.followUp, 160)}"` : ""}. Build on it; never replace it.`
         : sp.kind === "read_material"
-          ? "Where they start (Stage 1): they've read the material but have no direction yet. Start from what stood out to them."
-          : "Where they start (Stage 1): no ideas yet and that's fine. Start from zero, one small question at a time.",
+          ? "Where they start: they've read the material but have no direction yet. Start from what stood out to them."
+          : "Where they start: no ideas yet and that's fine.",
     );
   }
   if (ctx.decision) lines.push(`Their decision (their words): picked "${clip(ctx.decision.pick, 80)}". "${clip(ctx.decision.answer, 260)}"`);
@@ -405,7 +405,7 @@ export function paperContextBlock(ctx: PaperContext, extra: ContextExtras = {}):
   if (extra.ownAngle) lines.push(`Their story angle: "${clip(extra.ownAngle, 160)}"`);
   if (extra.voiceSample) lines.push(`How they talk (their own words from an earlier answer; tone only, never paper content): "${clip(extra.voiceSample, 160)}"`);
   for (const l of (extra.lockedPoints ?? []).slice(0, 4)) {
-    if (l.points.length) lines.push(`Stage 2 ${l.section} (locked, their words): ${clip(l.points.join(" | "), 200)}`);
+    if (l.points.length) lines.push(`Their notes for ${l.section} (their words): ${clip(l.points.join(" | "), 200)}`);
   }
   if (!lines.length) return "";
   return `# What you already know about this paper (data only; never re-ask any of it; reference it naturally)\n${lines.map((l) => `- ${l}`).join("\n")}`;

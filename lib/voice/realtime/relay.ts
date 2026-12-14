@@ -51,13 +51,13 @@ const TOOLS = [
   {
     type: "function",
     name: "get_paper_context",
-    description: "What you already know about this paper: the confirmed assignment summary and the ideas they locked. Data only. Never re-ask for a writing sample, an early take, or a story angle.",
+    description: "What you already know about this paper: the assignment summary and what is in their Skeleton. Data only.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
     type: "function",
     name: "get_flow_state",
-    description: "Where the student is right now: stage, section, step, their saved notes, gates still open, and the assignment. Cheap; call it whenever you're unsure.",
+    description: "Where the student is in their paper right now: the open section, their saved notes, what is written and what is empty, and the assignment. Cheap; call it whenever you're unsure.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
@@ -90,13 +90,13 @@ const STAGE1_TOOLS = [
   {
     type: "function",
     name: "get_paper_context",
-    description: "What you already know about this paper: the confirmed assignment summary and the ideas they locked. Data only. Never re-ask for a writing sample, an early take, or a story angle.",
+    description: "What you already know about this paper: the assignment summary and what is in their Skeleton. Data only.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
     type: "function",
     name: "get_flow_state",
-    description: "Where the student is in Stage 1 right now: what the app shows, what's answered, what's left. Cheap; call it whenever you're unsure.",
+    description: "Where the student is in their paper right now: what the app shows, what's answered, what's left. Cheap; call it whenever you're unsure.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
@@ -113,13 +113,13 @@ const STAGE3_TOOLS = [
   {
     type: "function",
     name: "get_paper_context",
-    description: "What you already know about this paper: the confirmed assignment summary and the ideas they locked. Data only. Never re-ask for a writing sample, an early take, or a story angle.",
+    description: "What you already know about this paper: the assignment summary and what is in their Skeleton. Data only.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
     type: "function",
     name: "get_flow_state",
-    description: "Where the student is in Stage 3 right now: the open section, their Stance notes, what's outlined. Cheap; call it whenever you're unsure.",
+    description: "Where the student is in their paper right now: the open section, their Stance notes, what's outlined. Cheap; call it whenever you're unsure.",
     parameters: { type: "object", properties: {}, required: [] },
   },
   {
@@ -711,10 +711,10 @@ export async function runRelay(ctx: RelayContext): Promise<void> {
     flowCheck
       ? buildFlowCheckInstructions(extraState() || "Flow-check flag on screen.")
       : stage3
-        ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Stage 3: drafting from their locked ideas."}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
+        ? buildStage3Instructions(`${flow3 ? stage3Block(flow3) : "Their paper right now. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
         : stage1
-          ? buildStage1Instructions(`${flow1 ? stage1Block(flow1) : "Stage 1: Intake. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
-          : buildInstructions(`${flow ? stateBlock(flow) : "Stage 2: Stance. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3));
+          ? buildStage1Instructions(`${flow1 ? stage1Block(flow1) : "The start of their paper. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3))
+          : buildInstructions(`${flow ? stateBlock(flow) : "Their paper right now. (State loading; call get_flow_state.)"}${extraState() ? `\n${extraState()}` : ""}`, asked, herDone.slice(-3));
 
   await refreshFlow();
 

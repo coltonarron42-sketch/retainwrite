@@ -12,12 +12,11 @@ describe("what Pau is told about the page", () => {
     expect(pau).toMatch(/saves what the student shares/i);
     expect(pau).toMatch(/complete sentence[^.]*placed[^.]*as their sentence/i);
     expect(pau).toMatch(/rough idea[^.]*note/i);
-    expect(pau).toMatch(/never tell them to (?:open|add|copy)/i);
   });
 
-  it("lets her hand a line back for rewording, in her own words, without calling it saved", () => {
-    expect(pau).toMatch(/reworded|reword it/i);
-    expect(pau).toMatch(/not (?:say|call) it (?:is )?saved|don't say it is saved/i);
+  it("North Star: how she handles a line that needs rewording is her judgment, with no added rule", () => {
+    expect(pau).toMatch(/Everything else is your judgment/);
+    expect(pau).not.toMatch(/hand (?:a|the) line back|ask them to send the reworded/i);
   });
 
   it("adds no fixed wording for her to say", () => {

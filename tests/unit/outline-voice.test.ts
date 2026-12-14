@@ -21,9 +21,9 @@ describe("Stage 3 voice", () => {
   });
   it("persona: coaching only, their words only, no old comic lock", () => {
     const s = buildStage3Instructions(stage3Block({ stage: 3, topic: "Start times", prompt: null, sections: [{ key: "intro", title: "Introduction", done: false }], current: { title: "Introduction", needs: "hook", notes: ["teens are tired"] } }), []);
-    expect(s).toContain("place their own words directly into the paper");
+    expect(s).toContain("The student owns every sentence");
     expect(s).not.toContain("Stage 3, Outline");
-    expect(s).toContain("Never write their sentences");
+    expect(s).toContain("Never ghostwrite");
     expect(s).toMatch(/labeled example/);
     expect(s).not.toMatch(/cartoon|quip/i);
     expect(s).toMatch(/personable/);
@@ -63,7 +63,7 @@ describe("Stage 3 voice: move-on words and requests", () => {
 describe("Stage 3 voice: no empty 'just say yes' on a section", () => {
   it("the instructions say yes does nothing on a section", () => {
     const ins = buildStage3Instructions("Section 1 of 3: Introduction.");
-    expect(ins).toMatch(/teach first or ask first is your judgment/);
+    expect(ins).toMatch(/what to teach or ask/);
     expect(ins).not.toMatch(/yes" does nothing/);
   });
 });
@@ -71,7 +71,7 @@ describe("Stage 3 voice: no empty 'just say yes' on a section", () => {
 describe("Stage 3 voice: wording", () => {
   const ins = buildStage3Instructions("Section 1 of 3: Introduction.");
   it("never claims to lock a section", () => {
-    expect(ins).toMatch(/light logic note that never blocks/);
+    expect(ins).not.toMatch(/\block/i);
   });
   it("never asks them to repeat a line that's already in the box", () => {
     expect(ins).not.toMatch(/already in the box, word for word/);

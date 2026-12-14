@@ -49,8 +49,7 @@ describe("Pau's voice, as the North Star describes it", () => {
 
   it("the continuous chat prompt tells her what she can see of what was already given and saved (#475)", () => {
     expect(continuous).toMatch(/saved_from_recent_messages/);
-    expect(continuous).toMatch(/already given you the words/i);
-    expect(continuous).toMatch(/instead of asking (?:for them )?again/i);
+    expect(continuous).toMatch(/Don't ask for anything the assignment or the conversation already answers/i);
     expect(continuous).not.toMatch(/say exactly|use these words|reply with:/i);
   });
 

@@ -37,27 +37,20 @@ describe("P1 #436: rubric lines are not sections", () => {
 });
 
 
-describe("P1 #436 ride-along: the opening asks exactly one question", () => {
-  it("turns the correction invite into a statement", async () => {
+describe("North Star: how Pau opens is her judgment (replaces the P1 #436 exactly-one-question ride-along)", () => {
+  it("keeps Pau's opening as she wrote it, without cutting or rewriting questions", async () => {
+    const message =
+      "Got it: a 4-6 page MLA 9 textual analysis of Kozol. I’ve built an initial Skeleton outline you can view or edit anytime. Did I misread anything? Which rhetorical method in Kozol’s essay strikes you first?";
     mockGrokChatJson.mockResolvedValueOnce({
       ok: true,
       model: "grok-fast-test",
-      text: JSON.stringify({
-        openingMessage:
-          "Got it: a 4-6 page MLA 9 textual analysis of Kozol. I’ve built an initial Skeleton outline you can view or edit anytime. Did I misread anything? Which rhetorical method in Kozol’s essay strikes you first?",
-        provisionalTitle: "Kozol",
-        ask: "Analyze Kozol.",
-        mustInclude: [],
-        graded: [],
-      }),
+      text: JSON.stringify({ openingMessage: message, provisionalTitle: "Kozol", ask: "Analyze Kozol.", mustInclude: [], graded: [] }),
     });
     const out = await generateIntakeOpening({
       requirements: emptyRequirements(),
       rawText: "Textual analysis of Kozol.",
       outlineSections: [],
     });
-    expect((out.openingMessage.match(/\?/g) ?? []).length).toBe(1);
-    expect(out.openingMessage).toMatch(/misread/i);
-    expect(out.openingMessage.trim()).toMatch(/strikes you first\?$/);
+    expect(out.openingMessage).toBe(message);
   });
 });

@@ -12,15 +12,15 @@ const REAL = {"v":1,"paperId":"248e56b1-13ce-4782-af06-6bf54ca11aa4","version":1
 
 describe("Lean role prompt with the non-negotiables", () => {
   const sys = buildContinuousCoachSystem({ ghostGuidanceText: null });
-  it("says Pau is an autonomous coach who helps the student move their own thinking and writing forward", () => {
-    expect(sys).toMatch(/autonomous coach/i);
-    expect(sys).toMatch(/their own thinking and writing/i);
+  it("says Pau is a professor who believes in teaching, helping the student finish their own paper", () => {
+    expect(sys).toMatch(/professor who believes in teaching/i);
+    expect(sys).toMatch(/finish their own paper/i);
   });
   it("keeps the non-negotiables: no ghostwriting, honest about the page, coursework first, may suggest sources", () => {
     expect(sys).toMatch(/never ghostwrite|never write .* for them/i);
     expect(sys).toMatch(/never agree with a line the student did not write/i);
     expect(sys).toMatch(/coursework/i);
-    expect(sys).toMatch(/suggest sources/i);
+    expect(sys).toMatch(/suggest a source/i);
   });
   it("drops the numbered rule list and the mode hint", () => {
     expect(sys).not.toMatch(/^14\. /m);

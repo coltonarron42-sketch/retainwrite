@@ -116,14 +116,14 @@ describe("PC-31 reasoning effort per turn", () => {
 
 describe("PC-31 prompt", () => {
   it("uses one light goal for text and voice", () => {
-    expect(PAU_CORE_PROMPT).toMatch(/Keep the student focused on their paper/);
-    expect(PAU_CORE_PROMPT).toMatch(/teach first or ask first is your judgment/);
-    expect(PAU_CORE_PROMPT).toMatch(/Never write their sentences/);
+    expect(PAU_CORE_PROMPT).toMatch(/helping the student finish their own paper/);
+    expect(PAU_CORE_PROMPT).toMatch(/what to teach or ask/);
+    expect(PAU_CORE_PROMPT).toMatch(/Never ghostwrite/);
     expect(PAU_CORE_PROMPT).not.toMatch(/## Role & Persona|## House rules|R1,/);
     expect(pauTextSystem("research")).toContain(PAU_CORE_PROMPT);
     expect(pauTextSystem("research")).not.toMatch(/Never use content farms|essay mills/);
-    expect(buildStage1Instructions("state")).toContain("Keep the student focused on their paper");
-    expect(buildInstructions("state")).toContain("Keep the student focused on their paper");
+    expect(buildStage1Instructions("state")).toContain("helping the student finish their own paper");
+    expect(buildInstructions("state")).toContain("helping the student finish their own paper");
     expect(buildStage1Instructions("state")).not.toMatch(/six stages|Intake, Stance, Outline/);
     expect(buildInstructions("state")).not.toMatch(/Non-negotiable rules|school lunch/);
   });

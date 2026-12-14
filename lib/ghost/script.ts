@@ -114,7 +114,6 @@ export function ghostGuidance(g: GhostScript | null): string {
   return [
     "HIDDEN GUIDANCE (internal reference paper Pau wrote; the student must never see it).",
     "Use it only to know where a strong paper could go and what to teach or ask next. Never quote, paraphrase, summarize or hint at its wording, thesis or sentences; never present its ideas as the answer. The student's own ideas always win.",
-    "If they ask about their own leader or style, still answer with real, specific facts (what the leader actually did), from paper_context or labelled as general background, never invented: just never in the reference paper's sentences or argument.",
     `Section jobs:\n${outline}`,
     sources ? `Real sources it used (you may suggest looking these up): ${sources}` : "",
   ]

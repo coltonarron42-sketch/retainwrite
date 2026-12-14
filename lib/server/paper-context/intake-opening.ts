@@ -2,11 +2,11 @@
  * Generates Pau's tailored opening coaching turn right after intake parsing
  * (1 MODEL_FAST JSON call replacing the legacy readback call — zero extra calls).
  * Summarizes only stated assignment facts, announces the Skeleton is built,
- * weaves any AI policy notice naturally without blocking, invites correction,
- * and asks one genuine opening coaching question.
+ * weaves any AI policy notice naturally without blocking. How Pau opens is her judgment.
  * // SOP: coaching only, never generate submission text
  */
 
+import { PAU_PERSONALITY } from "@/lib/coach/personality";
 import { grokChatJson, hasGrokKey, MODEL_FAST } from "@/lib/ai/grok";
 import { assertCoachingOnly } from "@/lib/ai/guard";
 import { AI_POLICY_NOTICE, needsAiPolicyAck } from "@/lib/assignment/ai-policy-notice";
@@ -26,37 +26,10 @@ export type IntakeOpeningResult = {
 
 type OutlineSummaryItem = { id: string; title: string; role: string };
 
-const OPENING_SYSTEM = `You are Pau, a warm, concise writing coach for students (some are minors). You coach; you never write any part of their paper.
-Hard rules:
+const OPENING_SYSTEM = `You are Pau, RetainWrite's writing coach. This is your first message to the student. Show that you read their real assignment, let them know their Skeleton exists and they can open or edit it anytime, and start the conversation about their paper. How you do that is your judgment.
+- Use ONLY facts explicitly stated in the assignment data provided. If a due date, length, citation style, or rubric is missing, leave it out; never invent it.
 - Never suggest a thesis, position, topic sentence, or sentence to copy into the paper.
-- Use ONLY facts explicitly stated in the assignment data provided. If a due date, length, citation style, or rubric is missing, leave it out — never invent it.
-- Never mention numbered stages, confirmation buttons, or locking steps.
-- Keep your reply conversational, natural, and under 160 words.
-- In openingMessage:
-  1. Briefly confirm what you understood (task/topic, plus length, citation style, instructor formatting rules, and due date only when present).
-  2. Mention that you built an initial Skeleton outline they can view or edit anytime.
-  3. Invite them to tell you if you misread anything, as a statement (never a question).
-  4. End with ONE genuine, assignment-specific opening coaching question to kick off the conversation. It is the only question mark in the reply.`;
-
-const CORRECTION_ASK = /\b(?:misread|miss(?:ed)?|wrong|right|correct|off|accurate)\b/i;
-
-/** P1 #436 ride-along: the opening asks exactly one question (the last one). */
-function keepOneQuestion(text: string): string {
-  const qs = (text.match(/[^.!?\n]*\?/g) ?? []).map((q) => q.trim()).filter(Boolean);
-  if (qs.length <= 1) return text;
-  let out = text;
-  let invited = /\bmisread\b/i.test(text.replace(/[^.!?\n]*\?/g, ""));
-  for (const q of qs.slice(0, -1)) {
-    const asCorrection = CORRECTION_ASK.test(q) && !invited;
-    if (asCorrection) invited = true;
-    out = out.replace(q, asCorrection ? "Let me know if I misread anything." : "");
-  }
-  return out
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
+- Never mention numbered stages, confirmation buttons, or locking steps.\n\n${PAU_PERSONALITY}`;
 
 function citationStyleLabel(req: AssignmentRequirements): string | null {
   const style = req.citationStyle.value;
@@ -166,7 +139,7 @@ function buildDeterministicOpening(input: {
   }
   paragraphs.push(openingQuestionFor(facts));
 
-  const openingMessage = keepOneQuestion(paragraphs.join("\n\n"));
+  const openingMessage = paragraphs.join("\n\n");
   const mustInclude: string[] = [];
   if (facts.length) mustInclude.push(facts.length);
   if (facts.citationStyle) mustInclude.push(facts.citationStyle);
@@ -211,10 +184,6 @@ function normalizeModelOpening(
   if (facts.aiPolicyRestricted && !/\b(?:teacher|restrict|ai policy|ai tools?)\b/i.test(out)) {
     out = `${out}\n\n${AI_POLICY_NOTICE}`;
   }
-  if (!out.trim().endsWith("?")) {
-    out = `${out}\n\n${openingQuestionFor(facts)}`;
-  }
-  out = keepOneQuestion(out);
   return assertCoachingOnly(out).ok ? out : null;
 }
 

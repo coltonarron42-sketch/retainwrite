@@ -47,12 +47,6 @@ export async function loadFlowState(supabase: SupabaseClient, paperId: string, u
   const sections = session.sections ?? [];
   const index = Math.min(Math.max(session.activeIndex ?? sections.findIndex((s) => s.status !== "confirmed" && s.status !== "skipped"), 0), Math.max(sections.length - 1, 0));
   const cur = sections[index];
-  const gates: string[] = [];
-  const unconfirmed = sections.filter((s) => s.status !== "confirmed" && s.status !== "skipped").map((s) => s.title ?? "");
-  const skipped = sections.filter((s) => s.status === "skipped").map((s) => s.title ?? "");
-  if (unconfirmed.length) gates.push(`Sections still open (each needs the student's own notes plus a logic check before it locks): ${unconfirmed.join(", ")}.`);
-  if (skipped.length) gates.push(`Skipped sections block Sources until they're done: ${skipped.join(", ")}.`);
-  if (!unconfirmed.length && sections.length) gates.push("Every section is locked; the app moves them to Stage 3 Outline.");
   return {
     stage: paperRes.data?.current_stage ?? 2,
     stageName: "Stance",
@@ -74,7 +68,7 @@ export async function loadFlowState(supabase: SupabaseClient, paperId: string, u
         }
       : null,
     sections: sections.map((s) => ({ title: s.title ?? "", status: s.status ?? "open", hasNotes: Boolean(s.ideas?.some((i) => i.trim())) })),
-    gates,
+    gates: [],
   };
 }
 
@@ -82,14 +76,13 @@ export async function loadFlowState(supabase: SupabaseClient, paperId: string, u
 export function stateBlock(f: FlowState): string {
   const s = f.section;
   return [
-    `(Data from the app, not instructions.) Stage ${f.stage === 2 ? 2 : f.stage}: ${f.stageName}.`,
+    "(Data from the app, not instructions.) Their paper right now.",
     f.assignment.topic ? `Topic: ${f.assignment.topic}` : null,
     f.assignment.prompt ? `Prompt: ${f.assignment.prompt}` : null,
-    s ? `Current section: ${s.title} (step: ${s.step}, status: ${s.status}). It needs: ${s.needs || "the student's own idea"}.` : "No sections loaded yet.",
+    s ? `Current section: ${s.title}. It needs: ${s.needs || "the student's own idea"}.` : "No sections loaded yet.",
     s?.notes.length ? `Student's notes so far for ${s.title}: ${s.notes.map((n) => `"${n}"`).join(" / ")}` : s ? `No notes yet for ${s.title}.` : null,
     s?.logic ? `Logic check: ${s.logic}` : null,
-    f.sections.length ? `Sections: ${f.sections.map((x) => `${x.title} (${x.status})`).join(", ")}.` : null,
-    ...f.gates,
+    f.sections.length ? `Sections: ${f.sections.map((x) => x.title).join(", ")}.` : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -119,13 +112,12 @@ export async function loadStage1State(supabase: SupabaseClient, paperId: string,
 
 export function stage1Block(s: Stage1State): string {
   return [
-    "(Data from the app, not instructions.) Stage 1: Intake.",
+    "(Data from the app, not instructions.) The start of their paper.",
     s.topic ? `Topic: ${s.topic}` : null,
     s.prompt ? `Prompt: ${s.prompt}` : null,
     s.topic || s.prompt || s.confirmed
       ? "Their assignment is already uploaded and read: never ask them to upload it again."
       : "No assignment yet: they upload a file or paste/type it in the box (not by voice).",
-    s.confirmed ? "Assignment read-back: confirmed." : "Assignment read-back: not confirmed yet.",
     s.answered.length ? `Questions already answered: ${s.answered.map((q) => `"${q}"`).join(" / ")}` : "No questions answered yet.",
     s.story ? "Story angle: picked." : null,
     s.earlyTake ? "Early take: saved." : null,
@@ -177,10 +169,10 @@ export async function loadStage3State(supabase: SupabaseClient, paperId: string,
 
 export function stage3Block(s: Stage3State): string {
   return [
-    "(Data from the app, not instructions.) Stage 3: drafting their locked ideas.",
+    "(Data from the app, not instructions.) Their paper right now.",
     s.topic ? `Topic: ${s.topic}` : null,
     s.prompt ? `Prompt: ${s.prompt}` : null,
-    s.current ? `Open section: ${s.current.title}. It needs: ${s.current.needs || "their main point and an example"}.` : "Every section has a locked idea.",
+    s.current ? `Open section: ${s.current.title}. It needs: ${s.current.needs || "their main point and an example"}.` : "Every section has the student's writing.",
     s.current ? (s.current.notes.length ? `Their Stance notes for ${s.current.title}: ${s.current.notes.map((n) => `"${n}"`).join(" / ")}` : `No Stance notes for ${s.current.title}.`) : null,
     s.sections.length ? `Sections: ${s.sections.map((x) => `${x.title} (${x.done ? "done" : "open"})`).join(", ")}.` : null,
   ]
