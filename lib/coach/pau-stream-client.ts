@@ -11,7 +11,8 @@ export type PauAnswer = { paras?: string[]; sources?: { title: string; url: stri
 export type PauStreamHooks = {
   onDelta?: (text: string) => void;
   onReset?: () => void;
-  onReply?: (paras: string[]) => void;
+  /** `meta.activeSectionId` is the section her reply is about, known as soon as her words are final. */
+  onReply?: (paras: string[], meta?: { activeSectionId?: string | null }) => void;
 };
 
 export function statusKindFor(mode: string): StatusKind {
@@ -123,10 +124,10 @@ export async function fetchPauAnswer(
       const { lines, rest } = ndjsonLines(buf);
       buf = rest;
       for (const l of lines) {
-        const m = l as { type?: string; text?: string } & PauAnswer;
+        const m = l as { type?: string; text?: string; activeSectionId?: string | null } & PauAnswer;
         if (m.type === "delta" && typeof m.text === "string") hooks.onDelta?.(m.text);
         else if (m.type === "reset") hooks.onReset?.();
-        else if (m.type === "reply" && Array.isArray(m.paras)) hooks.onReply?.(m.paras.filter((p): p is string => typeof p === "string"));
+        else if (m.type === "reply" && Array.isArray(m.paras)) hooks.onReply?.(m.paras.filter((p): p is string => typeof p === "string"), { activeSectionId: typeof m.activeSectionId === "string" ? m.activeSectionId : null });
         else if (m.type === "status" && typeof m.text === "string") {
           const i = rotation.indexOf(m.text);
           if (i > rot) rot = i;
