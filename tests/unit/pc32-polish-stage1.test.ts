@@ -68,11 +68,6 @@ describe("#2 an edited ideas answer goes through summarize-confirm", () => {
     expect(src).toMatch(/const editIdeas = Boolean\(editReturn\) && shortStage1 && isIdeasStepId\(q\.id\)/);
     expect(src).toMatch(/if \(back && !editIdeas\) \{\s*returnFromEdit\(nextAnswers\);/);
     expect(src).toMatch(/!clearIds\.includes\(a\.questionId\)/);
-    expect(src).toMatch(/clearQuestionIds: clearIds\.length \? clearIds : undefined/);
-  });
-  it("the server clears them (an empty newer row removes the answer on reload)", () => {
-    expect(readFileSync("app/api/papers/[paperId]/intake/next-question/route.ts", "utf8")).toMatch(/clearQuestionIds/);
-    expect(readFileSync("app/api/papers/[paperId]/intake/answers/route.ts", "utf8")).toMatch(/latest\.delete\(row\.question_id\)/);
   });
 });
 

@@ -98,17 +98,3 @@ export const SPARK_SYSTEM = [
   "Here the questions themselves carry the coaching; a light, kind touch of humor is fine in at most one of them.",
   'Return JSON: {"questions": ["...", "..."]}.',
 ].join("\n");
-
-export function sparkUserPrompt(input: {
-  questionText: string;
-  topic?: string;
-  interests?: string[];
-}): string {
-  return [
-    `Your question they're stuck on: ${input.questionText}`,
-    input.topic ? `Their assignment topic: ${input.topic}` : null,
-    input.interests?.length ? `Things they said they enjoy: ${input.interests.join("; ")}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}

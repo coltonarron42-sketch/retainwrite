@@ -6,8 +6,6 @@ import { chosenStyles, gutPickOf, narrowedTwo, isFillerOnly, isNoLeaderSaying, k
 import { singleNamedLeader } from "@/lib/stage1/single-name";
 import { fillerNudge, isFillerSaying, withoutFiller, isAmbiguousReply, isConfusedSaying, isNoSaying, isUnsureReadSaying, isYesSaying, pickEscalation } from "@/lib/stage1/north-turns";
 import { fetchWithTimeout } from "@/lib/net/fetch-timeout";
-/** QA 4:57 PM: the short Stage 1 ends on the Start Stage 2 button, not a question. */
-const SHORT_GATE_LINE = "That's everything for Stage 1. Tap Start Stage 2 whenever you're ready.";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DsButton } from "@/components/ui/ds-button";
@@ -289,10 +287,6 @@ const FILLER_AGAIN = "No rush. Whenever you're ready.";
 
 /** Stage 1 questions that need their own words (no Skip). */
 const STAGE1_REQUIRED_QS = ["material_check", "decision_pick", "decision_why", "stance_early"];
-
-/** QA 3:51: a message that arrives after Stage 1 wrapped up (sent while her last reply was coming). */
-export const GATE_SAID_REPLY =
-  "Got it. Stage 1 is wrapped, so I didn't change your answers. If this should replace one, tap it above. Otherwise, bring it into the stance interview.";
 
 const CAUSAL_LINK = /\b(because|so|since|led to|leads to|leading to|which meant|as a result|that's why|caused|therefore)\b/i;
 const MATERIAL_CHECK_TEXT =
@@ -1075,26 +1069,27 @@ export function AssignmentIntake({
     resumedIntake.current = false;
     if (demoMode) return;
     let cancelled = false;
-    // Start the draft read alongside the answers read instead of after it.
     const draftsRequest: Promise<{
       drafts?: { fieldKey: string; text: string; updatedAt?: string | null }[];
+      resume?: { screen?: string | null; questionId?: string | null; at?: number } | null;
     } | null> = fetch(`/api/papers/${paperId}/autosave`)
       .then(async (res) => (res.ok ? res.json() : null))
       .catch(() => null);
-    void fetch(`/api/papers/${paperId}/intake/answers`)
-      .then(async (res) => (res.ok ? res.json() : null))
-      .then((loaded: {
-        answers?: IntakeAnswer[];
-        storyAngle?: { text: string; source: "ai" | "student" } | null;
-        resume?: { screen?: string | null; questionId?: string | null } | null;
-      } | null) => {
-        let data = loaded;
+    void draftsRequest
+      .then((loaded) => {
         if (cancelled) return;
-        if (!data) {
+        if (!loaded) {
           setResumePending(false);
           setResumeReady(true);
           return;
         }
+        let data: {
+          answers?: IntakeAnswer[];
+          resume?: { screen?: string | null; questionId?: string | null; at?: number } | null;
+        } = {
+          answers: [],
+          resume: loaded.resume ?? null,
+        };
         // A reload right after Next: the answer and position may not be on
         // the server yet. This device's copy is newer, so use it.
         const localPos = readLocalPosition(paperId);
@@ -2896,26 +2891,6 @@ export function AssignmentIntake({
       if (!early?.leader) await Promise.race([work, new Promise((r) => setTimeout(r, lost ? 6_000 : 12_000))]);
       else void work;
     }
-
-    void fetch(`/api/papers/${paperId}/intake/next-question`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        answer: text || undefined,
-        skipThisQuestion: opts?.skip || undefined,
-        questionId: q.id,
-        questionText: q.text,
-        questionKind: q.kind,
-        sequence: qIndex,
-        skipInterest: skippedInterest || undefined,
-        clearQuestionIds: clearIds.length ? clearIds : undefined,
-        inputMeta: {
-          pastedChars: pasteMeta.meta.pastedChars,
-          typedChars: pasteMeta.meta.typedChars,
-          pasteEvents: pasteMeta.meta.pasteEvents,
-        },
-      }),
-    }).catch(() => undefined);
 
     // Offer leads after early take
     if (q.id === "stance_early" && requirements && text) {

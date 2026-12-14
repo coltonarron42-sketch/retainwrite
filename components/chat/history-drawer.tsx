@@ -3,10 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   INTAKE_PAST_KEY,
-  intakeAnswersToPastLines,
   normalizePauLabel,
   readPastLines,
-  type IntakeAnswerRecord,
   type PastLine,
 } from "@/lib/chat/past-chat";
 
@@ -40,14 +38,9 @@ export function useIntakePastLines(
         const drafts = (saved?.drafts as { fieldKey?: string; text?: string }[] | undefined) ?? [];
         const match = drafts.filter((item) => item.fieldKey === INTAKE_PAST_KEY)[0];
         const parsed = readPastLines(match?.text);
-        if (parsed.length > 0) {
-          if (active) setHistoryLines(applyStage1Heading(parsed));
-          return;
+        if (active) {
+          setHistoryLines(parsed.length > 0 ? applyStage1Heading(parsed) : []);
         }
-        const ansRes = await fetch(`/api/papers/${paperId}/intake/answers`, { cache: "no-store" });
-        const payload = ansRes.ok ? await ansRes.json() : { answers: [] };
-        const rows = (payload as { answers?: IntakeAnswerRecord[] }).answers ?? [];
-        if (active) setHistoryLines(intakeAnswersToPastLines(rows));
       } catch {
         // Ignore network errors for optional history drawer.
       }

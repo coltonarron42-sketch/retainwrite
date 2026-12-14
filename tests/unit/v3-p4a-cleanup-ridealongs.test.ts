@@ -408,7 +408,7 @@ describe("Phase 4a deletions and copy cleanups", () => {
     const rootDir = process.cwd();
     expect(existsSync(join(rootDir, "components/coaching/memory-triggers.tsx"))).toBe(false);
     expect(existsSync(join(rootDir, "components/coaching/teach-card.tsx"))).toBe(false);
-    expect(existsSync(join(rootDir, "app/api/papers/[paperId]/intake/spark/route.ts"))).toBe(true);
+    expect(existsSync(join(rootDir, "app/api/papers/[paperId]/intake/spark/route.ts"))).toBe(false);
 
     const files: string[] = [];
     for (const dir of ["app", "components", "lib"]) {
