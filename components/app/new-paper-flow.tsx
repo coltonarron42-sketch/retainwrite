@@ -23,8 +23,11 @@ export function NewPaperFlow({
   const started = useRef(false);
   const [attempt, setAttempt] = useState(0);
 
+  // P3 (QA n=242): visiting /app/papers/new creates nothing. The paper is created when the student starts one.
+  const [chosen, setChosen] = useState(false);
+
   useEffect(() => {
-    if (started.current) return;
+    if (!chosen || started.current) return;
     started.current = true;
 
     void (async () => {
@@ -79,7 +82,26 @@ export function NewPaperFlow({
       setReady(true);
     }
     })();
-  }, [mode, attempt]);
+  }, [mode, attempt, chosen]);
+
+  if (!chosen) {
+    return (
+      <div className="mx-auto max-w-[680px] px-6 py-12 font-ds-sans md:px-16">
+        <h1 className="text-[24px] font-semibold text-ds-ink">Start a new paper</h1>
+        <p className="mt-3 text-[16px] leading-[1.6] text-ds-muted">
+          Pau will ask about your assignment and help you plan and write it in your own words.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-4">
+          <button type="button" className="ds-btn-primary" data-start-new-paper onClick={() => setChosen(true)}>
+            Start a paper
+          </button>
+          <Link href="/app" className="ds-btn-secondary">
+            Back to your papers
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (error) {
     return (

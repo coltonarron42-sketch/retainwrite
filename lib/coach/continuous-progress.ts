@@ -78,10 +78,12 @@ export function progressForPau(input: {
   sectionHint?: string | null;
 }): {
   sections: { title: string; state: string }[];
-  finishedBySaying: string[];
-  justFinished: string | null;
+  /** Sections the student said are done, in their own words. Saying so does not change what the Skeleton holds (P2 #456). */
+  studentSaidDone: string[];
+  studentJustSaidDone: string | null;
   /** What the Skeleton really holds in the section the student just called done (P3, QA n=240). */
-  justFinishedState: string | null;
+  /** What the Skeleton really holds in the section the student just called done (P3, QA n=240). */
+  studentJustSaidDoneState: string | null;
   nextInOutlineOrder: string | null;
   lastQuestionPauAsked: string | null;
 } {
@@ -93,9 +95,9 @@ export function progressForPau(input: {
   const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
   return {
     sections: pr.secs.map((x) => ({ title: sectionLabel(x.title), state: stateOf(x) })),
-    finishedBySaying: pr.secs.filter((x) => pr.finished.has(x.id)).map((x) => sectionLabel(x.title)),
-    justFinished: pr.justFinished ? sectionLabel(pr.justFinished.title) : null,
-    justFinishedState: pr.justFinished ? stateOf(pr.justFinished) : null,
+    studentSaidDone: pr.secs.filter((x) => pr.finished.has(x.id)).map((x) => sectionLabel(x.title)),
+    studentJustSaidDone: pr.justFinished ? sectionLabel(pr.justFinished.title) : null,
+    studentJustSaidDoneState: pr.justFinished ? stateOf(pr.justFinished) : null,
     nextInOutlineOrder: at >= 0 && pr.secs[at + 1] ? sectionLabel(pr.secs[at + 1]!.title) : null,
     lastQuestionPauAsked: (lastPau ? lastQuestionOf(lastPau.text) : "") || null,
   };
