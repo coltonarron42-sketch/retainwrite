@@ -27,7 +27,7 @@ export type ModelCall = (args: {
 /** Shown only when the model really failed twice. It is an error, not coaching. */
 export const CONTINUOUS_REPLY_FAILURE = ["Sorry, I couldn't answer that just now. Please send it again in a moment."];
 
-type Stats = { usedFallback: boolean; retried: boolean; modelMs: number; calls: number; promptChars: number; failure: string | null };
+type Stats = { usedFallback: boolean; retried: boolean; modelMs: number; calls: number; promptChars: number; failure: string | null; /** Why words already shown were cleared (#474): a redo and its reason, a failed attempt, or final words that differ. */ resets?: string[] };
 
 /** A reason to redo the reply, plus how to trim it if the redo is still not right. */
 type Review = { note: string; salvage: (paras: string[]) => string[] } | null;
@@ -77,13 +77,16 @@ export async function runContinuousTurn(input: {
         input.onDelta?.(text);
       }
     : undefined;
-  const sendReset = () => {
-    if (streamed) input.onReset?.();
+  const sendReset = (why: string) => {
+    if (streamed) {
+      input.stats.resets = [...(input.stats.resets ?? []), why];
+      input.onReset?.();
+    }
     streamed = "";
   };
   let attempts = 0;
   const ask = async (timeoutMs: number, extra = ""): Promise<string[]> => {
-    if (attempts > 0) sendReset();
+    if (attempts > 0) sendReset(extra ? `redo: ${extra.slice(0, 48)}` : "retry_after_failed_attempt");
     attempts += 1;
     const res = await timed({
       system: extra ? `${input.replySystem}\n\n${extra}` : input.replySystem,
@@ -137,7 +140,7 @@ export async function runContinuousTurn(input: {
   if (streamed) {
     const shown = pauParasFromText(streamed);
     if (shown.length !== paras.length || shown.some((x, i) => x !== paras[i])) {
-      sendReset();
+      sendReset("final_words_differ");
       input.onDelta?.(paras.join("\n\n"));
     }
   }
