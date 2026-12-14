@@ -276,3 +276,25 @@ export function flowCheckAsk(input: {
 export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
   return turns.slice(-16).map((t) => ({ who: t.who, text: t.text }));
 }
+
+/**
+ * The section Pau is told the turn is about (P2 #456). The section the student names in this message
+ * wins, including one they call done ("The introduction is done."), so she looks at that section's
+ * real state even when the chat has already moved on. Otherwise the usual focus, else the chat's section.
+ */
+export function sectionInFocusFor(input: { doc: SharedPaperDocument | null | undefined; turns: Turn[]; message: string; sectionHint?: string | null }): Sec | null {
+  if (!input.doc) return null;
+  const secs = ordered(input.doc);
+  const ownMove = STATED_MOVE.exec(input.message)?.[1];
+  const moved = ownMove ? namedIn(ownMove, secs) : null;
+  if (moved) return moved;
+  let named: Sec | null = null;
+  for (const part of input.message.split(/(?<=[.!?])\s+/).filter(Boolean)) {
+    const hit = namedIn(part, secs);
+    if (hit) named = hit;
+  }
+  if (named) return named;
+  const focus = focusSectionFor({ doc: input.doc, turns: input.turns, message: input.message });
+  if (focus) return focus;
+  return byKey(secs, input.sectionHint);
+}
