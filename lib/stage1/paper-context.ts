@@ -83,6 +83,8 @@ export type PaperContext = {
    * never stored here: it lives encrypted in its own server-only row.)
    */
   startingPoint?: StartingPoint;
+  /** v3 intake: Pau's tailored opening coaching turn persisted across reloads. */
+  openingCoachingTurn?: { text: string; title: string | null; at: number };
 };
 
 export const READING_MAX_CHARS = 12_000;

@@ -87,7 +87,7 @@ export function SkeletonTitleEditor({ paperId, title, demoMode = false, onStuden
           type="text"
           autoFocus
           aria-label="Paper title"
-          placeholder="Untitled paper"
+          placeholder="New paper"
           data-skeleton-title-input
           value={draft}
           onChange={(ev) => handleChange(ev.target.value)}
@@ -113,7 +113,7 @@ export function SkeletonTitleEditor({ paperId, title, demoMode = false, onStuden
         className="ds-focus group inline-flex max-w-full items-center gap-2 rounded-[8px] px-2.5 py-1 text-center font-paper text-[21px] font-bold leading-[1.3] text-ds-ink transition-colors hover:bg-[#F4F7F4]"
       >
         <span className={displayTitle ? "text-ds-ink" : "font-normal text-ds-muted"}>
-          {displayTitle || "Untitled paper"}
+          {displayTitle || "New paper"}
         </span>
         <PencilMark />
       </button>

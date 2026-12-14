@@ -2,15 +2,115 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { AppNavLink } from "@/components/app/app-nav-link";
 import { LogOutButton } from "@/components/auth/log-out-button";
+import {
+  applySharedDocumentOps,
+  flushSharedDocument,
+  useSharedDocument,
+} from "@/lib/papers/use-shared-document";
 
 const sessionButton =
   "ds-focus whitespace-nowrap rounded-[8px] px-2 py-2 text-[16px] font-semibold text-ds-ink transition-colors duration-150 hover:text-ds-muted";
 
-function paperSessionPath(pathname: string): boolean {
-  return /^\/app\/papers\/[^/]+(\/|$)/.test(pathname);
+function paperIdFromPath(pathname: string): string | null {
+  const match = /^\/app\/papers\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function HeaderPaperTitle({ paperId }: { paperId: string }) {
+  const shared = useSharedDocument(paperId);
+  const displayTitle = shared.document.title?.trim() ?? "";
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(displayTitle);
+  const lastCommittedRef = useRef(displayTitle);
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(displayTitle);
+      lastCommittedRef.current = displayTitle;
+    }
+  }, [displayTitle, editing]);
+
+  function commitTitle(rawValue: string, immediate: boolean) {
+    const clean = rawValue.replace(/\s+/g, " ").trim();
+    if (clean === lastCommittedRef.current) {
+      if (immediate && !shared.demoMode) {
+        void flushSharedDocument(paperId);
+      }
+      return;
+    }
+    lastCommittedRef.current = clean;
+    applySharedDocumentOps(
+      paperId,
+      [{ type: "set_title", title: clean.length > 0 ? clean : null }],
+      { actor: "student", demoMode: shared.demoMode, immediate },
+    );
+  }
+
+  function handleChange(nextValue: string) {
+    setDraft(nextValue);
+    commitTitle(nextValue, false);
+  }
+
+  function finishEdit() {
+    commitTitle(draft, true);
+    setEditing(false);
+  }
+
+  function handleKeyDown(ev: ReactKeyboardEvent<HTMLInputElement>) {
+    if (ev.key === "Enter" || ev.key === "Escape") {
+      ev.preventDefault();
+      finishEdit();
+    }
+  }
+
+  if (editing) {
+    return (
+      <input
+        type="text"
+        autoFocus
+        aria-label="Paper title"
+        placeholder="New paper"
+        data-header-title-input
+        value={draft}
+        onChange={(ev) => handleChange(ev.target.value)}
+        onBlur={finishEdit}
+        onKeyDown={handleKeyDown}
+        className="w-full max-w-[360px] rounded-[8px] border border-[#2E6B3E] bg-[#FAFCFA] px-2.5 py-1 text-center text-[15px] font-semibold text-ds-ink outline-none"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-header-paper-title
+      aria-label="Edit paper title"
+      onClick={() => {
+        setDraft(displayTitle);
+        lastCommittedRef.current = displayTitle;
+        setEditing(true);
+      }}
+      className="ds-focus inline-flex max-w-[360px] items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[15px] font-semibold text-ds-ink transition-colors hover:bg-[#F4F7F4]"
+    >
+      <span className={displayTitle ? "truncate text-ds-ink" : "truncate font-medium text-ds-muted"}>
+        {displayTitle || "New paper"}
+      </span>
+    </button>
+  );
 }
 
 export function PaperSessionHeader({
@@ -19,7 +119,8 @@ export function PaperSessionHeader({
   nav: ReactNode;
 }) {
   const pathname = usePathname() ?? "";
-  const inPaper = paperSessionPath(pathname);
+  const paperId = paperIdFromPath(pathname);
+  const inPaper = Boolean(paperId);
   const [open, setOpen] = useState(false);
 
   if (!inPaper) {
@@ -56,14 +157,16 @@ export function PaperSessionHeader({
             <path d="M4 9h16M4 15h11" />
           </svg>
         </button>
-        <Link href="/app" className="ds-focus inline-flex shrink-0 rounded-[8px]">
+        <div className="flex min-w-0 flex-1 items-center justify-center px-2">
+          {paperId ? <HeaderPaperTitle paperId={paperId} /> : null}
+        </div>
+        <Link href="/app" className="ds-focus inline-flex shrink-0 rounded-[8px]" aria-label="My papers">
           <img
             src="/brand/RetainWrite-lockup-horizontal-light.svg"
             alt="RetainWrite"
-            className="h-7 w-auto md:h-8"
+            className="h-6 w-auto md:h-7"
           />
         </Link>
-        <span className="h-12 w-12" aria-hidden />
       </div>
       {open ? (
         <nav

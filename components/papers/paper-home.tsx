@@ -68,7 +68,7 @@ export function DemoPaperHome({ paperId }: { paperId: string }) {
   return (
     <SkeletonPage
       paperId={paper.id}
-      title={paper.title || "Untitled paper"}
+      title={paper.title || "New paper"}
       status={paperListStatus(paper)}
       stage={paper.current_stage}
       rows={[]}
@@ -168,9 +168,7 @@ function SkeletonPage({
             <h2 className="mt-10 font-display text-[24px] font-semibold leading-[1.2] text-ds-ink">The skeleton</h2>
             {!rows.length ? (
               <p className="mt-4 text-[16px] leading-[1.6] text-ds-muted">
-                {stage <= 1
-                  ? "Your sections show up here after you begin coaching."
-                  : "Your sections show up here as you lock them."}
+                Your sections will appear here once Pau reads your assignment.
               </p>
             ) : (
               <ol className="mt-6 flex flex-col gap-4" aria-label="Your paper, in order">

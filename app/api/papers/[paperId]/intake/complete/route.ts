@@ -1,24 +1,38 @@
 import { after, NextResponse } from "next/server";
 import { ensureGhostScript, ghostInputFor } from "@/lib/server/ghost/store";
+import { kickShape } from "@/lib/server/skeleton/ghost";
 import {
   classifyStartingPoint,
   IDEAS_CHECK_ID,
   ideasSaid,
 } from "@/lib/stage1/starting-point";
 import { z } from "zod";
+import { requirementsWithTrustedInstructor } from "@/lib/assignment/instructor";
+import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
+import { proposeProvisionalTitle } from "@/lib/assignment/paper-title";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
+import { clipWords } from "@/lib/copy/clip";
 import { computeStyleMetrics } from "@/lib/style/metrics";
 import { buildVoiceCorpus, collectVoicePieces } from "@/lib/style/voice-capture";
 import { refreshVoiceProfile } from "@/lib/server/voice/capture";
 import { getDemoSession } from "@/lib/demo/session-server";
 import { hasSupabaseConfig } from "@/lib/env";
+import { coerceDueDate } from "@/lib/papers/funding";
+import type { SharedDocumentOp } from "@/lib/papers/shared-document";
 import { logSessionEvent } from "@/lib/session-events";
+import { buildInitialOutlineFromAssignment } from "@/lib/skeleton/intake-outline";
 import { createClient } from "@/lib/supabase/server";
 import { wordCount } from "@/lib/utils";
+import { appendConversationTurns } from "@/lib/server/memory/paper-memory-store";
+import { generateIntakeOpening } from "@/lib/server/paper-context/intake-opening";
 import {
   readPaperContext,
   writePaperContext,
 } from "@/lib/server/paper-context/store";
+import {
+  loadSharedDocument,
+  patchSharedDocument,
+} from "@/lib/server/papers/shared-document-store";
 
 export const runtime = "nodejs";
 /** Ghost script runs in after() once the response has gone. */
@@ -46,6 +60,10 @@ const bodySchema = z.object({
       source: z.enum(["ai", "student"]),
     })
     .optional(),
+  autoStart: z.boolean().optional(),
+  rawText: z.string().max(200_000).optional(),
+  sentText: z.string().max(40_000).optional(),
+  sentFiles: z.array(z.string().min(1).max(255)).max(15).optional(),
 });
 
 type Ctx = { params: Promise<{ paperId: string }> };
@@ -96,6 +114,32 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const demo = await getDemoSession();
   if (demo || !hasSupabaseConfig()) {
+    if (body.autoStart) {
+      const sheetText = body.rawText ?? "";
+      const cleaned = requirementsWithTrustedInstructor(requirements, sheetText);
+      const outlineSections = buildInitialOutlineFromAssignment({
+        requirements: cleaned,
+        rawText: sheetText,
+      });
+      const opening = await generateIntakeOpening({
+        requirements: cleaned,
+        rawText: sheetText,
+        outlineSections,
+      });
+      const title =
+        opening.provisionalTitle ??
+        proposeProvisionalTitle({ sheetText, requirements: cleaned });
+      return NextResponse.json({
+        ok: true,
+        demo: true,
+        stage2Url,
+        styleMetrics: metrics,
+        originalThesis: stance?.answerText ?? "",
+        title,
+        outlineSections,
+        openingTurn: opening.openingMessage,
+      });
+    }
     return NextResponse.json({
       ok: true,
       demo: true,
@@ -115,7 +159,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const { data: current } = await supabase
     .from("papers")
-    .select("current_stage")
+    .select("current_stage, title")
     .eq("id", paperId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -123,8 +167,139 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const now = new Date().toISOString();
+  const nextStage = Math.max((current.current_stage as number | null) ?? 1, 2);
+
   let pctx = await readPaperContext(supabase, paperId);
   let startingIdeas = "";
+  let autoTitle: string | null = null;
+  let autoOutline: { id: string; title: string; role: string }[] | undefined;
+  let autoOpeningTurn: string | undefined;
+  let cleanedReqs = requirements;
+  let sheetText = body.rawText ?? "";
+  let paperMetaPatch: Record<string, unknown> = {};
+
+  if (body.autoStart) {
+    if (!sheetText) {
+      const { data: existingAsg } = await supabase
+        .from("assignments")
+        .select("raw_text")
+        .eq("paper_id", paperId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      sheetText = typeof existingAsg?.raw_text === "string" ? existingAsg.raw_text : "";
+    }
+
+    cleanedReqs = requirementsWithTrustedInstructor(requirements, sheetText);
+    const outlineSections = buildInitialOutlineFromAssignment({
+      requirements: cleanedReqs,
+      rawText: sheetText,
+    });
+    const opening = await generateIntakeOpening({
+      requirements: cleanedReqs,
+      rawText: sheetText,
+      outlineSections,
+    });
+
+    const existingPaperTitle =
+      typeof current.title === "string" &&
+      current.title.trim() &&
+      !/^(?:untitled paper|new paper)$/i.test(current.title.trim())
+        ? current.title.trim()
+        : null;
+    const candidateTitle =
+      opening.provisionalTitle ??
+      proposeProvisionalTitle({ sheetText, requirements: cleanedReqs });
+    autoTitle = existingPaperTitle ?? candidateTitle ?? null;
+    autoOutline = outlineSections;
+    autoOpeningTurn = opening.openingMessage;
+
+    const citationStyle =
+      cleanedReqs.citationStyle.value === "other"
+        ? cleanedReqs.citationStyleOther ?? "other"
+        : cleanedReqs.citationStyle.value;
+    const dueDate = coerceDueDate(cleanedReqs.dueDate.value);
+    const requiredLength = formatLengthLabel(cleanedReqs.length.value);
+
+    paperMetaPatch = {
+      ...(autoTitle ? { title: autoTitle } : {}),
+      ...(cleanedReqs.course.value ? { course: cleanedReqs.course.value } : {}),
+      ...(dueDate ? { due_date: dueDate } : {}),
+      ...(requiredLength ? { required_length: requiredLength } : {}),
+      ...(citationStyle ? { citation_style: citationStyle } : {}),
+    };
+
+    await supabase.from("assignments").upsert(
+      {
+        paper_id: paperId,
+        user_id: user.id,
+        ...(sheetText ? { raw_text: sheetText } : {}),
+        requirements: cleanedReqs,
+        confirmed_at: now,
+        field_confirmations: {},
+      },
+      { onConflict: "paper_id" },
+    );
+
+    const { document: existingDoc } = await loadSharedDocument(supabase, {
+      paperId,
+      userId: user.id,
+    });
+    const ops: SharedDocumentOp[] = [];
+    if (autoTitle && !existingDoc.title) {
+      ops.push({ type: "set_title", title: autoTitle });
+    }
+    if (existingDoc.sections.length === 0) {
+      for (const sec of outlineSections) {
+        ops.push({
+          type: "add_section",
+          id: sec.id,
+          title: sec.title,
+          role: sec.role,
+          status: "open",
+        });
+      }
+    }
+    if (ops.length > 0) {
+      await patchSharedDocument(supabase, {
+        paperId,
+        userId: user.id,
+        baseVersion: existingDoc.version,
+        actor: "pau",
+        ops,
+      });
+    }
+
+    pctx = await writePaperContext(supabase, paperId, user.id, (prev) => ({
+      ...prev,
+      northstar: true,
+      readback: { ...opening.readback, confirmed: true },
+      openingCoachingTurn: {
+        text: opening.openingMessage,
+        title: autoTitle,
+        at: Date.now(),
+      },
+    }));
+
+    const studentTurnText =
+      body.sentText?.trim() ||
+      (body.sentFiles?.length
+        ? `Uploaded assignment: ${body.sentFiles.join(", ")}`
+        : sheetText
+          ? clipWords(sheetText, 400)
+          : "");
+    const turnsToRecord: { who: "student" | "pau"; text: string; channel: "typed" }[] = [];
+    if (studentTurnText) {
+      turnsToRecord.push({ who: "student", text: studentTurnText, channel: "typed" });
+    }
+    turnsToRecord.push({ who: "pau", text: opening.openingMessage, channel: "typed" });
+    await appendConversationTurns(supabase, {
+      paperId,
+      userId: user.id,
+      turns: turnsToRecord,
+    });
+  }
+
   if (pctx.northstar) {
     const said = (id: string) =>
       [...body.answers]
@@ -151,13 +326,19 @@ export async function POST(request: Request, ctx: Ctx) {
     }
     const uid = user.id;
     const ghostCtx = pctx;
+    const shapeSheet = sheetText;
+    const shapeReqs = cleanedReqs;
+    const runAutoShape = Boolean(body.autoStart);
     after(async () => {
       try {
+        if (runAutoShape) {
+          await kickShape(paperId, uid, shapeSheet, shapeReqs);
+        }
         const input = await ghostInputFor(
           supabase,
           paperId,
           ghostCtx,
-          requirements,
+          shapeReqs,
         );
         await ensureGhostScript(supabase, paperId, uid, input, "stage1_complete");
       } catch (e) {
@@ -167,9 +348,6 @@ export async function POST(request: Request, ctx: Ctx) {
       }
     });
   }
-
-  const now = new Date().toISOString();
-  const nextStage = Math.max((current.current_stage as number | null) ?? 1, 2);
 
   await Promise.all([
     refreshVoiceProfile(supabase, paperId, user.id, {
@@ -207,7 +385,11 @@ export async function POST(request: Request, ctx: Ctx) {
     ]),
     supabase
       .from("papers")
-      .update({ current_stage: nextStage, updated_at: now })
+      .update({
+        current_stage: nextStage,
+        ...paperMetaPatch,
+        updated_at: now,
+      })
       .eq("id", paperId)
       .eq("user_id", user.id),
   ]);
@@ -217,5 +399,12 @@ export async function POST(request: Request, ctx: Ctx) {
     stage2Url,
     styleMetrics: metrics,
     originalThesis: stance?.answerText ?? startingIdeas,
+    ...(body.autoStart
+      ? {
+          title: autoTitle,
+          outlineSections: autoOutline ?? [],
+          openingTurn: autoOpeningTurn ?? "",
+        }
+      : {}),
   });
 }

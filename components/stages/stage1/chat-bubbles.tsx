@@ -6,6 +6,7 @@ import { PAU_DISPLAY_NAME as COACH_NAME } from "@/lib/config";
 import { friendlyStatus, isAssignmentRead } from "@/lib/stage1/reading-status";
 import { composerDockHeightCSSValue, COMPOSER_DOCK_HEIGHT_VAR } from "@/lib/chat/composer-dock-metrics";
 import { cn } from "@/lib/utils";
+import { clipWords } from "@/lib/copy/clip";
 import { tidyPunct } from "@/lib/copy/tidy";
 import { parseSourcesLine } from "@/lib/coach/sources-line";
 import { plainText } from "@/lib/voice/presence";
@@ -180,8 +181,22 @@ function SourcesLinks({ line }: { line: string }) {
 export type SentAttachment = { name: string; kind?: string };
 export type SentMessage = { text: string; files: SentAttachment[]; at: number };
 
+const STUDENT_COLLAPSE_CHARS = 280;
+const STUDENT_COLLAPSE_LINES = 4;
+
+function shouldCollapseStudentText(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (trimmed.length > STUDENT_COLLAPSE_CHARS) return true;
+  return trimmed.split(/\r?\n/).length > STUDENT_COLLAPSE_LINES;
+}
+
 /** The student's side: right-aligned light text block, their own words verbatim. */
 export function StudentBubble({ message }: { message: SentMessage }) {
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = shouldCollapseStudentText(message.text);
+  const shownText = collapsible && !expanded ? clipWords(message.text, 180) : message.text;
+
   return (
     <div className="flex justify-end">
       <div className={STUDENT} data-student-turn data-chat-line="you" data-chat-text={message.text || message.files.map((f) => f.name).join(", ")}>
@@ -199,9 +214,28 @@ export function StudentBubble({ message }: { message: SentMessage }) {
           </ul>
         ) : null}
         {message.text ? (
-          <p className={cn("whitespace-pre-wrap break-words text-[16px] leading-[1.6] text-ds-ink", message.files.length && "mt-2")}>
-            {message.text}
-          </p>
+          <>
+            <p
+              className={cn(
+                "whitespace-pre-wrap break-words text-[16px] leading-[1.6] text-ds-ink",
+                collapsible && !expanded && "line-clamp-2",
+                message.files.length && "mt-2",
+              )}
+            >
+              {shownText}
+            </p>
+            {collapsible ? (
+              <button
+                type="button"
+                data-assignment-toggle
+                aria-expanded={expanded}
+                onClick={() => setExpanded((prev) => !prev)}
+                className="ds-focus mt-1.5 inline-flex text-[13px] font-semibold text-ds-muted underline underline-offset-4 hover:text-ds-ink"
+              >
+                {expanded ? "Hide full assignment" : "Show full assignment"}
+              </button>
+            ) : null}
+          </>
         ) : null}
       </div>
     </div>
