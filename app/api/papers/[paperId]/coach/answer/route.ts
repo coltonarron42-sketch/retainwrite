@@ -41,6 +41,7 @@ import {
   planContinuousDocumentOps,
   type ContinuousTurnPayload,
   readingNameStartsResearch,
+  continuousTurnStaysInChat,
 } from "@/lib/coach/continuous-turn";
 import { parseSharedDocument, type SharedPaperDocument } from "@/lib/papers/shared-document";
 import { applyContinuousTurnSideEffects } from "@/lib/server/coach/continuous-apply";
@@ -813,7 +814,7 @@ export async function POST(request: Request, ctx: Ctx) {
     let quality:
       | { kept: number; dropped: string[]; retried: boolean; grounded?: boolean; none: boolean; capped: boolean; checks: string[] }
       | undefined;
-    if (wantsSearch || mode === "summary") {
+    if ((wantsSearch || mode === "summary") && !continuousTurnStaysInChat({ continuous: body.continuous === true, message: body.message })) {
       path = search ? "responses+web_search" : "responses";
       // t213u #1: dev/test search cache (never in production): repeated test turns reuse results.
       const cacheKey =
@@ -1295,7 +1296,12 @@ export async function POST(request: Request, ctx: Ctx) {
       ok: paras.length > 0,
       streamed: streaming,
       ghost: ghostInfo.on,
-      ...(path.startsWith("continuous") ? continuousLogFields(contStats) : {}),
+      ...(path.startsWith("continuous")
+        ? continuousLogFields(contStats)
+        : continuousLogFields({ usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null })),
+      // Every request logs its path and total time, so a slow turn outside the chat path is visible too.
+      requestPath: path,
+      totalMs: Date.now() - started,
     });
     if (path.startsWith("continuous")) {
       serverTimingHeader = formatContinuousServerTiming({ authMs, loadMs, modelMs: contStats.modelMs, totalMs: Date.now() - started });

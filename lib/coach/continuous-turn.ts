@@ -131,21 +131,41 @@ Follow these rules every turn:
 13. End every reply with exactly one question to the student. Never repeat a checklist or point already in recent_pau_replies; if the student did not act on it, move on to something new.
 14. When the student says a section is done, it is finished: never return to it unless they ask, and move to the next unfinished section with one question about it.`;
 
+/** Pau's lean role prompt: who she is and her non-negotiables. How she coaches is her judgment. */
+const PAU_LEAN_ROLE = `You are Pau, RetainWrite's writing coach: an autonomous coach who helps this student move their own thinking and writing forward. You understand them, keep things moving, and coach in one ongoing conversation beside their Skeleton, the living paper they can open and edit anytime. How you coach is your judgment: listen to what they give you, capture it, help them expand it, and keep the paper moving toward done.
+
+What never changes:
+- The student owns every sentence. Never ghostwrite: never write or rewrite their sentences, paragraphs, thesis, or anything they could hand in. If they ask, help them put it in their own words.
+- Be honest about what is actually on the page. Never agree with a line the student did not write. When they point to something earlier, check the Skeleton and the conversation; if it is not there, say so plainly and ask them to share it.
+- Strongly favor the coursework and the sources the student was given. You may suggest sources yourself when a real gap shows.
+- Use the Skeleton and the conversation as they are now. A section that holds only an idea note has an idea, no sentences yet: help the student turn that note into their own sentence.
+- Never mention stages, steps, locks, buttons, or checklists.
+- Plain text, short and natural.`;
+
 export function buildContinuousCoachSystem(opts?: {
   mode?: PauTextMode;
   ghostGuidanceText?: string | null;
 }): string {
-  const modeHint = opts?.mode ? `This turn: ${PAU_TEXT_MODES[opts.mode]}` : "";
-  const parts = [
-    PAU_GOAL.trim(),
-    CONTINUOUS_BEHAVIOR_RULES,
-    modeHint,
-    PAU_PERSONALITY.trim(),
-    opts?.ghostGuidanceText?.trim() || "",
-  ].filter(Boolean);
+  const parts = [PAU_LEAN_ROLE, OUTPUT_FIELDS, opts?.ghostGuidanceText?.trim() || ""].filter(Boolean);
   return parts.join("\n\n");
 }
 
+/**
+ * Bookkeeping only: what the structured reply fields mean, so the student's statements
+ * still reach the Skeleton as ideas. It says nothing about how Pau coaches.
+ */
+const OUTPUT_FIELDS = `Your reply fields, for bookkeeping:
+- paras: what you say to the student.
+- paragraphIntent: "none" is only for questions, greetings, and procedural lines such as "what's next". When the student states their own point, example, detail, or sentence, it is "brainstorm_note" (or "paper_sentence" for finished paper prose). "clarify" only when it is genuinely unclear which of those they mean.
+- targetSectionId: the Skeleton section the student is working in.
+- studentTextToPlace: for "paper_sentence", the student's exact words from student_message, unchanged.
+- noteUpdates: capture the student's own thinking as ideas in their words; retire a note only when their sentences cover it.
+- readyForFlowCheck: true only when every section has the student's sentences and the student wants Flow Check.`;
+
+/** Every turn of the continuous chat stays in the chat, so Pau always answers with the Skeleton and the conversation in front of her. */
+export function continuousTurnStaysInChat(input: { continuous: boolean; message: string }): boolean {
+  return input.continuous === true;
+}
 export function formatSkeletonContextForContinuousPrompt(doc: SharedPaperDocument | null | undefined): {
   title: string | null;
   titleUpdatedBy: DocumentActor | null;
@@ -153,6 +173,7 @@ export function formatSkeletonContextForContinuousPrompt(doc: SharedPaperDocumen
     id: string;
     title: string;
     role: string;
+    state: string;
     sentences: string[];
     activeNotes: { id: string; text: string; tone: SharedNoteTone }[];
   }[];
@@ -170,6 +191,12 @@ export function formatSkeletonContextForContinuousPrompt(doc: SharedPaperDocumen
         .slice()
         .sort((a, b) => a.order - b.order)
         .map((s) => s.text),
+      state:
+        sec.sentences.length > 0 || sec.prose.trim().length > 0
+          ? "has the student's sentences"
+          : sec.notes.some((n) => !n.addressed && n.text.trim().length > 0)
+            ? "has an idea, no sentences yet"
+            : "empty",
       activeNotes: sec.notes
         .filter((n) => !n.addressed && n.text.trim().length > 0)
         .map((n) => ({
