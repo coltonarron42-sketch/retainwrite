@@ -37,12 +37,14 @@ export function replyInputFor(input: {
   const history = recentConversationForPrompt(input.turns);
   const last = history.at(-1);
   const conversation = last && last.who === "student" && same(last.text, input.message) ? history : [...history, { who: "student" as const, text: input.message }];
+  // What changes least comes first and the student's message stays last, so the model can reuse the long start of
+  // the input from the turn before (a faster first word) and still answers the newest message.
   return {
-    section: input.section,
-    coach_asked: input.ask,
     paper_context: withoutRecentConversation(input.block),
     skeleton: input.skeleton,
     progress: input.progress,
+    section: input.section,
+    coach_asked: input.ask,
     conversation,
     student_message: input.message,
   };
@@ -55,10 +57,10 @@ export function replyInputFor(input: {
 export function captureInputFor(input: Parameters<typeof replyInputFor>[0]): Record<string, unknown> {
   const full = replyInputFor(input);
   return {
-    section: full.section,
-    coach_asked: full.coach_asked,
     skeleton: full.skeleton,
     progress: full.progress,
+    section: full.section,
+    coach_asked: full.coach_asked,
     conversation: full.conversation,
     student_message: full.student_message,
   };

@@ -36,7 +36,18 @@ export type GrokChatOpts = {
     schema: Record<string, unknown>;
   };
   timeoutMs?: number;
+  /**
+   * A stable id for the paper (or chat). It is sent as x-grok-conv-id so every turn goes to the same model
+   * server, where the long start of her prompt is already computed. That shortens the wait for the first word.
+   */
+  conversationId?: string;
 };
+
+/** Request options shared by every chat call: the abort signal, the timeout and the routing id. */
+function requestOptions(opts: { conversationId?: string }, signal: AbortSignal, timeout: number) {
+  const id = opts.conversationId?.trim();
+  return { signal, timeout, ...(id ? { headers: { "x-grok-conv-id": id } } : {}) };
+}
 
 type GrokChatResult =
   | {
@@ -82,10 +93,13 @@ export async function grokChatTextStream(
         ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
         reasoning_effort: effort,
       } as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
-      { signal: controller.signal, timeout: timeoutMs },
+      requestOptions(opts, controller.signal, timeoutMs),
     )) as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
     let text = "";
+    let cachedTokens: number | null = null;
     for await (const chunk of stream) {
+      const cached = (chunk.usage as { prompt_tokens_details?: { cached_tokens?: number } } | null | undefined)?.prompt_tokens_details?.cached_tokens;
+      if (typeof cached === "number") cachedTokens = cached;
       const piece = chunk.choices[0]?.delta?.content ?? "";
       if (!piece) continue;
       if (firstMs === null) firstMs = Date.now() - started;
@@ -96,7 +110,7 @@ export async function grokChatTextStream(
     const full = text.trim();
     const guard = assertCoachingOnly(full);
     if (!guard.ok) return { ok: false, reason: guard.reason };
-    console.info("[grok] stream finished", { ms: Date.now() - started, firstMs, model: opts.model });
+    console.info("[grok] stream finished", { ms: Date.now() - started, firstMs, cachedTokens, model: opts.model });
     return { ok: true, text: full, model: opts.model };
   } catch (err) {
     clearTimeout(timer);
@@ -156,10 +170,7 @@ async function grokChatCore(opts: GrokChatOpts, mode: "json" | "text"): Promise<
           // default "high" effort and every assignment read hit the timeout.
           reasoning_effort: effort,
         } as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
-        {
-          signal: controller.signal,
-          timeout: opts.timeoutMs ?? (opts.model === MODEL_STRONG ? 30_000 : 8_000),
-        },
+        requestOptions(opts, controller.signal, opts.timeoutMs ?? (opts.model === MODEL_STRONG ? 30_000 : 8_000)),
       ),
       new Promise<never>((_, reject) => {
         controller.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
