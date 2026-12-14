@@ -54,6 +54,59 @@ export async function grokChatText(opts: Omit<GrokChatOpts, "jsonSchema">): Prom
   return grokChatCore(opts, "text");
 }
 
+/**
+ * Plain-text chat turn that hands each piece of the reply to `onDelta` as it is written. A failure partway
+ * returns `stream_failed`; the caller decides whether to try again (it never uses a half reply).
+ */
+export async function grokChatTextStream(
+  opts: Omit<GrokChatOpts, "jsonSchema"> & { onDelta: (text: string) => void },
+): Promise<GrokChatResult> {
+  const grok = getGrokClient();
+  if (!grok) return { ok: false, reason: "missing_key" };
+  const effort = opts.reasoningEffort ?? (opts.model === MODEL_STRONG ? "low" : "none");
+  const timeoutMs = opts.timeoutMs ?? (opts.model === MODEL_STRONG ? 30_000 : 8_000);
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let firstMs: number | null = null;
+  try {
+    // // SOP: coaching only, never generate submission text
+    const stream = (await grok.chat.completions.create(
+      {
+        model: opts.model,
+        messages: [
+          { role: "system", content: opts.system },
+          { role: "user", content: opts.user },
+        ],
+        stream: true,
+        ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+        reasoning_effort: effort,
+      } as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+      { signal: controller.signal, timeout: timeoutMs },
+    )) as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
+    let text = "";
+    for await (const chunk of stream) {
+      const piece = chunk.choices[0]?.delta?.content ?? "";
+      if (!piece) continue;
+      if (firstMs === null) firstMs = Date.now() - started;
+      text += piece;
+      opts.onDelta(piece);
+    }
+    clearTimeout(timer);
+    const full = text.trim();
+    const guard = assertCoachingOnly(full);
+    if (!guard.ok) return { ok: false, reason: guard.reason };
+    console.info("[grok] stream finished", { ms: Date.now() - started, firstMs, model: opts.model });
+    return { ok: true, text: full, model: opts.model };
+  } catch (err) {
+    clearTimeout(timer);
+    const message = err instanceof Error ? err.message : "grok_error";
+    const timedOut = /abort|timeout/i.test(message);
+    console.warn("[grok] stream failed", { ms: Date.now() - started, firstMs, model: opts.model, timeout: timedOut, message: message.slice(0, 200) });
+    return { ok: false, reason: timedOut ? "timeout" : "stream_failed" };
+  }
+}
+
 export async function grokChatJson(opts: GrokChatOpts): Promise<GrokChatResult> {
   return grokChatCore(opts, "json");
 }

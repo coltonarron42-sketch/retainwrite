@@ -47,3 +47,19 @@ export function replyInputFor(input: {
     student_message: input.message,
   };
 }
+
+/**
+ * What the bookkeeping call reads (#460): the same section, question, Skeleton, progress and
+ * conversation Pau read, minus the long paper context, so it judges the turn the way she did.
+ */
+export function captureInputFor(input: Parameters<typeof replyInputFor>[0]): Record<string, unknown> {
+  const full = replyInputFor(input);
+  return {
+    section: full.section,
+    coach_asked: full.coach_asked,
+    skeleton: full.skeleton,
+    progress: full.progress,
+    conversation: full.conversation,
+    student_message: full.student_message,
+  };
+}

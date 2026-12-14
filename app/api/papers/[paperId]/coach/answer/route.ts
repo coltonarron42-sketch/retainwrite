@@ -1,7 +1,7 @@
-import { replyInputFor } from "@/lib/coach/continuous-input";
+import { captureInputFor, replyInputFor } from "@/lib/coach/continuous-input";
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
-import { grokChatJson, grokChatText, MODEL_FAST } from "@/lib/ai/grok";
+import { grokChatJson, grokChatText, grokChatTextStream, MODEL_FAST } from "@/lib/ai/grok";
 import { grokResearch, RESEARCH_SEARCH_CALLS, READING_SEARCH_CALLS, type ResearchSource } from "@/lib/ai/grok-research";
 import { sourceHost } from "@/lib/coach/sources-line";
 import { applySourceQuality, bestExcerpt, citeUrl, lineUrls, mayRead, noGoodSourcesParas, offTopicPages, topicTerms, sourcePlace, sourcePlaceRank, type QualityResult } from "@/lib/coach/source-quality";
@@ -29,7 +29,6 @@ import {
   flowCheckAsk,
   focusSectionFor,
   progressForPau,
-  recentConversationForPrompt,
   sectionAfterClosed,
   sectionInFocusFor,
 } from "@/lib/coach/continuous-progress";
@@ -355,7 +354,7 @@ export async function POST(request: Request, ctx: Ctx) {
   };
 
   const streaming = body.stream === true;
-  const compute = async (emit: (line: string) => void) => {
+  const compute = async (emit: (line: string) => void, sendEvent: (event: Record<string, unknown>) => void = () => undefined) => {
     const turn = classifyTurn(body.message, {
       mode: body.mode,
       step: body.step,
@@ -1016,7 +1015,6 @@ export async function POST(request: Request, ctx: Ctx) {
       focusSectionIdForTurn = focusSection?.id ?? null;
       const contSys = buildContinuousCoachSystem({ ghostGuidanceText: ghost ? ghostGuidance(ghost) : null });
       const skeletonForPau = formatSkeletonContextForContinuousPrompt(activeDoc);
-      const conversation = recentConversationForPrompt(memoryTurns);
       const section = sectionInFocusFor({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null })?.title ?? focusSection?.title ?? body.section ?? "";
       const cleanContParas = (rawParas: string[]) =>
         cleanPauParas(rawParas)
@@ -1043,11 +1041,7 @@ export async function POST(request: Request, ctx: Ctx) {
       };
       // P1 #436: the structured turn runs at "none" so it finishes inside the budget.
       const contEffort: typeof effort = effort === "high" ? "low" : "none";
-      const run = await runContinuousTurn({
-        call: (a) => (a.schema ? grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs }) : grokChatText({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs })),
-        replySystem: contSys,
-        captureSystem: buildContinuousCaptureSystem(),
-        replyUser: replyInputFor({
+      const turnInput = {
           section,
           ask: body.ask ?? "",
           message: body.message,
@@ -1055,8 +1049,20 @@ export async function POST(request: Request, ctx: Ctx) {
           skeleton: skeletonForPau,
           progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
           turns: memoryTurns,
-        }),
-        captureUser: { section, student_message: body.message, skeleton: skeletonForPau, conversation: conversation.slice(-4) },
+        };
+      // Pau's words go to the student as they are written, except where a copy or paste check could still pull them back.
+      const streamWords = streaming && !ghost && turn.intent !== "write_request";
+      const run = await runContinuousTurn({
+        call: (a) =>
+          a.schema
+            ? grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs })
+            : a.onDelta
+              ? grokChatTextStream({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs, onDelta: a.onDelta })
+              : grokChatText({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs }),
+        replySystem: contSys,
+        captureSystem: buildContinuousCaptureSystem(),
+        replyUser: replyInputFor(turnInput),
+        captureUser: captureInputFor(turnInput),
         doc: activeDoc,
         message: body.message,
         priorStudentTexts,
@@ -1065,6 +1071,8 @@ export async function POST(request: Request, ctx: Ctx) {
         retryMs: 9_000,
         clean: cleanContParas,
         review: reviewReply,
+        ...(streamWords ? { onDelta: (text: string) => sendEvent({ type: "delta", text }), onReset: () => sendEvent({ type: "reset" }) } : {}),
+        ...(streaming ? { onReply: (final: string[]) => sendEvent({ type: "reply", paras: final }) } : {}),
         stats: contStats,
       });
       continuousPayload = run.payload;
@@ -1344,7 +1352,7 @@ export async function POST(request: Request, ctx: Ctx) {
       // Heartbeat: a long think between steps never looks like a dead connection to the browser.
       const beat = setInterval(() => send({ type: "tick" }), 5_000);
       try {
-        send({ type: "done", ...(await compute(emit)) });
+        send({ type: "done", ...(await compute(emit, send)) });
       } catch {
         send({
           type: "done",
