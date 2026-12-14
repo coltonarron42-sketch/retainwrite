@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyRequirements, extractedField } from "@/lib/assignment/schema";
-import { BEGIN_COACHING } from "@/lib/stage1/chat-copy";
 import { isGenericSourceRequirement, namedWorksFrom } from "@/lib/stage1/readings";
 import { assignmentSections } from "@/lib/stage1/assignment-sections";
 
@@ -54,7 +53,6 @@ describe("QA #94: no source-upload step for a generic peer-reviewed requirement"
     expect(isGenericSourceRequirement("at least three credible sources, including one peer-reviewed study")).toBe(true);
     expect(isGenericSourceRequirement("AAP (2014) policy statement")).toBe(false);
     expect(namedWorksFrom(qaCard(), QA_TXT).join(" ")).not.toMatch(/peer-reviewed/i);
-    expect(BEGIN_COACHING).toBe("Begin coaching");
   });
 });
 

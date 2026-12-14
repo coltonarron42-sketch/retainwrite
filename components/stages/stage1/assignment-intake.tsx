@@ -2117,69 +2117,6 @@ export function AssignmentIntake({
     }
   }
 
-  async function confirmCard() {
-    if (!requirements || confirmingRef.current) return;
-    confirmingRef.current = true;
-    const confirmed = requirements;
-    setError(null);
-    setConfirming(true);
-
-    if (!demoMode) {
-      try {
-        const res = await fetch(`/api/papers/${paperId}/assignment/confirm`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            requirements: confirmed,
-          }),
-        });
-        if (!res.ok) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string };
-          setError(data.error ?? "We couldn't save this assignment. Please try again.");
-          confirmingRef.current = false;
-          setConfirming(false);
-          return;
-        }
-      } catch {
-        setError("We couldn't save this assignment. Please try again.");
-        confirmingRef.current = false;
-        setConfirming(false);
-        return;
-      }
-    }
-
-    setRequirements(confirmed);
-    const nextPaper: DemoPaper = {
-      ...paper!,
-      title:
-        paper!.title ||
-        confirmed.topic.value ||
-        confirmed.promptQuestion.value ||
-        null,
-      course: confirmed.course.value,
-      due_date: confirmed.dueDate.value,
-      assignment_prompt: rawText,
-      required_length: formatLengthLabel(confirmed.length.value),
-      citation_style:
-        confirmed.citationStyle.value === "other"
-          ? confirmed.citationStyleOther ?? "other"
-          : confirmed.citationStyle.value,
-    };
-    if (demoMode) upsertDemoPaper(nextPaper);
-    setPaper(nextPaper);
-    setChecklistConfirmed(true);
-    cardOkRef.current = true;
-    const view = await briefCall({ action: "confirm_readback" });
-    if (view && !view.options) void briefCall({ action: "options" });
-    await completeStage1();
-    confirmingRef.current = false;
-    setConfirming(false);
-    dropSent();
-    pasteMeta.reset();
-  }
-
   function skipInterest() {
     setSkippedInterest(true);
     setAnswers((prev) => answersAfterSkippingInterest(prev));
@@ -3764,7 +3701,10 @@ export function AssignmentIntake({
             type="button"
             variant="primary"
             disabled={confirming}
-            onClick={() => void confirmCard()}
+            onClick={() => {
+              cardOkRef.current = true;
+              void completeStage1();
+            }}
           >
             {confirming ? "Saving…" : "Let's go"}
           </DsButton>

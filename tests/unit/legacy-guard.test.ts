@@ -21,8 +21,6 @@ const LEGACY_DEBT: Record<string, string[]> = {
   "components/stages/chat/pau-grade-report-card.tsx": ["Continue anyway"],
   "components/papers/export-actions.tsx": ["Continue anyway"],
   "lib/coaching/logicCheck.ts": ["Continue anyway"],
-  "lib/stage1/chat-copy.ts": ["Begin coaching"],
-  "lib/stage1/voice-turn.ts": ["Begin coaching"],
 };
 
 /** Paths the ledger marks KEPT or KEPT-BRIDGE that may keep a match, each with its reason. */
