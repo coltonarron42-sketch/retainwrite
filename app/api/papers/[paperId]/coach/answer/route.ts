@@ -20,7 +20,14 @@ import {
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
-import { focusSectionFor, shapeContinuousReply } from "@/lib/coach/continuous-progress";
+import { sectionHasWriting } from "@/lib/papers/active-section";
+import {
+  announcedSectionFor,
+  flowCheckAsk,
+  focusSectionFor,
+  recentConversationForPrompt,
+  shapeContinuousReply,
+} from "@/lib/coach/continuous-progress";
 import { extractAssignmentCorrections } from "@/lib/assignment/chat-correction";
 import {
   buildContinuousCoachSystem,
@@ -982,6 +989,16 @@ export async function POST(request: Request, ctx: Ctx) {
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
+    let forceFlowCheck = false;
+    if (!paras.length && isContinuous) {
+      // "Let's do Flow Check" always starts it, whatever a model call would have said (#442).
+      const flowAsk = flowCheckAsk({ message: body.message, doc: activeDoc });
+      if (flowAsk) {
+        paras = flowAsk.paras;
+        forceFlowCheck = true;
+      }
+    }
+
     if (!paras.length && isContinuous) {
       path = "continuous";
       const recentPauTexts = memoryTurns.filter((t) => t.who === "pau").map((t) => t.text).slice(-4);
@@ -999,6 +1016,7 @@ export async function POST(request: Request, ctx: Ctx) {
         paper_context: block,
         skeleton: formatSkeletonContextForContinuousPrompt(activeDoc),
         recent_pau_replies: recentPauTexts,
+        conversation: recentConversationForPrompt(memoryTurns),
       });
       const contOnce = async (eff: typeof effort, timeoutMs: number, extra = "") => {
         const res = await grokChatJson({
@@ -1288,7 +1306,10 @@ export async function POST(request: Request, ctx: Ctx) {
           docUpdated,
           updatedTitle,
           correctedFields,
-          readyForFlowCheck: continuousPayload?.readyForFlowCheck ?? false,
+          readyForFlowCheck:
+            forceFlowCheck ||
+            (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasWriting) ?? false)),
+          activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn,
           ...(demoOps ? { demoOps } : {}),
         }
       : {};

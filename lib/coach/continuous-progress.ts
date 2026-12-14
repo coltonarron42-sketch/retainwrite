@@ -6,6 +6,7 @@
  * // SOP: coaching only, never generate submission text
  */
 import { lastQuestionOf, normQ } from "@/lib/coach/continuous-turn";
+import { sectionHasWriting } from "@/lib/papers/active-section";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type Turn = { who: "student" | "pau"; text: string; sectionKey?: string | null };
@@ -123,19 +124,27 @@ export function shapeContinuousReply(input: {
   const pr = progressOf({ doc, turns: input.turns, message: input.message, sectionHint: input.sectionHint });
   const recentPau = input.turns.filter((t) => t.who === "pau").map((t) => t.text);
   const text = paras.join(" ");
-  const label = sectionLabel((pr.justFinished ?? pr.current)?.title ?? "paper");
+  const announced = announcedSectionFor(paras, doc);
+  const focus = announced ?? pr.justFinished ?? focusSectionFor({ doc, turns: input.turns, message: input.message }) ?? pr.current;
+  const label = sectionLabel(focus?.title ?? "paper");
   const nextLabel = pr.next ? sectionLabel(pr.next.title) : null;
   const allDone = pr.finished.size >= pr.secs.length;
-  const stalled = pr.finished.size >= 3 && input.turns.length >= 20;
   const recentFlow = recentPau.slice(-6).some((t) => /flow check/i.test(t));
 
-  if ((allDone || stalled) && !recentFlow && !/flow check/i.test(text)) {
+  if (allDone && pr.justFinished && !recentFlow && !/flow check/i.test(text)) {
+    const empty = pr.secs.filter((x) => !sectionHasWriting(x))[0];
+    if (empty) {
+      return [
+        `The ${sectionLabel(empty.title)} has none of your writing yet.`,
+        "What do you already know you want to say there?",
+      ];
+    }
     return [
-      `You've got ${pr.finished.size} of ${pr.secs.length} parts done.`,
-      `Want to run a Flow Check on what you have, or keep going on the ${nextLabel ?? label}?`,
+      `Every part of your paper has your writing in it now.`,
+      "Want to run a Flow Check on what you have, or keep going on something first?",
     ];
   }
-  if (pr.justFinished && pr.next && !mentions(text, pr.next)) {
+  if (pr.justFinished && pr.next && !announced && !mentions(text, pr.next)) {
     return [`Good, the ${label} is set.`, `Next up is the ${nextLabel}. What do you already know you want to say there?`];
   }
   const msg = normQ(input.message);
@@ -175,4 +184,38 @@ export function focusSectionFor(input: {
   const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
   const move = lastPau ? STATED_MOVE.exec(lastPau.text)?.[1] : null;
   return move ? namedIn(move, secs) : null;
+}
+
+/** The section Pau's reply says she is moving to ("Next up is the analysis section"), else null. */
+export function announcedSectionFor(paras: string[], doc: SharedPaperDocument | null | undefined): Sec | null {
+  if (!doc) return null;
+  const move = STATED_MOVE.exec(paras.join(" "))?.[1];
+  return move ? namedIn(move, ordered(doc)) : null;
+}
+
+const FLOW_ASK =
+  /\b(?:flow\s*checks?|run\s+flow\s*check|start\s+flow\s*check|ready\s+for\s+flow\s*check)\b/i;
+
+/**
+ * "Let's do Flow Check" always starts it (intake plan P6.1), whatever the model returned.
+ * Names any section that has none of the student's writing so the check's gaps are no surprise.
+ */
+export function flowCheckAsk(input: {
+  message: string;
+  doc: SharedPaperDocument | null | undefined;
+}): { ready: true; paras: string[] } | null {
+  if (!FLOW_ASK.test(input.message)) return null;
+  if (/\b(?:flow of|the flow)\b/i.test(input.message) && !/flow\s*check/i.test(input.message)) return null;
+  const empty = input.doc ? ordered(input.doc).filter((s) => !sectionHasWriting(s)) : [];
+  if (!empty.length) return { ready: true, paras: ["Sounds good, opening Flow Check on what you have."] };
+  const names = empty.map((s) => `the ${sectionLabel(s.title)}`).join(" and ");
+  return {
+    ready: true,
+    paras: [`Opening Flow Check on what you have so far. ${names[0]!.toUpperCase()}${names.slice(1)} has none of your writing yet, so it will show as empty.`],
+  };
+}
+
+/** The last real turns for Pau's prompt: up to 16, each up to 700 characters (#442 audit item b). */
+export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
+  return turns.slice(-16).map((t) => ({ who: t.who, text: t.text.length > 700 ? `${t.text.slice(0, 699)}…` : t.text }));
 }
