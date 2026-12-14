@@ -30,6 +30,8 @@ function paperIdFromPath(pathname: string): string | null {
   }
 }
 
+const isSavedPaperId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 function HeaderPaperTitle({ paperId }: { paperId: string }) {
   const shared = useSharedDocument(paperId);
   const displayTitle = shared.document.title?.trim() ?? "";
@@ -158,7 +160,14 @@ export function PaperSessionHeader({
           </svg>
         </button>
         <div className="flex min-w-0 flex-1 items-center justify-center px-2">
-          {paperId ? <HeaderPaperTitle paperId={paperId} /> : null}
+          {paperId && !isSavedPaperId(paperId) ? (
+            // /app/papers/new is not a paper yet: plain title, and no request for a document (P3, 400 on new paper).
+            <span data-header-paper-title className="inline-flex max-w-[360px] items-center px-2.5 py-1.5 text-[15px] font-medium text-ds-muted">
+              New paper
+            </span>
+          ) : paperId ? (
+            <HeaderPaperTitle paperId={paperId} />
+          ) : null}
         </div>
         <Link href="/app" className="ds-focus inline-flex shrink-0 rounded-[8px]" aria-label="My papers">
           <img
