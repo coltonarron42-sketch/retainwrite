@@ -454,9 +454,11 @@ export function ContinuousCoachChat({
               streamedTextRef.current = "";
               setStreamedParas([]);
             },
-            onReply: (final: string[]) => {
+            onReply: (final: string[], meta) => {
               streamedTextRef.current = final.join("\n\n");
               setStreamedParas(final);
+              // The page address follows the section as soon as her words are final, not when the Skeleton is saved.
+              if (meta?.activeSectionId) setPauSectionId(meta.activeSectionId);
             },
           },
         )) as ContinuousPauAnswer | null;

@@ -992,6 +992,9 @@ export async function POST(request: Request, ctx: Ctx) {
     let continuousPayload: ContinuousTurnPayload | null = null;
     let repliedToChat: string[] | null = null;
     let focusSectionIdForTurn: string | null = null;
+    // The section this turn is about: the one Pau says she is moving to, else the one the student named or was on.
+    const activeSectionIdFor = (final: string[]): string | null =>
+      announcedSectionFor(final, activeDoc)?.id ?? focusSectionIdForTurn ?? sectionAfterClosed({ doc: activeDoc, message: body.message })?.id ?? null;
     let docUpdated = false;
     let turnDocument: SharedPaperDocument | null = null;
     let updatedTitle: string | null = null;
@@ -1000,6 +1003,9 @@ export async function POST(request: Request, ctx: Ctx) {
 
     let forceFlowCheck = false;
     const contStats = { usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null as string | null };
+    // Where the wait for her first word goes: before the model call (sign-in, loading the paper) or in the model itself.
+    let prepMs: number | null = null;
+    let firstTextMs: number | null = null;
     if (!paras.length && isContinuous) {
       // "Let's do Flow Check" always starts it, whatever a model call would have said (#442).
       const flowAsk = flowCheckAsk({ message: body.message, doc: activeDoc });
@@ -1057,13 +1063,14 @@ export async function POST(request: Request, ctx: Ctx) {
         };
       // Pau's words go to the student as they are written, except where a copy or paste check could still pull them back.
       const streamWords = streaming && !ghost && turn.intent !== "write_request";
+      prepMs = Date.now() - started;
       const run = await runContinuousTurn({
         call: (a) =>
           a.schema
-            ? grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs })
+            ? grokChatJson({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, jsonSchema: a.schema, timeoutMs: a.timeoutMs, conversationId: paperId })
             : a.onDelta
-              ? grokChatTextStream({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs, onDelta: a.onDelta })
-              : grokChatText({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs }),
+              ? grokChatTextStream({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs, conversationId: paperId, onDelta: a.onDelta })
+              : grokChatText({ model: MODEL_FAST, system: a.system, user: a.user, reasoningEffort: a.effort, timeoutMs: a.timeoutMs, conversationId: paperId }),
         replySystem: contSys,
         captureSystem: buildContinuousCaptureSystem(),
         replyUser: replyInputFor(turnInput),
@@ -1075,13 +1082,22 @@ export async function POST(request: Request, ctx: Ctx) {
         replyMs: effort === "high" ? 20_000 : 12_000,
         retryMs: 9_000,
         review: reviewReply,
-        ...(streamWords ? { onDelta: (text: string) => sendEvent({ type: "delta", text }), onReset: () => sendEvent({ type: "reset" }) } : {}),
+        ...(streamWords
+          ? {
+              onDelta: (text: string) => {
+                firstTextMs ??= Date.now() - started;
+                sendEvent({ type: "delta", text });
+              },
+              onReset: () => sendEvent({ type: "reset" }),
+            }
+          : {}),
         // Only words the student already saw stream are announced; a reply held back for a check goes out in `done`.
         ...(streamWords
           ? {
               onReply: (final: string[]) => {
                 repliedToChat = final;
-                sendEvent({ type: "reply", paras: final });
+                // The page address can follow the section as soon as her words are final, not when the bookkeeping is done.
+                sendEvent({ type: "reply", paras: final, activeSectionId: activeSectionIdFor(final) });
               },
             }
           : {}),
@@ -1279,6 +1295,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ...(path.startsWith("continuous")
         ? continuousLogFields(contStats)
         : continuousLogFields({ usedFallback: false, retried: false, modelMs: 0, calls: 0, promptChars: 0, failure: null })),
+      ...(prepMs !== null ? { prepMs, firstTextMs } : {}),
       // Every request logs its path and total time, so a slow turn outside the chat path is visible too.
       requestPath: path,
       totalMs: Date.now() - started,
@@ -1329,7 +1346,7 @@ export async function POST(request: Request, ctx: Ctx) {
     if (shownInChat && shownInChat.join("\n\n") !== paras.join("\n\n")) {
       sendEvent({ type: "reset" });
       sendEvent({ type: "delta", text: paras.join("\n\n") });
-      sendEvent({ type: "reply", paras });
+      sendEvent({ type: "reply", paras, activeSectionId: activeSectionIdFor(paras) });
     }
     await persistTypedTurns(paras);
     // Voice on: the relay speaks exactly these words (signed for this paper), so research turns run here with tools and the voice says the result.
@@ -1344,7 +1361,7 @@ export async function POST(request: Request, ctx: Ctx) {
           readyForFlowCheck:
             forceFlowCheck ||
             (continuousPayload?.readyForFlowCheck === true && (activeDoc?.sections.every(sectionHasStudentText) ?? false)),
-          activeSectionId: announcedSectionFor(paras, activeDoc)?.id ?? focusSectionIdForTurn ?? sectionAfterClosed({ doc: activeDoc, message: body.message })?.id ?? null,
+          activeSectionId: activeSectionIdFor(paras),
           ...(demoOps ? { demoOps } : {}),
         }
       : {};
