@@ -36,8 +36,8 @@ Rules:
 | `app/api/papers/[paperId]/intake/complete/route.ts` | bridge | KEPT-BRIDGE | Server intake save route with stage-gate checks removed. |
 | `app/api/papers/[paperId]/intake/next-question/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/spark/route.ts` | C | PENDING |  |
-| `app/api/papers/[paperId]/intake/story-options/route.ts` | C | PENDING |  |
-| `app/api/papers/[paperId]/intake/story-pick/route.ts` | C | PENDING |  |
+| `app/api/papers/[paperId]/intake/story-options/route.ts` | C | DELETED | Dead scripted intake story-options route deleted (zero live callers). |
+| `app/api/papers/[paperId]/intake/story-pick/route.ts` | C | DELETED | Dead scripted intake story-pick route deleted (zero live callers). |
 | `app/api/papers/[paperId]/pau-grade/deliverable/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/pau-grade/hand-export/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/pau-grade/route.ts` | A | PENDING |  |
@@ -55,7 +55,7 @@ Rules:
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
 | `components/billing/checkout-options.tsx` | A | KEPT | Checkout return link updated to /app/papers/[paperId]/chat. |
 | `components/chat/history-drawer.tsx` | bridge | KEPT-BRIDGE | Neutral past-chat drawer with Earlier heading and null-rendering ChatToolsBar export preserved for chat bridge. |
-| `components/checker/checker-tool.tsx` | C | PENDING |  |
+| `components/checker/checker-tool.tsx` | C | DELETED | Dead standalone checker UI deleted (zero live callers, zero tests). |
 | `components/coaching/lead-batch.tsx` | C | KEPT | Research lead batch UI with updated neutral copy imports. |
 | `components/coaching/memory-triggers.tsx` | C | DELETED | Dead legacy memory-triggers UI deleted (zero live callers, zero tests). |
 | `components/coaching/source-summary-card.tsx` | C | KEPT | Source summary card with updated neutral copy imports. |
@@ -76,7 +76,7 @@ Rules:
 | `components/stages/chat/pau-grade-report-card.tsx` | A | PENDING |  |
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
-| `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | PENDING |  |
+| `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | DELETED | Dead legacy Flow Check flag panel deleted; removed from LEGACY_DEBT in legacy-guard.test.ts. |
 | `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, setting --rw-dock-h to 0px while mounted, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
@@ -84,7 +84,7 @@ Rules:
 | `components/stages/loop/realtime-voice.tsx` | A | PENDING |  |
 | `components/stages/loop/skeleton-pau-handoff-chat.tsx` | C | PENDING | Skeleton handoff chat replacing sentences through authoritative shared-document slots (guard phrase "Not yet" stays until Phase 6). |
 | `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn, with duplicate ChatLog unmounted. |
-| `components/stages/source-hint.tsx` | C | PENDING |  |
+| `components/stages/source-hint.tsx` | C | DELETED | Dead legacy source-hint UI deleted (zero live callers, zero tests). |
 | `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat with duplicate ChatLog unmounted, keeping hesitation and bridge saves (debt remains). |
 | `components/stages/stage1/chat-bubbles.tsx` | A | KEPT | Chat bubble layout with updated PAU_DISPLAY_NAME import. |
 | `components/stages/stage1/chat-composer.tsx` | A | PENDING |  |
@@ -315,7 +315,7 @@ Rules:
 | `lib/stages/outline-map.ts` | C | PENDING |  |
 | `lib/stages/outline-voice.ts` | C | PENDING |  |
 | `lib/stages/resume-section.ts` | C | PENDING |  |
-| `lib/stages/section-lookahead.ts` | C | PENDING |  |
+| `lib/stages/section-lookahead.ts` | C | DELETED | Dead Stage 2 lookahead helper deleted (zero live callers). |
 | `lib/stages/stance-intent.ts` | C | PENDING |  |
 | `lib/voice/drafting-voice-transcript.ts` | A | PENDING |  |
 | `lib/voice/flow-check-voice.ts` | C | PENDING |  |
@@ -363,10 +363,10 @@ Rules:
 | `tests/unit/export-flow-offer-ui.test.ts` | A test | DELETED | Deleted B test for removed export flow-offer UI. |
 | `tests/unit/export-flow-offer.test.ts` | A test | DELETED | Deleted B test for removed export flow-offer gate. |
 | `tests/unit/export-stage-colton.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/flow-check-voice.test.ts` | C test | PENDING |  |
+| `tests/unit/flow-check-voice.test.ts` | C test | KEPT | Flow Check voice payload/dedupe tests with deleted flow-check-flag-panel.tsx grep removed. |
 | `tests/unit/flow-checks-full-build.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/flow-checks-stage.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/flow-coaching-hints.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/flow-checks-stage.test.ts` | A test | KEPT | Flow Checks unit tests with UI check retargeted from deleted flow-check-flag-panel.tsx to flow-checks-stage.tsx. |
+| `tests/unit/flow-coaching-hints.test.ts` | A test | KEPT | Flow coaching hints unit tests with UI checks retargeted from deleted flow-check-flag-panel.tsx to flow-checks-stage.tsx. |
 | `tests/unit/flow-format-pr291-review.test.ts` | A test | PENDING |  |
 | `tests/unit/flow-format-pr291-round4.test.ts` | A test | PENDING |  |
 | `tests/unit/flow-format-pr291-round5.test.ts` | A test | PENDING |  |
@@ -460,8 +460,8 @@ Rules:
 | `tests/unit/pc39-qa114.test.ts` | C test | KEPT | Unit test updated to assert end-of-loop chat continues without /app push. |
 | `tests/unit/pc39-research-loop.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and removed dark-overlay dock greps. |
 | `tests/unit/pc39-stage1-voice.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
-| `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/pc39-t294.test.ts` | A test | KEPT | Unit tests with deleted section-lookahead.ts and story-pick/route.ts checks removed. |
+| `tests/unit/pc39-t299.test.ts` | A test | KEPT | Unit tests with deleted story-pick/route.ts check removed while keeping assignment-intake guard. |
 | `tests/unit/pc39-t302.test.ts` | C test | PENDING |  |
 | `tests/unit/prc-slot-save-order.test.ts` | A test | KEPT | Unit tests verifying single-flight serialization, per-op opIds idempotency across retries and reload, route pass-through, and SkeletonWorkspacePanel sync status honesty. |
 | `tests/unit/qa-0116.test.ts` | A test | PENDING |  |
@@ -478,7 +478,7 @@ Rules:
 | `tests/unit/qa-1140.test.ts` | A test | PENDING |  |
 | `tests/unit/qa-1148.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports, removed stage gates, and removed ChatLog slice. |
 | `tests/unit/qa-1208.test.ts` | C test | PENDING |  |
-| `tests/unit/qa-1225.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
+| `tests/unit/qa-1225.test.ts` | C test | KEPT | Unit tests with deleted story-options/route.ts check removed while keeping assignment-intake guard. |
 | `tests/unit/qa-1408.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
 | `tests/unit/qa-1431.test.ts` | C test | PENDING |  |
 | `tests/unit/qa-1443.test.ts` | C test | KEPT | Unit test updated for neutral bridge imports and removed stage gates. |
