@@ -13,6 +13,8 @@ export type PauStreamHooks = {
   onReset?: () => void;
   /** `meta.activeSectionId` is the section her reply is about, known as soon as her words are final. */
   onReply?: (paras: string[], meta?: { activeSectionId?: string | null }) => void;
+  /** The saved Skeleton, as soon as the bookkeeping call has saved it (often before her reply is done). */
+  onDocument?: (document: unknown) => void;
 };
 
 export function statusKindFor(mode: string): StatusKind {
@@ -127,6 +129,7 @@ export async function fetchPauAnswer(
         const m = l as { type?: string; text?: string; activeSectionId?: string | null } & PauAnswer;
         if (m.type === "delta" && typeof m.text === "string") hooks.onDelta?.(m.text);
         else if (m.type === "reset") hooks.onReset?.();
+        else if (m.type === "document" && (m as { document?: unknown }).document) hooks.onDocument?.((m as { document?: unknown }).document);
         else if (m.type === "reply" && Array.isArray(m.paras)) hooks.onReply?.(m.paras.filter((p): p is string => typeof p === "string"), { activeSectionId: typeof m.activeSectionId === "string" ? m.activeSectionId : null });
         else if (m.type === "status" && typeof m.text === "string") {
           const i = rotation.indexOf(m.text);

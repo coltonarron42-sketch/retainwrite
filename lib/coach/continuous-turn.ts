@@ -130,8 +130,8 @@ export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string |
  * The app's bookkeeping call: it reads the student's message and the Skeleton and says what to save.
  * It never writes to the student and says nothing about how Pau coaches.
  */
-const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton, the conversation and pau_reply (what the coach just said to the student), and return what to save. Judge the turn the way the coach did. You never write to the student.
-- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one. If pau_reply hands the line back for the student to reword, finish or add it themselves, it is not placed yet: use "brainstorm_note" so the idea is kept in their words.
+const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton and the conversation (the same things the coach reads while answering), and return what to save. Judge the turn the way the coach would. You never write to the student.
+- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". When the coach just asked for a sentence and the student sends one, it is one of their sentences.
 - targetSectionId: the Skeleton section the student is talking about or working in.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
 - noteUpdates: "add_idea" saves the student's own thinking in their words. "replace_direction" saves the new direction when they change direction. You never remove or rewrite a note the student has; their notes stay until they remove them.
@@ -353,10 +353,6 @@ export function planContinuousDocumentOps(input: {
   const retiredNoteIds: string[] = [];
   const placedSentences: string[] = [];
 
-  if (payload.paragraphIntent === "clarify") {
-    return { studentOps, pauOps, retiredNoteIds, placedSentences, nextTitle: null, titleActor: null };
-  }
-
   // Initialize mutable per-section note maps
   const notesBySection = new Map<string, MutableNote[]>();
   const statusBySection = new Map<string, string>();
@@ -446,7 +442,8 @@ export function planContinuousDocumentOps(input: {
   }
 
   // 2. Early-paragraph / drafting intent handling
-  let intent = payload.paragraphIntent;
+  // An unclear line is still the student's thinking: it is kept as an idea note in their words, never dropped (#470).
+  let intent = payload.paragraphIntent === "clarify" ? "brainstorm_note" : payload.paragraphIntent;
   if (intent === "paper_sentence" && !extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace)) {
     intent = "brainstorm_note";
   }
