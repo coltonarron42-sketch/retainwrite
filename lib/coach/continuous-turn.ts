@@ -56,16 +56,6 @@ type MutableNote = {
   tone?: SharedNoteTone;
 };
 
-/** What Pau says to the student: one field, her words. */
-export const CONTINUOUS_REPLY_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    paras: { type: "array", items: { type: "string" } },
-  },
-  required: ["paras"],
-} as const;
-
 /** The app's bookkeeping for the same turn, read from the student's message. It never carries Pau's words. */
 export const CONTINUOUS_CAPTURE_SCHEMA = {
   type: "object",
