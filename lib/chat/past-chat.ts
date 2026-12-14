@@ -71,7 +71,7 @@ export function combinePastLines(saved: PastLine[], live: PastLine[]): PastLine[
   return merged;
 }
 
-export type IntakeAnswerRecord = {
+type IntakeAnswerRecord = {
   questionId?: string | null;
   question_id?: string | null;
   questionText?: string | null;
