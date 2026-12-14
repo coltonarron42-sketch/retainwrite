@@ -1,3 +1,5 @@
+> **Historical reference (Dec 14, 2026).** This document describes the earlier staged flow. The [North Star](docs/north-star.md) is the guiding reference and wins wherever this file conflicts with it. Do not build from this file without checking it against the North Star.
+
 > **Not current where it conflicts (t295u, t297u, t301u).** Drafting is Edit this section from locked ideas. Labeled example language is allowed and is never inserted into the draft or export. There is no write-in-order gate and no word-count hard stop. The six-stage numbering below is historical.
 
 # RetainWrite — Drafting Spec (Colton's Stage 3; file id `stage3-draft`) — v2, Colton's t58 decisions folded in
