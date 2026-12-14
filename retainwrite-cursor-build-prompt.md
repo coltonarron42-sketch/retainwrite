@@ -1,5 +1,7 @@
 # RetainWrite — Cursor Build Prompt (paste everything below this line into Cursor)
 
+> **Historical reference (Dec 14, 2026).** This document describes the earlier staged flow. The [North Star](docs/north-star.md) is the guiding reference and wins wherever this file conflicts with it. Do not build from this file without checking it against the North Star.
+
 > **Superseded in part (Colton t219u, Nov 25, 2026; PC-32):** the Stage 1 voice sample is no longer a step, question, minimum, gate, checklist item or note. Voice, tone and language are captured in the background from every answer in every stage. Stage 1 is only assignment capture, the summary and an initial direction. PLAN.md §9 ("Voice capture runs in the background") wins over every voice-minimum / voice-question rule below.
 
 ## Read these first, in this order

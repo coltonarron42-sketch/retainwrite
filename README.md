@@ -1,6 +1,8 @@
 # RetainWrite
 
-Student paper-writing coach. The path is the assignment and a clear summary, a section roadmap, one section at a time, then a draft from the locked ideas. The student owns every sentence.
+Student paper-writing coach. One continuous conversation with Pau plus a living Skeleton the student can open and edit anytime. Stages are only an internal map. The student owns every sentence.
+
+The guiding reference for the product is the [North Star](docs/north-star.md).
 
 See [STATE.md](STATE.md) for current project status.
 
@@ -22,7 +24,7 @@ npm run dev
 
 **Demo mode:** Log in / Sign up pages include “Continue in demo mode,” which sets a session cookie and unlocks `/app` even when Supabase env vars are present. Paper data still uses localStorage. Without Supabase keys, `/app` is open with no cookie required.
 
-**Stage 1** is the assignment, a clear summary, and Begin coaching. The older coaching-question, voice-gate, and stance-interview steps in `retainwrite-stage1-intake-spec.md` are not current. Rule-based parse is used when Grok is offline.
+Intake is the assignment upload, after which Pau starts the conversation herself. The older coaching-question, voice-gate, and stance-interview steps in `retainwrite-stage1-intake-spec.md` are not current. Rule-based parse is used when Grok is offline.
 
 ### Supabase
 
@@ -49,8 +51,9 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook
 
 ## Product docs
 
-- `retainwrite-cursor-build-prompt.md`
-- `retainwrite-stage-specs.md` (overrides win on conflict)
+- `docs/north-star.md` (the North Star; wins on any conflict)
+- `PLAN.md`
+- Historical specs from the earlier staged flow: `retainwrite-cursor-build-prompt.md`, `retainwrite-stage-specs.md`
 
 ## Beta credit bypass
 

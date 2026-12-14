@@ -1,6 +1,6 @@
 # RetainWrite — Project operating rules
 
-**Status:** These are the operating rules for every bot and session on this project: Paper Coach, RetainWrite QA, Paper Coach Marketing, Paper Coach Research, and any Cursor agent. They persist across conversations. Where a bot's local instructions conflict with this file on operating procedure, this file wins. Coaching philosophy still lives in `retainwrite-coaching-philosophy.md`.
+**Status:** These are the operating rules for every bot and session on this project: Paper Coach, RetainWrite QA, Paper Coach Marketing, Paper Coach Research, and any Cursor agent. They persist across conversations. Where a bot's local instructions conflict with this file on operating procedure, this file wins. The product's guiding reference is the [North Star](docs/north-star.md), which wins on product intent.
 
 **Effective:** Nov 20, 2026 · **Source:** owner standing rules (t69, t70) · **Author:** Colton Simmons (owner)
 
@@ -24,7 +24,7 @@ Autonomy never covers a breach of the hard limits in Existing rules (security, c
 
 ## Rule 3: Marketing and Research (owner standing rule, effective Nov 20, 2026)
 
-If Marketing or Research has no active assignment, let them go idle (this is the exception to Rule 1). Do not ping the owner for routine clarifications; resolve them using this rules file, the coaching philosophy, and prior conversation context. The owner's priority is an operating site through Stage 3, not perfection. Bypass him as a roadblock at every turn.
+If Marketing or Research has no active assignment, let them go idle (this is the exception to Rule 1). Do not ping the owner for routine clarifications; resolve them using this rules file, the North Star, and prior conversation context. The owner's priority is an operating site, not perfection. Bypass him as a roadblock at every turn.
 
 ---
 

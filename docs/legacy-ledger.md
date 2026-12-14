@@ -10,6 +10,9 @@ Rules:
 - `tests/unit/legacy-guard.test.ts` reads this table: a path on its legacy-copy debt list must stay PENDING here until the old copy is gone, and only KEPT or KEPT-BRIDGE rows (with a reason) may be allowlisted.
 - The build is done only when this table has zero PENDING rows and the morning stage-model audit prompt, rerun verbatim, shows zero conflicts.
 
+
+**North Star check (Dec 14, 2026):** rows are judged against [docs/north-star.md](north-star.md). A row is DELETED or REWRITTEN only when the North Star conflict is gone (scripted replies, canned declines, stage or lock text Pau or the student receives), not just when stage words are removed.
+
 | Path | Class | Status | Purpose |
 | --- | --- | --- | --- |
 | `app/api/ai-checker/claim/route.ts` | A | PENDING |  |

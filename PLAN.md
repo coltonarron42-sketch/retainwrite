@@ -1,14 +1,17 @@
 # RetainWrite PLAN.md
 ## Source of Truth — Product Requirements & Operating Rules
 
-This file is the highest authority for all bots and for Cursor. If any other document or prompt conflicts with this file, this file wins.
+The [North Star](docs/north-star.md) is the highest authority for all bots and for Cursor. This file holds product requirements and operating rules below it. If any document or prompt conflicts with the North Star, the North Star wins.
 
 ## Documentation Hierarchy
-- **PLAN.md** is the highest authority for product requirements and decisions.
-- The **relevant stage spec** is next for functional detail (`retainwrite-stage1-intake-spec.md` for Stage 1; `retainwrite-stage-specs.md` for Stages 2–6; `retainwrite-stage3-draft-spec.md` for drafting detail).
+- **docs/north-star.md (the North Star)** is the highest authority. Every build choice, fix, Pau instruction and owner suggestion is checked against it first.
+- **PLAN.md** holds product requirements and decisions, below the North Star.
+- The **old stage specs** are historical reference for the pre-overhaul flow (`retainwrite-stage1-intake-spec.md` for Stage 1; `retainwrite-stage-specs.md` for Stages 2–6; `retainwrite-stage3-draft-spec.md` for drafting detail). They never override the North Star.
 - **retainwrite-project-rules.md** governs agent behavior and operating procedure.
 - **AGENTS.md** contains standing development instructions.
 - All other docs are reference. If a genuine conflict exists, stop and escalate. Do not choose silently.
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## Stage Mapping
 Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/stage/[n]` and `STAGE_LABELS` in `lib/config.ts`:
@@ -25,6 +28,8 @@ Product stages (this file §3) map 1:1 to code routes `/app/papers/[paperId]/sta
 **Known mismatch:** `retainwrite-stage3-draft-spec.md` titles drafting as “Colton’s Stage 3” (`stage3-draft`); that is product/code **Stage 5 – Drafting**, not Stage 3 Outline.
 
 **Superseded:** Older Stage 1 voice-sample rules (word minimums, separate sample step/gate/checklist) are superseded by this file §9 / PC-32 — voice capture runs in the background. The Stage 1 ideas / starting-point question (t221u/t222u / PC-32) is superseded by t268u (Nov 29, 2026): Stage 1 is assignment capture, a clear summary, and a single Begin coaching button. The research conversation starts after that, in Stage 2. A philosophy appendix that places DISSECT at the end of Stage 1, or that puts search only in later stages, is superseded by t268u + t294u + t295u: Stage 2 opens on the roadmap, then section-by-section research and lock, then drafting from the skeleton. The six-stage student path (Outline, Sources, Revise as required stops) is not the locked portal.
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## Stage order after Stage 3 drafting (Colton, Dec 8, 2026)
 
@@ -57,22 +62,16 @@ Pau’s Grade always reviews citations as a **second check** of the work Flow ch
 
 Pau gets the **role, duty, and understanding of each section** as a guiding light, with full autonomy inside it. The single hard line: **Pau never writes the student’s paper.** All stage specs are role-and-outcome descriptions, not mandatory dialogue scripts.
 
-## North Star: the coaching loop (Colton, Nov 24 12:04 AM)
-The six-step list below is historical. It is not the current path. The current path is the assignment and a clear summary, Begin coaching, a Stage 2 roadmap, then one section at a time, then drafting from the locked ideas.
+## North Star (approved by Colton, Dec 14, 2026)
 
-Pau is smart, not a kind reader: if we know something, share it; if we don't, figure it out, and sometimes the investigation takes asking. The older description ran this loop:
-1. **Clarify**: a plain read-back (what's asked, what a strong answer must include, how it's graded). The student confirms with the strict yes.
-2. **Material catch-up**: a short, jargon-free summary of the course material per the source policy (uploads first; then her own labeled knowledge of a named well-known work; then a found legitimate source; otherwise an honest ask for photos, a paste, a PDF or a link). She offers to go deeper, say it simpler, or find a real link-checked video.
-3. **Direction and decision**: 2–3 real, named options; the student picks one and says why (saved verbatim); personal experience first when it fits.
-4. **Idea extraction**, mapped to sections.
-5. **Guided drafting**, section by section, with a logic check after each (never a hard stop).
-6. **Tighten and deliver.**
-Today (Colton t268u, t297u, t299u, t301u) Stage 1 is the assignment and a clear summary, then Begin coaching. Stage 2 is a section roadmap, then one section at a time. Drafting is from the locked ideas. There is no stance interview, no six-stage bar, and no writing sample. The shared paper memory carries the confirmed summary and the locked ideas.
+The North Star lives in [docs/north-star.md](docs/north-star.md). It is the guiding reference for every build choice and outranks this file. Read it first. The previous North Star text (Nov 24, 2026) is archived in [docs/archive/north-star-2026-11-24-superseded.md](docs/archive/north-star-2026-11-24-superseded.md) and is historical only.
 
 **Source order (t302u).** Leads and researched pages use the student's own materials first, then scholarly pages (journals, PMC, arXiv, ERIC, DOAJ, DOI, university or government reports), then the open web. News stays allowed and ranks after scholarly pages. A lead is a real page or their uploaded text, with a short summary. Search directions stay a soft aside, not a fake source card. Aggregator homepages are not the cited page.
 
 ## 1. Product Goal
 Help students write better papers by coaching them through a structured process so they learn and retain the material. The AI never writes the paper for them.
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## 2. Core Non-Negotiables
 - Student owns every sentence.
@@ -82,6 +81,8 @@ Help students write better papers by coaching them through a structured process 
 - Progress saves on every submission and on pause. Signed-in users can leave and resume.
 - Logic checks give feedback or strong warnings, never hard stops.
 - Visual design and copy must feel calm, clear, and student-friendly (not generic SaaS).
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## 3. Pages & Primary Job of Each
 - **Homepage** — Explain the open path: assignment, roadmap, one section at a time, then a draft from locked ideas. Clear "Start free paper" CTA.
@@ -98,6 +99,8 @@ Help students write better papers by coaching them through a structured process 
 - **Blog** — Later. Not in first build.
 - **Admin** — Passcode creation for free unlimited access (testing and Angie).
 
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
+
 ## 4. Main User Journey (Happy Path)
 
 **Current (Dec 8, 2026):** Land → Start free paper → Sign up or demo → Upload assignment → Summary → Begin coaching → Stage 2 roadmap → Section-by-section research and lock → My Papers (Ready) → Edit this section, sentence by sentence from the locked ideas (drafting) → **Flow checks** (proofing pass, then automatic formatting and citations) → **Pau’s Grade** (with citation audit) → **AI check** → **Export** (PDF, Word, copy-pasteable text).
@@ -110,6 +113,8 @@ Help students write better papers by coaching them through a structured process 
 - Native mobile apps
 - Multi-language
 - Hard age verification beyond existing checkbox + disclosure
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## 6. Bot Operating Rules (Deep Skills)
 
@@ -130,6 +135,8 @@ Help students write better papers by coaching them through a structured process 
 - Test against this PRD and the Design System, not just "does it crash."
 - Only open issues on pages that have been declared visually complete.
 - Prioritize issues that break one-frame-at-a-time or student-owns-the-sentences above all others.
+
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
 
 ## 7. Build Process Going Forward
 1. Freeze automated QA → Coder loops on incomplete pages.
@@ -199,6 +206,8 @@ Help students write better papers by coaching them through a structured process 
 - Respect `prefers-reduced-motion`.
 - Form labels always visible, never placeholder-only.
 
+> **Historical, pre-overhaul.** This section describes the earlier staged flow. Where it conflicts with the [North Star](docs/north-star.md), the North Star wins. Kept for reference only.
+
 ## 9. Pau Conversation Model (added Nov 22, 2026 per Colton)
 Pau should feel like a present coach, closer to how Grok talks than a series of separate text messages.
 - **One reply per turn.** Each Pau turn is ONE continuous message block (paragraphs inside it are fine; it may stream in). Never several stacked bubbles saying one thing. This includes the greeting + first question, the assignment read-back + confirmation question, an offer + its choices, and Pau's reply to a choice. Reloaded history renders the same way.
@@ -250,7 +259,7 @@ Last updated: 2026-11-29
 
 ## Future: Pau Bot (do not start until Stage 3 is solid and coaching rules are locked)
 
-Build a standalone Pau Grok Bot that delivers the same RetainWrite coaching workflow in conversational form for people already using Grok. It will be sold, advertised and backlinked from retainwrite.com. Same core rules as the open chat: assignment, roadmap, one section at a time, then a draft from locked ideas. Added Nov 21, 2026 per Colton. The older line that stages gate progress is superseded (t297u, t299u).
+Build a standalone Pau Grok Bot that delivers the same RetainWrite coaching workflow in conversational form for people already using Grok. It will be sold, advertised and backlinked from retainwrite.com. Follows the same [North Star](docs/north-star.md) as the app. Added Nov 21, 2026 per Colton. The older line that stages gate progress is superseded (t297u, t299u).
 
 ## Before real customers pay: Stripe tax code (added Dec 10, 2026 per Colton)
 

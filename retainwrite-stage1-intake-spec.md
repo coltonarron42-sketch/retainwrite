@@ -1,5 +1,7 @@
 # RetainWrite — Stage 1 Intake (assignment first)
 
+> **Historical reference (Dec 14, 2026).** This document describes the earlier staged flow. The [North Star](docs/north-star.md) is the guiding reference and wins wherever this file conflicts with it. Do not build from this file without checking it against the North Star.
+
 > **Not current (Colton t268u, t297u, t299u, t301u).** Everything below that specifies a 25-word early take, a voice sample, a story angle, get-to-know-you questions, or Start stance interview is historical. The current Stage 1 is the assignment, a clear summary, and Begin coaching. A resume never reopens those screens, including older papers. PLAN.md wins.
 
 Companion to `retainwrite-cursor-build-prompt.md` and `retainwrite-stage-specs.md`. Paste this into Cursor with those docs. **Historical detail only. PLAN.md wins on current Stage 1 behavior.** Stages 2–6 and cross-stage rules still follow the stage specs (that doc wins there). Table names, prices, and existing env var names are unchanged except for the additive migration `supabase/migrations/0005_stage1_assignment_first.sql` (0003 is the AI checker, 0004 is access codes). The Nov 20, 2026 revision (read-the-upload-first, no paste gate, single follow-up question, story pick, INTD600 mapping) adds `supabase/migrations/0006_stage1_extract_first.sql` (additive; fold it into 0005 only if 0005 has never been applied in any environment). **Historical:** the story pick and the early take in that revision are not the current path.
