@@ -255,8 +255,10 @@ vi.mock("@/lib/server/papers/shared-document-store", () => ({
 }));
 vi.mock("@/lib/ai/grok", async (orig) => ({
   ...(await orig<typeof import("@/lib/ai/grok")>()),
-  grokChatJson: async (args: { model: string; system: string; user: string }) => {
+  grokChatJson: async (args: { model: string; system: string; user: string; jsonSchema?: { name: string } }) => {
     grokCalls.push({ model: args.model, system: args.system, user: args.user });
+    // The bookkeeping call reads the same queued turn without using it up; Pau's reply call takes it.
+    if (args.jsonSchema?.name === "continuous_capture") return grokQueue[0] ?? { ok: true, model: args.model, text: JSON.stringify({}) };
     return grokQueue.shift() ?? { ok: true, model: args.model, text: JSON.stringify({ paras: [] }) };
   },
 }));
@@ -857,8 +859,8 @@ describe("Phase 6a (7): real POST /coach/answer continuous mode on fake Supabase
       readyForFlowCheck?: boolean;
     };
 
-    // Exactly 1 MODEL_FAST call
-    expect(grokCalls).toHaveLength(1);
+    // Two MODEL_FAST calls in parallel: Pau's reply and the bookkeeping for the Skeleton
+    expect(grokCalls).toHaveLength(2);
     // Silent student Skeleton edit visible in prompt payload
     expect(grokCalls[0]!.user).toContain("Retail turnover often starts when managers ignore daily floor stress.");
     expect(grokCalls[0]!.user).toContain("n_trust");
