@@ -255,6 +255,19 @@ vi.mock("@/lib/server/papers/shared-document-store", () => ({
 }));
 vi.mock("@/lib/ai/grok", async (orig) => ({
   ...(await orig<typeof import("@/lib/ai/grok")>()),
+  // Pau's reply is plain text now: the queued turn's `paras` come back as blank-line separated paragraphs.
+  grokChatText: async (args: { model: string; system: string; user: string }) => {
+    grokCalls.push({ model: args.model, system: args.system, user: args.user });
+    const next = grokQueue.shift();
+    if (!next) return { ok: true, model: args.model, text: "" };
+    if (!next.ok) return next;
+    try {
+      const j = JSON.parse(next.text) as { paras?: string[] };
+      return { ...next, text: (j.paras ?? []).join("\n\n") };
+    } catch {
+      return next;
+    }
+  },
   grokChatJson: async (args: { model: string; system: string; user: string; jsonSchema?: { name: string } }) => {
     grokCalls.push({ model: args.model, system: args.system, user: args.user });
     // The bookkeeping call reads the same queued turn without using it up; Pau's reply call takes it.
