@@ -247,6 +247,8 @@ export function ContinuousCoachChat({
   // Pau's words as they stream in; the saved turn replaces them when the answer is complete.
   const [streamedParas, setStreamedParas] = useState<string[]>([]);
   const streamedTextRef = useRef("");
+  // When this browser showed the last turn's first words and the whole answer, sent with the next turn (#466).
+  const lastTimingRef = useRef<{ firstTextMs?: number; totalMs?: number } | null>(null);
   const [statusStartedAt, setStatusStartedAt] = useState<number>(() => Date.now());
   const [draftRevision, setDraftRevision] = useState(0);
   const hydratedAutosaveRef = useRef(false);
@@ -431,6 +433,9 @@ export function ContinuousCoachChat({
       ) as FetchPauOpts;
 
       let answer: ContinuousPauAnswer | null = null;
+      const sentAt = Date.now();
+      let firstTextAt: number | null = null;
+      const prevTiming = lastTimingRef.current;
       try {
         answer = (await fetchPauAnswer(
           `/api/papers/${paperId}/coach/answer`,
@@ -442,11 +447,13 @@ export function ContinuousCoachChat({
             ask: lastPauAsk.slice(0, 1000) || undefined,
             notes: liveSkeletonNotes.slice(0, 8000) || undefined,
             continuous: true,
+            ...(prevTiming ? { clientTiming: prevTiming } : {}),
             ...(demoMode ? { demoDoc: sharedDoc.document } : {}),
           },
           fetchOpts,
           {
             onDelta: (piece: string) => {
+              firstTextAt ??= Date.now();
               streamedTextRef.current += piece;
               setStreamedParas(pauParasFromText(streamedTextRef.current));
             },
@@ -460,9 +467,16 @@ export function ContinuousCoachChat({
               // The page address follows the section as soon as her words are final, not when the Skeleton is saved.
               if (meta?.activeSectionId) setPauSectionId(meta.activeSectionId);
             },
+            // The saved Skeleton arrives with her reply (often before it ends), so it updates right away (#467).
+            onDocument: (document: unknown) => {
+              if (demoMode || !document) return;
+              applyServerDocument(paperId, document as SharedPaperDocument);
+              setDraftRevision((n) => n + 1);
+            },
           },
         )) as ContinuousPauAnswer | null;
       } finally {
+        lastTimingRef.current = { ...(firstTextAt !== null ? { firstTextMs: firstTextAt - sentAt } : {}), totalMs: Date.now() - sentAt };
         streamedTextRef.current = "";
         setStreamedParas([]);
         setAnswerStatus(null);
