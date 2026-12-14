@@ -33,7 +33,7 @@ Rules:
 | `app/api/papers/[paperId]/hidden-draft/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/answers/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/brief/route.ts` | C | PENDING |  |
-| `app/api/papers/[paperId]/intake/complete/route.ts` | bridge | KEPT-BRIDGE | Server intake save route with stage-gate checks removed. |
+| `app/api/papers/[paperId]/intake/complete/route.ts` | bridge | REWRITTEN | Server auto-start intake handoff persisting assignment, paper metadata, initial Skeleton outline with Pau actor, opening coaching turn, and conversation memory. |
 | `app/api/papers/[paperId]/intake/next-question/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/spark/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/intake/story-options/route.ts` | C | DELETED | Dead scripted intake story-options route deleted (zero live callers). |
@@ -49,7 +49,7 @@ Rules:
 | `app/api/stripe/webhook/route.ts` | A | PENDING |  |
 | `app/api/voice/realtime/route.ts` | A | PENDING |  |
 | `app/app/papers/[paperId]/chat/page.tsx` | bridge | KEPT-BRIDGE | Chat entry route eliminating duplicate DB loads, using resolveDraftFocusSection, and passing SSR memoryRecap and initialFlagTurns. |
-| `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus. |
+| `app/app/papers/[paperId]/page.tsx` | A | REWRITTEN | Paper home resolving real later step and status via paperLaterStep and paperListLaterStatus with New paper fallback title. |
 | `components/ai-checker/ai-checker-grade-result.tsx` | A | PENDING |  |
 | `components/app/dashboard.tsx` | A | KEPT | Papers dashboard showing real later-step labels, action copy via paperLaterStep/paperListLaterStatus, and neutral empty-state copy without stage labels. |
 | `components/app/new-paper-flow.tsx` | A | KEPT | New paper flow routing to /app/papers/[paperId]/chat. |
@@ -65,7 +65,7 @@ Rules:
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
 | `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout hosting permanently mounted chat column beside desktop 55% Skeleton panel and phone full-screen sheet, forwarding live/provisional paper title into the v3 Floating Skeleton workspace. |
-| `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, and inline section view. |
+| `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, inline section view, New paper fallback, and stage-free empty state. |
 | `components/skeleton/living-skeleton-views.tsx` | A | DELETED | Legacy dark SkeletonOverlay section views deleted after v3 workspace replacement. |
 | `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay removed and isPaperPastDrafting imported from sections.ts. |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | DELETED | Superseded modal sentence editor deleted after v3 SkeletonSectionEditor replacement. |
@@ -86,7 +86,7 @@ Rules:
 | `components/stages/loop/stance-chat.tsx` | C | REWRITTEN | Coaching turn chat forwarding optional memoryRecap into focusFill and useFocusReturn, with duplicate ChatLog unmounted. |
 | `components/stages/source-hint.tsx` | C | DELETED | Dead legacy source-hint UI deleted (zero live callers, zero tests). |
 | `components/stages/stage1/assignment-intake.tsx` | C | PENDING | Intake chat with duplicate ChatLog unmounted, keeping hesitation and bridge saves (debt remains). |
-| `components/stages/stage1/chat-bubbles.tsx` | A | KEPT | Chat bubble layout with updated PAU_DISPLAY_NAME import. |
+| `components/stages/stage1/chat-bubbles.tsx` | A | REWRITTEN | Chat bubble layout collapsing long pasted student assignments with an inline toggle while preserving short turns. |
 | `components/stages/stage1/chat-composer.tsx` | A | PENDING |  |
 | `components/stages/stage1/hesitation.tsx` | A | KEPT | Restored hesitation-spark helper for intake coaching. |
 | `components/stages/stage1/upload-panel.tsx` | A | PENDING |  |
@@ -99,7 +99,7 @@ Rules:
 | `lib/assignment/can-start-parse.ts` | C | PENDING |  |
 | `lib/assignment/missing-important.ts` | C | PENDING |  |
 | `lib/assignment/parse.test.ts` | A test | PENDING |  |
-| `lib/assignment/store-originals.ts` | A | PENDING |  |
+| `lib/assignment/store-originals.ts` | A | REWRITTEN | Single-file and batch private storage upload helper skipping already-persisted files so staged uploads survive reload. |
 | `lib/chat/loop-steps.ts` | bridge | KEPT-BRIDGE | Neutral turn-step, transcript, yes-check, and copy helpers for coaching loop. |
 | `lib/chat/past-chat.ts` | bridge | KEPT-BRIDGE | Neutral past-chat line types and merge helpers for history drawer. |
 | `lib/chat/turn-recorder.ts` | A | KEPT | Chat turn recorder with updated loop-line type import. |
@@ -293,7 +293,7 @@ Rules:
 | `lib/stage1/leads.ts` | C | PENDING |  |
 | `lib/stage1/local-position.ts` | C | PENDING |  |
 | `lib/stage1/north-turns.ts` | C | KEPT-BRIDGE | Intake turn helpers plus neutral affirmation, leader, and word-count helpers. |
-| `lib/stage1/paper-context.ts` | A | PENDING |  |
+| `lib/stage1/paper-context.ts` | A | REWRITTEN | Paper context types and helpers carrying optional openingCoachingTurn from v3 intake into continuous coaching. |
 | `lib/stage1/readback-reading-label.ts` | C | KEPT | APA reference label parser with const lint fix. |
 | `lib/stage1/reading-label.ts` | C | PENDING |  |
 | `lib/stage1/reading-merge.ts` | A | PENDING |  |

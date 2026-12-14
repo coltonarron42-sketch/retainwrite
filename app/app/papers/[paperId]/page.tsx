@@ -57,7 +57,7 @@ export default async function PaperIndexPage({ params }: Props) {
     <PaperHome
       mode="live"
       paperId={paperId}
-      title={portal.paper.title || "Untitled paper"}
+      title={portal.paper.title || "New paper"}
       status={status}
       laterStep={laterStep}
       stage={portal.paper.current_stage}
