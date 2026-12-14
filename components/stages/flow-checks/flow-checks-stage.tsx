@@ -15,7 +15,7 @@ import {
   shouldRenderCitationArticleSearchPanel,
 } from "@/lib/flow-checks/progress";
 import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-checks/formatting-stage";
-import { explainFlag } from "@/lib/flow-checks/flag-ask-coach";
+import { explainFlag, isFlagRewriteAsk } from "@/lib/flow-checks/flag-ask-coach";
 import { humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
 import type { LaterStep } from "@/lib/papers/resume";
@@ -605,7 +605,7 @@ export function FlowChecksStage({
       setDraft("");
       return;
     }
-    if (isConversationalReply(text)) {
+    if (isConversationalReply(text) || isFlagRewriteAsk(text)) {
       const flag = activeSession?.flag;
       const reply = isShortFlagAck(text) || !flag ? FLAG_CONVERSATIONAL_REPLY : explainFlagLocally(flag, text);
       if (flag) appendFlagReply(flag.id, reply);

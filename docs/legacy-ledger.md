@@ -19,7 +19,7 @@ Rules:
 | `app/api/papers/[paperId]/assignment/parse/route.ts` | A | PENDING |  |
 | `app/api/papers/[paperId]/assignment/reply/route.ts` | C | DELETED | Dead assignment reply stub deleted with zero callers. |
 | `app/api/papers/[paperId]/autosave/route.ts` | A | REWRITTEN | Autosave route reserving shared_document and conversation_memory keys while keeping mirroring and hotfix resume guards. |
-| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route adding single-call continuous exploration and drafting mode with verbatim sentence lock, per-note tone/retirement, silent student-won conflict recovery, and B3 assignment corrections while preserving flag/focus/research paths and all untouched guards. |
+| `app/api/papers/[paperId]/coach/answer/route.ts` | A | REWRITTEN | Coach Q&A route with single-call continuous exploration/drafting, direct-answer flag Ask routing, deterministic flag rewrite decline-teach-ask replies (0 model calls), verbatim sentence lock, per-note tone/retirement, silent conflict recovery, and B3 corrections while keeping all guards untouched. |
 | `app/api/papers/[paperId]/coach/fit/route.ts` | C | PENDING |  |
 | `app/api/papers/[paperId]/coaching-examples/route.ts` | C | REWRITTEN | Coaching-examples route returning empty list after blocklist removal. |
 | `app/api/papers/[paperId]/document/route.ts` | A | REWRITTEN | Shared document GET/PATCH route validating optional per-op opIds and per-note idea/direction tone, forwarding them to the store, and returning duplicate:true on idempotent retries. |
@@ -77,7 +77,7 @@ Rules:
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
 | `components/stages/drafting/drafting-stage.tsx` | C | REWRITTEN | Drafting surface keeping flow-checks navigation in /chat and blocking conversational replies from sentence saves. |
 | `components/stages/flow-checks/flow-check-flag-panel.tsx` | C | DELETED | Dead legacy Flow Check flag panel deleted; removed from LEGACY_DEBT in legacy-guard.test.ts. |
-| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally to shared flag-ask-coach, setting --rw-dock-h to 0px while mounted, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask. |
+| `components/stages/flow-checks/flow-checks-stage.tsx` | bridge | KEPT-BRIDGE | Later panel delegating explainFlagLocally and rewrite-ask guards to shared flag-ask-coach, setting --rw-dock-h to 0px while mounted, adding phone bottom clearance, recording guarded Ask timing telemetry and clientTiming relay, scrolling new replies into view, and keeping zero sentence saves from Ask or rewrite asks. |
 | `components/stages/loop/coaching-loop.tsx` | C | PENDING | Silent shared-document subscriber forwarding memoryRecap to StanceChat (guard phrase "This looks right" stays until Phase 5/6). |
 | `components/stages/loop/live-turns.tsx` | A | PENDING |  |
 | `components/stages/loop/outline-chat.tsx` | C | REWRITTEN | Outline chat view opening the reply box empty without prefilling saved notes. |

@@ -36,10 +36,12 @@ import {
   buildFlagRecallContext,
   buildFlagRecallFallback,
   buildFlagRegenSuffix,
+  buildFlagRewriteDeclineReply,
   classifyFlagRecallAsk,
   containsSuppliedBridgeWord,
   explainFlag,
   FLAG_ASK_SYSTEM,
+  FLAG_DIRECT_ANSWER_INSTRUCTION,
   FLAG_EXPLAIN_ORDER_INSTRUCTION,
   FLAG_NEUTRAL_FALLBACK,
   FLAG_REGEN_MAX_MS,
@@ -49,6 +51,7 @@ import {
   hasFlagNarrationOrThirdPerson,
   isFlagCoachingAsk,
   isFlagExplainAsk,
+  isFlagRewriteAsk,
   isFlagWordOrStarterAsk,
   selectBridgeFamilies,
   type FlagExplainInput,
@@ -417,9 +420,59 @@ export async function POST(request: Request, ctx: Ctx) {
       };
     }
     if (body.flagContext) {
-      emit(STATUS_ROTATION.think[0]!);
       const fc = body.flagContext;
       const flagId = fc.id?.trim() || null;
+      const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
+      if (isFlagRewriteAsk(body.message)) {
+        const rewriteInput: FlagExplainInput = {
+          type: fc.type,
+          reason: fc.reason,
+          structureNote: fc.structureNote,
+          suggestion: fc.suggestion,
+          current: fc.current,
+          prev: fc.prev,
+          next: fc.next,
+        };
+        let rewriteReply = buildFlagRewriteDeclineReply(rewriteInput);
+        if (
+          !assertCoachingOnly(rewriteReply).ok ||
+          (ghost && !ghostLeakCheck(rewriteReply, ghost, flagAllowed, body.message).ok)
+        ) {
+          rewriteReply = buildFlagRewriteDeclineReply({ ...rewriteInput, current: null });
+        }
+        const paras = [rewriteReply];
+        const persistMs = await persistTypedTurns(paras, flagId, true);
+        const totalMs = Date.now() - started;
+        serverTimingHeader = formatServerTimingHeader({ authMs, loadMs, modelMs: 0, persistMs, totalMs });
+        console.info("[coach-answer]", {
+          mode: "reframe",
+          asked: body.mode,
+          path: "flag-ask",
+          flagType: fc.type,
+          stage: body.stage,
+          effort: "none",
+          authMs,
+          loadMs,
+          modelMs: 0,
+          persistMs,
+          ms: totalMs,
+          ...(clientPrev ? { clientPrev } : {}),
+          ok: true,
+          rewriteAsk: true,
+          gated: false,
+          streamed: streaming,
+        });
+        const spokenText = spokenFrom(paras);
+        return {
+          paras,
+          sources: [] as ResearchSource[],
+          mode: "reframe" as const,
+          effort: "none" as const,
+          gated: false,
+          spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
+        };
+      }
+      emit(STATUS_ROTATION.think[0]!);
       const wordAsk = isFlagWordOrStarterAsk(body.message);
       const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
       const explainAsk = !wordAsk && !recallType && isFlagExplainAsk(body.message);
@@ -432,10 +485,12 @@ export async function POST(request: Request, ctx: Ctx) {
             ? "recall_student_statement"
             : explainAsk
               ? "explain_flag_reason"
-              : null;
+              : "answer_student_question";
       const flagSystem = explainAsk
         ? `${FLAG_ASK_SYSTEM}\n\n${FLAG_EXPLAIN_ORDER_INSTRUCTION}`
-        : FLAG_ASK_SYSTEM;
+        : turnFocus === "answer_student_question"
+          ? `${FLAG_ASK_SYSTEM}\n\n${FLAG_DIRECT_ANSWER_INSTRUCTION}`
+          : FLAG_ASK_SYSTEM;
       const flagMeta = {
         ...(fc.id ? { id: fc.id } : {}),
         type: fc.type,
@@ -452,14 +507,14 @@ export async function POST(request: Request, ctx: Ctx) {
         return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
       };
       const flagUser = JSON.stringify({
+        student_question: body.message,
+        turn_focus: turnFocus,
         flagged_sentence: fc.current,
         sentence_before: fc.prev ?? null,
         sentence_after: fc.next ?? null,
         flag: flagMeta,
         flag_label: flagTypeLabel(fc.type),
-        student_question: body.message,
         section: body.section ?? fc.sectionTitle ?? "",
-        ...(turnFocus ? { turn_focus: turnFocus } : {}),
         ...(wordAsk ? { bridge_family_focus: selectBridgeFamilies(fc.prev ?? "", fc.current) } : {}),
         ...(recallType ? { previous_student_turn: recallCtx.previousStudentTurn } : {}),
         ...(!recallType && recallCtx.sameFlagPreviousStudentTurn
@@ -497,7 +552,6 @@ export async function POST(request: Request, ctx: Ctx) {
         timeoutMs: 9_000,
       });
       const modelMs = Date.now() - modelStarted;
-      const flagAllowed = [body.message, fc.reason, fc.current, fc.prev ?? "", fc.next ?? "", block].join("\n");
       const checkFlagParas = (candidate: string[]) => {
         let out = candidate.map(humanizeFlagLabels).map((p) => p.trim()).filter(Boolean);
         let hardGated = false;
@@ -562,6 +616,7 @@ export async function POST(request: Request, ctx: Ctx) {
             recallType,
             previousStudentTurn: recallCtx.previousStudentTurn,
             flaggedSentence: fc.current,
+            studentQuestion: body.message,
           });
           const regenRes = await grokChatJson({
             model: MODEL_FAST,
