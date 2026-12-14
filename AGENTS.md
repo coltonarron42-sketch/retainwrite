@@ -10,11 +10,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Standing development instructions
 
-Follow the Documentation Hierarchy at the top of [PLAN.md](PLAN.md). Do not duplicate stage specifications here.
+Read the [North Star](docs/north-star.md) first, then follow the Documentation Hierarchy at the top of [PLAN.md](PLAN.md). Check every build choice against the North Star before acting. Do not duplicate stage specifications here.
 
 ## Before you implement
 
-- Read PLAN.md and the relevant stage spec first.
+- Read the North Star (docs/north-star.md) first, then PLAN.md.
 - Inspect existing code before writing new code.
 - Stay inside the approved scope of the assignment.
 

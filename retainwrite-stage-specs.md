@@ -1,5 +1,7 @@
 # RetainWrite — Stage Specs & Cross-Stage Decisions (companion to `retainwrite-cursor-build-prompt.md`)
 
+> **Historical reference (Dec 14, 2026).** This document describes the earlier staged flow. The [North Star](docs/north-star.md) is the guiding reference and wins wherever this file conflicts with it. Do not build from this file without checking it against the North Star.
+
 > **Not current (t268u, t297u, t299u, t301u).** The six-stage path, the stance interview, Outline as a required stage, forced samples, and hard gates in this file are historical. The current path is the assignment and a clear summary, a section roadmap, one section at a time, then drafting from locked ideas. PLAN.md wins.
 
 Paste this into Cursor **after** the build prompt. Where this doc conflicts with the build prompt, **this doc wins** (see "Overrides to the build prompt") for Stages 2–6 and cross-stage rules. **Stage 1 intake is specified in `retainwrite-stage1-intake-spec.md`; that doc wins on Stage 1 behavior.** **Historical:** the six-stage list (intake, stance interview, outline, sources and audio beats, draft, revise and feedback) is not the current student path. Table names, price constants and existing env var names are unchanged.
