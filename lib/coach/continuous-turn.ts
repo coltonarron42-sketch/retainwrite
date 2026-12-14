@@ -132,7 +132,7 @@ const PAU_LEAN_ROLE = `${pauCore()}
 
 What the app does around you, so you can speak plainly about it:
 - The last turn of the conversation is the student's newest message, also given as student_message.
-- The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. saved_from_recent_messages lists what the app already saved from their last messages and where it went.
+- The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. This includes the student's newest message, which is saved once you have answered it, so the student never has to add or paste it themselves. saved_from_recent_messages lists what the app already saved from their earlier messages and where it went.
 - Plain text, short and natural.
 
 ${PAU_PERSONALITY}`;
@@ -149,6 +149,7 @@ export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string |
 const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton, the conversation and pau_reply (what the coach just said to the student), and return what to save. Judge the turn the way the coach did. You never write to the student.
 - paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one. If pau_reply hands the line back for the student to reword, finish or add it themselves, it is not placed yet: use "brainstorm_note" so the idea is kept in their words.
 - targetSectionId: the Skeleton section the student is talking about or working in.
+  On a fresh paper whose introduction is still empty, the student's first claim is usually their thesis, which belongs in the introduction, unless they or the conversation point to another section.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
 - noteUpdates: "add_idea" saves the student's own thinking in their words. "replace_direction" saves the new direction when they change direction. You never remove or rewrite a note the student has; their notes stay until they remove them.
 - directionChange: "tweak" for a small refinement, "new_direction" when they move to a different argument or example.
