@@ -94,7 +94,7 @@ export function skeletonContentSignature(
     const parts = ordered.map((sec) => {
       const visibleNotes = sec.notes
         .filter((n) => !n.addressed && n.text.trim().length > 0)
-        .map((n) => `${n.id}:${n.text.trim()}`)
+        .map((n) => `${n.id}:${n.tone ?? ""}:${n.text.trim()}`)
         .join("|");
       const sentenceSig = sec.sentences
         .slice()
@@ -165,7 +165,7 @@ export function buildWorkspaceSections(input: {
               .map((n) => ({
                 id: n.id,
                 text: n.text.trim(),
-                tone: sec.status === "confirmed" ? "direction" : "idea",
+                tone: n.tone ?? (sec.status === "confirmed" ? "direction" : "idea"),
               }));
         return {
           id: sec.id,

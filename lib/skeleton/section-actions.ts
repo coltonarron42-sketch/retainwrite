@@ -1,5 +1,5 @@
 // Pure structural and note editing helpers for the v3 Floating Skeleton.
-import type { SharedDocumentOp, SharedDocumentSection } from "@/lib/papers/shared-document";
+import type { SharedDocumentOp, SharedDocumentSection, SharedNoteTone } from "@/lib/papers/shared-document";
 
 export function buildReorderIds(
   sections: readonly { id: string }[],
@@ -66,6 +66,7 @@ export function buildDeleteSectionUndoOps(
         id: note.id,
         text: note.text,
         addressed: Boolean(note.addressed),
+        ...(note.tone ? { tone: note.tone } : {}),
       })),
     });
   }
@@ -97,18 +98,19 @@ export function buildDeleteSectionUndoOps(
 }
 
 export function editNoteInSection(
-  allNotes: readonly { id: string; text: string; addressed?: boolean }[],
+  allNotes: readonly { id: string; text: string; addressed?: boolean; tone?: SharedNoteTone }[],
   noteId: string,
   nextText: string,
-): { id: string; text: string; addressed: boolean }[] {
+): { id: string; text: string; addressed: boolean; tone?: SharedNoteTone }[] {
   const trimmed = nextText.trim();
-  const out: { id: string; text: string; addressed: boolean }[] = [];
+  const out: { id: string; text: string; addressed: boolean; tone?: SharedNoteTone }[] = [];
   for (const note of allNotes) {
     if (note.id !== noteId) {
       out.push({
         id: note.id,
         text: note.text,
         addressed: Boolean(note.addressed),
+        ...(note.tone ? { tone: note.tone } : {}),
       });
       continue;
     }
@@ -117,6 +119,7 @@ export function editNoteInSection(
         id: note.id,
         text: trimmed,
         addressed: Boolean(note.addressed),
+        ...(note.tone ? { tone: note.tone } : {}),
       });
     }
   }
