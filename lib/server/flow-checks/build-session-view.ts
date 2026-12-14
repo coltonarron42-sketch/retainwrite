@@ -14,6 +14,8 @@ export async function buildFlowChecksSessionView(input: {
   progress: FlowChecksProgress;
   sentences: LocatedSentence[];
   mode: "work" | "review";
+  /** Spoken names of Skeleton sections with none of the student's writing. */
+  emptySections?: string[];
 }) {
   let formattingContext: ReturnType<typeof flowFormattingContext> | undefined;
   if (input.progress.finalPassDone || input.progress.formattingConfirmed) {
@@ -37,6 +39,7 @@ export async function buildFlowChecksSessionView(input: {
     ? await readFlowFormatting(input.paperId, input.userId)
     : null;
   return buildFlowSessionView({
+    emptySections: input.emptySections,
     analysis: input.analysis,
     progress: input.progress,
     sentences: input.sentences,
