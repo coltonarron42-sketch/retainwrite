@@ -49,7 +49,16 @@ export const SUMMARY = /\b(?:summar\w*|catch me up|what do the readings say|key 
 export const CONTEXT =
   /\b(?:what (?:does|do) (?:this|that|it) mean|what (?:is|are) (?:this|that) (?:about|saying)|i (?:don'?t|do not) (?:get|understand) (?:this|that|it|the (?:reading|assignment|article|chapter|prompt|rubric|section))|what (?:does|do) the (?:reading|article|chapter|assignment|prompt|rubric) mean|confused about (?:the |this )?(?:reading|assignment|article|chapter|prompt|rubric|section|source)|explain (?:this|that|the reading|the assignment|the article|the chapter|the prompt))\b/i;
 const EXPLAIN = /\b(?:what (?:is|are|does|do)|what'?s|explain|how (?:does|do|is)|why (?:does|do|is)|tell me about|difference between|meaning of)\b/i;
-const LOST = /\b(?:idk|i don'?t know|no idea|i'?m (?:lost|stuck|confused)|this is (?:hard|confusing)|not sure)\b/i;
+const LOST = /\b(?:idk|i don'?t know|no idea(?:\s+yet)?|no clue(?:\s+yet)?|drawing a blank|i'?m (?:lost|stuck|confused)|this is (?:hard|confusing)|not (?:really )?sure(?:\s+yet)?)\b/i;
+
+function isMultiSentenceDraft(text: string, words: number): boolean {
+  if (words < 14) return false;
+  const sentences = text
+    .split(/[.!?]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.split(/\s+/).length >= 4);
+  return sentences.length >= 2;
+}
 
 /** Context, not a normal idea: a short confused note, or a question about what the material means. */
 export function wantsMaterialContext(text: string): boolean {
@@ -74,7 +83,7 @@ export function classifyTurn(text: string, ctx: ClassifyCtx = {}): { intent: Tur
   const pick = (intent: TurnIntent) => ({ intent, ...EFFORT_TABLE[intent] });
   const step = (ctx.step ?? "").toLowerCase();
   const mode = (ctx.mode ?? "").toLowerCase();
-  if (/^(?:readback|confirm|read_back)/.test(step)) return pick("readback");
+  if (step !== "continuous" && /^(?:readback|confirm|read_back)/.test(step)) return pick("readback");
   if (t && words <= 6 && ACK.test(t)) return pick("ack");
   if (isWriteRequest(t) || mode === "reframe") return pick("write_request");
   if (mode === "research" || RESEARCH.test(t)) return pick("research");
@@ -84,7 +93,7 @@ export function classifyTurn(text: string, ctx: ClassifyCtx = {}): { intent: Tur
   if (mode === "lost" || (words <= 25 && LOST.test(t))) return pick("lost");
   if (mode === "answer" || (EXPLAIN.test(t) && /\?|^(?:explain|tell me)/i.test(t))) return pick("explain");
   if (mode === "vague") return pick("probe");
-  if (words >= 40) return pick("story");
+  if (words >= 40 || (step === "continuous" && isMultiSentenceDraft(t, words))) return pick("story");
   if (words <= 3) return pick("chat");
   return pick("probe");
 }

@@ -64,14 +64,14 @@ Rules:
 | `components/marketing/how-it-works.tsx` | C | PENDING |  |
 | `components/papers/export-actions.tsx` | A | PENDING | Paper export controls with dead flow-offer removed (import fix only, debt remains). |
 | `components/papers/hand-graded-export-actions.tsx` | A | PENDING |  |
-| `components/papers/paper-chat-bridge.tsx` | bridge | KEPT-BRIDGE | Continuous-chat layout transitioning directly from intake to CoachingLoop with Skeleton refresh and live/provisional paper title forwarding into the v3 Floating Skeleton workspace. |
+| `components/papers/paper-chat-bridge.tsx` | bridge | REWRITTEN | Unified continuous-chat bridge mounting ContinuousCoachChat for exploration and drafting, forwarding focusSection and initialConversationTurns, syncing B3 updates, and handing off cleanly to FlowChecksStage. |
 | `components/papers/paper-home.tsx` | A | REWRITTEN | Paper overview with unified later-step button copy, continue-drafting link, inline section view, New paper fallback, and stage-free empty state. |
 | `components/skeleton/living-skeleton-views.tsx` | A | DELETED | Legacy dark SkeletonOverlay section views deleted after v3 workspace replacement. |
 | `components/skeleton/skeleton-dock.tsx` | A | REWRITTEN | v3 Floating Skeleton dock with legacy dark SkeletonOverlay removed and isPaperPastDrafting imported from sections.ts. |
 | `components/skeleton/skeleton-hand-edit.tsx` | A | DELETED | Superseded modal sentence editor deleted after v3 SkeletonSectionEditor replacement. |
 | `components/stages/chat-log.tsx` | C | DELETED | Duplicate "Conversation with Pau" log UI and Copy links deleted. |
 | `components/stages/chat/drafting-main-chat.tsx` | A | REWRITTEN | Drafting chat wrapper with deleted composer chips and slip removed. |
-| `components/stages/chat/main-chat-chrome.tsx` | A | PENDING |  |
+| `components/stages/chat/main-chat-chrome.tsx` | A | REWRITTEN | Chat thread chrome reused by ContinuousCoachChat with legacy 1-of-4 SessionSectionPill counter deleted. |
 | `components/stages/chat/pau-grade-in-chat.tsx` | C | REWRITTEN | Pau Grade chat panel with deleted improve-walk UI removed. |
 | `components/stages/chat/pau-grade-report-card.tsx` | A | PENDING |  |
 | `components/stages/chat/voice-call-overlay.tsx` | A | PENDING |  |
@@ -104,7 +104,7 @@ Rules:
 | `lib/chat/past-chat.ts` | bridge | KEPT-BRIDGE | Neutral past-chat line types and merge helpers for history drawer. |
 | `lib/chat/turn-recorder.ts` | A | KEPT | Chat turn recorder with updated loop-line type import. |
 | `lib/coach/answer.ts` | A | KEPT | Coach answer formatter with const lint fix. |
-| `lib/coach/effort.ts` | A | PENDING |  |
+| `lib/coach/effort.ts` | A | REWRITTEN | Per-turn reasoning effort classifier supporting continuous exploration and drafting turns such as "No idea yet". |
 | `lib/coach/pau-prompt.ts` | A | REWRITTEN | Pau core coaching goal updated to v3 continuous exploration and drafting with Begin coaching and legacy stage scripts removed. |
 | `lib/coach/welcome-back.ts` | C | REWRITTEN | Welcome-back resolver supporting memory-grounded days-away recaps alongside post-lock step resolution. |
 | `lib/coaching/chat-log.ts` | C | KEPT | Past-chat log formatter with updated neutral past-chat imports. |
@@ -209,7 +209,7 @@ Rules:
 | `lib/papers/draft-resume.test.ts` | C test | PENDING |  |
 | `lib/papers/draft-resume.ts` | C | PENDING |  |
 | `lib/papers/draft-sections.ts` | A | KEPT | Draft section parser with updated neutral section-row import. |
-| `lib/papers/load.ts` | A | REWRITTEN | Parallelized paper and portal loader deriving memoryRecap, flagAskTurns, and hasStoredFlowAnalysis from one autosave fetch. |
+| `lib/papers/load.ts` | A | REWRITTEN | Parallelized paper and portal loader deriving initialConversationTurns, memoryRecap, flagAskTurns, and hasStoredFlowAnalysis from one autosave fetch. |
 | `lib/papers/local-draft.ts` | A | PENDING |  |
 | `lib/papers/outline.test.ts` | C test | PENDING |  |
 | `lib/papers/outline.ts` | C | PENDING |  |

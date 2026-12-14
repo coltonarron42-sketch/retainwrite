@@ -28,10 +28,12 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
     let later: LaterStageChatProps | null = null;
     let laterStep: LaterStep | null = null;
     let memoryRecap: string | null = null;
+    let initialConversationTurns: { id: string; who: "student" | "pau"; text: string }[] | null = null;
     if (loaded.paper.current_stage >= 2) {
       const portal = await loadPaperPortal(access.session.id, paperId, loaded);
       if (portal) {
         memoryRecap = portal.memoryRecap ?? null;
+        initialConversationTurns = portal.initialConversationTurns ?? null;
         const hasStoredFlowAnalysis =
           portal.hasStoredFlowAnalysis !== undefined
             ? portal.hasStoredFlowAnalysis
@@ -129,6 +131,7 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
         later={later}
         laterStep={laterStep}
         memoryRecap={memoryRecap}
+        initialConversationTurns={initialConversationTurns}
       />
     );
   }

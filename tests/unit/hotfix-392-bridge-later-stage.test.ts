@@ -243,8 +243,8 @@ describe("hotfix 392: later-stage chat bridge and in-chat flow checks", () => {
     // Must never mount CoachingLoop with stage 2 for a stage-5 paper.
     expect(coachingLoopCalls.filter((c) => c.stage === 2)).toEqual([]);
 
-    // Must mount only the in-chat flow-checks panel (never DraftingStage underneath it).
-    expect(host.querySelector("[data-drafting-main-chat]")).toBeNull();
+    // Must mount only the in-chat flow-checks panel (never ContinuousCoachChat underneath it).
+    expect(host.querySelector("[data-continuous-coach-chat]")).toBeNull();
     const flowPanel = host.querySelector("[data-flow-checks-panel]");
     expect(flowPanel).not.toBeNull();
 
@@ -279,14 +279,14 @@ describe("hotfix 392: later-stage chat bridge and in-chat flow checks", () => {
     });
     await flush();
 
-    const draftBox = host.querySelector("[data-drafting-main-chat] textarea") as HTMLTextAreaElement | null;
+    const draftBox = host.querySelector("[data-continuous-coach-chat] textarea") as HTMLTextAreaElement | null;
     expect(draftBox).not.toBeNull();
     const nativeSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     await act(async () => {
       nativeSetter.call(draftBox, "Yes, I'm ready.");
       draftBox!.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const sendBtn = host.querySelector("[data-drafting-main-chat] button[aria-label='Send']") as HTMLButtonElement | null;
+    const sendBtn = host.querySelector("[data-continuous-coach-chat] button[aria-label='Send']") as HTMLButtonElement | null;
     expect(sendBtn).not.toBeNull();
     await act(async () => {
       sendBtn!.click();
