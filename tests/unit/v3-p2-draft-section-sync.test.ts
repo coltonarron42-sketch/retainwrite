@@ -42,8 +42,8 @@ vi.mock("@/lib/auth/require-user", () => ({ requireUser: () => requireUserMock()
 vi.mock("@/lib/server/flow-checks/store", () => ({ readFlowAnalysis: () => readFlowAnalysisSpy() }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
 vi.mock("@/components/skeleton/skeleton-dock", () => ({ SkeletonDock: () => createElement("div") }));
-vi.mock("@/components/stages/drafting/drafting-stage", () => ({
-  DraftingStage: (props: Record<string, unknown>) => {
+vi.mock("@/components/stages/chat/continuous-coach-chat", () => ({
+  ContinuousCoachChat: (props: Record<string, unknown>) => {
     capturedDraftingProps.push(props);
     return createElement("div", { "data-focus-section": String(props.focusSection ?? "") });
   },

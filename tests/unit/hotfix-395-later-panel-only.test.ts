@@ -14,26 +14,26 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-vi.mock("@/components/stages/loop/coaching-loop", () => ({
-  CoachingLoop: () => createElement("div", { "data-mock-coaching-loop": "true" }),
-}));
-
 vi.mock("@/components/skeleton/skeleton-dock", () => ({
   SkeletonDock: () => createElement("div", { "data-mock-skeleton-dock": "true" }),
 }));
 
 let capturedOnOpenFlowChecks: (() => void) | undefined;
-vi.mock("@/components/stages/drafting/drafting-stage", () => ({
-  DraftingStage: (props: { onOpenFlowChecks?: () => void }) => {
+vi.mock("@/components/stages/chat/continuous-coach-chat", () => ({
+  ContinuousCoachChat: (props: { onOpenFlowChecks?: () => void }) => {
     capturedOnOpenFlowChecks = props.onOpenFlowChecks;
     return createElement(
       "div",
-      { "data-mock-drafting-stage": "true" },
-      createElement("button", {
-        type: "button",
-        "data-trigger-flow-checks": "true",
-        onClick: () => props.onOpenFlowChecks?.(),
-      }, "Open flow"),
+      { "data-mock-continuous-chat": "true" },
+      createElement(
+        "button",
+        {
+          type: "button",
+          "data-trigger-flow-checks": "true",
+          onClick: () => props.onOpenFlowChecks?.(),
+        },
+        "Open flow",
+      ),
     );
   },
 }));
@@ -185,11 +185,11 @@ describe("hotfix 395: PaperChatBridge renders only the active later-step panel",
 
     expect(host.querySelector("[data-flow-checks-panel]")).not.toBeNull();
     expect(host.querySelector("[data-flow-export-step]")).not.toBeNull();
-    expect(host.querySelector("[data-mock-drafting-stage]")).toBeNull();
+    expect(host.querySelector("[data-mock-continuous-chat]")).toBeNull();
     expect(host.querySelector("[data-mock-skeleton-dock]")).not.toBeNull();
   });
 
-  it("mounts only DraftingStage for later step drafting and switches to FlowChecksStage only after onOpenFlowChecks", async () => {
+  it("mounts only ContinuousCoachChat for drafting and switches to FlowChecksStage only after onOpenFlowChecks", async () => {
     const { PaperChatBridge } = await import("@/components/papers/paper-chat-bridge");
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -226,7 +226,7 @@ describe("hotfix 395: PaperChatBridge renders only the active later-step panel",
     });
     await flush();
 
-    expect(host.querySelector("[data-mock-drafting-stage]")).not.toBeNull();
+    expect(host.querySelector("[data-mock-continuous-chat]")).not.toBeNull();
     expect(host.querySelector("[data-flow-checks-panel]")).toBeNull();
     expect(typeof capturedOnOpenFlowChecks).toBe("function");
 
@@ -237,7 +237,7 @@ describe("hotfix 395: PaperChatBridge renders only the active later-step panel",
     await flush();
 
     expect(host.querySelector("[data-flow-checks-panel]")).not.toBeNull();
-    expect(host.querySelector("[data-mock-drafting-stage]")).toBeNull();
+    expect(host.querySelector("[data-mock-continuous-chat]")).toBeNull();
     expect(host.querySelector("[data-mock-skeleton-dock]")).not.toBeNull();
   });
 });

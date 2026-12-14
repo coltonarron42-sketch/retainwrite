@@ -477,7 +477,7 @@ describe("v3 Phase 5b: reload-safe uploads, zero-button first coaching turn, and
     expect(completeBodies[0]?.autoStart).toBe(true);
 
     // Pau's tailored opening coaching turn renders directly in chat without Begin or Continue anyway.
-    expect(host!.querySelector('[data-stage-chat="2"]')).not.toBeNull();
+    expect(host!.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
     expect(host!.textContent).toContain("Which neighborhood heat factor do you want to examine first?");
     expect(host!.textContent).not.toContain("Begin coaching");
     expect(host!.textContent).not.toContain("Continue anyway");
