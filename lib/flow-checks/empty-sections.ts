@@ -8,7 +8,11 @@ export function emptySectionLabels(doc: SharedPaperDocument | null | undefined):
     .slice()
     .sort((a, b) => a.order - b.order)
     .filter((s) => !sectionHasStudentText(s))
-    .map((s) => sectionLabel(s.title));
+    .map((s) =>
+      s.notes.some((n) => !n.addressed && n.text.trim().length > 0)
+        ? `${sectionLabel(s.title)} has an idea, no sentences yet`
+        : sectionLabel(s.title),
+    );
 }
 
 /** The same list, read from the paper's saved rows the flow routes already loaded (no extra read). */

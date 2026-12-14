@@ -7,6 +7,9 @@ export function continuousLogFields(input: {
   calls: number;
   promptChars: number;
   failure: string | null;
+  /** Which path answered (continuous, chat, responses+web_search, ...), logged for every request. */
+  path?: string;
+  totalMs?: number;
 }) {
   return {
     fallback: input.usedFallback,
@@ -15,6 +18,8 @@ export function continuousLogFields(input: {
     modelCalls: input.calls,
     promptChars: input.promptChars,
     modelFailure: input.failure,
+    ...(input.path !== undefined ? { path: input.path } : {}),
+    ...(input.totalMs !== undefined ? { totalMs: Math.max(0, Math.round(input.totalMs)) } : {}),
   };
 }
 

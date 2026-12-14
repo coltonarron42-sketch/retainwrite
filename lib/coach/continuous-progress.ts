@@ -245,22 +245,62 @@ export function flowCheckAsk(input: {
   if (/\b(?:flow of|the flow)\b/i.test(input.message) && !/flow\s*check/i.test(input.message)) return null;
   const empty = input.doc ? ordered(input.doc).filter((s) => !sectionHasStudentText(s)) : [];
   if (!empty.length) return { ready: true, paras: ["Sounds good, opening Flow Check on what you have."] };
-  const list = empty.map((s) => `the ${sectionLabel(s.title)}`);
-  const names = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
-  const verb = list.length === 1 ? "has" : "have";
+  const hasIdea = (s: Sec) => s.notes.some((n) => !n.addressed && n.text.trim().length > 0);
+  const phrase = (xs: Sec[], tail: string) => {
+    const list = xs.map((s) => `the ${sectionLabel(s.title)}`);
+    const names = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+    return `${names[0]!.toUpperCase()}${names.slice(1)} ${list.length === 1 ? "has" : "have"} ${tail}`;
+  };
+  const plain = empty.filter((s) => !hasIdea(s));
+  const ideas = empty.filter(hasIdea);
+  const said = [plain.length ? phrase(plain, "none of your writing yet") : "", ideas.length ? phrase(ideas, "an idea, no sentences yet") : ""]
+    .filter(Boolean)
+    .join(", and ");
   return {
     ready: true,
-    paras: [`Opening Flow Check on what you have so far. ${names[0]!.toUpperCase()}${names.slice(1)} ${verb} none of your writing yet, so it will show as empty.`],
+    paras: [`Opening Flow Check on what you have so far. ${said}, so it will show as empty.`],
   };
 }
 
 /** The last real turns for Pau's prompt: up to 16, each up to 700 characters (#442 audit item b). */
 export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
-  return turns.slice(-16).map((t) => ({ who: t.who, text: t.text.length > 700 ? `${t.text.slice(0, 699)}…` : t.text }));
+  return turns.slice(-16).map((t) => ({ who: t.who, text: t.text }));
 }
 
 export function shapeContinuousReply(input: Parameters<typeof shapeContinuousReplyCore>[0]): string[] {
   const shaped = shapeContinuousReplyCore(input);
   if (!input.doc || !input.doc.sections.length) return shaped;
-  return dropUntrueFinished(shaped, input.doc) ?? shaped;
+  return dropUntrueFinished(inOrderAfterDone(shaped, input), input.doc) ?? inOrderAfterDone(shaped, input);
+}
+
+/**
+ * "<Section> is done." moves to the next section in outline order, even when Pau named a later one
+ * (QA after #449: "The introduction is done." jumped to the analysis, past the summary).
+ */
+function inOrderAfterDone(paras: string[], input: Parameters<typeof shapeContinuousReplyCore>[0]): string[] {
+  const doc = input.doc;
+  if (!doc) return paras;
+  const secs = ordered(doc);
+  const named = input.message.split(/(?<=[.!?])\s+/).filter((part) => DONE.test(part)).map((part) => namedIn(part, secs)).filter(Boolean) as Sec[];
+  const done = named.at(-1);
+  if (!done || STATED_MOVE.test(input.message)) return paras;
+  let doneAt = -1;
+  let announcedAt = -1;
+  secs.forEach((s, i) => {
+    if (s.id === done.id) doneAt = i;
+  });
+  const next = secs[doneAt + 1];
+  if (!next) return paras;
+  const announced = announcedSectionFor(paras, doc);
+  if (announced) secs.forEach((s, i) => {
+    if (s.id === announced.id) announcedAt = i;
+  });
+  if (!announced || announced.id === next.id || announcedAt < doneAt + 1) return paras;
+  const idea = !sectionHasStudentText(next) && next.notes.some((n) => !n.addressed && n.text.trim().length > 0);
+  return [
+    `Good, the ${sectionLabel(done.title)} is set. Next up is the ${sectionLabel(next.title)}${idea ? ", which has an idea, no sentences yet" : ""}.`,
+    idea
+      ? `Your note there is a start. How would you say it in your own sentence?`
+      : `What do you already know you want to say there?`,
+  ];
 }
