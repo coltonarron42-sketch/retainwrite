@@ -1,12 +1,13 @@
 /**
- * Shapes a continuous-chat reply so the conversation keeps moving (P2 #440):
- * finished sections stay finished, one question closes each reply, the same
- * checklist is never repeated, Flow Check is offered when the parts are in.
- * Deterministic, no model calls. Never writes sentences for the student.
+ * Progress the app tracks and hands to Pau as context (P2 #440, North Star NS-24), plus the
+ * checks that make her regenerate when a reply contradicts the Skeleton. No code here writes
+ * her reply: nothing is replaced with fixed text.
  * // SOP: coaching only, never generate submission text
  */
-import { lastQuestionOf, normQ } from "@/lib/coach/continuous-turn";
+import { lastQuestionOf } from "@/lib/coach/continuous-turn";
+import { groundSkeletonClaims, missingEarlierLine } from "@/lib/coach/skeleton-claims";
 import { sectionHasStudentText, sectionLabel } from "@/lib/papers/active-section";
+import { splitSentences } from "@/lib/text/sentences";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type Turn = { who: "student" | "pau"; text: string; sectionKey?: string | null };
@@ -59,129 +60,116 @@ function progressOf(input: { doc: SharedPaperDocument; turns: Turn[]; message: s
   return { secs, current, finished, justFinished, next };
 }
 
-const STOP = new Set("that this with from they their what have your will about just then than into more some like need still make makes want also been were when them there which would could should those these here only very much such even after before because".split(" "));
-function contentWords(text: string): Set<string> {
-  return new Set(
-    normQ(text)
-      .split(" ")
-      .filter((w) => w.length >= 4 && !STOP.has(w)),
-  );
-}
+const stateOf = (sec: Sec): string =>
+  sectionHasStudentText(sec)
+    ? "has the student's sentences"
+    : sec.notes.some((n) => !n.addressed && n.text.trim().length > 0)
+      ? "has an idea, no sentences yet"
+      : "empty";
 
-function repeatsRecent(reply: string, recent: string[]): boolean {
-  const a = contentWords(reply);
-  if (a.size < 6) return false;
-  return recent.some((r) => {
-    const b = contentWords(r);
-    if (b.size < 6) return false;
-    let shared = 0;
-    for (const w of a) if (b.has(w)) shared += 1;
-    return shared >= 5 && shared / Math.min(a.size, b.size) >= 0.4;
+/** The outline's sections with their real state, what the student said is done, and what comes next in order. */
+export function progressForPau(input: {
+  doc: SharedPaperDocument;
+  turns: Turn[];
+  message: string;
+  sectionHint?: string | null;
+}): {
+  sections: { title: string; state: string }[];
+  finishedBySaying: string[];
+  justFinished: string | null;
+  nextInOutlineOrder: string | null;
+  lastQuestionPauAsked: string | null;
+} {
+  const pr = progressOf(input);
+  let at = -1;
+  pr.secs.forEach((x, i) => {
+    if (pr.justFinished && x.id === pr.justFinished.id) at = i;
   });
+  const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
+  return {
+    sections: pr.secs.map((x) => ({ title: sectionLabel(x.title), state: stateOf(x) })),
+    finishedBySaying: pr.secs.filter((x) => pr.finished.has(x.id)).map((x) => sectionLabel(x.title)),
+    justFinished: pr.justFinished ? sectionLabel(pr.justFinished.title) : null,
+    nextInOutlineOrder: at >= 0 && pr.secs[at + 1] ? sectionLabel(pr.secs[at + 1]!.title) : null,
+    lastQuestionPauAsked: (lastPau ? lastQuestionOf(lastPau.text) : "") || null,
+  };
 }
 
-const CLOSERS = [
-  (l: string) => `What's the next detail you want to add to the ${l}?`,
-  (l: string) => `What is the strongest point you have so far for the ${l}?`,
-  (l: string) => `Which part of the ${l} feels least clear to you right now?`,
-];
+const SAID_FINISHED_TAIL = "\\b(?:is|are|'s)\\s+(?:done|finished|set|complete)\\b";
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function closingQuestion(label: string, recentPau: string[]): string {
-  const seen = recentPau.slice(-4).map((t) => normQ(lastQuestionOf(t)));
-  const opts = CLOSERS.map((f) => f(label));
-  return opts.filter((q) => !seen.includes(normQ(q)))[0] ?? opts[recentPau.length % opts.length]!;
-}
-
-const MOVE_ON = [
-  "I won't keep repeating that point. It's yours to use whenever you want.",
-  "That note is already on the table, so let's leave it there.",
-  "I've said enough about that part. Let's try a different angle.",
-];
-
-const hasQuestion = (paras: string[]) => paras.some((p) => p.includes("?"));
-const mentions = (text: string, sec: Sec | null) => {
-  if (!sec) return false;
+/** The pattern that catches Pau saying a section is finished, for one section. */
+function finishedClaimFor(sec: Sec): RegExp {
   const alias = ALIASES.filter((a) => a.title.test(sec.title))[0];
-  return alias ? alias.msg.test(text) : text.toLowerCase().includes(sectionLabel(sec.title));
-};
+  const name = alias ? alias.msg.source : escapeRe(sectionLabel(sec.title));
+  return new RegExp(`(?:${name})[^.?!]{0,30}${SAID_FINISHED_TAIL}|\\b(?:done|finished)\\s+with\\s+(?:the\\s+|your\\s+)?(?:${name})`, "i");
+}
 
 /**
- * Pau never calls a section finished when it holds none of the student's writing (P3, QA after #448:
- * "The conclusion is finished" before the conclusion had any writing).
+ * What counts as already said. When the student is pointing at an earlier line, their own pointer
+ * (this message) is not evidence that the line exists, so only earlier turns count.
  */
-function dropUntrueFinished(paras: string[], doc: SharedPaperDocument): string[] | null {
-  const secs = ordered(doc);
-  const text = paras.join(" ");
-  for (const sec of secs) {
-    if (sectionHasStudentText(sec)) continue;
-    const alias = ALIASES.filter((a) => a.title.test(sec.title))[0];
-    const name = alias ? alias.msg.source : sectionLabel(sec.title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const said = new RegExp(`(?:${name})[^.?!]{0,30}\\b(?:is|are|'s)\\s+(?:done|finished|set|complete)\\b|\\b(?:done|finished)\\s+with\\s+(?:the\\s+|your\\s+)?(?:${name})`, "i");
-    if (said.test(text)) {
-      return [
-        `The ${sectionLabel(sec.title)} has none of your writing yet.`,
-        "What do you already know you want to say there?",
-      ];
-    }
-  }
-  return null;
+function knownStudentTexts(input: { doc: SharedPaperDocument | null | undefined; message: string; priorStudentTexts: string[] }): string[] {
+  const pointing = missingEarlierLine({ message: input.message, doc: input.doc, priorStudentTexts: input.priorStudentTexts }) !== null;
+  return pointing ? input.priorStudentTexts : [...input.priorStudentTexts, input.message];
 }
 
-function shapeContinuousReplyCore(input: {
+/**
+ * When Pau's draft contradicts the page, this says why, so she can answer again with the facts
+ * (NS-18, NS-19). It never replaces her words. Null when nothing conflicts.
+ */
+export function skeletonConflictNote(input: {
   paras: string[];
+  doc: SharedPaperDocument | null | undefined;
+  message: string;
+  /** What the student said in earlier turns, not this message. */
+  priorStudentTexts: string[];
+}): string | null {
+  const doc = input.doc;
+  if (!doc || !doc.sections.length) return null;
+  const text = input.paras.join(" ");
+  const notes: string[] = [];
+  for (const sec of ordered(doc)) {
+    if (!sectionHasStudentText(sec) && finishedClaimFor(sec).test(text)) {
+      notes.push(`Your draft called the ${sectionLabel(sec.title)} finished, but the Skeleton shows none of the student's sentences there (${stateOf(sec)}). Say what is actually on the page.`);
+    }
+  }
+  const grounded = groundSkeletonClaims({ paras: input.paras, doc, studentTexts: knownStudentTexts(input) });
+  if (grounded.join(" ") !== text.trim() && input.paras.length) {
+    notes.push("Your draft pointed to something the student wrote earlier that is not in the Skeleton or the conversation. Only refer to what is really there.");
+  }
+  return notes.length ? notes.join(" ") : null;
+}
+
+/** What Pau is told before she answers when the student points at an earlier line that is not on the page. */
+export function pageCheckFor(input: {
   message: string;
   doc: SharedPaperDocument | null | undefined;
-  turns: Turn[];
-  sectionHint?: string | null;
-}): string[] {
-  const { paras, doc } = input;
-  if (!paras.length || !doc || !doc.sections.length) return paras;
-  const pr = progressOf({ doc, turns: input.turns, message: input.message, sectionHint: input.sectionHint });
-  const recentPau = input.turns.filter((t) => t.who === "pau").map((t) => t.text);
-  const text = paras.join(" ");
-  const announced = announcedSectionFor(paras, doc);
-  const studentFocus = focusSectionFor({ doc, turns: input.turns, message: input.message });
-  const focus = announced ?? studentFocus ?? pr.justFinished ?? pr.current;
-  const label = sectionLabel(focus?.title ?? "paper");
-  const nextLabel = pr.next ? sectionLabel(pr.next.title) : null;
-  const allDone = pr.finished.size >= pr.secs.length;
-  const recentFlow = recentPau.slice(-6).some((t) => /flow check/i.test(t));
+  priorStudentTexts: string[];
+}): string | null {
+  const missing = missingEarlierLine({ message: input.message, doc: input.doc, priorStudentTexts: input.priorStudentTexts });
+  if (!missing) return null;
+  const topic = /about ([^.]+?) in your Skeleton/.exec(missing[0] ?? "")?.[1];
+  return `The student points to an earlier line${topic ? ` about ${topic}` : ""}. No line in the Skeleton or the conversation holds it. Do not agree with it as if it exists.`;
+}
 
-  if (allDone && pr.justFinished && !recentFlow && !/flow check/i.test(text)) {
-    const empty = pr.secs.filter((x) => !sectionHasStudentText(x))[0];
-    if (empty) {
-      return [
-        `The ${sectionLabel(empty.title)} has none of your writing yet.`,
-        "What do you already know you want to say there?",
-      ];
-    }
-    return [
-      `Every part of your paper has your writing in it now.`,
-      "Want to run a Flow Check on what you have, or keep going on something first?",
-    ];
+/** Last resort after a regenerate still conflicts: drop only the false sentences and keep the rest of her words. */
+export function withoutConflicts(input: {
+  paras: string[];
+  doc: SharedPaperDocument | null | undefined;
+  message: string;
+  priorStudentTexts: string[];
+}): string[] {
+  const doc = input.doc;
+  if (!doc) return input.paras;
+  const empties = ordered(doc).filter((x) => !sectionHasStudentText(x));
+  const grounded = groundSkeletonClaims({ paras: input.paras, doc, studentTexts: knownStudentTexts(input) });
+  const out: string[] = [];
+  for (const para of grounded) {
+    const kept = splitSentences(para).filter((sentence) => !empties.some((sec) => finishedClaimFor(sec).test(sentence)));
+    if (kept.length) out.push(kept.join(" "));
   }
-  const upNext = studentFocus && studentFocus.id !== pr.justFinished?.id ? studentFocus : pr.next;
-  if (pr.justFinished && upNext && !announced && !mentions(text, upNext)) {
-    return [
-      `Good, the ${sectionLabel(pr.justFinished.title)} is set.`,
-      `Next up is the ${sectionLabel(upNext.title)}. What do you already know you want to say there?`,
-    ];
-  }
-  const msg = normQ(input.message);
-  if (msg.split(" ").length >= 6 && normQ(text).includes(msg) && normQ(text).length <= msg.length + 20) {
-    return ["Got it.", closingQuestion(label, recentPau)];
-  }
-  if (repeatsRecent(text, recentPau.slice(-3))) {
-    const used = recentPau.filter((t) => MOVE_ON.some((m) => t.startsWith(m))).length;
-    const lead = MOVE_ON[used % MOVE_ON.length]!;
-    const ask =
-      pr.next && pr.next.id !== pr.current?.id
-        ? `Want to keep going on the ${label}, or move to the ${nextLabel}?`
-        : closingQuestion(label, recentPau);
-    return [lead, ask];
-  }
-  if (!hasQuestion(paras)) return [...paras, closingQuestion(label, recentPau)];
-  return paras;
+  return out;
 }
 
 const STATED_MOVE =
@@ -265,42 +253,4 @@ export function flowCheckAsk(input: {
 /** The last real turns for Pau's prompt: up to 16, each up to 700 characters (#442 audit item b). */
 export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
   return turns.slice(-16).map((t) => ({ who: t.who, text: t.text }));
-}
-
-export function shapeContinuousReply(input: Parameters<typeof shapeContinuousReplyCore>[0]): string[] {
-  const shaped = shapeContinuousReplyCore(input);
-  if (!input.doc || !input.doc.sections.length) return shaped;
-  return dropUntrueFinished(inOrderAfterDone(shaped, input), input.doc) ?? inOrderAfterDone(shaped, input);
-}
-
-/**
- * "<Section> is done." moves to the next section in outline order, even when Pau named a later one
- * (QA after #449: "The introduction is done." jumped to the analysis, past the summary).
- */
-function inOrderAfterDone(paras: string[], input: Parameters<typeof shapeContinuousReplyCore>[0]): string[] {
-  const doc = input.doc;
-  if (!doc) return paras;
-  const secs = ordered(doc);
-  const named = input.message.split(/(?<=[.!?])\s+/).filter((part) => DONE.test(part)).map((part) => namedIn(part, secs)).filter(Boolean) as Sec[];
-  const done = named.at(-1);
-  if (!done || STATED_MOVE.test(input.message)) return paras;
-  let doneAt = -1;
-  let announcedAt = -1;
-  secs.forEach((s, i) => {
-    if (s.id === done.id) doneAt = i;
-  });
-  const next = secs[doneAt + 1];
-  if (!next) return paras;
-  const announced = announcedSectionFor(paras, doc);
-  if (announced) secs.forEach((s, i) => {
-    if (s.id === announced.id) announcedAt = i;
-  });
-  if (!announced || announced.id === next.id || announcedAt < doneAt + 1) return paras;
-  const idea = !sectionHasStudentText(next) && next.notes.some((n) => !n.addressed && n.text.trim().length > 0);
-  return [
-    `Good, the ${sectionLabel(done.title)} is set. Next up is the ${sectionLabel(next.title)}${idea ? ", which has an idea, no sentences yet" : ""}.`,
-    idea
-      ? `Your note there is a start. How would you say it in your own sentence?`
-      : `What do you already know you want to say there?`,
-  ];
 }
