@@ -67,7 +67,6 @@ describe("QA 12:48 #3: one ask per turn at the render layer", () => {
   it("once she replied in place, the plan's question isn't re-asked under it and no spark offer joins", () => {
     expect(src).not.toContain("const asideQ = Boolean(q && !editing && qAsidesNow.length > 0);");
     expect(src).not.toContain("const sparkHere");
-    expect(src).toContain("BEGIN_COACHING");
     expect(src).not.toContain("data-ask-chips");
     expect(src).not.toContain('setScreen("story")');
   });

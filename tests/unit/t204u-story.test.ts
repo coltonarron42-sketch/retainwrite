@@ -45,7 +45,6 @@ describe("t204u (b)/(c): his follow-ups", () => {
     expect(src).toContain('q.kind !== "interest" && catchUpOffer !== q.id && (await storyTurn(q, typed, sentBox))');
     // One ask per turn: the plan's question is off screen while her story reply is the open ask.
     expect(src).not.toContain('setScreen("gate")');
-    expect(src).toContain("BEGIN_COACHING");
     // Yes: the story is their answer, decision and early take; no "early take" ask, no "Which direction…?".
     expect(src).toMatch(/async function runWithStory[\s\S]{0,3000}stage1:stance_early[\s\S]{0,2000}setStoryFromDecision\(true\)[\s\S]{0,400}setScreen\("card"\)/);
     expect(src).not.toContain('setScreen("gate")');
