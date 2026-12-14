@@ -20,6 +20,7 @@ import {
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
 import type { ConversationTurn } from "@/lib/memory/paper-memory";
+import { groundSkeletonClaims } from "@/lib/coach/skeleton-claims";
 import { sectionHasWriting } from "@/lib/papers/active-section";
 import {
   announcedSectionFor,
@@ -1078,6 +1079,13 @@ export async function POST(request: Request, ctx: Ctx) {
         continuousPayload ??= fb;
         paras = cleanContParas(fb.paras);
       }
+      // A claim about an earlier line the student never wrote is dropped (#440 grounding).
+      const groundedParas = groundSkeletonClaims({
+        paras,
+        doc: activeDoc,
+        studentTexts: [...memoryTurns.filter((t) => t.who === "student").map((t) => t.text), body.message],
+      });
+      paras = groundedParas.length ? groundedParas : ["Got it."];
       paras = guardRepeatQuestion({ paras, recentPauTexts, message: body.message, mode, doc: activeDoc });
       paras = shapeContinuousReply({ paras, message: body.message, doc: activeDoc, turns: memoryTurns, sectionHint: body.section ?? null });
     } else if (!paras.length) {
