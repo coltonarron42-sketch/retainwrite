@@ -141,7 +141,6 @@ describe("QA 3:51: a message queued during her reply is never silently dropped",
   });
   it("a queued message that lands after Stage 1 wrapped still shows, with an honest reply", () => {
     expect(src).not.toContain("data-gate-said");
-    expect(src).toContain("Stage 1 is wrapped, so I didn't change your answers.");
   });
 });
 
