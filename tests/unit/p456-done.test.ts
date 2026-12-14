@@ -34,6 +34,8 @@ let fakeDb: {
   paper_autosaves: Row[];
 };
 let grokCalls: { model: string; system: string; user: string }[] = [];
+// The bookkeeping call runs after Pau's reply and reads the same queued turn the reply took.
+let lastTurn: { ok: boolean; model?: string; text?: string; reason?: string } | null = null;
 let grokQueue: ({ ok: true; model: string; text: string } | { ok: false; reason: string })[] = [];
 let mockGhost: GhostScript | null = null;
 let concurrentStudentTitleOnNextPauPatch: string | null = null;
@@ -260,6 +262,7 @@ vi.mock("@/lib/ai/grok", async (orig) => ({
   grokChatText: async (args: { model: string; system: string; user: string }) => {
     grokCalls.push({ model: args.model, system: args.system, user: args.user });
     const next = grokQueue.shift();
+    lastTurn = next ?? null;
     if (!next) return { ok: true, model: args.model, text: "" };
     if (!next.ok) return next;
     try {
@@ -272,7 +275,7 @@ vi.mock("@/lib/ai/grok", async (orig) => ({
   grokChatJson: async (args: { model: string; system: string; user: string; jsonSchema?: { name: string } }) => {
     grokCalls.push({ model: args.model, system: args.system, user: args.user });
     // The bookkeeping call reads the same queued turn without using it up; Pau's reply call takes it.
-    if (args.jsonSchema?.name === "continuous_capture") return grokQueue[0] ?? { ok: true, model: args.model, text: JSON.stringify({}) };
+    if (args.jsonSchema?.name === "continuous_capture") return lastTurn ?? grokQueue[0] ?? { ok: true, model: args.model, text: JSON.stringify({}) };
     return grokQueue.shift() ?? { ok: true, model: args.model, text: JSON.stringify({ paras: [] }) };
   },
 }));
@@ -309,6 +312,7 @@ function seedSampleDoc(): SharedPaperDocument {
 function resetFakeDb(doc?: SharedPaperDocument) {
   const seeded = doc ?? seedSampleDoc();
   grokCalls = [];
+  lastTurn = null;
   grokQueue = [];
   mockGhost = null;
   concurrentStudentTitleOnNextPauPatch = null;
