@@ -98,10 +98,25 @@ function organizationWorksLine(
     const line = `${row.title} (${row.scorePercent}%): ${row.note.replace(/\s+/g, " ").trim()}`;
     if (!worksOverlapsMissing(line, missing)) return line.slice(0, 240);
   }
+  if (rows.length === 0) {
+    return "Your draft does not have written sections to organize yet.";
+  }
+  if (rows.length === 1) {
+    const onlyTitle = rows[0]!.title.trim();
+    const single = onlyTitle
+      ? `Your draft is currently in one section (${onlyTitle}), giving you text on the page to organize.`
+      : "Your draft is currently in one section, giving you text on the page to organize.";
+    if (!worksOverlapsMissing(single, missing)) return single.slice(0, 240);
+    return "Your draft has text on the page to organize into sections.".slice(0, 240);
+  }
   const titles = linked.map((row) => row.title).filter(Boolean);
-  const structural = titles.length
-    ? `Your draft separates ideas across ${titles.join(", ")}, which gives readers landmarks.`
-    : "Your draft uses separate sections so ideas are not piled into one block.";
+  const allTitles = rows.map((row) => row.title).filter(Boolean);
+  const structural =
+    titles.length >= 2
+      ? `Your draft separates ideas across ${titles.join(", ")}, which gives readers landmarks.`
+      : titles.length === 1 && allTitles.length >= 2
+        ? `Your draft separates ideas across ${allTitles.join(", ")}, which gives readers landmarks.`
+        : "Your draft uses separate sections so ideas are not piled into one block.";
   if (!worksOverlapsMissing(structural, missing)) return structural.slice(0, 240);
   return "Some paragraphs hold a clear main idea readers can follow.".slice(0, 240);
 }
