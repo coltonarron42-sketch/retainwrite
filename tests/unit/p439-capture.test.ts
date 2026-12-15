@@ -88,7 +88,7 @@ describe("P1 #439: student statements are never dropped", () => {
     });
   }
 
-  it("a paper_sentence the model could not echo verbatim is saved as an idea, not dropped", () => {
+  it("a paper_sentence the model could not echo verbatim keeps the student's own message, never the model's rewrite (#489)", () => {
     const message = "Kozol shows segregation is still there by describing crowded, run-down schools he visited.";
     const payload = parseContinuousTurnOutput({
       paras: ["ok"],
@@ -97,8 +97,8 @@ describe("P1 #439: student statements are never dropped", () => {
       studentTextToPlace: "Kozol shows that segregation still exists in crowded schools.",
     });
     const planned = planContinuousDocumentOps({ doc: doc(), studentMessage: message, payload, sectionHint: SUMMARY });
-    expect(planned.studentOps).toEqual([]);
-    expect(notesOf(planned)).toEqual([{ sectionId: "summary-paragraph-of-professiona", texts: [message] }]);
+    expect(planned.studentOps).toEqual([expect.objectContaining({ type: "insert_sentence", sectionId: "summary-paragraph-of-professiona", text: message })]);
+    expect(JSON.stringify(planned.studentOps)).not.toContain("segregation still exists");
   });
 
   it("#470: a line that is unclear is kept as an idea note, never dropped", () => {
@@ -117,7 +117,8 @@ describe("P1 #439: student statements are never dropped", () => {
     const message = "He backs this up with visits to schools and talks with students and teachers.";
     const payload = parseContinuousTurnOutput({ paras: ["ok"], paragraphIntent: "brainstorm_note", targetSectionId: "made-up" });
     const planned = planContinuousDocumentOps({ doc: doc(), studentMessage: message, payload, sectionHint: SUMMARY });
-    expect(notesOf(planned).map((n) => n.sectionId)).toEqual(["summary-paragraph-of-professiona"]);
+    // #489: a finished sentence is placed as the student's sentence, in the section the student is in.
+    expect(planned.studentOps.map((o) => (o as { sectionId?: string }).sectionId)).toEqual(["summary-paragraph-of-professiona"]);
   });
 
   it("does not repeat a note that is already saved", () => {

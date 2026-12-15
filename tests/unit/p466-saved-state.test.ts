@@ -32,8 +32,9 @@ describe("what the bookkeeping does with her words", () => {
   });
 
   it("does not place a line her reply hands back for the student to reword or add themselves", () => {
-    expect(cap).toMatch(/hands the line back/i);
-    expect(cap).toMatch(/reword|add it themselves/i);
-    expect(cap).toMatch(/not placed/i);
+    // #489: a complete sentence stays a sentence even when Pau suggests adding more; only a line that is not
+    // yet a sentence, or one they are asked to reword, is kept as a note.
+    expect(cap).toMatch(/stays their sentence even when pau_reply suggests they could add more/i);
+    expect(cap).toMatch(/reword/i);
   });
 });
