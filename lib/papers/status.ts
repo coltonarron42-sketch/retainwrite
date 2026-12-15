@@ -111,9 +111,10 @@ export function continueCoachingHref(
   stage: number,
   rows: { completed: boolean; sectionKey: string | null }[],
 ): string {
-  if (stage <= 1) return `/app/papers/${paperId}/chat`;
+  // #498 follow-up: coming back through "Continue coaching" is a return to the paper, so the chat greets.
+  if (stage <= 1) return `/app/papers/${paperId}/chat?welcome=1`;
   if (stage >= 3) return `/app/papers/${paperId}`;
   const next = rows.find((row) => !row.completed && row.sectionKey);
   const base = `/app/papers/${paperId}/chat`;
-  return next?.sectionKey ? `${base}?section=${encodeURIComponent(next.sectionKey)}` : base;
+  return next?.sectionKey ? `${base}?section=${encodeURIComponent(next.sectionKey)}&welcome=1` : `${base}?welcome=1`;
 }

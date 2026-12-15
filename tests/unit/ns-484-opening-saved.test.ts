@@ -38,8 +38,8 @@ describe("#484: the opening knows where the paper starts", () => {
 describe("#475 regression: Pau knows the newest message is saved after she answers", () => {
   it("says the newest message is saved once she has answered it, so the student never pastes it", () => {
     const sys = buildContinuousCoachSystem();
-    expect(sys).toMatch(/newest message, which is saved once you have answered it/);
-    expect(sys).toMatch(/never has to add or paste it themselves/);
+    expect(sys).toMatch(/including their newest message, is saved once you have answered/);
+    expect(sys).toMatch(/never have to add or paste it themselves/);
   });
   it("bookkeeping knows a fresh paper's first claim is usually the thesis in the introduction", () => {
     expect(buildContinuousCaptureSystem()).toMatch(/first claim is usually their thesis, which belongs in the introduction/);

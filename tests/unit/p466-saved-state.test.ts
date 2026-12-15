@@ -9,8 +9,8 @@ describe("what Pau is told about the page", () => {
   const pau = buildContinuousCoachSystem();
 
   it("says the app saves what the student shares, so she does not send them to add it", () => {
-    expect(pau).toMatch(/saves what the student shares/i);
-    expect(pau).toMatch(/complete sentence[^.]*placed[^.]*as their sentence/i);
+    expect(pau).toMatch(/Saving is the app/i);
+    expect(pau).toMatch(/complete sentence[^.]*goes in as their sentence/i);
     expect(pau).toMatch(/rough idea[^.]*note/i);
   });
 

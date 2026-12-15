@@ -8,6 +8,7 @@ import {
   parseSharedDocument,
   SHARED_DOCUMENT_FIELD_KEY,
 } from "@/lib/papers/shared-document";
+import { sectionStudentSentences } from "@/lib/papers/section-student-sentences";
 
 export type FlowPaperContext = {
   sections: {
@@ -50,7 +51,31 @@ export function flowPaperContextFromSaves(
   const drafts = effectiveShared
     ? { ...legacyDrafts, ...draftsRecordFromSharedDocument(effectiveShared) }
     : legacyDrafts;
-  const thesis = parsed.sections.find((s) => s.kind === "intro")?.ideas?.find((idea) => idea.trim()) ?? "";
-  const sentences = flattenPaperSentences({ sections, drafts });
-  return { sections, sectionKinds, drafts, thesis, sentences };
+  // #500: continuous-chat papers keep their writing in the living Skeleton and have no loop session, so the
+  // section list from the loop session was empty and Flow Check read no sentences at all (and called the paper
+  // flow-clean). When the Skeleton has the student's writing, its sections are the paper, as for Pau's Grade.
+  const skeletonHasText = Boolean(effectiveShared?.sections.some((sec) => sectionStudentSentences(sec).length));
+  const flowSections = skeletonHasText
+    ? [...effectiveShared!.sections]
+        .sort((a, b) => a.order - b.order)
+        .map((sec) => ({
+          key: sec.id,
+          title: sec.title,
+          kind: sec.role || "body",
+          status: "confirmed",
+          ideas: sec.notes.filter((n) => !n.addressed).map((n) => n.text),
+        }))
+    : sections;
+  const flowKinds = skeletonHasText ? Object.fromEntries(flowSections.map((s) => [s.key, s.kind])) : sectionKinds;
+  const flowDrafts = skeletonHasText
+    ? Object.fromEntries(effectiveShared!.sections.map((sec) => [sec.id, sectionStudentSentences(sec).join(" ")]))
+    : drafts;
+  const introSkeleton = skeletonHasText
+    ? [...effectiveShared!.sections].sort((a, b) => a.order - b.order).find((sec) => sec.role === "intro")
+    : null;
+  const thesis =
+    parsed.sections.find((s) => s.kind === "intro")?.ideas?.find((idea) => idea.trim()) ??
+    (introSkeleton ? (sectionStudentSentences(introSkeleton)[0] ?? "") : "");
+  const sentences = flattenPaperSentences({ sections: flowSections, drafts: flowDrafts });
+  return { sections: flowSections, sectionKinds: flowKinds, drafts: flowDrafts, thesis, sentences };
 }

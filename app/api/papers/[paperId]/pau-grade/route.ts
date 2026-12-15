@@ -4,7 +4,7 @@ import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
 import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
 import { deliverableMatchesSnapshot } from "@/lib/pau-grade/deliverable-types";
 import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
-import { gradeSourceFromSkeleton, pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
+import { currentGradeHashesFromSaves, gradeSourceFromSkeleton, pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
 import { hasSupabaseConfig } from "@/lib/env";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -66,7 +66,13 @@ export async function GET(_request: Request, ctx: Ctx) {
   ]);
   const view = clientPauGradeView(history);
   if (!view.ok) return NextResponse.json({ ok: false, phase: "empty" });
-  const { currentHashes } = pauGradeContextFromAutosaves(saves ?? []);
+  const skeletonDoc = await loadSharedDocument(supabase, { paperId, userId: user.id })
+    .then((r) => r.document)
+    .catch(() => null);
+  const currentHashes = currentGradeHashesFromSaves(
+    (saves ?? []).map((row) => ({ field_key: String(row.field_key ?? ""), draft_text: row.draft_text ?? null })),
+    skeletonDoc,
+  );
   const payload = buildPauGradeApiPayload({
     snapshot: view.snapshot,
     historyCount: view.historyCount,

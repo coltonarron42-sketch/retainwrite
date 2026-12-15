@@ -63,7 +63,7 @@ describe("Continue coaching and the paper-page sentence", () => {
       { completed: false, sectionKey: "intro" },
       { completed: false, sectionKey: "response" },
     ]);
-    expect(href).toBe("/app/papers/paper-1/chat?section=intro");
+    expect(href).toBe("/app/papers/paper-1/chat?section=intro&welcome=1");
     const said = "I think later bells help tired students learn.";
     expect(decisionLineFromNotes([said])).toBe(said);
     const rows = paperSectionsFromLoop([

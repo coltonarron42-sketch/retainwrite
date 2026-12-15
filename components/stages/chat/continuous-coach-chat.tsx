@@ -316,7 +316,19 @@ export function ContinuousCoachChat({
     const live = turnsRef.current;
     if (!live.some((t) => t.who === "student")) return;
     if (!freshPageLoadRef.current || papersStartedInPage.has(paperId)) return;
-    if (seenInThisTab) return;
+    // #498 follow-up: "Continue coaching" from the paper page is a return, even when this tab already had the paper open.
+    let viaContinue = false;
+    try {
+      viaContinue = new URLSearchParams(window.location.search).get("welcome") === "1";
+      if (viaContinue) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("welcome");
+        window.history.replaceState(window.history.state, "", url.toString());
+      }
+    } catch {
+      viaContinue = false;
+    }
+    if (seenInThisTab && !viaContinue) return;
     void fetch(`/api/papers/${paperId}/coach/welcome`, { method: "POST" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { greeting?: string | null } | null) => {

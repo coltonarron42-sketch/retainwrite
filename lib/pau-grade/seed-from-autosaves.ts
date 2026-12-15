@@ -1,6 +1,6 @@
 import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
 import { clientPauGradeView } from "@/lib/pau-grade/client-view";
-import { pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
+import { currentGradeHashesFromSaves } from "@/lib/pau-grade/grade-paper-context";
 import { parsePauGradeHistory } from "@/lib/pau-grade/history";
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
@@ -21,7 +21,7 @@ export function pauGradeSeedFromAutosaves(rows: AutosaveRow[]): PauGradeSeed | n
     field_key: String(row.field_key ?? ""),
     draft_text: row.draft_text ?? null,
   }));
-  const { currentHashes } = pauGradeContextFromAutosaves(normalized);
+  const currentHashes = currentGradeHashesFromSaves(normalized);
   const payload = buildPauGradeApiPayload({
     snapshot: view.snapshot,
     historyCount: view.historyCount,

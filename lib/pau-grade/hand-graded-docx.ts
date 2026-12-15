@@ -33,7 +33,7 @@ export function buildHandGradedDocx(paper: StudentPaper, model: HandGradedModel)
       coloredParagraph(`${row.name} (weight ${row.weight}): ${row.scorePercent}%`, inkColor),
     );
     appendix.push(coloredParagraph(`What works: ${row.works}`, inkColor));
-    appendix.push(coloredParagraph(`What's missing: ${row.missing}`, inkColor));
+    if (row.missing.trim()) appendix.push(coloredParagraph(`What's missing: ${row.missing}`, inkColor));
   }
   appendix.push(coloredParagraph(model.feedbackTitle, inkColor));
   for (const para of model.feedbackParagraphs) {
