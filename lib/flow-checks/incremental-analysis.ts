@@ -7,7 +7,7 @@ import {
   type FlowFlag,
   type LocatedSentence,
 } from "@/lib/flow-checks/types";
-import { orderFlowFlags } from "@/lib/flow-checks/progress";
+import { dedupeFlowFlags, orderFlowFlags } from "@/lib/flow-checks/progress";
 
 export function keepFlagsOutsideSections(flags: FlowFlag[], changedSectionKeys: string[]): FlowFlag[] {
   const changed = new Set(changedSectionKeys);
@@ -54,7 +54,7 @@ export function mergeIncrementalFlowAnalysis(input: {
     unchanged && unchanged.size > 0
       ? input.newFlags.filter((flag) => !unchanged.has(flowSentenceSlotKey(flag)))
       : input.newFlags;
-  const merged = orderFlowFlags([...kept, ...incoming], input.sentences);
+  const merged = dedupeFlowFlags(orderFlowFlags([...kept, ...incoming], input.sentences), input.sentences);
   return {
     v: 1,
     flags: merged,

@@ -407,27 +407,52 @@ function completeStudentSentence(message: string): boolean {
 }
 
 /**
+ * P3: strip a short structural lead-in label followed by a colon ("my thesis:", "thesis:", "intro:", "hook:", etc.)
+ * when placing a student's sentence, keeping every remaining word of their sentence untouched.
+ */
+const LEAD_IN_LABEL =
+  /^(?:(?:here(?:'|’)?s|here is|for)\s+)?(?:(?:my|the|a|an)\s+)?(?:(?:first|second|third|fourth|fifth|next|new|final|revised|updated|opening|closing|draft)\s+)?(?:(?:intro(?:duction)?|body(?:\s+paragraph)?(?:\s+\d+)?|paragraph\s+\d+|section\s+\d+|conclusion|counter-?argument|rebuttal|summary|analysis)(?:\s+(?:paragraph|sentence|line|draft|hook|thesis|topic\s+sentence))?|thesis(?:\s+statement)?|hook(?:\s+(?:sentence|line))?|topic\s+sentence|opening(?:\s+(?:sentence|line))?|closing(?:\s+(?:sentence|line))?|transition(?:\s+(?:sentence|line))?|sentence(?:\s+\d+)?|draft(?:\s+(?:sentence|line))?|claim(?:\s+\d+)?|stance|reason(?:\s+\d+)?)\s*:\s*/i;
+
+export function stripSentenceLeadInLabel(text: string): string {
+  const trimmed = text.trim();
+  const match = LEAD_IN_LABEL.exec(trimmed);
+  if (!match) return trimmed;
+  const rest = trimmed.slice(match[0].length).trim();
+  if (rest.split(/\s+/).filter(Boolean).length < 2) return trimmed;
+  return rest;
+}
+
+/**
  * #489: a complete sentence written for the paper, as opposed to a rough idea, a plan or a hedge. Every part of a
  * multi-sentence line must end as a sentence, and none may read as tentative or as a plan.
  */
 const ROUGH_OR_PLAN =
-  /\b(?:maybe|perhaps|something (?:about|like)|not sure|i think|i guess|kind of|sort of|i (?:want|plan|hope|could|might|will|would|should)(?: to)?|i'?m (?:going|thinking|planning)|thinking (?:about|of)|my idea|idea:|could (?:be|talk|write|say)|might|possibly|about how|talk about|write about|say something)\b|\.\.\.|…|:/i;
+  /\b(?:maybe|perhaps|something (?:about|like)|not sure|i think|i guess|kind of|sort of|i (?:want|plan|hope|could|might|will|would|should)(?: to)?|i'?m (?:going|thinking|planning)|thinking (?:about|of)|my idea|idea:|could (?:be|talk|write|say)|might|possibly|about how|talk about|write about|say something)\b|\.\.\.|…|(?<!\d):(?!\d)/i;
 
 /** Talk about the writing itself ("Writing my thesis is hard.") is not a sentence for the paper. */
 const PROCESS_TALK =
   /^\s*(?:writing|starting|drafting|finishing|planning|outlining)\b|\b(?:my|this|the) (?:thesis|essay|paper|draft|assignment|introduction|conclusion) is\b/i;
 
 function alreadyKept(doc: SharedPaperDocument, message: string): boolean {
-  const key = normKey(message.replace(/\s+/g, " ").trim().slice(0, 320));
+  const raw = message.replace(/\s+/g, " ").trim().slice(0, 320);
+  const key = normKey(raw);
+  const strippedKey = normKey(stripSentenceLeadInLabel(raw));
   return doc.sections.some(
     (s) =>
-      s.sentences.some((x) => normKey(x.text) === key) ||
-      (s.notes ?? []).some((n) => !n.addressed && normKey(n.text) === key),
+      s.sentences.some((x) => {
+        const k = normKey(x.text);
+        return k === key || k === strippedKey;
+      }) ||
+      (s.notes ?? []).some((n) => {
+        if (n.addressed) return false;
+        const k = normKey(n.text);
+        return k === key || k === strippedKey;
+      }),
   );
 }
 
 export function finishedPaperSentence(message: string): boolean {
-  const text = message.replace(/\s+/g, " ").trim().replace(/[*_]+$/, "");
+  const text = stripSentenceLeadInLabel(message.replace(/\s+/g, " ").trim().replace(/[*_]+$/, ""));
   if (!completeStudentSentence(text)) return false;
   if (ROUGH_OR_PLAN.test(text)) return false;
   if (PROCESS_TALK.test(text)) return false;
@@ -471,6 +496,8 @@ export function planContinuousDocumentOps(input: {
   requiredTitle?: string | null;
   /** The student's earlier messages, so "keep these as sentences" can find the notes that are their own lines (#489). */
   earlierStudentMessages?: string[];
+  /** #505: true on the turn where captureAssignmentFromChat captured the student's assignment message. */
+  assignmentCapturedThisTurn?: boolean;
 }): PlannedContinuousOps {
   const { doc, payload } = input;
   // #489: "For my conclusion, ... . keep these as sentences" carries the student's sentence too. The request part is
@@ -482,6 +509,37 @@ export function planContinuousDocumentOps(input: {
   const pauOps: SharedDocumentOp[] = [];
   const retiredNoteIds: string[] = [];
   const placedSentences: string[] = [];
+
+  const fromFocus = resolveSectionId(doc, input.focusSectionId ?? "");
+  const fromModel = resolveSectionId(doc, payload.targetSectionId);
+  const fromHint = resolveSectionId(doc, input.sectionHint ?? "");
+  const targetSecId = fromFocus ?? fromModel ?? fromHint ?? doc.sections[0]?.id ?? null;
+  const sectionFrom: CaptureDecision["sectionFrom"] = fromFocus ? "focus" : fromModel ? "model" : fromHint ? "hint" : targetSecId ? "first" : "none";
+  const decision: CaptureDecision = {
+    intent: payload.paragraphIntent,
+    finalIntent: payload.paragraphIntent,
+    outcome: "dropped",
+    reason: "no_intent",
+    section: targetSecId,
+    sectionFrom,
+    words: studentMessage.trim().split(/\s+/).filter(Boolean).length,
+    notesInSection: 0,
+  };
+
+  // #505 (walk 275): the message that stated the assignment on the turn it was captured is the prompt, not paper prose.
+  if (input.assignmentCapturedThisTurn) {
+    decision.finalIntent = "none";
+    decision.reason = "assignment_captured";
+    return {
+      studentOps,
+      pauOps,
+      retiredNoteIds,
+      placedSentences,
+      nextTitle: null,
+      titleActor: null,
+      decision,
+    };
+  }
 
   // Initialize mutable per-section note maps
   const notesBySection = new Map<string, MutableNote[]>();
@@ -499,22 +557,6 @@ export function planContinuousDocumentOps(input: {
       })),
     );
   }
-
-  const fromFocus = resolveSectionId(doc, input.focusSectionId ?? "");
-  const fromModel = resolveSectionId(doc, payload.targetSectionId);
-  const fromHint = resolveSectionId(doc, input.sectionHint ?? "");
-  const targetSecId = fromFocus ?? fromModel ?? fromHint ?? doc.sections[0]?.id ?? null;
-  const sectionFrom: CaptureDecision["sectionFrom"] = fromFocus ? "focus" : fromModel ? "model" : fromHint ? "hint" : targetSecId ? "first" : "none";
-  const decision: CaptureDecision = {
-    intent: payload.paragraphIntent,
-    finalIntent: payload.paragraphIntent,
-    outcome: "dropped",
-    reason: "no_intent",
-    section: targetSecId,
-    sectionFrom,
-    words: studentMessage.trim().split(/\s+/).filter(Boolean).length,
-    notesInSection: 0,
-  };
 
   // 1. Apply noteUpdates
   for (const upd of payload.noteUpdates) {
@@ -667,15 +709,16 @@ export function planContinuousDocumentOps(input: {
   } else if (intent === "paper_sentence" && targetSecId) {
     const verified = extractVerifiedStudentSentence(studentMessage, sentenceText);
     if (verified) {
+      const strippedVerified = stripSentenceLeadInLabel(verified);
       const sec = doc.sections.filter((s) => s.id === targetSecId)[0];
       if (sec) {
         const existingNorm = new Set(sec.sentences.map((s) => normKey(s.text)));
-        const pieces = splitSentences(verified).filter((s) => s.trim().length > 0);
-        const toInsert = pieces.length > 0 ? pieces : [verified];
+        const pieces = splitSentences(strippedVerified).filter((s) => s.trim().length > 0);
+        const toInsert = pieces.length > 0 ? pieces : [strippedVerified];
         const linkedIdeas: string[] = [];
         let offset = 0;
         for (const piece of toInsert) {
-          const cleanPiece = piece.replace(/\s+/g, " ").trim();
+          const cleanPiece = stripSentenceLeadInLabel(piece.replace(/\s+/g, " ").trim());
           if (!cleanPiece || existingNorm.has(normKey(cleanPiece))) continue;
           existingNorm.add(normKey(cleanPiece));
           studentOps.push({
@@ -718,10 +761,11 @@ export function planContinuousDocumentOps(input: {
         const chosen = named.size > 0 ? named.has(note.id) : earlier.has(normKey(text)) || earlier.has(normKey(text.replace(/[.!]$/, "")));
         if (!chosen || !/[.!”"]$/.test(text) || isMetaTalk(text)) continue;
         retire.add(note.id);
-        if (existingNorm.has(normKey(text))) continue;
-        existingNorm.add(normKey(text));
-        studentOps.push({ type: "insert_sentence", sectionId: sec.id, insertAt: sec.sentences.length + offset, text, sourceIdeaIds: [note.id] });
-        placedSentences.push(text);
+        const cleanText = stripSentenceLeadInLabel(text);
+        if (existingNorm.has(normKey(cleanText))) continue;
+        existingNorm.add(normKey(cleanText));
+        studentOps.push({ type: "insert_sentence", sectionId: sec.id, insertAt: sec.sentences.length + offset, text: cleanText, sourceIdeaIds: [note.id] });
+        placedSentences.push(cleanText);
         offset += 1;
       }
       if (retire.size > 0) {
@@ -753,8 +797,13 @@ export function planContinuousDocumentOps(input: {
       for (const note of list) {
         if (note.addressed) continue;
         const key = normKey(note.text);
+        const strippedKey = normKey(stripSentenceLeadInLabel(note.text));
         if (!key) continue;
-        if (sentenceKeys.has(key) || (placedTargets.has(sec.id) && placed.has(key))) {
+        if (
+          sentenceKeys.has(key) ||
+          sentenceKeys.has(strippedKey) ||
+          (placedTargets.has(sec.id) && (placed.has(key) || placed.has(strippedKey)))
+        ) {
           note.addressed = true;
           changed = true;
         }
