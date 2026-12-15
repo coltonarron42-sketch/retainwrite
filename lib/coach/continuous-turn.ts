@@ -9,6 +9,7 @@ import type {
   SharedPaperDocument,
 } from "@/lib/papers/shared-document";
 import { splitSentences } from "@/lib/text/sentences";
+import { sectionStudentSentences } from "@/lib/papers/section-student-sentences";
 import { isWriteRequest } from "@/lib/stages/stance-intent";
 import { isResendAsk } from "@/lib/coach/resend-ask";
 
@@ -193,10 +194,8 @@ export function formatSkeletonContextForContinuousPrompt(doc: SharedPaperDocumen
       id: sec.id,
       title: sec.title,
       role: sec.role,
-      sentences: sec.sentences
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((s) => s.text),
+      // #496: every student sentence in the section, however it was added.
+      sentences: sectionStudentSentences(sec),
       state:
         sec.sentences.length > 0 || sec.prose.trim().length > 0
           ? "has the student's sentences"
@@ -731,6 +730,36 @@ export function planContinuousDocumentOps(input: {
         decision.outcome = "sentence_placed";
         decision.reason = "notes_kept_as_sentences";
       }
+    }
+  }
+
+  // #489 (walk 270): a line placed as a sentence was also saved as an idea note in the same turn, so it showed
+  // twice. A note that is word for word a sentence now in its section, or one placed this turn, is retired.
+  {
+    const placed = new Set(placedSentences.map((t) => normKey(t)));
+    const placedTargets = new Set(
+      studentOps.filter((op) => op.type === "insert_sentence").map((op) => (op as { sectionId: string }).sectionId),
+    );
+    for (const sec of doc.sections) {
+      const list = notesBySection.get(sec.id);
+      if (!list) continue;
+      const sentenceKeys = new Set(sec.sentences.map((x) => normKey(x.text)));
+      for (const op of studentOps) {
+        if (op.type === "insert_sentence" && (op as { sectionId: string }).sectionId === sec.id) {
+          sentenceKeys.add(normKey((op as { text: string }).text));
+        }
+      }
+      let changed = false;
+      for (const note of list) {
+        if (note.addressed) continue;
+        const key = normKey(note.text);
+        if (!key) continue;
+        if (sentenceKeys.has(key) || (placedTargets.has(sec.id) && placed.has(key))) {
+          note.addressed = true;
+          changed = true;
+        }
+      }
+      if (changed) dirtySections.add(sec.id);
     }
   }
 

@@ -2,6 +2,7 @@
 
 import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper";
+import { splitSentences } from "@/lib/text/sentences";
 
 export const PAU_GRADE_MODEL_SYSTEM =
   "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.";
@@ -34,7 +35,14 @@ export function buildPauGradeModelUserPrompt(input: {
   const sectionBlocks = input.sections
     .filter((section) => section.status === "confirmed")
     .map((section) => {
-      const text = studentDraftText(input.drafts, section.key).slice(0, 1200);
+      // #496: list every saved sentence on its own numbered line with the count, so sentences the student added
+      // after the topic sentences are plainly part of the section being graded.
+      const full = studentDraftText(input.drafts, section.key);
+      const sentences = splitSentences(full.replace(/\s+/g, " ").trim()).map((x) => x.trim()).filter(Boolean);
+      const text = (sentences.length > 1
+        ? `${sentences.length} sentences saved in this section:\n${sentences.map((x, i) => `${i + 1}. ${x}`).join("\n")}`
+        : full
+      ).slice(0, 4000);
       const scoreThis = !scoreKeys || scoreKeys.has(section.key);
       const header = scoreThis
         ? `[${section.key}] ${section.title} (SCORE THIS SECTION)`
@@ -72,7 +80,7 @@ export function buildPauGradeModelUserPrompt(input: {
       ? `\n${PAU_GRADE_NOTE_RETRY_USER_PREFIX} Section keys: ${input.noteRetrySectionKeys.join(", ")}.\n`
       : "";
 
-  return `${input.basisText}${scoreList}${retryBanner}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${sectionBlocks.slice(0, 6000)}`;
+  return `${input.basisText}${scoreList}${retryBanner}\nThesis: ${input.thesis.slice(0, 300)}\nStory: ${input.storyAngle.slice(0, 300)}\n\nSections:\n${sectionBlocks.slice(0, 12000)}`;
 }
 
 export function pauGradeModelSystemPrompt(sectionKeysToScore?: string[]): string {
