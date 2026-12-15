@@ -9,7 +9,6 @@ import {
 } from "@/lib/papers/shared-document";
 import { applySharedDocumentOps, flushSharedDocument } from "@/lib/papers/use-shared-document";
 import {
-  EMPTY_SKELETON_HINT,
   type SkeletonSyncStatus,
   type SkeletonWorkspaceSection,
 } from "@/lib/skeleton/floating-state";
@@ -544,15 +543,6 @@ export function SkeletonWorkspacePanel({
             />
           ) : null}
 
-          {sections.length === 0 ? (
-            <p
-              data-skeleton-empty-hint
-              className="py-12 text-center font-sans text-[15px] leading-[1.6] text-ds-muted"
-            >
-              {EMPTY_SKELETON_HINT}
-            </p>
-          ) : (
-            <>
               <div className="space-y-7">
                 {sections.map((sec, pos) => (
                   <SkeletonSectionEditor
@@ -588,9 +578,7 @@ export function SkeletonWorkspacePanel({
                 >
                   + Add section
                 </button>
-              </div>
-            </>
-          )}
+          </div>
         </div>
       </div>
 

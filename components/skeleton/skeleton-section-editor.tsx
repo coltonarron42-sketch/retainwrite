@@ -347,15 +347,6 @@ export function SkeletonSectionEditor({
         </div>
       </div>
 
-      {section.notes.length === 0 && section.sentences.length === 0 ? (
-        <p
-          data-skeleton-section-empty
-          className="font-sans text-[13px] italic leading-[1.5] text-ds-muted/80"
-        >
-          Your words will appear here as the conversation goes.
-        </p>
-      ) : null}
-
       {section.notes.length > 0 ? (
         <div className="space-y-2">
           {section.notes.map((note) => {
