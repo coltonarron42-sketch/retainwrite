@@ -12,8 +12,9 @@ import type { PauGradeSnapshot } from "@/lib/pau-grade/types";
 export type EnrichPauGradeInput = {
   snapshot: PauGradeSnapshot;
   requirements: AssignmentRequirements | null;
-  sections: { key: string; title: string; status?: string | null }[];
+  sections: { key: string; title: string; kind?: string; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   /** Partial regrade: only these section keys changed. */
   changedSectionKeys?: string[];
 };
@@ -33,6 +34,7 @@ export function enrichPauGradeSnapshot(input: EnrichPauGradeInput): PauGradeSnap
     criterionNamesToRescore,
     priorCriteria: input.snapshot.criteria,
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
   };
 
   const { criteria, totalPercent, basisScoringNote } = buildCriterionAssessment(buildInput);

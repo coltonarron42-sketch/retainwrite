@@ -2,7 +2,7 @@ import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { portalSections } from "@/lib/papers/load";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
 import { parseSharedDocument, SHARED_DOCUMENT_FIELD_KEY, type SharedPaperDocument } from "@/lib/papers/shared-document";
-import { sectionStudentText } from "@/lib/papers/section-student-sentences";
+import { sectionStudentSentences, sectionStudentText } from "@/lib/papers/section-student-sentences";
 
 type AutosaveRow = { field_key: string; draft_text: string | null };
 
@@ -37,7 +37,13 @@ export function gradeSourceFromSkeleton(
   legacy: { sections: { key: string; title: string; kind: string; status: string }[]; drafts: Record<string, string>; thesis: string },
   // #496: the Skeleton as the student sees it (loadSharedDocument), when the caller has it.
   loadedDoc?: SharedPaperDocument | null,
-): { sections: { key: string; title: string; kind: string; status: string }[]; drafts: Record<string, string>; thesis: string; fromSkeleton: boolean } {
+): {
+  sections: { key: string; title: string; kind: string; status: string }[];
+  drafts: Record<string, string>;
+  sectionSentences?: Record<string, string[]>;
+  thesis: string;
+  fromSkeleton: boolean;
+} {
   const raw = saves.find((row) => row.field_key === SHARED_DOCUMENT_FIELD_KEY)?.draft_text ?? null;
   const doc: SharedPaperDocument | null = loadedDoc ?? parseSharedDocument(raw);
   if (!doc) return { ...legacy, fromSkeleton: false };
@@ -47,10 +53,15 @@ export function gradeSourceFromSkeleton(
   if (!ordered.some((s) => textOf(s))) return { ...legacy, fromSkeleton: false };
   const sections = ordered.map((s) => ({ key: s.id, title: s.title, kind: s.role || "body", status: "confirmed" }));
   const drafts: Record<string, string> = {};
-  for (const s of ordered) drafts[s.id] = textOf(s);
+  const sectionSentences: Record<string, string[]> = {};
+  for (const s of ordered) {
+    drafts[s.id] = textOf(s);
+    // #510: keep each saved Skeleton sentence separate so unpunctuated lines are never merged on re-split.
+    sectionSentences[s.id] = sectionStudentSentences(s);
+  }
   const intro = ordered.find((s) => s.role === "intro") ?? ordered[0];
   const thesis = legacy.thesis || (intro ? (intro.sentences?.[0]?.text ?? textOf(intro)).trim() : "");
-  return { sections, drafts, thesis, fromSkeleton: true };
+  return { sections, drafts, sectionSentences, thesis, fromSkeleton: true };
 }
 
 /**
