@@ -290,7 +290,8 @@ describe("v3 Phase 6b: unified ContinuousCoachChat mounted in PaperChatBridge", 
     expect(host!.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
     expect(host!.querySelector('[data-stage-chat="2"]')).toBeNull();
     expect(host!.querySelector("[data-drafting-main-chat]")).toBeNull();
-    expect(host!.textContent).toContain("Which neighborhood heat factor pulls your attention first?");
+    expect(host!.textContent).toContain("You sent:");
+    expect(host!.textContent).not.toContain("Hi, I'm Pau.");
 
     const bodyText = host!.textContent ?? "";
     expect(bodyText).not.toMatch(/\bStage\s+[1-6]\b/);
@@ -521,7 +522,7 @@ describe("v3 Phase 6b: unified ContinuousCoachChat mounted in PaperChatBridge", 
     await flush(80);
 
     const introSec = host!.querySelector('[data-skeleton-section="intro"]')!;
-    expect(introSec.querySelector("[data-skeleton-section-empty]")).not.toBeNull();
+    expect(introSec.querySelector("[data-skeleton-section-empty]")).toBeNull();
     const bodySec = host!.querySelector('[data-skeleton-section="body-1"]')!;
     expect(bodySec.querySelector('[data-skeleton-note-card="idea"]')?.textContent).toContain(
       "Tree canopy cools sidewalks in summer.",
@@ -847,9 +848,7 @@ describe("v3 Phase 6b: unified ContinuousCoachChat mounted in PaperChatBridge", 
       }),
     );
     await flush(30);
-    expect(host!.querySelector("[data-skeleton-section-empty]")?.textContent).toContain(
-      "Your words will appear here as the conversation goes.",
-    );
+    expect(host!.querySelector("[data-skeleton-section-empty]")).toBeNull();
 
     // Re-render with a fresh note added -> triggers data-skeleton-note-fresh highlight.
     await act(async () => {
