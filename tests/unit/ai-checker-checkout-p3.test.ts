@@ -67,7 +67,8 @@ describe("AI checker checkout error copy + P3s (#365, #363)", () => {
       openSectionTitles: [],
       drafts: { intro: "Thesis.", body1: "Evidence." },
     });
-    const thesis = criteria.find((row) => row.name === "Assignment fit");
+    // #490: with no detailed rubric the grade uses the general writing criteria.
+    const thesis = criteria.find((row) => row.name === "Thesis");
     expect(thesis?.works).toContain("Introduction (88%)");
     expect(thesis?.works).toContain("Clear thesis.");
   });
