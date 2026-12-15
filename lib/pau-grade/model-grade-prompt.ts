@@ -5,7 +5,7 @@ import { savedDraftProse as studentDraftText } from "@/lib/papers/student-paper"
 import { splitSentences } from "@/lib/text/sentences";
 
 export const PAU_GRADE_MODEL_SYSTEM =
-  "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Never write replacement sentences or coaching examples for the student.";
+  "Grade a student paper section by section. Return scores 0-100 per section on existing text only. Read every sentence listed in a section, in whatever order the student saved them: an opening or context sentence can come after the thesis, so judge what each sentence does, not where it sits. Never write replacement sentences or coaching examples for the student.";
 
 export const PAU_GRADE_INCREMENTAL_SYSTEM_SUFFIX =
   " On a partial regrade you receive the whole paper for context but must return rows only for the section keys marked SCORE. Each section to score includes its previous score, note, and when available previous text: compare previous text to current text, describe only what actually changed, and do not claim words or ideas that are not in the current text. When previous text is unavailable, describe the current text only and do not say what was added or removed. Change the score only when the edited text clearly makes that section better or worse. Write a fresh note for every SCORE section. The note must not repeat the previous note word for word, must not describe content that is no longer accurate, and must say briefly what the edit changed or that it did not clearly change how well the section meets the bar. The score may stay the same.";

@@ -30,6 +30,8 @@ export function welcomeBackContext(input: {
   document: SharedPaperDocument | null;
   turns: GreetingTurn[];
   assignmentPrompt?: string | null;
+  /** #498: what happened outside the chat (Flow Check, grade), so the greeting doesn't stop at the last chat line. */
+  since?: { flowCheck?: { at: number; flags: number } | null; grade?: { at: number; totalPercent: number } | null };
 }): string {
   const lines: string[] = [];
   const doc = input.document;
@@ -57,6 +59,18 @@ export function welcomeBackContext(input: {
     lines.push("The last part of the conversation:");
     for (const t of recent) lines.push(`${t.who === "student" ? "Student" : "Pau"}: ${clip(t.text, 300)}`);
   }
+  // #498: the chat ends with "opening Flow Check", but Flow Check and the grade may already have run since.
+  const since: string[] = [];
+  const fc = input.since?.flowCheck;
+  if (fc?.at) {
+    since.push(`- Flow Check ran${fc.at ? ` at ${new Date(fc.at).toISOString()}` : ""}: ${fc.flags === 0 ? "no flags" : `${fc.flags} flag${fc.flags === 1 ? "" : "s"}`}.`);
+  }
+  const g = input.since?.grade;
+  if (g?.at) since.push(`- Pau's Grade was run: estimated ${Math.round(g.totalPercent)}%.`);
+  if (since.length) {
+    lines.push("What has already happened on this paper (later than, or alongside, the chat above):");
+    lines.push(...since);
+  }
   return lines.join("\n");
 }
 
@@ -65,6 +79,7 @@ export async function generateWelcomeBackGreeting(input: {
   turns: GreetingTurn[];
   assignmentPrompt?: string | null;
   paperId: string;
+  since?: { flowCheck?: { at: number; flags: number } | null; grade?: { at: number; totalPercent: number } | null };
 }): Promise<string | null> {
   if (!hasGrokKey()) return null;
   const context = welcomeBackContext(input);
