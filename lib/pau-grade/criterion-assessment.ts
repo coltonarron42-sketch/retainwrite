@@ -1,4 +1,5 @@
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
+import { isWholePaperLabel } from "@/lib/skeleton/intake-outline";
 import { gradingBasisFromRequirements } from "@/lib/pau-grade/grading-basis";
 import { normalizeRubricWeights, weightedTotalPercent } from "@/lib/pau-grade/weighted-total";
 import type {
@@ -244,6 +245,19 @@ export type CriterionBuildResult = {
   basisScoringNote: string | null;
 };
 
+/**
+ * #490: criteria when the sheet has no detailed rubric. The assignment's own structural parts (introduction, body
+ * paragraphs, conclusion...) are used when it names at least two; otherwise the general writing criteria.
+ */
+function structuralCriteriaFromRequirements(requirements: AssignmentRequirements): { name: string; weight: number }[] {
+  const parts = (requirements.structuralRequirements?.value ?? [])
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter((x) => x && !isWholePaperLabel(x));
+  const unique = [...new Set(parts)];
+  if (unique.length >= 2) return unique.map((name) => ({ name, weight: 1 }));
+  return PAU_GENERAL_WRITING_CRITERION_DEFS.map((d) => ({ name: d.name, weight: d.weight }));
+}
+
 export function buildCriterionAssessment(input: BuildCriterionInput): CriterionBuildResult {
   const { basis, rubricLines } = gradingBasisFromRequirements(input.requirements);
   const confirmedKeys = input.sections
@@ -266,6 +280,36 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         if (prior) return prior;
       }
       const keys = sectionKeysForCriterion(index, rubricRows.length, confirmedKeys);
+      const scorePercent = averageScore(input.sectionResults, keys);
+      const { works, missing, missingRaw } = buildWorksAndMissing({
+        criterionName: row.name,
+        sectionResults: input.sectionResults,
+        keys,
+        openSectionTitles: input.openSectionTitles,
+        drafts: input.drafts,
+        scorePercent,
+      });
+      return {
+        name: row.name,
+        weight: weights[index] ?? 1,
+        scorePercent,
+        works,
+        missing,
+        where: summarizeWhere(sectionMeta, keys),
+        why: summarizeWhy(scorePercent, works, missing || missingRaw),
+        sectionKeys: keys,
+      };
+    });
+  } else if (input.requirements && !isAiCheckerGeneralGoalsRequirements(input.requirements)) {
+    // #490: with no detailed rubric, grade on the general writing criteria instead of one generic "Assignment fit" row.
+    const rows = structuralCriteriaFromRequirements(input.requirements);
+    const weights = normalizeRubricWeights(rows.map((row) => row.weight));
+    built = rows.map((row, index) => {
+      if (namesToRescore && !namesToRescore.has(row.name)) {
+        const prior = priorByName.get(row.name);
+        if (prior) return prior;
+      }
+      const keys = sectionKeysForCriterion(index, rows.length, confirmedKeys);
       const scorePercent = averageScore(input.sectionResults, keys);
       const { works, missing, missingRaw } = buildWorksAndMissing({
         criterionName: row.name,

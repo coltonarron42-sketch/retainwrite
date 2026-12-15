@@ -372,6 +372,27 @@ export function isMetaTalk(message: string): boolean {
 const KEEP_AS_SENTENCES =
   /\b(?:keep|save|use|make|put|place|treat|count)\b[^.?!]{0,60}\b(?:as|into)\s+(?:a\s+|the\s+|my\s+)?sentences?\b|\b(?:should|meant to|supposed to)\s+be\s+(?:a\s+)?sentences?\b/i;
 
+/**
+ * #489: a hedged idea the student floats as a question ("maybe something about traffic?") is their thinking, not a
+ * question to the coach, so it is kept as a note. A real question to the coach starts with a question word or asks her.
+ */
+const HEDGED_IDEA = /^\s*(?:maybe|perhaps|something (?:about|like|on)|what about|how about|or maybe|possibly)\b/i;
+const ASKS_THE_COACH = /\b(?:you|your|we)\b/i;
+
+export function isHedgedIdeaQuestion(message: string): boolean {
+  const text = message.replace(/\s+/g, " ").trim();
+  return text.includes("?") && HEDGED_IDEA.test(text) && !ASKS_THE_COACH.test(text);
+}
+
+/** #489: the student's own words in a message that also says "keep these as sentences", without that request. */
+export function withoutKeepRequest(message: string): string {
+  return message
+    .split(/(?<=[.!?”"])\s+|\n+/)
+    .filter((part) => part.trim() && !asksToKeepAsSentences(part) && !isMetaTalk(part))
+    .join(" ")
+    .trim();
+}
+
 export function asksToKeepAsSentences(message: string): boolean {
   return KEEP_AS_SENTENCES.test(message.replace(/\s+/g, " ").trim());
 }
@@ -424,6 +445,7 @@ function keepableLine(message: string): { keep: true } | { keep: false; reason: 
   if (isResendAsk(text)) return { keep: false, reason: "resend_ask" };
   // #489: talk to the coach about the paper or the process is never an idea note.
   if (isMetaTalk(text)) return { keep: false, reason: "not_a_statement" };
+  if (isHedgedIdeaQuestion(text)) return { keep: true };
   if (text.includes("?")) return { keep: false, reason: "question" };
   if (text.split(" ").length < 3) return { keep: false, reason: "too_short" };
   if (NOT_A_STATEMENT.test(text)) return { keep: false, reason: "not_a_statement" };
@@ -451,7 +473,12 @@ export function planContinuousDocumentOps(input: {
   /** The student's earlier messages, so "keep these as sentences" can find the notes that are their own lines (#489). */
   earlierStudentMessages?: string[];
 }): PlannedContinuousOps {
-  const { doc, studentMessage, payload } = input;
+  const { doc, payload } = input;
+  // #489: "For my conclusion, ... . keep these as sentences" carries the student's sentence too. The request part is
+  // handled below; the sentence part is saved like any other message instead of being dropped as talk to the coach.
+  const keepRequestWithSentence =
+    asksToKeepAsSentences(input.studentMessage) && withoutKeepRequest(input.studentMessage).length > 0;
+  const studentMessage = keepRequestWithSentence ? withoutKeepRequest(input.studentMessage) : input.studentMessage;
   const studentOps: SharedDocumentOp[] = [];
   const pauOps: SharedDocumentOp[] = [];
   const retiredNoteIds: string[] = [];
@@ -675,7 +702,7 @@ export function planContinuousDocumentOps(input: {
   // #489: "Keep these as sentences": idea notes the student wrote as sentences become their sentences, in the
   // section where they were saved, and the note is retired. Notes the bookkeeping named win; otherwise the notes
   // that are the student's own earlier messages, word for word, are used.
-  if (asksToKeepAsSentences(studentMessage)) {
+  if (asksToKeepAsSentences(input.studentMessage)) {
     const named = new Set(payload.placeNotesAsSentences ?? []);
     const earlier = new Set(
       (input.earlierStudentMessages ?? []).map((m) => normKey(m)).filter(Boolean),

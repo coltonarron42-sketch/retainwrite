@@ -24,6 +24,15 @@ export function withoutRecentConversation(block: string): string {
   return [...lines.slice(0, start), ...lines.slice(end)].join("\n");
 }
 
+function repeatsLastPauTurn(ask: string, conversation: { who: "student" | "pau"; text: string }[]): boolean {
+  const asked = ask.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!asked) return false;
+  const lastPau = [...conversation].reverse().find((t) => t.who === "pau");
+  if (!lastPau) return false;
+  const text = lastPau.text.replace(/\s+/g, " ").trim().toLowerCase();
+  return text === asked || text.startsWith(asked) || asked.startsWith(text);
+}
+
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
 export function replyInputFor(input: {
@@ -45,7 +54,9 @@ export function replyInputFor(input: {
     skeleton: input.skeleton,
     progress: input.progress,
     section: input.section,
-    coach_asked: input.ask,
+    // #478: the client sends Pau's previous reply as `ask`. When the conversation already ends with that reply, it
+    // reached her twice, labelled as what she asked, which invited her to repeat it. It is left out then.
+    coach_asked: repeatsLastPauTurn(input.ask, conversation) ? "" : input.ask,
     conversation,
     student_message: input.message,
   };
