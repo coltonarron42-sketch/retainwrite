@@ -30,8 +30,8 @@ describe("QA #112: Continue coaching resumes the first unfinished section", () =
       { completed: false, sectionKey: "body" },
       { completed: false, sectionKey: "counter" },
     ]);
-    expect(href).toBe("/app/papers/paper-1/chat?section=body");
-    expect(continueCoachingHref("paper-1", 1, [])).toBe("/app/papers/paper-1/chat");
+    expect(href).toBe("/app/papers/paper-1/chat?section=body&welcome=1");
+    expect(continueCoachingHref("paper-1", 1, [])).toBe("/app/papers/paper-1/chat?welcome=1");
     const home = read("components/papers/paper-home.tsx");
     expect(home).toContain("continueCoachingHref");
     const chat = read("components/stages/loop/stance-chat.tsx");
