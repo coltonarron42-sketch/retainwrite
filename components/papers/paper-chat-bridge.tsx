@@ -11,6 +11,7 @@ import {
   type ContinuousPaperUpdate,
 } from "@/components/stages/chat/continuous-coach-chat";
 import { coachLinkWinsOverFlow, showFlowChecksSurface } from "@/lib/papers/active-section";
+import { markPaperStartedInPage } from "@/components/stages/chat/continuous-coach-chat";
 import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
 import { Button } from "@/components/ui/button";
@@ -112,6 +113,7 @@ export function PaperChatBridge({
   }, [initialRawText]);
 
   const handleIntakeComplete = (payload: IntakeCompletePayload) => {
+    markPaperStartedInPage(paperId);
     setLiveRequirements(payload.requirements);
     setLiveRawText(payload.rawText);
     setOpeningTurn(payload.openingTurn);

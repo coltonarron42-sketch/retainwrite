@@ -927,6 +927,7 @@ export async function POST(request: Request, ctx: Ctx) {
           focusSectionId: focusSectionIdForTurn,
           payload,
           corrections,
+          earlierStudentMessages: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
         });
         docUpdated = applied.docUpdated;
         if (applied.docUpdated) turnDocument = applied.document;
@@ -939,6 +940,7 @@ export async function POST(request: Request, ctx: Ctx) {
           sectionHint: body.section ?? null,
           focusSectionId: focusSectionIdForTurn,
           payload,
+          earlierStudentMessages: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
         });
         demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
         docUpdated = planned.studentOps.length + planned.pauOps.length > 0;
