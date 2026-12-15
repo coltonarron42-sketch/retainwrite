@@ -32,6 +32,7 @@ import { readPauGradeDeliverable } from "@/lib/server/pau-grade/deliverable-stor
 import { appendPauGradeSnapshot, readPauGradeHistory } from "@/lib/server/pau-grade/store";
 import { runPauGrade } from "@/lib/server/pau-grade/run-grade";
 import { createClient } from "@/lib/supabase/server";
+import { loadSharedDocument } from "@/lib/server/papers/shared-document-store";
 
 export const runtime = "nodejs";
 /** Grade plus the hand-graded PDF must finish in this invocation, not after the response is cut off. */
@@ -134,9 +135,14 @@ export async function POST(request: Request, ctx: Ctx) {
   const intro = parsed.sections.find((s) => s.kind === "intro");
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
   const legacyDrafts = paperDraftsFromRows(saves ?? []);
+  // #496: grade the Skeleton the student sees, the same loaded document the chat and welcome back read.
+  const skeletonDoc = await loadSharedDocument(supabase, { paperId, userId: user.id })
+    .then((r) => r.document)
+    .catch(() => null);
   const graded = gradeSourceFromSkeleton(
     (saves ?? []).map((row) => ({ field_key: String(row.field_key ?? ""), draft_text: row.draft_text ?? null })),
     { sections, drafts: legacyDrafts, thesis },
+    skeletonDoc,
   );
   const drafts = graded.drafts;
   const gradedSections = graded.sections;
