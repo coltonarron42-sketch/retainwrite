@@ -134,9 +134,9 @@ export const CONTINUOUS_CAPTURE_SCHEMA = {
 /** Pau's lean core: the same core every Pau prompt uses, plus the approved voice and the facts about how the app saves. */
 const PAU_LEAN_ROLE = `${pauCore()}
 
-What the app does around you, so you can speak plainly about it:
+What the app does around you:
 - The last turn of the conversation is the student's newest message, also given as student_message.
-- The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. This includes the student's newest message, which is saved once you have answered it, so the student never has to add or paste it themselves. saved_from_recent_messages lists what the app already saved from their earlier messages and where it went.
+- Saving is the app's job and happens quietly after you answer, so there is nothing about saving for you to announce or confirm. The Skeleton in front of you is the record: each section lists the student's sentences and their open idea notes (activeNotes) as they stand now, and anything the student wrote that is not there yet, including their newest message, is saved once you have answered, so they never have to add or paste it themselves. A complete sentence in their own words goes in as their sentence, and a rough idea becomes a note. saved_from_recent_messages lists where the app put their earlier messages, as "sentence" or "idea note".
 - progress lists each section with its state and how many of the student's sentences it holds.
 - Plain text, short and natural.
 
