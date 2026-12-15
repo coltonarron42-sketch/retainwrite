@@ -17,7 +17,6 @@ import {
 } from "@/lib/papers/use-shared-document";
 import {
   deriveSkeletonOutlineExists,
-  EMPTY_SKELETON_HINT,
   resetFloatingSkeletonSeenForTests,
   resolveControlVisualState,
   skeletonContentSignature,
@@ -339,14 +338,13 @@ describe("Phase 3a Floating Skeleton (p52 SKELETON 1-4, SILENCE 1, D1-D3, R-A, R
     expect(neutralBtn!.className).toContain("border-dashed");
     expect(neutralBtn!.querySelector("[data-skeleton-new-dot]")).toBeNull();
 
-    // D3: clicking Neutral opens empty paper with hint and NO Add-section button
+    // D3: clicking Neutral opens the empty paper. No placeholder hint is shown (the ghost outline stays internal).
     await act(async () => neutralBtn!.click());
     await flush();
     const emptyPanel = host.querySelector("[data-skeleton-desktop-panel]");
     expect(emptyPanel).not.toBeNull();
-    expect(emptyPanel!.textContent).toContain(EMPTY_SKELETON_HINT);
-    expect(emptyPanel!.querySelector("[data-skeleton-add-section]")).toBeNull();
-    expect(emptyPanel!.textContent).not.toMatch(/\bAdd section\b/i);
+    expect(emptyPanel!.querySelector("[data-skeleton-empty-hint]")).toBeNull();
+    expect(emptyPanel!.textContent).not.toContain("will appear here");
 
     // Close empty panel
     await act(async () => emptyPanel!.querySelector<HTMLButtonElement>("[data-skeleton-close]")!.click());
