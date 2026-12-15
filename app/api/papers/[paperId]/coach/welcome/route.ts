@@ -4,7 +4,7 @@ import { hasSupabaseConfig } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { CONVERSATION_MEMORY_KEY, parseConversationMemory } from "@/lib/memory/paper-memory";
 import { loadSharedDocument } from "@/lib/server/papers/shared-document-store";
-import { FLOW_CHECKS_ANALYSIS_KEY } from "@/lib/flow-checks/types";
+import { FLOW_CHECKS_ANALYSIS_KEY, FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
 import { PAU_GRADE_HISTORY_KEY } from "@/lib/pau-grade/types";
 import { generateWelcomeBackGreeting, type GreetingTurn } from "@/lib/server/coach/welcome-back-greeting";
 
@@ -38,18 +38,36 @@ export async function POST(_request: Request, ctx: Ctx) {
     .from("paper_autosaves")
     .select("field_key, draft_text")
     .eq("paper_id", paperId)
-    .in("field_key", [CONVERSATION_MEMORY_KEY, FLOW_CHECKS_ANALYSIS_KEY, PAU_GRADE_HISTORY_KEY]);
+    .eq("user_id", user.id)
+    .in("field_key", [
+      CONVERSATION_MEMORY_KEY,
+      FLOW_CHECKS_ANALYSIS_KEY,
+      FLOW_CHECKS_PROGRESS_KEY,
+      PAU_GRADE_HISTORY_KEY,
+      "pau_grade:history",
+    ]);
   const rowText = (key: string) =>
     ((rows ?? []).find((r) => r.field_key === key)?.draft_text as string | null | undefined) ?? null;
   const row = { draft_text: rowText(CONVERSATION_MEMORY_KEY) };
   // #498: Flow Check and the grade happen outside the chat, so the greeting needs to know they ran.
-  const since: { flowCheck?: { at: number; flags: number } | null; grade?: { at: number; totalPercent: number } | null } = {};
+  const since: { flowCheck?: { at: number; flags: number; fixed?: number; skipped?: number } | null; grade?: { at: number; totalPercent: number } | null } = {};
   try {
     const a = JSON.parse(rowText(FLOW_CHECKS_ANALYSIS_KEY) ?? "null") as { at?: number; flags?: unknown[] } | null;
-    if (a && typeof a.at === "number" && a.at > 0) since.flowCheck = { at: a.at, flags: Array.isArray(a.flags) ? a.flags.length : 0 };
+    if (a && ((typeof a.at === "number" && a.at > 0) || Array.isArray(a.flags))) {
+      since.flowCheck = { at: typeof a.at === "number" ? a.at : 0, flags: Array.isArray(a.flags) ? a.flags.length : 0 };
+      // #498 (walk 273): how the student dealt with the flags, so the greeting can say what Flow Check found.
+      try {
+        const pr = JSON.parse(rowText(FLOW_CHECKS_PROGRESS_KEY) ?? "null") as { resolved?: Record<string, string> } | null;
+        const res = Object.values(pr?.resolved ?? {});
+        since.flowCheck.fixed = res.filter((r) => r === "fixed").length;
+        since.flowCheck.skipped = res.filter((r) => r === "skipped").length;
+      } catch {}
+    }
   } catch {}
   try {
-    const h = JSON.parse(rowText(PAU_GRADE_HISTORY_KEY) ?? "null") as { snapshots?: { at?: number; totalPercent?: number }[] } | null;
+    const h = JSON.parse(rowText(PAU_GRADE_HISTORY_KEY) ?? rowText("pau_grade:history") ?? "null") as {
+      snapshots?: { at?: number; totalPercent?: number }[];
+    } | null;
     const last = h?.snapshots?.at(-1);
     if (last && typeof last.at === "number" && typeof last.totalPercent === "number") since.grade = { at: last.at, totalPercent: last.totalPercent };
   } catch {}

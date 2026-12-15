@@ -6,7 +6,6 @@ import { confirmFormatting, completeFinalPass } from "@/lib/flow-checks/progress
 import { emptySectionLabelsFromSaves } from "@/lib/flow-checks/empty-sections";
 import { buildFlowChecksSessionView } from "@/lib/server/flow-checks/build-session-view";
 import { FLOW_CHECKS_PROGRESS_KEY } from "@/lib/flow-checks/types";
-import { flattenPaperSentences } from "@/lib/flow-checks/paper-sentences";
 import { parseFlowProgress } from "@/lib/flow-checks/progress";
 import { hasSupabaseConfig } from "@/lib/env";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -221,7 +220,7 @@ export async function POST(request: Request, ctx: Ctx) {
     session = null;
   }
   const paperCtx = flowPaperContextFromSaves(session, saves ?? []);
-  const sentences = flattenPaperSentences({ sections: paperCtx.sections, drafts: paperCtx.drafts });
+  const sentences = paperCtx.sentences;
 
   return NextResponse.json(
     await buildFlowChecksSessionView({
