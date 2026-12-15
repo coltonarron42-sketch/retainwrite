@@ -3,7 +3,7 @@ import "server-only";
 import { MODEL_FAST, grokChatJson } from "@/lib/ai/grok";
 import { analyzeFlowHeuristic } from "@/lib/flow-checks/analyze-heuristic";
 import { normalizeFlowFlags } from "@/lib/flow-checks/flag-sanitize";
-import { orderFlowFlags } from "@/lib/flow-checks/progress";
+import { dedupeFlowFlags, orderFlowFlags } from "@/lib/flow-checks/progress";
 import { reasonForFlagType } from "@/lib/flow-checks/reasons";
 import type { FlowAnalysis, FlowFlag, FlowFlagType, LocatedSentence } from "@/lib/flow-checks/types";
 
@@ -90,7 +90,7 @@ export function runFlowAnalysisHeuristic(input: {
 }): FlowAnalysis {
   const raw = analyzeFlowHeuristic(input);
   const flags = normalizeFlowFlags(raw, input.sentences, input.sectionKinds, input.thesis);
-  const ordered = orderFlowFlags(flags, input.sentences);
+  const ordered = dedupeFlowFlags(orderFlowFlags(flags, input.sentences), input.sentences);
   return { v: 1, flags: ordered, at: Date.now() };
 }
 
@@ -131,7 +131,7 @@ export async function runFlowAnalysisForSections(
   const subset = input.sentences.filter((row) => allow.has(row.sectionKey));
   if (!subset.length) return [];
   const flags = await flagsForSentences({ ...input, sentences: subset }, opts);
-  return orderFlowFlags(flags, input.sentences);
+  return dedupeFlowFlags(orderFlowFlags(flags, input.sentences), input.sentences);
 }
 
 export async function runFlowAnalysis(
@@ -143,6 +143,6 @@ export async function runFlowAnalysis(
   opts?: RunFlowAnalysisOptions,
 ): Promise<FlowAnalysis> {
   const flags = await flagsForSentences(input, opts);
-  const ordered = orderFlowFlags(flags, input.sentences);
+  const ordered = dedupeFlowFlags(orderFlowFlags(flags, input.sentences), input.sentences);
   return { v: 1, flags: ordered, at: Date.now() };
 }

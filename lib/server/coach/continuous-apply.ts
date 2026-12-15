@@ -147,6 +147,8 @@ export async function applyContinuousTurnSideEffects(
     payload: ContinuousTurnPayload | null;
     corrections: ExtractedCorrections;
     earlierStudentMessages?: string[];
+    /** #505: true on the turn where captureAssignmentFromChat saved the student's assignment message. */
+    assignmentCapturedThisTurn?: boolean;
   },
 ): Promise<ContinuousApplyResult> {
   const { paperId, userId, sharedDoc, assignmentRow, studentMessage, payload, corrections } = input;
@@ -164,6 +166,7 @@ export async function applyContinuousTurnSideEffects(
       payload,
       assignmentRawText: assignmentRow?.raw_text ?? null,
       earlierStudentMessages: input.earlierStudentMessages ?? [],
+      assignmentCapturedThisTurn: input.assignmentCapturedThisTurn,
     });
     // Each line's decision and why (added, covered by which update, already saved, or dropped), no student text.
     console.info("[capture]", planned.decision);

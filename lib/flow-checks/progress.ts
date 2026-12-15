@@ -20,7 +20,7 @@ export function parseFlowProgress(raw: string | null | undefined): FlowChecksPro
   }
 }
 
-/** One flag per kind+sentence (or kind+section for section citation_claim). */
+/** One flag per sentence (plus section-level citation_claim and paper-level citation_count). */
 export function dedupeFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[]): FlowFlag[] {
   const sentenceText = new Map(
     sentences.map((row) => [
@@ -31,22 +31,28 @@ export function dedupeFlowFlags(flags: FlowFlag[], sentences: LocatedSentence[])
   const seen = new Set<string>();
   const out: FlowFlag[] = [];
   for (const flag of flags) {
-    let key: string;
     if (flag.id.startsWith("citation_claim:section:")) {
-      key = `${flag.type}:section:${flag.sectionKey}`;
-    } else if (flag.type === "citation_claim" || flag.type === "citation_count") {
-      const text = sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ?? flag.reason.slice(0, 120).toLowerCase();
-      key = `${flag.type}:sentence:${flag.sectionKey}:${text}`;
-    } else {
-      const text =
-        sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ??
-        flag.reason.replace(/\s+/g, " ").trim().toLowerCase();
-      key = text
-        ? `${flag.type}:sentence:${flag.sectionKey}:${text}`
-        : `${flag.type}:${flag.sectionKey}:${flag.sentenceIndex}`;
+      const key = `${flag.type}:section:${flag.sectionKey}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(flag);
+      continue;
     }
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (flag.type === "citation_count") {
+      const text = sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`) ?? flag.reason.slice(0, 120).toLowerCase();
+      const key = `${flag.type}:paper:${flag.sectionKey}:${text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(flag);
+      continue;
+    }
+    // #500 (walk 275): a sentence gets at most one flag across all flag types (keeping the first in input/document order).
+    const slotKey = `slot:${flag.sectionKey}:${flag.sentenceIndex}`;
+    const text = sentenceText.get(`${flag.sectionKey}:${flag.sentenceIndex}`);
+    const textKey = text ? `sentence:${flag.sectionKey}:${text}` : null;
+    if (seen.has(slotKey) || (textKey && seen.has(textKey))) continue;
+    seen.add(slotKey);
+    if (textKey) seen.add(textKey);
     out.push(flag);
   }
   return out;

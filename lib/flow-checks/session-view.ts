@@ -81,11 +81,12 @@ export function buildFlowSessionView(input: {
     needsOptIn: ctx?.needsOptIn,
     hasFormattingStyle: ctx?.hasFormattingStyle,
   });
+  const resolvedCount = flags.filter((flag) => Boolean(input.progress.resolved[flag.id])).length;
   const base: Record<string, unknown> = {
     ok: true,
     phase,
     flagCount: flags.length,
-    resolvedCount: Object.keys(input.progress.resolved).length,
+    resolvedCount,
   };
 
   if (phase === "flag") {
@@ -164,7 +165,7 @@ export function buildFlowSessionView(input: {
       ok: true,
       phase: "flow_clean",
       flagCount: flags.length,
-      resolvedCount: Object.keys(input.progress.resolved).length,
+      resolvedCount,
       emptySections: empty,
       message: `${cap}, so I can only check what's there. Want to go back and add it?`,
       review: reviewItems(flags, input.progress, input.sentences),
