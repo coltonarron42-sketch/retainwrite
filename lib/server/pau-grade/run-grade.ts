@@ -31,6 +31,7 @@ type SectionInput = { key: string; title: string; kind: string; status: string }
 type GradeModelInput = {
   sections: SectionInput[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   requirements: AssignmentRequirements | null;
   thesis: string;
   storyAngle: string;
@@ -53,6 +54,7 @@ async function requestPauGradeModel(
   const user = buildPauGradeModelUserPrompt({
     sections: input.sections,
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
     thesis: input.thesis,
     storyAngle: input.storyAngle,
     basisText,
@@ -117,6 +119,7 @@ function sectionResultsFromModeledRows(input: GradeModelInput, modeledRows: Mode
       ideas: [],
     })),
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
   });
   const byKey = new Map(modeledRows.map((row) => [row.sectionKey, row]));
   const confirmed = input.sections
@@ -248,6 +251,7 @@ async function gradeWithModel(input: GradeModelInput): Promise<PauGradeSnapshot 
         ideas: [],
       })),
       drafts: input.drafts,
+      sectionSentences: input.sectionSentences,
     });
 
     const allSectionsForReasoning = scoreKeys
@@ -287,6 +291,7 @@ async function gradeWithModel(input: GradeModelInput): Promise<PauGradeSnapshot 
       requirements: input.requirements,
       sections: input.sections,
       drafts: input.drafts,
+      sectionSentences: input.sectionSentences,
       changedSectionKeys: input.sectionKeysToScore,
     });
   } catch (error) {
@@ -304,6 +309,7 @@ export type RunPauGradeOptions = {
 export async function runPauGrade(input: {
   sections: SectionInput[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   requirements: AssignmentRequirements | null;
   thesis: string;
   storyAngle: string;
@@ -318,6 +324,7 @@ export async function runPauGrade(input: {
       ideas: [],
     })),
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
   });
   const scoreKeys = opts?.sectionKeysToScore;
   const heuristicSnap = gradePaperHeuristic({ ...input, sentences });
@@ -349,6 +356,7 @@ export async function runPauGrade(input: {
     requirements: input.requirements,
     sections: input.sections,
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
     changedSectionKeys: scoreKeys,
   });
   return enrichedFallback;
