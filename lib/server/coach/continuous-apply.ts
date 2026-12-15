@@ -146,6 +146,7 @@ export async function applyContinuousTurnSideEffects(
     focusSectionId?: string | null;
     payload: ContinuousTurnPayload | null;
     corrections: ExtractedCorrections;
+    earlierStudentMessages?: string[];
   },
 ): Promise<ContinuousApplyResult> {
   const { paperId, userId, sharedDoc, assignmentRow, studentMessage, payload, corrections } = input;
@@ -162,6 +163,7 @@ export async function applyContinuousTurnSideEffects(
       focusSectionId: input.focusSectionId ?? null,
       payload,
       assignmentRawText: assignmentRow?.raw_text ?? null,
+      earlierStudentMessages: input.earlierStudentMessages ?? [],
     });
     // Each line's decision and why (added, covered by which update, already saved, or dropped), no student text.
     console.info("[capture]", planned.decision);

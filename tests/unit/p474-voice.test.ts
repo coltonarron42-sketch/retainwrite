@@ -28,10 +28,11 @@ describe("Pau's voice, as the North Star describes it", () => {
       expect(text).toMatch(/does(?:n't| not) have to end (?:in|with) a question/i);
     });
 
-    it(`${name} shows her voice in a few example lines`, () => {
+    it(`${name} shows her voice without sample replies to copy (#478)`, () => {
+      // #478: the sample replies were copied verbatim ("Quick idea before you write"), so they are gone.
       const lines = text.match(/^- ".+"$/gm) ?? [];
-      expect(lines.length).toBeGreaterThanOrEqual(3);
-      expect(lines.length).toBeLessThanOrEqual(5);
+      expect(lines.length).toBe(0);
+      expect(text).not.toMatch(/Quick idea before you write/);
     });
 
     it(`${name} makes fun part of who she is, and keeps her fresh instead of repeating herself`, () => {

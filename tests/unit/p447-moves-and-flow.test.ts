@@ -73,8 +73,9 @@ describe("P2 #442: 'Analysis is done. Next is the conclusion.' moves to the conc
       payload,
     });
     const op = planned.pauOps.filter((o) => o.type === "set_section_notes")[0] as unknown as { sectionId: string; notes: { text: string }[] };
-    expect(op.sectionId).toBe("conclusion");
-    expect(op.notes.some((n) => n.text.includes("emotional appeal"))).toBe(true);
+    // #489: a finished sentence is placed as the student's sentence, under the conclusion.
+    const placed = planned.studentOps.filter((o) => o.type === "insert_sentence") as unknown as { sectionId: string; text: string }[];
+    expect(placed.some((o) => o.sectionId === "conclusion" && o.text.includes("emotional appeal")) || Boolean(op?.notes.some((n) => n.text.includes("emotional appeal")))).toBe(true);
   });
 });
 

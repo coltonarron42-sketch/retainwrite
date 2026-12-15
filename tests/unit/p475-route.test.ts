@@ -499,6 +499,6 @@ describe("#475: Pau sees what the app saved from the student's recent messages",
     grokCalls.length = 0;
     await postStream("Mostly to school and the store.", { section: "Body 1: Leadership in Action" });
     const reply = grokCalls.map((c) => JSON.parse(c.user) as { skeleton?: { saved_from_recent_messages?: { section: string; as: string; text: string }[] } }).filter((u) => "skeleton" in u && "conversation" in u && !("pau_reply" in u))[0]!;
-    expect(reply.skeleton?.saved_from_recent_messages).toEqual(expect.arrayContaining([expect.objectContaining({ as: "idea note", text: SAID })]));
+    expect(reply.skeleton?.saved_from_recent_messages).toEqual(expect.arrayContaining([expect.objectContaining({ as: "sentence", text: SAID })]));
   });
 });

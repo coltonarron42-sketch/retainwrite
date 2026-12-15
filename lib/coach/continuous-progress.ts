@@ -63,6 +63,9 @@ function progressOf(input: { doc: SharedPaperDocument; turns: Turn[]; message: s
   return { secs, current, finished, justFinished, next };
 }
 
+const sentenceCountOf = (sec: Sec): number =>
+  sec.sentences?.length ? sec.sentences.length : sec.prose?.trim() ? 1 : 0;
+
 const stateOf = (sec: Sec): string =>
   sectionHasStudentText(sec)
     ? "has the student's sentences"
@@ -77,7 +80,7 @@ export function progressForPau(input: {
   message: string;
   sectionHint?: string | null;
 }): {
-  sections: { title: string; state: string }[];
+  sections: { title: string; state: string; sentences: number }[];
   /** Sections the student said are done, in their own words. Saying so does not change what the Skeleton holds (P2 #456). */
   studentSaidDone: string[];
   studentJustSaidDone: string | null;
@@ -94,7 +97,8 @@ export function progressForPau(input: {
   });
   const lastPau = input.turns.filter((t) => t.who === "pau").at(-1);
   return {
-    sections: pr.secs.map((x) => ({ title: sectionLabel(x.title), state: stateOf(x) })),
+    // #488: how many sentences each section holds, so Pau can judge how far the draft has really come.
+    sections: pr.secs.map((x) => ({ title: sectionLabel(x.title), state: stateOf(x), sentences: sentenceCountOf(x) })),
     studentSaidDone: pr.secs.filter((x) => pr.finished.has(x.id)).map((x) => sectionLabel(x.title)),
     studentJustSaidDone: pr.justFinished ? sectionLabel(pr.justFinished.title) : null,
     studentJustSaidDoneState: pr.justFinished ? stateOf(pr.justFinished) : null,

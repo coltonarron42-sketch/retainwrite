@@ -1,6 +1,7 @@
 import { paperDraftsFromRows } from "@/lib/papers/draft-box";
 import { portalSections } from "@/lib/papers/load";
 import { sectionTextHashes } from "@/lib/papers/section-text-hash";
+import { parseSharedDocument, SHARED_DOCUMENT_FIELD_KEY, type SharedPaperDocument } from "@/lib/papers/shared-document";
 
 type AutosaveRow = { field_key: string; draft_text: string | null };
 
@@ -24,4 +25,27 @@ export function pauGradeContextFromAutosaves(saves: AutosaveRow[]) {
   const drafts = paperDraftsFromRows(saves);
   const currentHashes = sectionTextHashes(sections, drafts);
   return { sections, drafts, currentHashes };
+}
+/**
+ * #490: the living Skeleton is where the continuous chat saves the student's sentences. Pau's Grade read only
+ * the old loop session and draft boxes, so a finished Skeleton draft looked empty and scored 0%.
+ * When the Skeleton holds the student's sentences, it is the paper that gets graded.
+ */
+export function gradeSourceFromSkeleton(
+  saves: AutosaveRow[],
+  legacy: { sections: { key: string; title: string; kind: string; status: string }[]; drafts: Record<string, string>; thesis: string },
+): { sections: { key: string; title: string; kind: string; status: string }[]; drafts: Record<string, string>; thesis: string; fromSkeleton: boolean } {
+  const raw = saves.find((row) => row.field_key === SHARED_DOCUMENT_FIELD_KEY)?.draft_text ?? null;
+  const doc: SharedPaperDocument | null = parseSharedDocument(raw);
+  if (!doc) return { ...legacy, fromSkeleton: false };
+  const ordered = [...doc.sections].sort((a, b) => a.order - b.order);
+  const textOf = (s: (typeof ordered)[number]) =>
+    (s.sentences?.length ? s.sentences.map((x) => x.text.trim()).filter(Boolean).join(" ") : (s.prose ?? "").trim()).trim();
+  if (!ordered.some((s) => textOf(s))) return { ...legacy, fromSkeleton: false };
+  const sections = ordered.map((s) => ({ key: s.id, title: s.title, kind: s.role || "body", status: "confirmed" }));
+  const drafts: Record<string, string> = {};
+  for (const s of ordered) drafts[s.id] = textOf(s);
+  const intro = ordered.find((s) => s.role === "intro") ?? ordered[0];
+  const thesis = legacy.thesis || (intro ? (intro.sentences?.[0]?.text ?? textOf(intro)).trim() : "");
+  return { sections, drafts, thesis, fromSkeleton: true };
 }

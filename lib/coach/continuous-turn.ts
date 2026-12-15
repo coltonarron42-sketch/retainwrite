@@ -42,6 +42,8 @@ export type ContinuousTurnPayload = {
   titleRequestedByStudent: boolean;
   assignmentPatch: RawModelAssignmentPatch;
   readyForFlowCheck: boolean;
+  /** Ids of idea notes the student asked to keep as sentences (#489). */
+  placeNotesAsSentences: string[];
 };
 
 export type PlannedContinuousOps = {
@@ -113,6 +115,7 @@ export const CONTINUOUS_CAPTURE_SCHEMA = {
       required: ["requiredLength", "dueDate", "citationStyle", "course", "formattingRules"],
     },
     readyForFlowCheck: { type: "boolean" },
+    placeNotesAsSentences: { type: "array", items: { type: "string" } },
   },
   required: [
     "directionChange",
@@ -133,6 +136,7 @@ const PAU_LEAN_ROLE = `${pauCore()}
 What the app does around you, so you can speak plainly about it:
 - The last turn of the conversation is the student's newest message, also given as student_message.
 - The app saves what the student shares, after you answer: a complete sentence in their own words is placed in their Skeleton as their sentence, and a rough idea becomes a note. This includes the student's newest message, which is saved once you have answered it, so the student never has to add or paste it themselves. saved_from_recent_messages lists what the app already saved from their earlier messages and where it went.
+- progress lists each section with its state and how many of the student's sentences it holds.
 - Plain text, short and natural.
 
 ${PAU_PERSONALITY}`;
@@ -147,10 +151,12 @@ export function buildContinuousCoachSystem(opts?: { ghostGuidanceText?: string |
  * It never writes to the student and says nothing about how Pau coaches.
  */
 const CAPTURE_SYSTEM = `You do the app's bookkeeping for one turn of a writing chat. Read student_message, the Skeleton, the conversation and pau_reply (what the coach just said to the student), and return what to save. Judge the turn the way the coach did. You never write to the student.
-- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one. If pau_reply hands the line back for the student to reword, finish or add it themselves, it is not placed yet: use "brainstorm_note" so the idea is kept in their words.
+- paragraphIntent: "paper_sentence" when student_message is a complete sentence in the student's own words that could stand in their paper as written, even if it is plain; "brainstorm_note" when it is a rough idea, a fragment, a plan ("I want to say…") or a detail, not yet a sentence; "clarify" only when it is truly unclear which they mean; "none" for questions, greetings and procedural lines such as "what's next". If pau_reply treats the line as one of their sentences, it is one. A complete sentence the student wrote for their paper stays their sentence even when pau_reply suggests they could add more to it; use "brainstorm_note" only when the line itself is not yet a sentence they could keep as written, or they are asked to reword it.
+- Talk to the coach about the paper or the process is "none" and is not an idea: a request about how something is saved ("Keep these as sentences."), saying they are finished or asking what happens next, and other instructions. It is never saved as a note.
 - targetSectionId: the Skeleton section the student is talking about or working in.
   On a fresh paper whose introduction is still empty, the student's first claim is usually their thesis, which belongs in the introduction, unless they or the conversation point to another section.
 - studentTextToPlace: for "paper_sentence", the student's exact words from student_message, copied word for word, changing nothing.
+- placeNotesAsSentences: when the student asks for lines they wrote earlier that were saved as idea notes to be kept as sentences, list the ids of those notes (from the Skeleton); otherwise an empty list.
 - noteUpdates: "add_idea" saves the student's own thinking in their words. "replace_direction" saves the new direction when they change direction. You never remove or rewrite a note the student has; their notes stay until they remove them.
 - directionChange: "tweak" for a small refinement, "new_direction" when they move to a different argument or example.
 - refinedTitle: only when the paper's direction clearly suggests a better provisional title, and never when the assignment requires a title or the student set one.
@@ -304,6 +310,7 @@ export function parseContinuousTurnOutput(raw: unknown): ContinuousTurnPayload {
       formattingRules: asStringArray(rawPatch.formattingRules),
     },
     readyForFlowCheck: obj.readyForFlowCheck === true,
+    placeNotesAsSentences: asStringArray(obj.placeNotesAsSentences),
   };
 }
 
@@ -350,12 +357,73 @@ function isStudentStatement(message: string): boolean {
  * A short plain line ("Bikes are sort of nice.") is still the student's thinking; questions and procedural
  * lines ("ok", "what's next") are not.
  */
+/**
+ * #489: talk to the coach about the paper or the process (a request about how something is saved, saying they
+ * are finished, asking what happens next) is not the student's idea for the paper, so it is never kept as a note.
+ */
+const META_TALK =
+  /\b(?:keep|save|use|make|put|place|store)\b[^.?!]{0,40}\b(?:as|into|in)\s+(?:a\s+|the\s+)?(?:sentences?|notes?|the paper|my paper|skeleton)\b|\b(?:call|calling)\s+(?:it|this|that|my (?:draft|paper))\s+(?:finished|done|complete)\b|\b(?:my |the )?(?:draft|paper) is (?:done|finished|complete)\b|\bwhat (?:happens|do i do|should i do)\s+next\b|\bi(?:'|’)?m (?:done|finished)\b/i;
+
+export function isMetaTalk(message: string): boolean {
+  return META_TALK.test(message.replace(/\s+/g, " ").trim());
+}
+
+/** #489: the student asks for lines saved as notes to be kept as their sentences. */
+const KEEP_AS_SENTENCES =
+  /\b(?:keep|save|use|make|put|place|treat|count)\b[^.?!]{0,60}\b(?:as|into)\s+(?:a\s+|the\s+|my\s+)?sentences?\b|\b(?:should|meant to|supposed to)\s+be\s+(?:a\s+)?sentences?\b/i;
+
+export function asksToKeepAsSentences(message: string): boolean {
+  return KEEP_AS_SENTENCES.test(message.replace(/\s+/g, " ").trim());
+}
+
+/** A complete sentence written for the paper: ends a sentence, is not a question, and is not talk to the coach. */
+function completeStudentSentence(message: string): boolean {
+  const text = message.replace(/\s+/g, " ").trim().replace(/[*_]+$/, "");
+  if (!/[.!”"]$/.test(text)) return false;
+  if (text.includes("?")) return false;
+  if (text.split(" ").length < 4) return false;
+  if (isMetaTalk(text) || NOT_A_STATEMENT.test(text)) return false;
+  return true;
+}
+
+/**
+ * #489: a complete sentence written for the paper, as opposed to a rough idea, a plan or a hedge. Every part of a
+ * multi-sentence line must end as a sentence, and none may read as tentative or as a plan.
+ */
+const ROUGH_OR_PLAN =
+  /\b(?:maybe|perhaps|something (?:about|like)|not sure|i think|i guess|kind of|sort of|i (?:want|plan|hope|could|might|will|would|should)(?: to)?|i'?m (?:going|thinking|planning)|thinking (?:about|of)|my idea|idea:|could (?:be|talk|write|say)|might|possibly|about how|talk about|write about|say something)\b|\.\.\.|…|:/i;
+
+/** Talk about the writing itself ("Writing my thesis is hard.") is not a sentence for the paper. */
+const PROCESS_TALK =
+  /^\s*(?:writing|starting|drafting|finishing|planning|outlining)\b|\b(?:my|this|the) (?:thesis|essay|paper|draft|assignment|introduction|conclusion) is\b/i;
+
+function alreadyKept(doc: SharedPaperDocument, message: string): boolean {
+  const key = normKey(message.replace(/\s+/g, " ").trim().slice(0, 320));
+  return doc.sections.some(
+    (s) =>
+      s.sentences.some((x) => normKey(x.text) === key) ||
+      (s.notes ?? []).some((n) => !n.addressed && normKey(n.text) === key),
+  );
+}
+
+export function finishedPaperSentence(message: string): boolean {
+  const text = message.replace(/\s+/g, " ").trim().replace(/[*_]+$/, "");
+  if (!completeStudentSentence(text)) return false;
+  if (ROUGH_OR_PLAN.test(text)) return false;
+  if (PROCESS_TALK.test(text)) return false;
+  const pieces = splitSentences(text).map((p) => p.trim()).filter(Boolean);
+  if (pieces.length === 0) return false;
+  return pieces.every((p) => /[.!”"]$/.test(p) && !p.includes("?"));
+}
+
 function keepableLine(message: string): { keep: true } | { keep: false; reason: "question" | "too_short" | "not_a_statement" | "write_request" | "resend_ask" } {
   const text = message.replace(/\s+/g, " ").trim();
   // Asking Pau to write something is said TO her, never the student's own idea, whatever the bookkeeping decided (#477).
   if (isWriteRequest(text)) return { keep: false, reason: "write_request" };
   // Asking to hear earlier content again is said TO her, never the student's own idea (#475).
   if (isResendAsk(text)) return { keep: false, reason: "resend_ask" };
+  // #489: talk to the coach about the paper or the process is never an idea note.
+  if (isMetaTalk(text)) return { keep: false, reason: "not_a_statement" };
   if (text.includes("?")) return { keep: false, reason: "question" };
   if (text.split(" ").length < 3) return { keep: false, reason: "too_short" };
   if (NOT_A_STATEMENT.test(text)) return { keep: false, reason: "not_a_statement" };
@@ -380,6 +448,8 @@ export function planContinuousDocumentOps(input: {
   focusSectionId?: string | null;
   assignmentRawText?: string | null;
   requiredTitle?: string | null;
+  /** The student's earlier messages, so "keep these as sentences" can find the notes that are their own lines (#489). */
+  earlierStudentMessages?: string[];
 }): PlannedContinuousOps {
   const { doc, studentMessage, payload } = input;
   const studentOps: SharedDocumentOp[] = [];
@@ -425,6 +495,9 @@ export function planContinuousDocumentOps(input: {
     // A note copied from a write request is the request, not an idea (#477).
     if (isWriteRequest(studentMessage) && isWriteRequest(upd.text)) continue;
     if (isResendAsk(studentMessage) && isResendAsk(upd.text)) continue;
+    // #489: a note copied from talk to the coach about the paper or the process is not an idea.
+    if (isMetaTalk(studentMessage) && normKey(upd.text) === normKey(studentMessage)) continue;
+    if (isMetaTalk(upd.text)) continue;
     const secId = resolveSectionId(doc, upd.sectionId) ?? targetSecId;
     if (!secId) continue;
     const list = notesBySection.get(secId);
@@ -490,17 +563,42 @@ export function planContinuousDocumentOps(input: {
   // 2. Early-paragraph / drafting intent handling
   // An unclear line is still the student's thinking: it is kept as an idea note in their words, never dropped (#470).
   let intent = payload.paragraphIntent === "clarify" ? "brainstorm_note" : payload.paragraphIntent;
-  if (intent === "paper_sentence" && !extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace)) {
+  // #489: a sentence the bookkeeping marked as one of theirs but did not copy back is still placed, word for word
+  // from their message, when the message itself is a complete sentence written for the paper.
+  let sentenceText = payload.studentTextToPlace;
+  if (
+    intent === "paper_sentence" &&
+    !payload.studentTextToPlace.trim() &&
+    !sentenceText.trim() &&
+    completeStudentSentence(studentMessage)
+  ) {
+    sentenceText = studentMessage.trim();
+  }
+  if (intent === "paper_sentence" && !extractVerifiedStudentSentence(studentMessage, sentenceText)) {
     intent = "brainstorm_note";
   }
   let skipped: ReturnType<typeof keepableLine> | null = null;
-  const askedHerToWrite = isWriteRequest(studentMessage) || isResendAsk(studentMessage);
+  const askedHerToWrite = isWriteRequest(studentMessage) || isResendAsk(studentMessage) || isMetaTalk(studentMessage);
   if (askedHerToWrite) {
     intent = "none";
     skipped = { keep: false, reason: isWriteRequest(studentMessage) ? "write_request" : "resend_ask" };
   } else if (intent === "none" && !payload.refinedTitle && !payload.titleRequestedByStudent) {
     skipped = keepableLine(studentMessage);
     if (skipped.keep) intent = "brainstorm_note";
+  }
+  // #489 (second fail): a thesis or other complete sentence the student wrote for the paper was filed as an idea
+  // note whenever the bookkeeping called it a rough idea or skipped it. A line that is a complete sentence in their
+  // own words, with no sign it is still a rough idea or a plan, is placed as their sentence instead.
+  if (
+    intent === "brainstorm_note" &&
+    payload.paragraphIntent !== "clarify" &&
+    !askedHerToWrite &&
+    finishedPaperSentence(studentMessage) &&
+    // A line already kept as a note or sentence stays where it is; one idea is saved once (#475).
+    !alreadyKept(doc, studentMessage)
+  ) {
+    intent = "paper_sentence";
+    sentenceText = studentMessage.trim();
   }
   decision.finalIntent = intent;
   decision.notesInSection = targetSecId ? (notesBySection.get(targetSecId)?.filter((n) => !n.addressed).length ?? 0) : 0;
@@ -541,7 +639,7 @@ export function planContinuousDocumentOps(input: {
       decision.reason = "no_notes_list";
     }
   } else if (intent === "paper_sentence" && targetSecId) {
-    const verified = extractVerifiedStudentSentence(studentMessage, payload.studentTextToPlace);
+    const verified = extractVerifiedStudentSentence(studentMessage, sentenceText);
     if (verified) {
       const sec = doc.sections.filter((s) => s.id === targetSecId)[0];
       if (sec) {
@@ -572,6 +670,41 @@ export function planContinuousDocumentOps(input: {
     decision.reason = skipped && !skipped.keep ? skipped.reason : payload.refinedTitle || payload.titleRequestedByStudent ? "title_request" : "none";
   } else if (!targetSecId) {
     decision.reason = "no_target_section";
+  }
+
+  // #489: "Keep these as sentences": idea notes the student wrote as sentences become their sentences, in the
+  // section where they were saved, and the note is retired. Notes the bookkeeping named win; otherwise the notes
+  // that are the student's own earlier messages, word for word, are used.
+  if (asksToKeepAsSentences(studentMessage)) {
+    const named = new Set(payload.placeNotesAsSentences ?? []);
+    const earlier = new Set(
+      (input.earlierStudentMessages ?? []).map((m) => normKey(m)).filter(Boolean),
+    );
+    for (const sec of doc.sections) {
+      const list = notesBySection.get(sec.id);
+      if (!list) continue;
+      const existingNorm = new Set(sec.sentences.map((x) => normKey(x.text)));
+      let offset = 0;
+      const retire = new Set<string>();
+      for (const note of list) {
+        if (note.addressed) continue;
+        const text = note.text.replace(/\s+/g, " ").trim();
+        const chosen = named.size > 0 ? named.has(note.id) : earlier.has(normKey(text)) || earlier.has(normKey(text.replace(/[.!]$/, "")));
+        if (!chosen || !/[.!”"]$/.test(text) || isMetaTalk(text)) continue;
+        retire.add(note.id);
+        if (existingNorm.has(normKey(text))) continue;
+        existingNorm.add(normKey(text));
+        studentOps.push({ type: "insert_sentence", sectionId: sec.id, insertAt: sec.sentences.length + offset, text, sourceIdeaIds: [note.id] });
+        placedSentences.push(text);
+        offset += 1;
+      }
+      if (retire.size > 0) {
+        for (const note of list) if (retire.has(note.id)) note.addressed = true;
+        dirtySections.add(sec.id);
+        decision.outcome = "sentence_placed";
+        decision.reason = "notes_kept_as_sentences";
+      }
+    }
   }
 
   for (const secId of dirtySections) {

@@ -16,6 +16,7 @@ export const WELCOME_BACK_SYSTEM = `${pauCore()}
 
 The student just reopened this paper and the chat history is back on screen. Write the short welcome back you would say to them now, in your own words, as plain text.
 Use the context below: what the paper is about and where they left off (what is saved in their Skeleton, and the last part of the conversation). Do not repeat your last message word for word, and never write or suggest a sentence for their paper.
+Be honest about what is actually on the page: the Skeleton above shows how much each section holds, so don't call the draft finished or ready when sections are still thin or hold only notes.
 
 ${PAU_PERSONALITY}`;
 
@@ -42,7 +43,8 @@ export function welcomeBackContext(input: {
         sentences ? `${sentences} saved sentence${sentences === 1 ? "" : "s"}` : s.prose?.trim() ? "saved text" : "nothing written yet",
         notes.length ? `${notes.length} idea note${notes.length === 1 ? "" : "s"}` : null,
       ].filter(Boolean);
-      const saved = clip([s.prose ?? "", ...notes.map((n) => n.text ?? "")].filter(Boolean).join(" "), 220);
+      const sentenceText = (s.sentences ?? []).map((x) => x.text ?? "").join(" ").trim();
+      const saved = clip([sentenceText || (s.prose ?? ""), ...notes.map((n) => n.text ?? "")].filter(Boolean).join(" "), 220);
       lines.push(`- ${s.title}: ${parts.join(", ")}${saved ? `. Saved: "${saved}"` : ""}`);
     }
   }

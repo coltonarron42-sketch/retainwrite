@@ -71,8 +71,12 @@ describe("P2 #442: the section follows Pau's stated move", () => {
       sectionHint: SUMMARY,
       focusSectionId: focusSectionFor({ doc: doc(), turns, message: MSG })?.id ?? null,
     });
-    const notes = planned.pauOps.flatMap((o) => (o.type === "set_section_notes" ? [o.sectionId] : []));
-    expect(notes).toEqual(["body"]);
+    // #489: a finished sentence is placed as the student's sentence; the section still follows Pau's stated move.
+    const saved = [
+      ...planned.pauOps.flatMap((o) => (o.type === "set_section_notes" ? [o.sectionId] : [])),
+      ...planned.studentOps.flatMap((o) => (o.type === "insert_sentence" ? [o.sectionId] : [])),
+    ];
+    expect(saved).toEqual(["body"]);
   });
 
   it("the student naming a section wins over Pau's last move", () => {

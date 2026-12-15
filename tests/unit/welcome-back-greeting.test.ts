@@ -30,3 +30,26 @@ describe("welcome back greeting (Colton, Dec 14, 2026)", () => {
     expect(WELCOME_BACK_SYSTEM).not.toMatch(/\{done\}|\{next\}|Welcome back\. /);
   });
 });
+
+describe("#492: the greeting sees the sentences on the Skeleton", () => {
+  it("includes the text of saved sentences, not only prose and notes", () => {
+    const ctx = welcomeBackContext({
+      document: {
+        title: "Cars downtown",
+        sections: [
+          {
+            id: "intro",
+            title: "Introduction",
+            role: "intro",
+            order: 0,
+            prose: "",
+            sentences: [{ id: "s1", text: "Cities should ban cars downtown because the air is cleaner without them." }],
+            notes: [],
+          },
+        ],
+      } as never,
+      turns: [{ who: "student", text: "Cities should ban cars downtown because the air is cleaner without them." }],
+    });
+    expect(ctx).toMatch(/Saved: "Cities should ban cars downtown because the air is cleaner without them\."/);
+  });
+});

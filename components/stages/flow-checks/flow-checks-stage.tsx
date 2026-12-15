@@ -320,6 +320,10 @@ export function FlowChecksStage({
   >([]);
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
   const [panelReply, setPanelReply] = useState<string | null>(null);
+  // #491: every reply Pau gives in the later-step Ask box, in the order the student sent the messages.
+  const [panelThread, setPanelThread] = useState<{ id: string; text: string }[]>([]);
+  const panelSeqRef = useRef(0);
+  const panelChainRef = useRef<Promise<void>>(Promise.resolve());
   const [flagReplies, setFlagReplies] = useState<Record<string, FlagReplyItem[]>>(() =>
     seedFlagReplies(initialFlagTurns),
   );
@@ -530,6 +534,25 @@ export function FlowChecksStage({
     [coachingBlocklist, currentFlagId, draft, paperId],
   );
 
+  /**
+   * #491: sends a later-step Ask box message to Pau and adds her reply to the thread at the position of that
+   * message, so replies show as soon as they arrive and stay in the order the student sent them, even when a later
+   * message is answered first.
+   */
+  function askPauInThread(text: string): Promise<void> {
+    const seq = panelSeqRef.current++;
+    const id = `panel-${seq}`;
+    setPanelThread((prev) => [...prev, { id, text: "" }]);
+    const run = async () => {
+      const reply = await askPauInChat(text);
+      setPanelThread((prev) => prev.filter((item) => item.id !== id || reply).map((item) => (item.id === id ? { ...item, text: reply } : item)));
+    };
+    // One request at a time, in send order, so the saved conversation keeps that order too.
+    const next = panelChainRef.current.then(run, run);
+    panelChainRef.current = next;
+    return next;
+  }
+
   /** Asks Pau in the continuous chat (later Flow Check steps have no flag) and returns her reply, or the honest error. */
   async function askPauInChat(text: string): Promise<string> {
     try {
@@ -570,7 +593,7 @@ export function FlowChecksStage({
     setDraft("");
     setPromptSending(true);
     try {
-      setPanelReply(await askPauInChat(text));
+      await askPauInThread(text);
     } finally {
       setPromptSending(false);
     }
@@ -781,7 +804,7 @@ export function FlowChecksStage({
       return;
     }
     setDraft("");
-    setPanelReply(await askPauInChat(text));
+    await askPauInThread(text);
   }
 
   async function reapplyFormatting() {
@@ -906,6 +929,21 @@ export function FlowChecksStage({
   function renderPanelChat() {
     return (
       <div className="space-y-3 border-t border-ds-border pt-4" data-flow-panel-chat>
+        {panelThread.some((item) => item.text) ? (
+          <div className="space-y-2" data-flow-panel-thread>
+            {panelThread
+              .filter((item) => item.text)
+              .map((item) => (
+                <p
+                  key={item.id}
+                  className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+                  data-flow-pau-reply
+                >
+                  {item.text}
+                </p>
+              ))}
+          </div>
+        ) : null}
         {panelReply ? (
           <p
             className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
@@ -1303,6 +1341,21 @@ export function FlowChecksStage({
         <p className="font-display text-xl text-ds-ink" data-flow-formatting-question>
           {promptQuestion}
         </p>
+        {panelThread.some((item) => item.text) ? (
+          <div className="space-y-2" data-flow-panel-thread>
+            {panelThread
+              .filter((item) => item.text)
+              .map((item) => (
+                <p
+                  key={item.id}
+                  className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+                  data-flow-pau-reply
+                >
+                  {item.text}
+                </p>
+              ))}
+          </div>
+        ) : null}
         {panelReply ? (
           <p
             className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"

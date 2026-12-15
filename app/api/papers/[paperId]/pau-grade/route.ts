@@ -4,7 +4,7 @@ import { PAU_GRADE_SCREEN } from "@/lib/flow-checks/types";
 import { buildPauGradeApiPayload } from "@/lib/pau-grade/api-response";
 import { deliverableMatchesSnapshot } from "@/lib/pau-grade/deliverable-types";
 import { clientPauGradeView, clientSafePauGradePayload } from "@/lib/pau-grade/client-view";
-import { pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
+import { gradeSourceFromSkeleton, pauGradeContextFromAutosaves } from "@/lib/pau-grade/grade-paper-context";
 import { hasSupabaseConfig } from "@/lib/env";
 import { assignmentRequirementsSchema } from "@/lib/assignment/schema";
 import { ensureUserPaper } from "@/lib/papers/account";
@@ -133,7 +133,14 @@ export async function POST(request: Request, ctx: Ctx) {
     }));
   const intro = parsed.sections.find((s) => s.kind === "intro");
   const thesis = (intro?.ideas ?? []).map((idea) => idea.trim()).find(Boolean) ?? "";
-  const drafts = paperDraftsFromRows(saves ?? []);
+  const legacyDrafts = paperDraftsFromRows(saves ?? []);
+  const graded = gradeSourceFromSkeleton(
+    (saves ?? []).map((row) => ({ field_key: String(row.field_key ?? ""), draft_text: row.draft_text ?? null })),
+    { sections, drafts: legacyDrafts, thesis },
+  );
+  const drafts = graded.drafts;
+  const gradedSections = graded.sections;
+  const gradedThesis = graded.thesis;
   const requirementsParsed = assignment?.requirements
     ? assignmentRequirementsSchema.safeParse(assignment.requirements)
     : null;
@@ -141,28 +148,28 @@ export async function POST(request: Request, ctx: Ctx) {
 
   const storyAngle = storyAngleFromAssignment(assignment?.story_angle);
   const gradeInput = {
-    sections,
+    sections: gradedSections,
     drafts,
     requirements,
-    thesis,
+    thesis: gradedThesis,
     storyAngle,
   };
 
   const sentences = flattenPaperSentences({
-    sections: sections.map((s) => ({ ...s, ideas: [] })),
+    sections: gradedSections.map((s) => ({ ...s, ideas: [] })),
     drafts,
   });
-  const currentHashes = sectionTextHashes(sections, drafts);
+  const currentHashes = sectionTextHashes(gradedSections, drafts);
   const priorHistory = await readPauGradeHistory(paperId, user.id);
   const latestSnapshot = priorHistory.snapshots.at(-1) ?? null;
 
   const dedupeMeta = {
-    sectionMeta: sections,
-    thesis,
+    sectionMeta: gradedSections,
+    thesis: gradedThesis,
     sentences,
   };
 
-  const attachFingerprints = (raw: PauGradeSnapshot) => snapshotWithSectionFingerprints(raw, sections, drafts);
+  const attachFingerprints = (raw: PauGradeSnapshot) => snapshotWithSectionFingerprints(raw, gradedSections, drafts);
 
   const dedupe = (raw: PauGradeSnapshot, keysToRefresh: string[]) =>
     attachFingerprints(
@@ -188,7 +195,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   if (!latestSnapshot?.sectionHashes) {
     try {
-      const keys = sections.map((s) => s.key);
+      const keys = gradedSections.map((s) => s.key);
       snapshot = dedupe(await scoreFull(), keys);
     } catch {
       return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
@@ -197,7 +204,7 @@ export async function POST(request: Request, ctx: Ctx) {
     const changed = changedSectionKeys(latestSnapshot.sectionHashes, currentHashes);
     if (changed.length > 0 && pauGradeShouldFullRegradeAfterAiCheckerClaim(latestSnapshot)) {
       try {
-        const keys = sections.map((s) => s.key);
+        const keys = gradedSections.map((s) => s.key);
         snapshot = dedupe(await scoreFull(), keys);
       } catch {
         return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
@@ -214,7 +221,7 @@ export async function POST(request: Request, ctx: Ctx) {
             scoredSections: partial.sections,
             changedSectionKeys: changed,
             currentHashes,
-            sectionMeta: sections,
+            sectionMeta: gradedSections,
             drafts,
             modelReasoning: partial.reasoning,
             requirements,
@@ -230,7 +237,7 @@ export async function POST(request: Request, ctx: Ctx) {
               scoredSections: partial.sections.filter((row) => changed.includes(row.sectionKey)),
               changedSectionKeys: changed,
               currentHashes,
-              sectionMeta: sections,
+              sectionMeta: gradedSections,
               drafts,
               modelReasoning: partial.reasoning,
               requirements,
@@ -243,7 +250,7 @@ export async function POST(request: Request, ctx: Ctx) {
       }
     } else if (!force && pauGradeShouldFullRegradeAfterAiCheckerClaim(latestSnapshot)) {
       try {
-        const keys = sections.map((s) => s.key);
+        const keys = gradedSections.map((s) => s.key);
         snapshot = dedupe(await scoreFull(), keys);
       } catch {
         return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
@@ -251,14 +258,14 @@ export async function POST(request: Request, ctx: Ctx) {
     } else if (!force) {
       appendSnapshot = false;
       snapshot = enrichPauGradeSnapshot({
-        snapshot: backfillSnapshotSectionTexts(latestSnapshot, sections, drafts),
+        snapshot: backfillSnapshotSectionTexts(latestSnapshot, gradedSections, drafts),
         requirements,
-        sections,
+        sections: gradedSections,
         drafts,
       });
     } else {
       try {
-        const keys = sections.map((s) => s.key);
+        const keys = gradedSections.map((s) => s.key);
         snapshot = dedupe(await scoreFull(), keys);
       } catch {
         return NextResponse.json({ error: "Grading failed. Try again in a moment." }, { status: 500 });
@@ -269,7 +276,7 @@ export async function POST(request: Request, ctx: Ctx) {
   snapshot = enrichPauGradeSnapshot({
     snapshot,
     requirements,
-    sections,
+    sections: gradedSections,
     drafts,
   });
 

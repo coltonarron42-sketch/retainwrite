@@ -186,6 +186,13 @@ function pickRequestMode(text: string): CoachRequestMode {
  * the chat again, and the turns the page loaded with are from before the conversation moved on (P3).
  */
 const liveTurnsByPaper = new Map<string, ContinuousChatTurn[]>();
+/** Papers whose coaching chat has mounted since this page loaded (#492). */
+const mountedChatsInPage = new Set<string>();
+/** Papers created in this page session (intake just finished here), which are never "returns" (#492). */
+const papersStartedInPage = new Set<string>();
+export function markPaperStartedInPage(paperId: string): void {
+  papersStartedInPage.add(paperId);
+}
 
 function buildSeedTurns(opts: {
   paperId: string;
@@ -256,6 +263,13 @@ export function ContinuousCoachChat({
   const [welcomeBack, setWelcomeBack] = useState<string | null>(null);
   const [historyRestored, setHistoryRestored] = useState(false);
   const welcomeAskedRef = useRef(false);
+  // #492: whether this mount is a fresh page load. A chat mounted later in the same page session (for example right
+  // after intake, when the page swaps the intake screen for the chat) is not a return, so it does not greet.
+  const freshPageLoadRef = useRef<boolean | null>(null);
+  if (freshPageLoadRef.current === null) {
+    freshPageLoadRef.current = !mountedChatsInPage.has(paperId);
+    mountedChatsInPage.add(paperId);
+  }
   const turnsRef = useRef(turns);
   useEffect(() => {
     turnsRef.current = turns;
@@ -284,9 +298,12 @@ export function ContinuousCoachChat({
   // browser session does not greet again (sessionStorage), and a new browser session greets once more.
   useEffect(() => {
     if (demoMode || !historyRestored || welcomeAskedRef.current) return;
+    // Decide once, when the restored history is first available. Turns the student adds later in this session are not
+    // a return to the paper, so they never trigger a greeting (#492).
+    welcomeAskedRef.current = true;
     const live = turnsRef.current;
     if (!live.some((t) => t.who === "student")) return;
-    welcomeAskedRef.current = true;
+    if (!freshPageLoadRef.current || papersStartedInPage.has(paperId)) return;
     const key = `rw-welcome-back:${paperId}`;
     try {
       if (window.sessionStorage.getItem(key)) return;
