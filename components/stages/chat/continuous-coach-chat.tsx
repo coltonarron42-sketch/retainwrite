@@ -169,7 +169,8 @@ function writeLocalTurns(paperId: string, turns: ContinuousChatTurn[]): void {
 function statusTypeForMode(mode: CoachRequestMode): "research" | "summary" | "reading" | "think" {
   if (mode === "research") return "research";
   if (mode === "summary") return "summary";
-  if (mode === "answer" || mode === "lost") return "reading";
+  // #498: plain question turns are not reading lookups; the "reading" lines ("Checking the publisher's page…") do not fit them.
+  if (mode === "lost") return "reading";
   return "think";
 }
 
