@@ -42,6 +42,17 @@ function roleFromTitle(title: string): string {
   return "other";
 }
 
+/**
+ * #494: a label that names the whole paper ("5-paragraph argumentative essay", "research paper") is the assignment's
+ * format, not a section of it. It became an empty top-level Skeleton section that blocked Flow Check and lowered the grade.
+ */
+const WHOLE_PAPER_LABEL =
+  /^(?:a |an |the )?(?:(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+)?(?:argumentative|persuasive|expository|narrative|descriptive|analytical|compare[- ]and[- ]contrast|research|academic|college|short|formal)?\s*(?:essay|paper)s?$/i;
+
+export function isWholePaperLabel(title: string): boolean {
+  return WHOLE_PAPER_LABEL.test(title.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, ""));
+}
+
 function readPlanRole(plan: PaperSectionPlan): string {
   const raw = (plan as unknown as Record<string, unknown>)[PLAN_ROLE_PROP];
   return typeof raw === "string" && raw.trim() ? raw.trim() : roleFromTitle(plan.title);
@@ -139,12 +150,17 @@ export function buildInitialOutlineFromAssignment(input: {
     const id = nextUniqueId(plan.key || slugifySectionId(plan.title), usedIds);
     return { id, title: plan.title, role };
   });
+  // #494: drop a whole-paper format label when the assignment also names real sections.
+  if (sections.some((s) => !isWholePaperLabel(s.title))) {
+    for (let i = sections.length - 1; i >= 0; i -= 1) if (isWholePaperLabel(sections[i]!.title)) sections.splice(i, 1);
+  }
 
   const rubricItems = req?.rubricCriteria?.value ?? [];
   const rubricAdditions: InitialOutlineSection[] = [];
   for (const criterion of rubricItems) {
     const rawName = typeof criterion?.name === "string" ? criterion.name : "";
     if (isMechanicsRubricCriterion(rawName)) continue;
+    if (isWholePaperLabel(displaySectionLabel(rawName))) continue;
     const title = displaySectionLabel(rawName);
     if (!title) continue;
     const role = roleFromTitle(title);

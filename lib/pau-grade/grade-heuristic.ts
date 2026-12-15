@@ -32,7 +32,7 @@ export function gradePaperHeuristic(input: {
             ? "Open with your own scene or fact that sets up your main point — Pau won't draft it for you."
             : section.kind === "conclusion"
               ? "Look back at what you showed, then land why it matters in your own words."
-              : "Name one claim for this section, then add a sentence that shows it using your locked idea.";
+              : "Name one claim for this section, then add a sentence that shows it with your own idea.";
         return {
           sectionKey: section.key,
           title: section.title,

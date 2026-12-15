@@ -1,6 +1,7 @@
 // Canonical shared paper document model and actor-aware concurrent merge.
 
 import { splitSentences } from "@/lib/text/sentences";
+import { isWholePaperLabel } from "@/lib/skeleton/intake-outline";
 import {
   newSentenceId,
   sectionPlainTextFromSentenceStore,
@@ -208,6 +209,31 @@ export function createEmptySharedDocument(
   };
 }
 
+/**
+ * #494: papers created before the fix can hold a section named after the whole assignment ("5-paragraph argumentative
+ * essay"). On read it is dropped when empty; anything the student wrote there moves to the end of the introduction
+ * (or the first real section), so Flow Check and the grade use the real sections and no writing is lost.
+ */
+function mergeWholePaperSections(sections: SharedDocumentSection[]): SharedDocumentSection[] {
+  const strays = sections.filter((s) => isWholePaperLabel(s.title));
+  const real = sections.filter((s) => !isWholePaperLabel(s.title));
+  if (strays.length === 0 || real.length === 0) return sections;
+  const target = real.find((s) => s.role === "intro") ?? real[0]!;
+  for (const stray of strays) {
+    const seen = new Set(target.sentences.map((x) => x.text.replace(/\s+/g, " ").trim().toLowerCase()));
+    for (const sentence of stray.sentences) {
+      const key = sentence.text.replace(/\s+/g, " ").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      target.sentences.push({ ...sentence, id: `${target.id}-from-${stray.id}-${sentence.id}`, order: target.sentences.length });
+    }
+    if (stray.sentences.length) target.prose = proseFromSentences(target.sentences);
+    const noteKeys = new Set(target.notes.map((n) => n.text.trim().toLowerCase()));
+    for (const note of stray.notes) if (!noteKeys.has(note.text.trim().toLowerCase())) target.notes.push(note);
+  }
+  return real.map((s, i) => ({ ...s, order: i }));
+}
+
 export function parseSharedDocument(raw: string | null | undefined): SharedPaperDocument | null {
   if (!raw?.trim()) return null;
   try {
@@ -272,13 +298,14 @@ export function parseSharedDocument(raw: string | null | undefined): SharedPaper
         };
       })
       .sort((a, b) => a.order - b.order);
+    const merged = mergeWholePaperSections(sections);
     return {
       v: SHARED_DOCUMENT_VERSION,
       paperId: parsed.paperId,
       version: parsed.version,
       title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim() : null,
       titleUpdatedBy: parsed.titleUpdatedBy === "student" || parsed.titleUpdatedBy === "pau" ? parsed.titleUpdatedBy : null,
-      sections,
+      sections: merged,
       updatedAt: now,
       updatedBy,
     };
