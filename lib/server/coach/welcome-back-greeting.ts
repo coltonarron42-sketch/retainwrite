@@ -9,6 +9,7 @@ import { assertCoachingOnly } from "@/lib/ai/guard";
 import { pauCore } from "@/lib/coach/pau-prompt";
 import { PAU_PERSONALITY } from "@/lib/coach/personality";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
+import { sectionStudentSentences, sectionStudentText } from "@/lib/papers/section-student-sentences";
 
 export type GreetingTurn = { who: "student" | "pau"; text: string };
 
@@ -37,14 +38,17 @@ export function welcomeBackContext(input: {
   if (doc?.sections.length) {
     lines.push("Skeleton, in the paper's order:");
     for (const s of [...doc.sections].sort((a, b) => a.order - b.order)) {
-      const sentences = s.sentences?.length ?? 0;
+      const sentences = sectionStudentSentences(s).length;
       const notes = s.notes ?? [];
       const parts = [
         sentences ? `${sentences} saved sentence${sentences === 1 ? "" : "s"}` : s.prose?.trim() ? "saved text" : "nothing written yet",
-        notes.length ? `${notes.length} idea note${notes.length === 1 ? "" : "s"}` : null,
+        notes.filter((n) => !n.addressed).length ? `${notes.filter((n) => !n.addressed).length} idea note${notes.filter((n) => !n.addressed).length === 1 ? "" : "s"}` : null,
       ].filter(Boolean);
-      const sentenceText = (s.sentences ?? []).map((x) => x.text ?? "").join(" ").trim();
-      const saved = clip([sentenceText || (s.prose ?? ""), ...notes.map((n) => n.text ?? "")].filter(Boolean).join(" "), 220);
+      // #496: every sentence the student has in the section, including ones added with "+ Add sentence".
+      // The old 220-character clip cut a body section off after its topic sentences.
+      const sentenceText = sectionStudentText(s);
+      const activeNotes = notes.filter((n) => !n.addressed);
+      const saved = clip([sentenceText, ...activeNotes.map((n) => `[idea note] ${n.text ?? ""}`)].filter(Boolean).join(" "), 1500);
       lines.push(`- ${s.title}: ${parts.join(", ")}${saved ? `. Saved: "${saved}"` : ""}`);
     }
   }
