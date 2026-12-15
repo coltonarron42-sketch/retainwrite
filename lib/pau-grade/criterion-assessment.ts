@@ -9,7 +9,7 @@ import type {
 } from "@/lib/pau-grade/types";
 import {
   isAiCheckerGeneralGoalsRequirements,
-  mechanicsNoteFromDraftTexts,
+  mechanicsIssueFromDraftTexts,
   mechanicsWorksFromDraftTexts,
   PAU_GENERAL_WRITING_CRITERION_DEFS,
 } from "@/lib/pau-grade/general-writing-criteria";
@@ -86,6 +86,101 @@ export function worksOverlapsMissing(works: string, missing: string): boolean {
   return false;
 }
 
+type SectionMeta = { key: string; title: string; kind?: string; status?: string | null };
+
+function isIntroSection(sec: SectionMeta): boolean {
+  return (
+    sec.kind === "intro" ||
+    /^(?:intro|introduction|thesis|opening)\b/i.test(sec.key) ||
+    /^(?:intro|introduction|thesis|opening)\b/i.test(sec.title)
+  );
+}
+
+function isConclusionSection(sec: SectionMeta): boolean {
+  return (
+    sec.kind === "conclusion" ||
+    /^(?:conclu|closing|ending)/i.test(sec.key) ||
+    /^(?:conclu|closing|ending)/i.test(sec.title)
+  );
+}
+
+function isBodySection(sec: SectionMeta): boolean {
+  if (isIntroSection(sec) || isConclusionSection(sec)) return false;
+  return (
+    sec.kind === "body" ||
+    /^(?:body|evidence|analysis|argument|reason|point|counter)/i.test(sec.key) ||
+    /^(?:body|evidence|analysis|argument|reason|point|counter)/i.test(sec.title)
+  );
+}
+
+function isEvidenceCriterionName(name: string): boolean {
+  return (
+    /\b(evidence|support|development|analysis|research|sources?|examples?)\b/i.test(name) &&
+    !isOrganizationCriterionName(name) &&
+    !isMechanicsCriterionName(name)
+  );
+}
+
+function isThesisCriterionName(name: string): boolean {
+  return (
+    /\b(thesis|claim|argument|stance|position)\b/i.test(name) &&
+    !isEvidenceCriterionName(name) &&
+    !isOrganizationCriterionName(name) &&
+    !isMechanicsCriterionName(name)
+  );
+}
+
+/**
+ * #510: map a criterion to the sections it actually covers (e.g. Thesis -> Introduction, never Conclusion;
+ * Evidence -> Body sections; Organization -> all paper sections), falling back to index mapping for
+ * custom or single-section papers.
+ */
+export function sectionKeysForCriterionName(
+  criterionName: string,
+  criterionIndex: number,
+  criterionCount: number,
+  confirmedSections: SectionMeta[],
+): string[] {
+  const confirmedKeys = confirmedSections.map((s) => s.key);
+  if (!confirmedKeys.length) return [];
+  const normCrit = normalizeCriterionLine(criterionName);
+  const direct = confirmedSections
+    .filter(
+      (s) =>
+        normalizeCriterionLine(s.title) === normCrit || normalizeCriterionLine(s.key) === normCrit,
+    )
+    .map((s) => s.key);
+  if (direct.length) return direct;
+  if (isThesisCriterionName(criterionName)) {
+    const intros = confirmedSections.filter(isIntroSection).map((s) => s.key);
+    if (intros.length) return intros;
+  }
+  if (isEvidenceCriterionName(criterionName)) {
+    const bodies = confirmedSections.filter(isBodySection).map((s) => s.key);
+    if (bodies.length) return bodies;
+  }
+  if (isOrganizationCriterionName(criterionName)) {
+    return [...confirmedKeys];
+  }
+  return sectionKeysForCriterion(criterionIndex, criterionCount, confirmedKeys);
+}
+
+const GAP_NOTE_WORDS =
+  /\b(?:no|not|only|lack|lacks|lacking|missing|without|need|needs|weak|weaker|thin|unrelated|off-topic|short|brief|but|however|could|should|gap|unclear|vague|empty|incomplete|doesn't|does not|don't|do not|limited|hard to|choppy|abrupt|confusing|repetitive|more)\b/i;
+
+const ORG_NOTE_WORDS =
+  /\b(?:organization|structure|transition|transitions|flow|order|cohesi\w*|unrelated|off-topic|closing|conclusion|hook|introductory|context|restate|restates|paragraph|section|focus|choppy)\b/i;
+
+const EXPLICIT_ORG_NOTE_WORDS =
+  /\b(?:organization|structure|transition|transitions|flow|order|cohesi\w*|choppy)\b/i;
+
+const EVIDENCE_NOTE_WORDS =
+  /\b(?:evidence|support|supports|supporting|reasoning|source|sources|citation|citations|example|examples|study|data|quote|quotes)\b/i;
+
+function isEvidenceOnlyNote(note: string): boolean {
+  return EVIDENCE_NOTE_WORDS.test(note) && !ORG_NOTE_WORDS.test(note);
+}
+
 function organizationWorksLine(
   rows: PauGradeSectionResult[],
   keys: string[],
@@ -93,7 +188,9 @@ function organizationWorksLine(
 ): string {
   const keySet = new Set(keys);
   const linked = rows.filter((row) => keySet.has(row.sectionKey));
-  const meeting = [...linked].filter((row) => row.meetsBar).sort((a, b) => b.scorePercent - a.scorePercent);
+  const meeting = [...linked]
+    .filter((row) => row.meetsBar && !isEvidenceOnlyNote(row.note))
+    .sort((a, b) => b.scorePercent - a.scorePercent);
   for (const row of meeting) {
     const line = `${row.title} (${row.scorePercent}%): ${row.note.replace(/\s+/g, " ").trim()}`;
     if (!worksOverlapsMissing(line, missing)) return line.slice(0, 240);
@@ -136,43 +233,143 @@ export function isMechanicsCriterionName(name: string): boolean {
 }
 
 export function isOrganizationCriterionName(name: string): boolean {
-  return /\b(organization|structure|flow)\b/i.test(name);
+  return /\b(organization|structure|flow|coherence|transitions?)\b/i.test(name);
+}
+
+function summarizeMissingForCriterion(input: {
+  criterionName: string;
+  rows: PauGradeSectionResult[];
+  keys: string[];
+  openTitles: string[];
+  confirmedSections: SectionMeta[];
+  scorePercent: number;
+}): { text: string; sectionKey: string | null } {
+  const keySet = new Set(input.keys);
+  const thin = input.rows.filter((row) => keySet.has(row.sectionKey) && !row.meetsBar);
+  if (thin.length) {
+    const withHelp = thin.find((row) => row.helpOnly);
+    if (withHelp?.helpOnly) {
+      return { text: withHelp.helpOnly.slice(0, 240), sectionKey: withHelp.sectionKey };
+    }
+    if (isOrganizationCriterionName(input.criterionName)) {
+      const secByKey = new Map(input.confirmedSections.map((s) => [s.key, s]));
+      const nonEvidence = thin.filter((row) => !isEvidenceOnlyNote(row.note));
+      const orgGap = nonEvidence.filter(
+        (row) => ORG_NOTE_WORDS.test(row.note) && GAP_NOTE_WORDS.test(row.note),
+      );
+      if (orgGap.length) {
+        const picked = [...orgGap].sort((a, b) => {
+          const aExp = EXPLICIT_ORG_NOTE_WORDS.test(a.note) ? 0 : 1;
+          const bExp = EXPLICIT_ORG_NOTE_WORDS.test(b.note) ? 0 : 1;
+          if (aExp !== bExp) return aExp - bExp;
+          const aSec = secByKey.get(a.sectionKey);
+          const bSec = secByKey.get(b.sectionKey);
+          const aConcl = aSec && isConclusionSection(aSec) ? 0 : 1;
+          const bConcl = bSec && isConclusionSection(bSec) ? 0 : 1;
+          if (aConcl !== bConcl) return aConcl - bConcl;
+          return a.scorePercent - b.scorePercent;
+        })[0]!;
+        return {
+          text: picked.note.replace(/\s+/g, " ").trim().slice(0, 240),
+          sectionKey: picked.sectionKey,
+        };
+      }
+      const anyGap = nonEvidence
+        .filter((row) => GAP_NOTE_WORDS.test(row.note))
+        .sort((a, b) => a.scorePercent - b.scorePercent);
+      if (anyGap.length) {
+        const picked = anyGap[0]!;
+        return {
+          text: picked.note.replace(/\s+/g, " ").trim().slice(0, 240),
+          sectionKey: picked.sectionKey,
+        };
+      }
+      if (input.openTitles.length) {
+        return { text: `Still open: ${input.openTitles.join(", ")}.`.slice(0, 240), sectionKey: null };
+      }
+      if (input.scorePercent < 85) {
+        return {
+          text: "Strengthen transitions and paragraph flow across sections in your own words.",
+          sectionKey: null,
+        };
+      }
+      return { text: "", sectionKey: null };
+    }
+    const withGap = thin
+      .filter((row) => GAP_NOTE_WORDS.test(row.note))
+      .sort((a, b) => a.scorePercent - b.scorePercent);
+    const chosen = withGap[0] ?? [...thin].sort((a, b) => a.scorePercent - b.scorePercent)[0]!;
+    return {
+      text: chosen.note.replace(/\s+/g, " ").trim().slice(0, 240),
+      sectionKey: chosen.sectionKey,
+    };
+  }
+  if (input.openTitles.length) {
+    return { text: `Still open: ${input.openTitles.join(", ")}.`.slice(0, 240), sectionKey: null };
+  }
+  // #501: no section fell short, so there is no gap to report; the old canned line showed on criteria scored 100%.
+  return { text: "", sectionKey: null };
 }
 
 function buildWorksAndMissing(input: {
   criterionName: string;
   sectionResults: PauGradeSectionResult[];
   keys: string[];
+  allConfirmedKeys: string[];
+  confirmedSections: SectionMeta[];
   openSectionTitles: string[];
   drafts?: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   scorePercent: number;
-}): { works: string; missing: string; missingRaw: string } {
-  let missingRaw = summarizeMissing(input.sectionResults, input.keys, input.openSectionTitles);
+}): {
+  works: string;
+  missing: string;
+  missingRaw: string;
+  whereKeys: string[];
+  sectionKeys: string[];
+} {
+  let missingRaw = "";
+  let whereKeys = input.keys;
+  let sectionKeys = input.keys;
+
   if (isMechanicsCriterionName(input.criterionName) && input.drafts) {
-    missingRaw = mechanicsNoteFromDraftTexts(input.drafts, { scorePercent: input.scorePercent });
+    const issue = mechanicsIssueFromDraftTexts(input.drafts, {
+      scorePercent: input.scorePercent,
+      sectionSentences: input.sectionSentences,
+      sectionOrder: input.allConfirmedKeys,
+    });
+    missingRaw = issue.note;
+    if (issue.sectionKey) {
+      whereKeys = [issue.sectionKey];
+      if (!sectionKeys.includes(issue.sectionKey)) {
+        sectionKeys = [...sectionKeys, issue.sectionKey];
+      }
+    }
+  } else {
+    const miss = summarizeMissingForCriterion({
+      criterionName: input.criterionName,
+      rows: input.sectionResults,
+      keys: input.keys,
+      openTitles: input.openSectionTitles,
+      confirmedSections: input.confirmedSections,
+      scorePercent: input.scorePercent,
+    });
+    missingRaw = miss.text;
+    if (miss.sectionKey) whereKeys = [miss.sectionKey];
   }
+
   let works =
     isMechanicsCriterionName(input.criterionName) && input.drafts
-      ? mechanicsWorksFromDraftTexts(input.drafts, missingRaw)
+      ? mechanicsWorksFromDraftTexts(input.drafts, missingRaw, {
+          sectionSentences: input.sectionSentences,
+          sectionOrder: input.allConfirmedKeys,
+        })
       : isOrganizationCriterionName(input.criterionName)
         ? organizationWorksLine(input.sectionResults, input.keys, missingRaw)
         : summarizeWorks(input.sectionResults, input.keys);
   const missing = criterionMissingAfterDedupe(works, missingRaw, input.scorePercent);
   works = ensureWorksDistinct(works, missing || missingRaw, summarizeWorks(input.sectionResults, input.keys));
-  return { works, missing, missingRaw };
-}
-
-function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTitles: string[]): string {
-  const keySet = new Set(keys);
-  const thin = rows.filter((row) => keySet.has(row.sectionKey) && !row.meetsBar);
-  if (thin.length) {
-    const help = thin.find((row) => row.helpOnly)?.helpOnly;
-    if (help) return help.slice(0, 240);
-    return thin[0]!.note.replace(/\s+/g, " ").trim().slice(0, 240);
-  }
-  if (openTitles.length) return `Still open: ${openTitles.join(", ")}.`.slice(0, 240);
-  // #501: no section fell short, so there is no gap to report; the old canned line showed on criteria scored 100%.
-  return "";
+  return { works, missing, missingRaw, whereKeys, sectionKeys };
 }
 
 function summarizeWhere(sectionTitles: { key: string; title: string }[], keys: string[]): string {
@@ -246,13 +443,14 @@ function assignHighlights(criteria: PauGradeCriterionResult[]): PauGradeCriterio
 
 export type BuildCriterionInput = {
   requirements: AssignmentRequirements | null;
-  sections: { key: string; title: string; status?: string | null }[];
+  sections: { key: string; title: string; kind?: string; status?: string | null }[];
   sectionResults: PauGradeSectionResult[];
   openSectionTitles: string[];
   /** When set, only rebuild these criterion names (incremental regrade). */
   criterionNamesToRescore?: string[];
   priorCriteria?: PauGradeCriterionResult[];
   drafts?: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
 };
 
 export type CriterionBuildResult = {
@@ -275,10 +473,9 @@ function structuralCriteriaFromRequirements(requirements: AssignmentRequirements
 }
 
 export function buildCriterionAssessment(input: BuildCriterionInput): CriterionBuildResult {
-  const { basis, rubricLines } = gradingBasisFromRequirements(input.requirements);
-  const confirmedKeys = input.sections
-    .filter((s) => (s.status ?? "confirmed") === "confirmed")
-    .map((s) => s.key);
+  const { basis } = gradingBasisFromRequirements(input.requirements);
+  const confirmedSections = input.sections.filter((s) => (s.status ?? "confirmed") === "confirmed");
+  const confirmedKeys = confirmedSections.map((s) => s.key);
   const sectionMeta = input.sections.map((s) => ({ key: s.key, title: s.title }));
 
   const rubricRows = input.requirements?.rubricCriteria?.value ?? [];
@@ -295,14 +492,17 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         const prior = priorByName.get(row.name);
         if (prior) return prior;
       }
-      const keys = sectionKeysForCriterion(index, rubricRows.length, confirmedKeys);
+      const keys = sectionKeysForCriterionName(row.name, index, rubricRows.length, confirmedSections);
       const scorePercent = averageScore(input.sectionResults, keys);
-      const { works, missing, missingRaw } = buildWorksAndMissing({
+      const { works, missing, missingRaw, whereKeys, sectionKeys } = buildWorksAndMissing({
         criterionName: row.name,
         sectionResults: input.sectionResults,
         keys,
+        allConfirmedKeys: confirmedKeys,
+        confirmedSections,
         openSectionTitles: input.openSectionTitles,
         drafts: input.drafts,
+        sectionSentences: input.sectionSentences,
         scorePercent,
       });
       return {
@@ -311,9 +511,9 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         scorePercent,
         works,
         missing,
-        where: summarizeWhere(sectionMeta, keys),
+        where: summarizeWhere(sectionMeta, whereKeys),
         why: summarizeWhy(scorePercent, works, missing || missingRaw),
-        sectionKeys: keys,
+        sectionKeys,
       };
     });
   } else if (input.requirements && !isAiCheckerGeneralGoalsRequirements(input.requirements)) {
@@ -325,14 +525,17 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         const prior = priorByName.get(row.name);
         if (prior) return prior;
       }
-      const keys = sectionKeysForCriterion(index, rows.length, confirmedKeys);
+      const keys = sectionKeysForCriterionName(row.name, index, rows.length, confirmedSections);
       const scorePercent = averageScore(input.sectionResults, keys);
-      const { works, missing, missingRaw } = buildWorksAndMissing({
+      const { works, missing, missingRaw, whereKeys, sectionKeys } = buildWorksAndMissing({
         criterionName: row.name,
         sectionResults: input.sectionResults,
         keys,
+        allConfirmedKeys: confirmedKeys,
+        confirmedSections,
         openSectionTitles: input.openSectionTitles,
         drafts: input.drafts,
+        sectionSentences: input.sectionSentences,
         scorePercent,
       });
       return {
@@ -341,9 +544,9 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         scorePercent,
         works,
         missing,
-        where: summarizeWhere(sectionMeta, keys),
+        where: summarizeWhere(sectionMeta, whereKeys),
         why: summarizeWhy(scorePercent, works, missing || missingRaw),
-        sectionKeys: keys,
+        sectionKeys,
       };
     });
   } else if (isAiCheckerGeneralGoalsRequirements(input.requirements)) {
@@ -353,14 +556,17 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         const prior = priorByName.get(def.name);
         if (prior) return prior;
       }
-      const keys = sectionKeysForCriterion(index, defs.length, confirmedKeys);
+      const keys = sectionKeysForCriterionName(def.name, index, defs.length, confirmedSections);
       const scorePercent = averageScore(input.sectionResults, keys);
-      const { works, missing, missingRaw } = buildWorksAndMissing({
+      const { works, missing, missingRaw, whereKeys, sectionKeys } = buildWorksAndMissing({
         criterionName: def.name,
         sectionResults: input.sectionResults,
         keys,
+        allConfirmedKeys: confirmedKeys,
+        confirmedSections,
         openSectionTitles: input.openSectionTitles,
         drafts: input.drafts,
+        sectionSentences: input.sectionSentences,
         scorePercent,
       });
       return {
@@ -369,21 +575,24 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
         scorePercent,
         works,
         missing,
-        where: summarizeWhere(sectionMeta, keys),
+        where: summarizeWhere(sectionMeta, whereKeys),
         why: summarizeWhy(scorePercent, works, missing || missingRaw),
-        sectionKeys: keys,
+        sectionKeys,
       };
     });
   } else {
     const goalName = "Assignment fit";
     if (!namesToRescore || namesToRescore.has(goalName) || !priorByName.has(goalName)) {
       const scorePercent = averageScore(input.sectionResults, confirmedKeys);
-      const { works, missing, missingRaw } = buildWorksAndMissing({
+      const { works, missing, missingRaw, whereKeys, sectionKeys } = buildWorksAndMissing({
         criterionName: goalName,
         sectionResults: input.sectionResults,
         keys: confirmedKeys,
+        allConfirmedKeys: confirmedKeys,
+        confirmedSections,
         openSectionTitles: input.openSectionTitles,
         drafts: input.drafts,
+        sectionSentences: input.sectionSentences,
         scorePercent,
       });
       built = [
@@ -393,9 +602,9 @@ export function buildCriterionAssessment(input: BuildCriterionInput): CriterionB
           scorePercent,
           works,
           missing,
-          where: summarizeWhere(sectionMeta, confirmedKeys),
+          where: summarizeWhere(sectionMeta, whereKeys),
           why: summarizeWhy(scorePercent, works, missing || missingRaw),
-          sectionKeys: [...confirmedKeys],
+          sectionKeys: [...sectionKeys],
         },
       ];
     } else {

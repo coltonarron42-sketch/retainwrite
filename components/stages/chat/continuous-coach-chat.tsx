@@ -191,6 +191,24 @@ const mountedChatsInPage = new Set<string>();
 /** Papers created in this page session (intake just finished here), which are never "returns" (#492). */
 const papersStartedInPage = new Set<string>();
 
+/**
+ * #492 & #498 follow-up: decide whether to fetch Pau's welcome-back greeting.
+ * "Continue coaching" (?welcome=1) is an explicit return even on client-side navigation in the same tab,
+ * while a quick reload in the same tab (no ?welcome=1, seenInThisTab true) does not greet again.
+ */
+export function shouldFetchWelcomeBack(input: {
+  hasStudentTurn: boolean;
+  freshPageLoad: boolean;
+  startedInPage: boolean;
+  seenInThisTab: boolean;
+  viaContinue: boolean;
+}): boolean {
+  if (!input.hasStudentTurn) return false;
+  if (input.viaContinue) return true;
+  if (!input.freshPageLoad || input.startedInPage) return false;
+  return !input.seenInThisTab;
+}
+
 function buildSeedTurns(opts: {
   paperId: string;
   demoMode: boolean;
@@ -308,10 +326,9 @@ export function ContinuousCoachChat({
     } catch {
       // Storage unavailable: fall back to the mount checks.
     }
-    const live = turnsRef.current;
-    if (!live.some((t) => t.who === "student")) return;
-    if (!freshPageLoadRef.current || papersStartedInPage.has(paperId)) return;
-    // #498 follow-up: "Continue coaching" from the paper page is a return, even when this tab already had the paper open.
+    // #498 follow-up: read and strip ?welcome=1 before mount checks so in-app "Continue coaching"
+    // (client-side next/link navigation where mountedChatsInPage already has paperId) still greets,
+    // while a subsequent quick reload in the same tab has no ?welcome=1 and stays silent (#492).
     let viaContinue = false;
     try {
       viaContinue = new URLSearchParams(window.location.search).get("welcome") === "1";
@@ -323,7 +340,18 @@ export function ContinuousCoachChat({
     } catch {
       viaContinue = false;
     }
-    if (seenInThisTab && !viaContinue) return;
+    const live = turnsRef.current;
+    if (
+      !shouldFetchWelcomeBack({
+        hasStudentTurn: live.some((t) => t.who === "student"),
+        freshPageLoad: Boolean(freshPageLoadRef.current),
+        startedInPage: papersStartedInPage.has(paperId),
+        seenInThisTab,
+        viaContinue,
+      })
+    ) {
+      return;
+    }
     void fetch(`/api/papers/${paperId}/coach/welcome`, { method: "POST" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { greeting?: string | null } | null) => {

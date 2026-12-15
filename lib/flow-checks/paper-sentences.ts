@@ -8,13 +8,15 @@ import type { LocatedSentence } from "@/lib/flow-checks/types";
 export function flattenPaperSentences(input: {
   sections: DraftSectionRow[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
 }): LocatedSentence[] {
   const order = draftingSectionOrder(input.sections.filter((s) => (s.status ?? "confirmed") === "confirmed"));
   const out: LocatedSentence[] = [];
   let globalIndex = 0;
   for (const section of order) {
+    const listed = input.sectionSentences?.[section.key]?.map((s) => s.trim()).filter(Boolean);
     const text = studentDraftText(input.drafts, section.key);
-    const sentences = splitSentences(text);
+    const sentences = listed?.length ? listed : splitSentences(text);
     for (let sentenceIndex = 0; sentenceIndex < sentences.length; sentenceIndex += 1) {
       out.push({
         globalIndex,
