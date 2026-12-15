@@ -31,7 +31,7 @@ export async function analyzeWithModel(input: {
       "Flag types: transition, thesis_support, repeated_idea, choppy_order, logic_fit, intro_conclusion.",
       // #500: a sentence that drifts off the paragraph's point or argues against the thesis breaks the flow too.
       "thesis_support covers a sentence that does not support the thesis or argues against it; logic_fit covers a sentence that is off-topic for its paragraph or contradicts a nearby sentence.",
-      "Each flag needs sectionKey, sentenceIndex, short reason. For transition use transitionHint as one complete example sentence on a different topic than the student paper. For other types use conceptExample as one complete coaching sentence on a neutral off-topic (not the student's subject), never blanks or ___ placeholders.",
+      "Each flag needs sectionKey and sentenceIndex copied exactly from that sentence's [sectionKey#sentenceIndex] label (sentenceIndex counts from 0 within its section), and a short reason that names what in that student's sentence causes the issue.",
     ].join(" "),
     user: `Thesis: ${input.thesis.slice(0, 400)}\n\nSentences:\n${corpus.slice(0, 6000)}`,
     reasoningEffort: "none",

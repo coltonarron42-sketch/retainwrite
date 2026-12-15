@@ -39,9 +39,8 @@ describe("short type-matched coaching", () => {
       reason: "r",
       transitionHint: hint,
     });
-    expect(transition.structureNote).toBeTruthy();
-    expect(transition.exampleSentence).toBe(hint);
-    expect(transition.exampleSentence).not.toMatch(/…/);
+    expect(transition.structureNote).toBeNull();
+    expect(transition.exampleSentence).toBeNull();
 
     const concept = clientCoachingView({
       id: "c",
@@ -51,8 +50,9 @@ describe("short type-matched coaching", () => {
       reason: "r",
       conceptExample: "Because the river flooded, hikers saw why the trail closed.",
     });
-    expect(concept.leadIn).toBe(COACHING_CONCEPT_LEAD_IN);
-    expect(concept.structureNote).toBeTruthy();
+    expect(concept.leadIn).toBeNull();
+    expect(concept.structureNote).toBeNull();
+    expect(concept.exampleSentence).toBeNull();
   });
 });
 

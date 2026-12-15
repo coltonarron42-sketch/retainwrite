@@ -1,6 +1,5 @@
 // SOP: coaching only, never generate submission text
 
-import { COACHING_CONCEPT_LEAD_IN, coachingStructureNote } from "@/lib/flow-checks/coaching-pattern";
 import type { FlowFlag, FlowFlagType } from "@/lib/flow-checks/types";
 
 const BASE: Record<FlowFlagType, string> = {
@@ -66,44 +65,20 @@ export type ClientCoachingView = {
   fullText: string | null;
 };
 
-function structureNoteForFlag(flag: FlowFlag): string | null {
-  const note = flag.structureNote?.trim() || coachingStructureNote(flag.type);
-  return note || null;
-}
-
-export function clientCoachingView(flag: FlowFlag): ClientCoachingView {
-  const structureNote = structureNoteForFlag(flag);
-  if (flag.type === "citation_count" || flag.type === "citation_claim") {
-    const extra = flag.conceptExample?.trim() || null;
-    const reason = flag.reason?.trim() || reasonForFlagType(flag.type);
-    const full = extra && !reason.includes(extra) ? `${reason} ${extra}` : reason;
+export function clientCoachingView(_flag: FlowFlag): ClientCoachingView {
+  // #503 (QA walk 273): a Flow Check flag speaks to the student's own sentence through its reason and the
+  // sentence context. It no longer carries a stock structure note, the "Consider how we could write it like this:"
+  // lead-in, or a canned off-topic model sentence for the student to imitate.
+  if (_flag.type === "citation_count" || _flag.type === "citation_claim") {
+    // Citation flags keep their source detail (a quoted source snippet), which is not a model sentence.
+    const extra = _flag.conceptExample?.trim() || null;
     return {
-      structureNote,
+      structureNote: null,
       leadIn: null,
       exampleSentence: extra,
       protectExample: Boolean(extra?.startsWith('"') && extra.length > 20),
-      fullText: full,
+      fullText: extra,
     };
   }
-  if (flag.type === "transition") {
-    const exampleSentence = flag.transitionHint?.replace(/\s+/g, " ").trim() || null;
-    return {
-      structureNote,
-      leadIn: null,
-      exampleSentence,
-      protectExample: false,
-      fullText: exampleSentence,
-    };
-  }
-  const exampleSentence = flag.conceptExample?.trim() ?? null;
-  const leadIn = exampleSentence ? COACHING_CONCEPT_LEAD_IN : null;
-  const protectExample = Boolean(flag.exampleOnTopic && exampleSentence);
-  const chunks = [leadIn, exampleSentence].filter(Boolean);
-  return {
-    structureNote,
-    leadIn,
-    exampleSentence,
-    protectExample,
-    fullText: chunks.length ? chunks.join(" ") : null,
-  };
+  return { structureNote: null, leadIn: null, exampleSentence: null, protectExample: false, fullText: null };
 }

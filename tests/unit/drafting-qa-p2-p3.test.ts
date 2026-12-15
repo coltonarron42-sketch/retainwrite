@@ -88,7 +88,7 @@ describe("QA #253 flow checks fix path", () => {
 });
 
 describe("QA #254 coaching hints", () => {
-  it("keeps owner lead-in with complete example sentences (no blanks)", () => {
+  it("#503: a flow flag shows no lead-in and no model example sentence", () => {
     const example = sanitizeCoachingExample("thesis_support", null);
     expect(example).not.toMatch(/___/);
     const flag: FlowFlag = {
@@ -100,9 +100,9 @@ describe("QA #254 coaching hints", () => {
       conceptExample: example,
       structureNote: "Claim in subject; proof in support.",
     };
-    expect(clientCoachingView(flag).leadIn).toMatch(/Consider how we could write it like this:/);
-    expect(coachingSuggestion(flag)).toMatch(/Consider how we could write it like this:/);
-    expect(coachingSuggestion(flag)).not.toMatch(/___/);
+    expect(clientCoachingView(flag).leadIn).toBeNull();
+    expect(clientCoachingView(flag).exampleSentence).toBeNull();
+    expect(coachingSuggestion(flag)).toBeNull();
   });
 
   it("drops repeats thesis late in paper on intro sentences", () => {

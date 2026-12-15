@@ -157,7 +157,7 @@ describe("A9 zero flags", () => {
     const analysis: FlowAnalysis = { v: 1, flags: [], at: 1 };
     const view = buildFlowSessionView({ analysis, progress: emptyFlowProgress(), sentences, mode: "work" });
     expect(view.phase).toBe("flow_clean");
-    expect(view.message).toBe(FLOW_CLEAN_DECLARATION);
+    expect(view.message).toBe("Your paper reads flow-clean to me.");
   });
 });
 

@@ -12,7 +12,7 @@ export const maxDuration = 30;
 
 type Ctx = { params: Promise<{ paperId: string }> };
 
-export const OPENER_TURN_ID = "opening_turn";
+const OPENER_TURN_ID = "opening_turn";
 
 /**
  * Colton, Dec 14, 2026: Pau's opener for a brand-new paper, in her own words from the paper's context.

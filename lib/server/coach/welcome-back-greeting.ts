@@ -9,7 +9,7 @@ import { assertCoachingOnly } from "@/lib/ai/guard";
 import { pauCore } from "@/lib/coach/pau-prompt";
 import { PAU_PERSONALITY } from "@/lib/coach/personality";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
-import { sectionStudentSentences, sectionStudentText } from "@/lib/papers/section-student-sentences";
+import { sectionStudentSentences } from "@/lib/papers/section-student-sentences";
 
 export type GreetingTurn = { who: "student" | "pau"; text: string };
 
@@ -31,7 +31,10 @@ export function welcomeBackContext(input: {
   turns: GreetingTurn[];
   assignmentPrompt?: string | null;
   /** #498: what happened outside the chat (Flow Check, grade), so the greeting doesn't stop at the last chat line. */
-  since?: { flowCheck?: { at: number; flags: number } | null; grade?: { at: number; totalPercent: number } | null };
+  since?: {
+    flowCheck?: { at: number; flags: number; fixed?: number; skipped?: number } | null;
+    grade?: { at: number; totalPercent: number } | null;
+  };
 }): string {
   const lines: string[] = [];
   const doc = input.document;
@@ -42,16 +45,17 @@ export function welcomeBackContext(input: {
     for (const s of [...doc.sections].sort((a, b) => a.order - b.order)) {
       const sentences = sectionStudentSentences(s).length;
       const notes = s.notes ?? [];
+      // #498 (walk 273): counts are stated as facts, sentences and open idea notes counted separately.
+      const openNotes = notes.filter((n) => !n.addressed).length;
       const parts = [
         sentences ? `${sentences} saved sentence${sentences === 1 ? "" : "s"}` : s.prose?.trim() ? "saved text" : "nothing written yet",
-        notes.filter((n) => !n.addressed).length ? `${notes.filter((n) => !n.addressed).length} idea note${notes.filter((n) => !n.addressed).length === 1 ? "" : "s"}` : null,
+        openNotes ? `${openNotes} open idea note${openNotes === 1 ? "" : "s"}` : null,
       ].filter(Boolean);
-      // #496: every sentence the student has in the section, including ones added with "+ Add sentence".
-      // The old 220-character clip cut a body section off after its topic sentences.
-      const sentenceText = sectionStudentText(s);
       const activeNotes = notes.filter((n) => !n.addressed);
-      const saved = clip([sentenceText, ...activeNotes.map((n) => `[idea note] ${n.text ?? ""}`)].filter(Boolean).join(" "), 1500);
-      lines.push(`- ${s.title}: ${parts.join(", ")}${saved ? `. Saved: "${saved}"` : ""}`);
+      // #498 (walk 273): each saved sentence and note on its own numbered line, so counts are read, not guessed.
+      lines.push(`- ${s.title}: ${parts.join(", ")}`);
+      sectionStudentSentences(s).forEach((t, idx) => lines.push(`    sentence ${idx + 1}: "${clip(t, 400)}"`));
+      activeNotes.forEach((n, idx) => lines.push(`    idea note ${idx + 1}: "${clip(n.text ?? "", 300)}"`));
     }
   }
   const recent = input.turns.filter((t) => t.text.trim()).slice(-8);
@@ -63,7 +67,10 @@ export function welcomeBackContext(input: {
   const since: string[] = [];
   const fc = input.since?.flowCheck;
   if (fc?.at) {
-    since.push(`- Flow Check ran${fc.at ? ` at ${new Date(fc.at).toISOString()}` : ""}: ${fc.flags === 0 ? "no flags" : `${fc.flags} flag${fc.flags === 1 ? "" : "s"}`}.`);
+    const outcome = [fc.fixed ? `${fc.fixed} fixed` : "", fc.skipped ? `${fc.skipped} skipped` : ""].filter(Boolean).join(", ");
+    since.push(
+      `- Flow Check ran${fc.at ? ` at ${new Date(fc.at).toISOString()}` : ""}: ${fc.flags === 0 ? "no flags" : `${fc.flags} flag${fc.flags === 1 ? "" : "s"}`}${outcome ? ` (${outcome})` : ""}.`,
+    );
   }
   const g = input.since?.grade;
   if (g?.at) since.push(`- Pau's Grade was run: estimated ${Math.round(g.totalPercent)}%.`);
@@ -79,7 +86,10 @@ export async function generateWelcomeBackGreeting(input: {
   turns: GreetingTurn[];
   assignmentPrompt?: string | null;
   paperId: string;
-  since?: { flowCheck?: { at: number; flags: number } | null; grade?: { at: number; totalPercent: number } | null };
+  since?: {
+    flowCheck?: { at: number; flags: number; fixed?: number; skipped?: number } | null;
+    grade?: { at: number; totalPercent: number } | null;
+  };
 }): Promise<string | null> {
   if (!hasGrokKey()) return null;
   const context = welcomeBackContext(input);

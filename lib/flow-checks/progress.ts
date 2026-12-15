@@ -133,6 +133,17 @@ export const FLOW_FINAL_PASS_LINE =
   "Going through one last time... checking that flow. Looks good, let's move on.";
 export const FLOW_CLEAN_DECLARATION =
   "Your paper reads flow-clean to me. I am not reopening flags you fixed or skipped.";
+
+/** #500 (walk 273): the closing line matches what happened. A paper that raised flags is not called flow-clean. */
+export function flowClosingLine(flags: FlowFlag[], progress: FlowChecksProgress): string {
+  const resolutions = flags.map((flag) => progress.resolved[flag.id]).filter(Boolean);
+  if (!resolutions.length) return "Your paper reads flow-clean to me.";
+  const skipped = resolutions.filter((r) => r === "skipped").length;
+  const fixed = resolutions.length - skipped;
+  const count = (n: number) => `${n} flag${n === 1 ? "" : "s"}`;
+  const parts = [fixed ? `fixed ${count(fixed)}` : "", skipped ? `skipped ${count(skipped)}` : ""].filter(Boolean);
+  return `That's the end of Flow Check. You ${parts.join(" and ")}.`;
+}
 export const FLOW_FORMATTING_QUESTION = "Ready for correct formatting?";
 
 export function completeFinalPass(progress: FlowChecksProgress): FlowChecksProgress {

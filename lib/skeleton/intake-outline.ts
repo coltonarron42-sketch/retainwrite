@@ -47,10 +47,33 @@ function roleFromTitle(title: string): string {
  * format, not a section of it. It became an empty top-level Skeleton section that blocked Flow Check and lowered the grade.
  */
 const WHOLE_PAPER_LABEL =
-  /^(?:a |an |the )?(?:(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+)?(?:argumentative|persuasive|expository|narrative|descriptive|analytical|compare[- ]and[- ]contrast|research|academic|college|short|formal)?\s*(?:essay|paper)s?$/i;
+  /^(?:a |an |the )?(?:(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+)?(?:argumentative|persuasive|expository|narrative|descriptive|analytical|compare[- ]and[- ]contrast|research|academic|college|short|formal)?\s*(?:essay|paper)s?(?:\s+(?:format|structure))?$/i;
+
+const WHOLE_PAPER_COUNT_FORMAT =
+  /^(?:a |an |the )?(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+(?:format|structure)$/i;
+
+const COUNT_WORDS: Record<string, number> = { three: 3, four: 4, five: 5, six: 6, seven: 7 };
+
+/** "5 paragraph" / "five-paragraph" as the assignment states it; null when it gives no count. */
+function statedParagraphCount(text: string): number | null {
+  const m = text.toLowerCase().match(/\b(\d+|three|four|five|six|seven)[- ]paragraphs?\b/);
+  if (!m) return null;
+  const n = COUNT_WORDS[m[1]!] ?? Number(m[1]);
+  return Number.isFinite(n) && n >= 3 && n <= 9 ? n : null;
+}
+
+function outlineForParagraphCount(count: number): InitialOutlineSection[] {
+  const out: InitialOutlineSection[] = [{ id: "intro", title: "Introduction", role: "intro" }];
+  for (let i = 1; i <= count - 2; i += 1) {
+    out.push({ id: `body-${i}`, title: `Body ${i}`, role: "body" });
+  }
+  out.push({ id: "conclusion", title: "Conclusion", role: "conclusion" });
+  return out;
+}
 
 export function isWholePaperLabel(title: string): boolean {
-  return WHOLE_PAPER_LABEL.test(title.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, ""));
+  const clean = title.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "");
+  return WHOLE_PAPER_LABEL.test(clean) || WHOLE_PAPER_COUNT_FORMAT.test(clean);
 }
 
 function readPlanRole(plan: PaperSectionPlan): string {
@@ -104,15 +127,20 @@ function sectionAlreadyPresent(
 function fallbackSectionsFromRuleShape(input: {
   requirements?: AssignmentRequirements | null;
   rawText?: string | null;
+  extraText?: string;
 }): InitialOutlineSection[] {
   const req = input.requirements;
   const combined = [
+    input.extraText ?? "",
     input.rawText ?? "",
+    req?.paperType?.value ?? "",
     req?.promptQuestion?.value ?? "",
     req?.topic?.value ?? "",
   ]
     .filter(Boolean)
     .join("\n");
+  const stated = statedParagraphCount(combined);
+  if (stated) return outlineForParagraphCount(stated);
   const words = wordsTarget({ ...(req?.length?.value ?? {}), text: combined });
   const shape = ruleShape({ text: combined, words });
   const out: InitialOutlineSection[] = [];
@@ -150,9 +178,10 @@ export function buildInitialOutlineFromAssignment(input: {
     const id = nextUniqueId(plan.key || slugifySectionId(plan.title), usedIds);
     return { id, title: plan.title, role };
   });
-  // #494: drop a whole-paper format label when the assignment also names real sections.
-  if (sections.some((s) => !isWholePaperLabel(s.title))) {
-    for (let i = sections.length - 1; i >= 0; i -= 1) if (isWholePaperLabel(sections[i]!.title)) sections.splice(i, 1);
+  const rawStructuralTitles = sections.map((s) => s.title);
+  // #494 / #505: a whole-paper format label ("5 paragraph essay", "5-paragraph argumentative essay") is never a section.
+  for (let i = sections.length - 1; i >= 0; i -= 1) {
+    if (isWholePaperLabel(sections[i]!.title)) sections.splice(i, 1);
   }
 
   const rubricItems = req?.rubricCriteria?.value ?? [];
@@ -174,7 +203,7 @@ export function buildInitialOutlineFromAssignment(input: {
   }
 
   if (sections.length === 0 && rubricAdditions.length === 0) {
-    return fallbackSectionsFromRuleShape(input);
+    return fallbackSectionsFromRuleShape({ ...input, extraText: rawStructuralTitles.join("\n") });
   }
 
   if (sections.length === 0) {

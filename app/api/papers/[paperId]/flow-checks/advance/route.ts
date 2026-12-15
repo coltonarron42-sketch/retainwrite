@@ -312,7 +312,7 @@ export async function POST(request: Request, ctx: Ctx) {
         // Non-blocking mirror so Flow Check advance never fails if shared store cannot write.
       }
       drafts[flag.sectionKey] = updated;
-      const nextSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+      const nextSentences = sentences;
       const refreshedSentenceHashes = refreshSectionSentenceHashes(
         analysis.sentenceHashes,
         flag.sectionKey,
@@ -371,7 +371,18 @@ export async function POST(request: Request, ctx: Ctx) {
     .eq("id", paperId)
     .eq("user_id", user.id);
 
-  const refreshedSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+  // #500: read the sentences the same way the analysis did (the Skeleton's own sentence list).
+  let refreshedSentences = flattenPaperSentences({ sections, drafts: { ...drafts } });
+  try {
+    const { data: freshSaves } = await supabase
+      .from("paper_autosaves")
+      .select("field_key, draft_text, updated_at")
+      .eq("paper_id", paperId)
+      .eq("user_id", user.id);
+    if (freshSaves) refreshedSentences = flowPaperContextFromSaves(session, freshSaves).sentences;
+  } catch {
+    // Keep the drafts-based list if the reload fails.
+  }
   return NextResponse.json(
     await buildFlowChecksSessionView({
         emptySections: emptySectionLabelsFromSaves(saves ?? []),

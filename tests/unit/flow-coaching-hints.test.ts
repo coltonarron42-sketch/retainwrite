@@ -58,7 +58,7 @@ describe("#254 flow coaching hints", () => {
     expect(readFileSync("lib/server/flow-checks/run-analysis.ts", "utf8")).toMatch(/different topic|off-topic/i);
   });
 
-  it("3) explains structure alongside the example with owner lead-in on concept flags", () => {
+  it("3) #503: flow flags carry no stock structure note, lead-in or model example", () => {
     const flag: FlowFlag = {
       id: "c",
       type: "thesis_support",
@@ -69,9 +69,10 @@ describe("#254 flow coaching hints", () => {
       structureNote: "Support note",
     };
     const view = clientCoachingView(flag);
-    expect(view.structureNote).toBeTruthy();
-    expect(view.leadIn).toBe(COACHING_CONCEPT_LEAD_IN);
-    expect(coachingSuggestion(flag)).toContain(COACHING_CONCEPT_LEAD_IN);
+    expect(view.structureNote).toBeNull();
+    expect(view.leadIn).toBeNull();
+    expect(view.exampleSentence).toBeNull();
+    expect(coachingSuggestion(flag)).toBeNull();
     const transition: FlowFlag = {
       id: "tr",
       type: "transition",
@@ -82,7 +83,7 @@ describe("#254 flow coaching hints", () => {
       structureNote: "Bridge note",
     };
     expect(clientCoachingView(transition).leadIn).toBeNull();
-    expect(clientCoachingView(transition).exampleSentence).toMatch(/next section|argument/i);
+    expect(clientCoachingView(transition).exampleSentence).toBeNull();
   });
 
   it("4) marks on-topic examples protected and blocks paste via matcher", () => {
@@ -101,7 +102,8 @@ describe("#254 flow coaching hints", () => {
     );
     expect(onTopic?.exampleOnTopic).toBe(true);
     const client = clientFlagView(onTopic!, sentences);
-    expect(client.exampleProtected).toBe(true);
+    expect(client.exampleProtected).toBe(false);
+    expect(client.exampleSentence).toBeNull();
     const stage = readFileSync("components/stages/flow-checks/flow-checks-stage.tsx", "utf8");
     expect(stage).toContain("select-none");
     expect(

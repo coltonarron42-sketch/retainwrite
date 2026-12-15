@@ -10,6 +10,29 @@ import {
 } from "@/lib/papers/shared-document";
 import { sectionStudentSentences } from "@/lib/papers/section-student-sentences";
 
+/** Located sentences straight from the Skeleton's sentence lists, one entry per saved sentence. */
+export function locateSkeletonSentences(
+  sections: { key: string; title: string; kind: string; status: string }[],
+  lists: Record<string, string[]>,
+): LocatedSentence[] {
+  const out: LocatedSentence[] = [];
+  let globalIndex = 0;
+  for (const section of sections) {
+    (lists[section.key] ?? []).forEach((text, sentenceIndex) => {
+      out.push({
+        globalIndex,
+        sectionKey: section.key,
+        sectionTitle: section.title,
+        sectionKind: section.kind,
+        sentenceIndex,
+        text,
+      });
+      globalIndex += 1;
+    });
+  }
+  return out;
+}
+
 export type FlowPaperContext = {
   sections: {
     key: string;
@@ -70,12 +93,19 @@ export function flowPaperContextFromSaves(
   const flowDrafts = skeletonHasText
     ? Object.fromEntries(effectiveShared!.sections.map((sec) => [sec.id, sectionStudentSentences(sec).join(" ")]))
     : drafts;
+  // #500 (walk 273): the Skeleton's own sentence list is the unit. Joining it and splitting the text again merged a
+  // sentence saved without end punctuation into the next one, so later sentence ids pointed at the wrong lines.
+  const skeletonLists = skeletonHasText
+    ? Object.fromEntries(effectiveShared!.sections.map((sec) => [sec.id, sectionStudentSentences(sec)]))
+    : null;
   const introSkeleton = skeletonHasText
     ? [...effectiveShared!.sections].sort((a, b) => a.order - b.order).find((sec) => sec.role === "intro")
     : null;
   const thesis =
     parsed.sections.find((s) => s.kind === "intro")?.ideas?.find((idea) => idea.trim()) ??
     (introSkeleton ? (sectionStudentSentences(introSkeleton)[0] ?? "") : "");
-  const sentences = flattenPaperSentences({ sections: flowSections, drafts: flowDrafts });
+  const sentences = skeletonLists
+    ? locateSkeletonSentences(flowSections, skeletonLists)
+    : flattenPaperSentences({ sections: flowSections, drafts: flowDrafts });
   return { sections: flowSections, sectionKinds: flowKinds, drafts: flowDrafts, thesis, sentences };
 }

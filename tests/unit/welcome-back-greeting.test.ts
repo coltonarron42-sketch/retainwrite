@@ -21,7 +21,7 @@ describe("welcome back greeting (Colton, Dec 14, 2026)", () => {
       assignmentPrompt: "Argue for or against banning cars downtown.",
     });
     expect(ctx).toMatch(/Introduction: 1 saved sentence/);
-    expect(ctx).toMatch(/Body paragraph 1: nothing written yet, 1 idea note/);
+    expect(ctx).toMatch(/Body paragraph 1: nothing written yet, 1 open idea note/);
     expect(ctx).toMatch(/Student: Cities should ban cars downtown\./);
   });
 
@@ -50,6 +50,6 @@ describe("#492: the greeting sees the sentences on the Skeleton", () => {
       } as never,
       turns: [{ who: "student", text: "Cities should ban cars downtown because the air is cleaner without them." }],
     });
-    expect(ctx).toMatch(/Saved: "Cities should ban cars downtown because the air is cleaner without them\."/);
+    expect(ctx).toMatch(/sentence 1: "Cities should ban cars downtown because the air is cleaner without them\."/);
   });
 });
