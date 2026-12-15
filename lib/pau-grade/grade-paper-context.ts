@@ -52,3 +52,21 @@ export function gradeSourceFromSkeleton(
   const thesis = legacy.thesis || (intro ? (intro.sentences?.[0]?.text ?? textOf(intro)).trim() : "");
   return { sections, drafts, thesis, fromSkeleton: true };
 }
+
+/**
+ * #501: the hashes a grade is stored with come from the Skeleton (gradeSourceFromSkeleton). The GET and the
+ * server-rendered seed hashed the old loop session instead, so a Skeleton paper's grade always read "Out of date",
+ * even right after grading. Compare against the same source the grade used.
+ */
+export function currentGradeHashesFromSaves(
+  saves: AutosaveRow[],
+  loadedDoc?: SharedPaperDocument | null,
+): Record<string, string> {
+  const legacy = pauGradeContextFromAutosaves(saves);
+  const graded = gradeSourceFromSkeleton(
+    saves,
+    { sections: legacy.sections, drafts: legacy.drafts, thesis: "" },
+    loadedDoc,
+  );
+  return graded.fromSkeleton ? sectionTextHashes(graded.sections, graded.drafts) : legacy.currentHashes;
+}

@@ -156,7 +156,8 @@ function summarizeMissing(rows: PauGradeSectionResult[], keys: string[], openTit
     return thin[0]!.note.replace(/\s+/g, " ").trim().slice(0, 240);
   }
   if (openTitles.length) return `Still open: ${openTitles.join(", ")}.`.slice(0, 240);
-  return "Tighten how this part supports the assignment in your own words.";
+  // #501: no section fell short, so there is no gap to report; the old canned line showed on criteria scored 100%.
+  return "";
 }
 
 function summarizeWhere(sectionTitles: { key: string; title: string }[], keys: string[]): string {
