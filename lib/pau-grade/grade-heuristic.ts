@@ -14,6 +14,7 @@ const MEETS_BAR = 85;
 export function gradePaperHeuristic(input: {
   sections: { key: string; title: string; kind: string; status: string }[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   requirements: AssignmentRequirements | null;
   thesis: string;
   sentences: LocatedSentence[];
@@ -100,5 +101,6 @@ export function gradePaperHeuristic(input: {
     requirements: input.requirements,
     sections: input.sections,
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
   });
 }

@@ -151,6 +151,7 @@ export async function POST(request: Request, ctx: Ctx) {
     skeletonDoc,
   );
   const drafts = graded.drafts;
+  const sectionSentences = graded.sectionSentences;
   const gradedSections = graded.sections;
   const gradedThesis = graded.thesis;
   const requirementsParsed = assignment?.requirements
@@ -162,6 +163,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const gradeInput = {
     sections: gradedSections,
     drafts,
+    sectionSentences,
     requirements,
     thesis: gradedThesis,
     storyAngle,
@@ -170,6 +172,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const sentences = flattenPaperSentences({
     sections: gradedSections.map((s) => ({ ...s, ideas: [] })),
     drafts,
+    sectionSentences,
   });
   const currentHashes = sectionTextHashes(gradedSections, drafts);
   const priorHistory = await readPauGradeHistory(paperId, user.id);
@@ -235,6 +238,7 @@ export async function POST(request: Request, ctx: Ctx) {
             currentHashes,
             sectionMeta: gradedSections,
             drafts,
+            sectionSentences,
             modelReasoning: partial.reasoning,
             requirements,
           }),
@@ -251,6 +255,7 @@ export async function POST(request: Request, ctx: Ctx) {
               currentHashes,
               sectionMeta: gradedSections,
               drafts,
+              sectionSentences,
               modelReasoning: partial.reasoning,
               requirements,
             }),
@@ -274,6 +279,7 @@ export async function POST(request: Request, ctx: Ctx) {
         requirements,
         sections: gradedSections,
         drafts,
+        sectionSentences,
       });
     } else {
       try {
@@ -290,6 +296,7 @@ export async function POST(request: Request, ctx: Ctx) {
     requirements,
     sections: gradedSections,
     drafts,
+    sectionSentences,
   });
 
   const portal = await loadPaperPortal(user.id, paperId);
