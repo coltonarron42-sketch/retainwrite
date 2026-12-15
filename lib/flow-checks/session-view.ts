@@ -2,7 +2,7 @@
 
 import { clientSafeFlowChecksPayload } from "@/lib/flow-checks/client-payload";
 import {
-  FLOW_CLEAN_DECLARATION,
+  flowClosingLine,
   FLOW_EXHAUSTED_MESSAGE,
   FLOW_FORMATTING_QUESTION,
   allFlagsResolved,
@@ -97,7 +97,7 @@ export function buildFlowSessionView(input: {
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
   if (phase === "flow_clean") {
-    base.message = FLOW_CLEAN_DECLARATION;
+    base.message = flowClosingLine(flags, input.progress);
     base.review = reviewItems(flags, input.progress, input.sentences);
   }
   if (phase === "formatting_style_pick") {
@@ -114,7 +114,7 @@ export function buildFlowSessionView(input: {
   }
   if (phase === "formatting_prompt") {
     base.message = FLOW_FORMATTING_QUESTION;
-    base.flowCleanNote = FLOW_CLEAN_DECLARATION;
+    base.flowCleanNote = flowClosingLine(flags, input.progress);
     base.review = reviewItems(flags, input.progress, input.sentences);
     if (ctx?.style) base.formattingStyle = ctx.style;
   }
@@ -140,7 +140,7 @@ export function buildFlowSessionView(input: {
     }
   }
   if (phase === "final_pass") {
-    base.message = FLOW_CLEAN_DECLARATION;
+    base.message = flowClosingLine(flags, input.progress);
   }
   if (phase === "review") {
     base.review = reviewItems(flags, input.progress, input.sentences);

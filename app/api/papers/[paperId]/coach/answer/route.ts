@@ -900,6 +900,7 @@ export async function POST(request: Request, ctx: Ctx) {
         : null);
     // Colton, Dec 14, 2026: a new paper starts in the chat, so its assignment arrives here. The first message that
     // states the assignment is saved and the Skeleton sections are built from it before Pau answers.
+    let capturedDoc: { document: SharedPaperDocument; title: string | null } | null = null;
     if (isContinuous && authedSupabase && authedUserId && body.message.trim()) {
       try {
         const captured = await captureAssignmentFromChat(authedSupabase, {
@@ -912,7 +913,13 @@ export async function POST(request: Request, ctx: Ctx) {
         });
         if (captured) {
           activeDoc = captured.document;
-          preloadedAssignmentRow = { ...(preloadedAssignmentRow ?? {}), raw_text: body.message.trim() };
+          capturedDoc = captured;
+          preloadedAssignmentRow = {
+            ...(preloadedAssignmentRow ?? {}),
+            raw_text: body.message.trim(),
+            requirements: captured.requirements,
+          };
+          sendEvent({ type: "document", docUpdated: true, document: captured.document });
         }
       } catch (e) {
         console.warn("[chat assignment] error", { name: (e as Error)?.name ?? "error" });
@@ -924,9 +931,9 @@ export async function POST(request: Request, ctx: Ctx) {
     // The section this turn is about: the one Pau says she is moving to, else the one the student named or was on.
     const activeSectionIdFor = (final: string[]): string | null =>
       announcedSectionFor(final, activeDoc)?.id ?? focusSectionIdForTurn ?? sectionAfterClosed({ doc: activeDoc, message: body.message })?.id ?? null;
-    let docUpdated = false;
-    let turnDocument: SharedPaperDocument | null = null;
-    let updatedTitle: string | null = null;
+    let docUpdated = Boolean(capturedDoc);
+    let turnDocument: SharedPaperDocument | null = capturedDoc?.document ?? null;
+    let updatedTitle: string | null = capturedDoc?.title ?? null;
     let correctedFields: string[] = [];
     let demoOps: { studentOps: unknown[]; pauOps: unknown[] } | undefined = undefined;
 
@@ -937,6 +944,7 @@ export async function POST(request: Request, ctx: Ctx) {
         message: body.message,
         modelPatch: payload?.assignmentPatch ?? null,
       });
+      let appliedDocUpdated = false;
       if (authedSupabase && authedUserId && activeDoc) {
         const applied = await applyContinuousTurnSideEffects(authedSupabase, {
           paperId,
@@ -950,9 +958,10 @@ export async function POST(request: Request, ctx: Ctx) {
           corrections,
           earlierStudentMessages: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
         });
-        docUpdated = applied.docUpdated;
+        appliedDocUpdated = applied.docUpdated;
+        docUpdated = docUpdated || applied.docUpdated;
         if (applied.docUpdated) turnDocument = applied.document;
-        updatedTitle = applied.updatedTitle;
+        if (applied.updatedTitle) updatedTitle = applied.updatedTitle;
         correctedFields = applied.correctedFields;
       } else if (activeDoc && payload) {
         const planned = planContinuousDocumentOps({
@@ -964,13 +973,14 @@ export async function POST(request: Request, ctx: Ctx) {
           earlierStudentMessages: memoryTurns.filter((t) => t.who === "student").map((t) => t.text),
         });
         demoOps = { studentOps: planned.studentOps, pauOps: planned.pauOps };
-        docUpdated = planned.studentOps.length + planned.pauOps.length > 0;
-        updatedTitle = planned.nextTitle;
+        appliedDocUpdated = planned.studentOps.length + planned.pauOps.length > 0;
+        docUpdated = docUpdated || appliedDocUpdated;
+        if (planned.nextTitle) updatedTitle = planned.nextTitle;
         correctedFields = corrections.correctedFields;
       } else {
         correctedFields = corrections.correctedFields;
       }
-      if (docUpdated && turnDocument) sendEvent({ type: "document", docUpdated: true, document: turnDocument });
+      if (appliedDocUpdated && turnDocument) sendEvent({ type: "document", docUpdated: true, document: turnDocument });
     };
     let applying: Promise<void> | null = null;
     let forceFlowCheck = false;
