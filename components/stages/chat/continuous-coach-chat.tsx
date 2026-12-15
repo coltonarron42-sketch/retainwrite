@@ -64,7 +64,6 @@ export type ContinuousCoachChatProps = {
   memoryRecap?: string | null;
   initialTurns?: { id: string; who: "student" | "pau"; text: string }[] | null;
   initialPauGrade?: PauGradeSeed | null;
-  assignmentPrompt?: string | null;
   onOpenFlowChecks?: () => void;
   onPaperUpdated?: (update: ContinuousPaperUpdate) => void;
 };
@@ -191,9 +190,6 @@ const liveTurnsByPaper = new Map<string, ContinuousChatTurn[]>();
 const mountedChatsInPage = new Set<string>();
 /** Papers created in this page session (intake just finished here), which are never "returns" (#492). */
 const papersStartedInPage = new Set<string>();
-export function markPaperStartedInPage(paperId: string): void {
-  papersStartedInPage.add(paperId);
-}
 
 function buildSeedTurns(opts: {
   paperId: string;
@@ -241,7 +237,6 @@ export function ContinuousCoachChat({
   memoryRecap = null,
   initialTurns = null,
   initialPauGrade = null,
-  assignmentPrompt = null,
   onOpenFlowChecks,
   onPaperUpdated,
 }: ContinuousCoachChatProps) {
@@ -338,6 +333,31 @@ export function ContinuousCoachChat({
       })
       .catch(() => undefined);
   }, [demoMode, historyRestored, paperId, turns]);
+
+  // Colton, Dec 14, 2026: a brand-new paper (nothing in its history yet) gets Pau's own opener, written by the
+  // server from the paper's context and saved as the first turn, so it happens once per paper. A paper with any
+  // history never gets one, so it never doubles up with the welcome back.
+  const openerAskedRef = useRef(false);
+  const [openerPending, setOpenerPending] = useState(false);
+  useEffect(() => {
+    if (demoMode || !historyRestored || openerAskedRef.current) return;
+    openerAskedRef.current = true;
+    if (turnsRef.current.some((t) => t.id !== "memory_recap")) return;
+    setOpenerPending(true);
+    void fetch(`/api/papers/${paperId}/coach/open`, { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { opener?: string | null } | null) => {
+        const text = typeof data?.opener === "string" ? data.opener.trim() : "";
+        if (!text) return;
+        setTurns((prev) =>
+          prev.some((t) => t.who === "pau" && t.text.trim() === text)
+            ? prev
+            : [...prev, normalizeTurn({ id: "opening_turn", who: "pau", text })],
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => setOpenerPending(false));
+  }, [demoMode, historyRestored, paperId]);
 
   // Persist thread in demo mode so reloads keep the conversation.
   useEffect(() => {
@@ -680,14 +700,6 @@ export function ContinuousCoachChat({
     return -1;
   }, [turns]);
 
-  const fallbackOpening = useMemo(() => {
-    if (turns.length > 0) return null;
-    if (assignmentPrompt?.trim()) {
-      return "I've got your assignment right here. What angle or rough idea do you want to start with?";
-    }
-    return "What's the first idea or section you want to work on together?";
-  }, [assignmentPrompt, turns.length]);
-
   const labelledBy = "continuous-coach-current-prompt";
 
   return (
@@ -708,15 +720,6 @@ export function ContinuousCoachChat({
       </div>
 
       <MainChatThread>
-        {fallbackOpening ? (
-          <PauPauGroup
-            bubbles={[fallbackOpening]}
-            headingId={labelledBy}
-            {...{ [HEADING_POS_PROP]: 0 }}
-            currentQuestion
-            live
-          />
-        ) : null}
 
         {turns.map((turn, pos) => {
           if (turn.who === "student") {
@@ -750,8 +753,8 @@ export function ContinuousCoachChat({
 
         {streamedParas.length > 0 ? <PauPauGroup bubbles={streamedParas} /> : null}
 
-        {answerStatus && streamedParas.length === 0 ? (
-          <ReadingBubble status={answerStatus} startedAt={statusStartedAt} />
+        {(answerStatus || openerPending) && streamedParas.length === 0 ? (
+          <ReadingBubble status={answerStatus ?? "Thinking…"} startedAt={statusStartedAt} />
         ) : null}
 
         {!demoMode && hasDraftProse ? (

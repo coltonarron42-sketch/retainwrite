@@ -178,6 +178,8 @@ Help students write better papers by coaching them through a structured process 
 ### 8.4 Layout & Components
 - **One frame per screen.** A single question, prompt, or content block dominates. No competing elements.
 - **Ghost skeleton:** A faint, non-interactive outline of the full paper floats in the background (low opacity, ~8%) during Drafting and later stages. Clicking it opens a review overlay; it never blocks the active frame.
+
+> **Current (Colton, Dec 14, 2026):** the ghost outline is internal only. Pau may use it as hidden guidance, but it is never rendered to the student: no background ghost, placeholder outline, preview text or empty-section hints. There is also no Stage 1 empty state: a new paper opens straight into the one continuous chat, and Pau opens the conversation herself with her own reply to the paper's context.
 - **Milestone pop-up:** When a stage section completes, a brief overlay shows the growing paper outline with clickable section chips. "Ready for [next stage]?" with a Review option and a Continue option.
 - **Buttons:** Primary — terracotta background (`#C4785A`), white text, 8px border radius, soft shadow (`0 2px 8px rgba(196,120,90,0.25)`), 48px min height for touch. Secondary — white background, terracotta text and 1px border, same radius. Ghost — no border, terracotta text, underline on hover.
 - **Inputs:** White background, 1px warm-gray border, 8px radius, 16px padding, 48px min height. Focus ring: 2px terracotta, offset 2px.

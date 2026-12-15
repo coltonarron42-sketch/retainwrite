@@ -15,7 +15,6 @@ import {
   canShowContinueDraft as showContinueDrafting,
 } from "@/lib/drafting/resume-beat";
 import type { LaterStep, ResumePointer } from "@/lib/papers/resume";
-import { EMPTY_SKELETON_HINT } from "@/lib/skeleton/floating-state";
 import type { PaperSection } from "@/lib/skeleton/sections";
 
 type LiveProps = {
@@ -167,11 +166,7 @@ function SkeletonPage({
         ) : (
           <>
             <h2 className="mt-10 font-display text-[24px] font-semibold leading-[1.2] text-ds-ink">The skeleton</h2>
-            {!rows.length ? (
-              <p className="mt-4 text-[16px] leading-[1.6] text-ds-muted">
-                {EMPTY_SKELETON_HINT}
-              </p>
-            ) : (
+            {rows.length ? (
               <ol className="mt-6 flex flex-col gap-4" aria-label="Your paper, in order">
                 {rows.map((row) =>
                   row.completed && !emptied(row) ? (
@@ -228,7 +223,7 @@ function SkeletonPage({
                   ),
                 )}
               </ol>
-            )}
+            ) : null}
             {showDraft && draftHref ? (
               <Link href={draftHref} className="ds-btn-primary mt-8 inline-flex" data-continue-drafting>
                 {continueDraftingLabel({

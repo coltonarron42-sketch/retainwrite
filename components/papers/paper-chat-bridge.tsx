@@ -3,19 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AssignmentIntake,
-  type IntakeCompletePayload,
-} from "@/components/stages/stage1/assignment-intake";
-import {
   ContinuousCoachChat,
   type ContinuousPaperUpdate,
 } from "@/components/stages/chat/continuous-coach-chat";
 import { coachLinkWinsOverFlow, showFlowChecksSurface } from "@/lib/papers/active-section";
-import { markPaperStartedInPage } from "@/components/stages/chat/continuous-coach-chat";
 import { FlowChecksStage } from "@/components/stages/flow-checks/flow-checks-stage";
 import { SkeletonDock } from "@/components/skeleton/skeleton-dock";
 import { Button } from "@/components/ui/button";
-import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { getDemoPaper, type DemoPaper } from "@/lib/demo/store";
 import type { FrameworkParagraph } from "@/lib/drafting/framework";
@@ -81,7 +75,6 @@ export function PaperChatBridge({
     initialRequirements,
   );
   const [liveRawText, setLiveRawText] = useState<string>(initialRawText);
-  const [openingTurn, setOpeningTurn] = useState<string | null>(null);
   const [flowChecksRevealed, setFlowChecksRevealed] = useState(false);
   const [backToChat, setBackToChat] = useState(false);
   const [skeletonOpen, setSkeletonOpen] = useState(false);
@@ -111,34 +104,6 @@ export function PaperChatBridge({
   useEffect(() => {
     if (initialRawText) setLiveRawText(initialRawText);
   }, [initialRawText]);
-
-  const handleIntakeComplete = (payload: IntakeCompletePayload) => {
-    markPaperStartedInPage(paperId);
-    setLiveRequirements(payload.requirements);
-    setLiveRawText(payload.rawText);
-    setOpeningTurn(payload.openingTurn);
-    if (!demoMode) {
-      void refreshSharedDocument(paperId);
-    }
-    setPaper((prev) => {
-      if (!prev) return prev;
-      const citationStyle =
-        payload.requirements.citationStyle.value === "other"
-          ? payload.requirements.citationStyleOther ?? "other"
-          : payload.requirements.citationStyle.value;
-      return {
-        ...prev,
-        current_stage: Math.max(prev.current_stage ?? 1, 2),
-        title: payload.title || prev.title,
-        course: payload.requirements.course.value ?? prev.course,
-        due_date: payload.requirements.dueDate.value ?? prev.due_date,
-        assignment_prompt: payload.rawText || prev.assignment_prompt,
-        required_length:
-          formatLengthLabel(payload.requirements.length.value) ?? prev.required_length,
-        citation_style: citationStyle ?? prev.citation_style,
-      };
-    });
-  };
 
   const handlePaperUpdated = (update: ContinuousPaperUpdate) => {
     if (update.title) {
@@ -185,8 +150,8 @@ export function PaperChatBridge({
   const isLaterStage = Boolean(later) || paper.current_stage >= 3 || effectiveLaterStep !== null;
   const effectivePaperStage =
     isLaterStage || flowChecksRevealed ? Math.max(paper.current_stage, 5) : paper.current_stage;
-  const showCoach = !isLaterStage && (openCoach || paper.current_stage >= 2);
-  const activeStage = isLaterStage || flowChecksRevealed ? effectivePaperStage : showCoach ? 2 : 1;
+  // A new paper (stage 1) now opens in the coaching chat too.
+  const activeStage = isLaterStage || flowChecksRevealed ? effectivePaperStage : 2;
   const flowByStep =
     effectiveLaterStep === "flow_checks" ||
     effectiveLaterStep === "formatting" ||
@@ -209,7 +174,8 @@ export function PaperChatBridge({
     flowByStep,
     flowByScreen,
   });
-  const showContinuousChat = !showFlowChecks && (showCoach || isLaterStage);
+  // Colton, Dec 14, 2026: no Stage 1 empty state. Every paper, new or returning, opens straight into the one continuous chat.
+  const showContinuousChat = !showFlowChecks;
   const effectivePaperTitle = paper.title?.trim() || sharedDoc.document.title?.trim() || null;
   const resolvedFocusSection =
     later?.focusSection ??
@@ -256,29 +222,16 @@ export function PaperChatBridge({
             paperTitle={effectivePaperTitle}
             requiredLength={paper.required_length}
             focusSection={resolvedFocusSection}
-            initialOpeningTurn={openingTurn}
             memoryRecap={memoryRecap}
             initialTurns={initialConversationTurns}
             initialPauGrade={later?.initialPauGrade ?? null}
-            assignmentPrompt={paper.assignment_prompt}
             onOpenFlowChecks={() => {
               setBackToChat(false);
               setFlowChecksRevealed(true);
             }}
             onPaperUpdated={handlePaperUpdated}
           />
-        ) : (
-          <div className="font-ds-sans text-ds-ink">
-            <AssignmentIntake
-              paperId={paperId}
-              demoMode={demoMode}
-              accountPaper={demoMode ? null : paper}
-              initialRequirements={liveRequirements}
-              initialRawText={liveRawText}
-              onIntakeComplete={handleIntakeComplete}
-            />
-          </div>
-        )}
+        ) : null}
       </div>
       <SkeletonDock
         paperId={paperId}

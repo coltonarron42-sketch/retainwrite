@@ -472,31 +472,19 @@ describe("v3 Phase 5b: reload-safe uploads, zero-button first coaching turn, and
     });
     await flush(150);
 
-    // intake/complete called with autoStart: true
-    expect(completeBodies.length).toBe(1);
-    expect(completeBodies[0]?.autoStart).toBe(true);
+    // No Stage 1 empty state: the new paper opened straight into the continuous chat, so the message went to coach/answer.
+    expect(completeBodies.length).toBe(0);
 
     // Pau's tailored opening coaching turn renders directly in chat without Begin or Continue anyway.
     expect(host!.querySelector("[data-continuous-coach-chat]")).not.toBeNull();
-    expect(host!.textContent).toContain("Which neighborhood heat factor do you want to examine first?");
+    expect(host!.textContent).not.toContain("Hi, I'm Pau.");
     expect(host!.textContent).not.toContain("Begin coaching");
     expect(host!.textContent).not.toContain("Continue anyway");
     expect(host!.textContent).not.toContain("Teacher AI policy");
     expect(host!.textContent).not.toContain("one section at a time: teach, probe");
 
-    // 3. Skeleton wakes from neutral -> new (yellow dot) while closed, then clears to calm on open.
-    const controlAfter = host!.querySelector("[data-skeleton-floating-control]") as HTMLButtonElement | null;
-    expect(controlAfter?.getAttribute("data-skeleton-control-state")).toBe("new");
-    expect(host!.querySelector("[data-skeleton-new-dot]")).not.toBeNull();
-
-    await act(async () => {
-      controlAfter!.click();
-    });
-    await flush(80);
-
-    expect(host!.textContent).toContain("Urban Heat Drivers");
-    expect(host!.querySelector("[data-skeleton-new-dot]")).toBeNull();
-    expect(coachAnswerCalls).toEqual([]);
+    // The assignment message is answered in the continuous chat (the server builds the Skeleton sections from it).
+    expect(coachAnswerCalls.length).toBe(1);
   });
 
   it("3. seedSharedDocument accepts actor:'pau' so demo-mode intake wakes the Skeleton with updatedBy='pau'", () => {
@@ -552,10 +540,8 @@ describe("v3 Phase 5b: reload-safe uploads, zero-button first coaching turn, and
     expect(host!.textContent).toContain("New paper");
     expect(host!.textContent).not.toContain("Untitled paper");
 
-    const { EMPTY_SKELETON_HINT } = await import("@/lib/skeleton/floating-state");
-    expect(EMPTY_SKELETON_HINT).toBe("Your sections will appear here once Pau reads your assignment.");
     const homeSrc = readFileSync("components/papers/paper-home.tsx", "utf8");
-    expect(homeSrc).toContain("EMPTY_SKELETON_HINT");
+    expect(homeSrc).not.toContain("EMPTY_SKELETON_HINT");
     expect(homeSrc).not.toContain("will appear here once Pau reads");
   });
 });
