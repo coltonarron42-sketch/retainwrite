@@ -13,8 +13,9 @@ export function mergeIncrementalPauGrade(input: {
   scoredSections: PauGradeSectionResult[];
   changedSectionKeys: string[];
   currentHashes: Record<string, string>;
-  sectionMeta: { key: string; title: string; status?: string | null }[];
+  sectionMeta: { key: string; title: string; kind?: string; status?: string | null }[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   modelReasoning?: string;
   requirements?: AssignmentRequirements | null;
 }): PauGradeSnapshot {
@@ -57,6 +58,7 @@ export function mergeIncrementalPauGrade(input: {
     requirements: input.requirements,
     sections: input.sectionMeta,
     drafts: input.drafts,
+    sectionSentences: input.sectionSentences,
     changedSectionKeys: affected.length ? input.changedSectionKeys : undefined,
   });
 }

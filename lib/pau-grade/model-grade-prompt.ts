@@ -21,6 +21,7 @@ type SectionInput = { key: string; title: string; kind: string; status: string }
 export function buildPauGradeModelUserPrompt(input: {
   sections: SectionInput[];
   drafts: Record<string, string | null | undefined>;
+  sectionSentences?: Record<string, string[]>;
   thesis: string;
   storyAngle: string;
   basisText: string;
@@ -35,12 +36,17 @@ export function buildPauGradeModelUserPrompt(input: {
   const sectionBlocks = input.sections
     .filter((section) => section.status === "confirmed")
     .map((section) => {
-      // #496: list every saved sentence on its own numbered line with the count, so sentences the student added
-      // after the topic sentences are plainly part of the section being graded.
+      // #496, #510: list every saved sentence on its own numbered line (from Skeleton sentence records when
+      // available so unpunctuated sentences are never merged by joining and re-splitting).
+      const listed = input.sectionSentences?.[section.key]
+        ?.map((x) => x.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
       const full = studentDraftText(input.drafts, section.key);
-      const sentences = splitSentences(full.replace(/\s+/g, " ").trim()).map((x) => x.trim()).filter(Boolean);
-      const text = (sentences.length > 1
-        ? `${sentences.length} sentences saved in this section:\n${sentences.map((x, i) => `${i + 1}. ${x}`).join("\n")}`
+      const sentences = listed?.length
+        ? listed
+        : splitSentences(full.replace(/\s+/g, " ").trim()).map((x) => x.trim()).filter(Boolean);
+      const text = (sentences.length > 0
+        ? `${sentences.length} sentence${sentences.length === 1 ? "" : "s"} saved in this section:\n${sentences.map((x, i) => `${i + 1}. ${x}`).join("\n")}`
         : full
       ).slice(0, 4000);
       const scoreThis = !scoreKeys || scoreKeys.has(section.key);

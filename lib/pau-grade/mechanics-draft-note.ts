@@ -407,7 +407,9 @@ function startsWithRelativeSubordinateOrParticipleAfterComma(text: string): bool
 }
 
 function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
-  const trimmed = text.trim().replace(/[.!?]+$/, "");
+  // #510: stop at the next comma so a series item ("get better grades, and can...") is checked on its own words.
+  const head = text.split(",")[0] ?? "";
+  const trimmed = head.trim().replace(/[.!?]+$/, "");
   if (!trimmed || startsWithIntro(trimmed) || startsWithSubordinate(trimmed)) return false;
   const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length < 2 || words.length > 18) return false;
@@ -422,7 +424,12 @@ function shortClauseHasSubjectAndFiniteVerb(text: string): boolean {
   if (/^[A-Z][a-zA-Z]+$/.test(words[0] ?? "")) {
     return clauseHasFiniteVerbNearStart(words, 1);
   }
-  if (/^[a-z]{3,}$/.test(first) && !COORDINATING.has(first) && !SUBORDINATE.has(first)) {
+  if (
+    /^[a-z]{3,}$/.test(first) &&
+    !COORDINATING.has(first) &&
+    !SUBORDINATE.has(first) &&
+    !looksLikeFiniteVerb(first)
+  ) {
     return clauseHasFiniteVerbNearStart(words, 1);
   }
   return false;
@@ -545,7 +552,7 @@ export function detectMechanicsIssue(sentence: string): string | null {
   if (commaSplice(trimmed)) return "a comma may be joining two sentences (comma splice)";
   if (isRunOn(sentence)) return "this long sentence may be a run-on — try splitting it";
   const wordCount = trimmed.split(/\s+/).length;
-  if (wordCount >= 20 && /[^.!?"')\]]$/.test(trimmed) && hasFiniteVerb(trimmed)) {
+  if (wordCount >= 10 && /[^.!?"')\]]$/.test(trimmed) && hasFiniteVerb(trimmed)) {
     return "sentence may be missing end punctuation";
   }
   if (/;;|,,|\.\.(?!\.)/.test(trimmed)) return "repeated punctuation";
@@ -557,39 +564,88 @@ function formatMechanicsQuote(issue: string, sentence: string): string {
   return `Mechanics: ${issue} in "${sentence.trim()}"`;
 }
 
-/** Whole-sentence quote when a concrete mechanics issue exists; clean copy only at high scores. */
-export function mechanicsNoteFromDraftTexts(
+type MechanicsDraftOptions = {
+  scorePercent?: number;
+  allowReadClean?: boolean;
+  sectionSentences?: Record<string, string[]>;
+  sectionOrder?: string[];
+};
+
+function orderedDraftKeys(
   drafts: Record<string, string | null | undefined>,
-  options?: { scorePercent?: number; allowReadClean?: boolean },
-): string {
+  sectionSentences?: Record<string, string[]>,
+  sectionOrder?: string[],
+): string[] {
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const key of [
+    ...(sectionOrder ?? []),
+    ...Object.keys(drafts),
+    ...Object.keys(sectionSentences ?? {}),
+  ]) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function sentencesForSection(
+  key: string,
+  drafts: Record<string, string | null | undefined>,
+  sectionSentences?: Record<string, string[]>,
+): string[] {
+  const listed = sectionSentences?.[key]?.map((s) => s.trim()).filter(Boolean);
+  if (listed?.length) return listed;
+  const text = drafts[key];
+  if (!text?.trim()) return [];
+  return splitSentences(text);
+}
+
+/** Whole-sentence quote with its section key when a concrete mechanics issue exists; clean copy only at high scores. */
+export function mechanicsIssueFromDraftTexts(
+  drafts: Record<string, string | null | undefined>,
+  options?: MechanicsDraftOptions,
+): { note: string; sectionKey: string | null } {
   const scorePercent = options?.scorePercent ?? 100;
   const allowReadClean = options?.allowReadClean ?? scorePercent >= 85;
-  for (const text of Object.values(drafts)) {
-    if (!text?.trim()) continue;
-    for (const sentence of splitSentences(text)) {
+  for (const key of orderedDraftKeys(drafts, options?.sectionSentences, options?.sectionOrder)) {
+    for (const sentence of sentencesForSection(key, drafts, options?.sectionSentences)) {
       const issue = detectMechanicsIssue(sentence);
       if (!issue) continue;
       const quoted = sentence.trim();
       if (quoted.length < 10) continue;
-      return formatMechanicsQuote(issue, quoted);
+      return { note: formatMechanicsQuote(issue, quoted), sectionKey: key };
     }
   }
-  if (allowReadClean && scorePercent >= 85) return MECHANICS_READ_CLEAN_MESSAGE;
-  return MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE;
+  if (allowReadClean && scorePercent >= 85) {
+    return { note: MECHANICS_READ_CLEAN_MESSAGE, sectionKey: null };
+  }
+  return { note: MECHANICS_LOW_SCORE_NO_ISSUE_MESSAGE, sectionKey: null };
 }
 
-/** Strength line for Mechanics — never repeats the quoted gap sentence. */
+/** Whole-sentence quote when a concrete mechanics issue exists; clean copy only at high scores. */
+export function mechanicsNoteFromDraftTexts(
+  drafts: Record<string, string | null | undefined>,
+  options?: MechanicsDraftOptions,
+): string {
+  return mechanicsIssueFromDraftTexts(drafts, options).note;
+}
+
+/** Strength line for Mechanics — never repeats the quoted gap sentence and never merges separate sentences. */
 export function mechanicsWorksFromDraftTexts(
   drafts: Record<string, string | null | undefined>,
   missingNote: string,
+  options?: { sectionSentences?: Record<string, string[]>; sectionOrder?: string[] },
 ): string {
   const missingQuote = missingNote.match(/"([^"]+)"/)?.[1]?.trim();
-  for (const text of Object.values(drafts)) {
-    if (!text?.trim()) continue;
-    for (const sentence of splitSentences(text)) {
+  for (const key of orderedDraftKeys(drafts, options?.sectionSentences, options?.sectionOrder)) {
+    for (const sentence of sentencesForSection(key, drafts, options?.sectionSentences)) {
       if (detectMechanicsIssue(sentence)) continue;
       const quoted = sentence.replace(/\s+/g, " ").trim();
       if (quoted.length < 15) continue;
+      if (!/[.!?"')\]]$/.test(quoted)) continue;
       if (missingQuote && quoted === missingQuote) continue;
       return `A readable sentence: "${quoted}"`.slice(0, 240);
     }
