@@ -56,5 +56,6 @@ describe("#477: a request for Pau to write something is never saved as the stude
     expect(added(plan("Bikes are sort of nice.", { paragraphIntent: "none" })).filter((n) => n.endsWith("Bikes are sort of nice."))).toHaveLength(1);
     expect(added(plan("Bikes are fun.", { paragraphIntent: "none" })).some((n) => n.endsWith("Bikes are fun."))).toBe(true);
     expect(added(plan("Writing my thesis is hard.", { paragraphIntent: "none" })).some((n) => n.endsWith("Writing my thesis is hard."))).toBe(true);
+    expect(added(plan("Maybe bikes are fun, not sure.", { paragraphIntent: "none" })).some((n) => n.endsWith("Maybe bikes are fun, not sure."))).toBe(true);
   });
 });
