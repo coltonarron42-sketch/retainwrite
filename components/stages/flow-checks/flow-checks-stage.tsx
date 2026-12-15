@@ -291,6 +291,37 @@ function seedFlagReplies(
   return seeded;
 }
 
+type PanelThreadItem = { id: string; text: string; pending?: boolean };
+/** Reads `paras` from a plain JSON answer or from an NDJSON stream whose last `done` line holds the answer. */
+function parasFromAnswerBody(raw: string): string[] | null {
+  const text = raw.trim();
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as { paras?: string[] };
+    return Array.isArray(parsed?.paras) ? parsed.paras : null;
+  } catch {
+    // Not plain JSON: read it as NDJSON lines.
+  }
+  let found: string[] | null = null;
+  for (const line of text.split("\n")) {
+    try {
+      const row = JSON.parse(line) as { type?: string; paras?: string[] };
+      if (Array.isArray(row?.paras) && (row.type === "done" || row.type === undefined)) found = row.paras;
+    } catch {
+      // Skip a partial line.
+    }
+  }
+  return found;
+}
+
+const panelThreadsByPaper = new Map<string, PanelThreadItem[]>();
+const panelThreadListeners = new Map<string, Set<(items: PanelThreadItem[]) => void>>();
+
+function writePanelThread(paperId: string, items: PanelThreadItem[]): void {
+  panelThreadsByPaper.set(paperId, items);
+  for (const listener of panelThreadListeners.get(paperId) ?? []) listener(items);
+}
+
 export function FlowChecksStage({
   paperId,
   laterStep = null,
@@ -321,9 +352,57 @@ export function FlowChecksStage({
   const [copyExportState, setCopyExportState] = useState<"idle" | "copying" | "copied">("idle");
   const [panelReply, setPanelReply] = useState<string | null>(null);
   // #491: every reply Pau gives in the later-step Ask box, in the order the student sent the messages.
-  const [panelThread, setPanelThread] = useState<{ id: string; text: string }[]>([]);
+  const [panelThread, setPanelThread] = useState<PanelThreadItem[]>([]);
+  const panelThreadLoadedRef = useRef(false);
+  // The thread also lives outside the component for this page session, and every setter writes there, so a reply
+  // that arrives after the panel was mounted again still lands in the thread the new panel shows.
+  const panelSetThread = (update: (prev: PanelThreadItem[]) => PanelThreadItem[]) => {
+    writePanelThread(paperId, update(panelThreadsByPaper.get(paperId) ?? []));
+  };
+  useEffect(() => {
+    const listener = (items: PanelThreadItem[]) => setPanelThread(items);
+    const set = panelThreadListeners.get(paperId) ?? new Set();
+    set.add(listener);
+    panelThreadListeners.set(paperId, set);
+    return () => {
+      set.delete(listener);
+    };
+  }, [paperId]);
   const panelSeqRef = useRef(0);
   const panelChainRef = useRef<Promise<void>>(Promise.resolve());
+  const panelThreadKey = `rw-flow-panel-thread:${paperId}`;
+  // #491: keep the thread for this tab, so replies already shown stay on screen if the panel is mounted again.
+  useEffect(() => {
+    if ((panelThreadsByPaper.get(paperId) ?? []).length) {
+      setPanelThread(panelThreadsByPaper.get(paperId) ?? []);
+      panelThreadLoadedRef.current = true;
+      return;
+    }
+    try {
+      const raw = window.sessionStorage.getItem(panelThreadKey);
+      const saved = raw ? (JSON.parse(raw) as { id: string; text: string }[]) : [];
+      const live = panelThreadsByPaper.get(paperId) ?? [];
+      const source = live.length ? live : saved;
+      if (Array.isArray(source) && source.length) {
+        const saved2 = source;
+        setPanelThread((prev) => (prev.length ? prev : saved2.filter((x) => x && typeof x.text === "string" && x.text)));
+        panelSeqRef.current = Math.max(panelSeqRef.current, saved2.length);
+      }
+    } catch {
+      // Storage unavailable: the thread lives in view state only.
+    }
+    panelThreadLoadedRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paperId]);
+  useEffect(() => {
+    if (!panelThreadLoadedRef.current) return;
+    try {
+      window.sessionStorage.setItem(panelThreadKey, JSON.stringify(panelThread.filter((x) => x.text && !x.pending)));
+    } catch {
+      // Storage unavailable.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelThread]);
   const [flagReplies, setFlagReplies] = useState<Record<string, FlagReplyItem[]>>(() =>
     seedFlagReplies(initialFlagTurns),
   );
@@ -542,10 +621,10 @@ export function FlowChecksStage({
   function askPauInThread(text: string): Promise<void> {
     const seq = panelSeqRef.current++;
     const id = `panel-${seq}`;
-    setPanelThread((prev) => [...prev, { id, text: "" }]);
+    panelSetThread((prev) => [...prev, { id, text: "Pau is answering…", pending: true }]);
     const run = async () => {
       const reply = await askPauInChat(text);
-      setPanelThread((prev) => prev.filter((item) => item.id !== id || reply).map((item) => (item.id === id ? { ...item, text: reply } : item)));
+      panelSetThread((prev) => prev.filter((item) => item.id !== id || reply).map((item) => (item.id === id ? { ...item, text: reply } : item)));
     };
     // One request at a time, in send order, so the saved conversation keeps that order too.
     const next = panelChainRef.current.then(run, run);
@@ -561,8 +640,9 @@ export function FlowChecksStage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "answer", stage: 3, message: text.slice(0, 2000), continuous: true }),
       });
-      const data = res.ok ? ((await res.json().catch(() => null)) as { paras?: string[] } | null) : null;
-      const reply = Array.isArray(data?.paras) ? data.paras.map((p) => String(p).trim()).filter(Boolean).join("\n\n") : "";
+      const raw = res.ok ? await res.text().catch(() => "") : "";
+      const data = parasFromAnswerBody(raw);
+      const reply = Array.isArray(data) ? data.map((p) => String(p).trim()).filter(Boolean).join("\n\n") : "";
       return reply || ASK_REPLY_FAILURE;
     } catch {
       return ASK_REPLY_FAILURE;
@@ -936,8 +1016,9 @@ export function FlowChecksStage({
               .map((item) => (
                 <p
                   key={item.id}
-                  className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+                  className={`rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm ${item.pending ? "text-ds-muted" : "text-ds-ink"}`}
                   data-flow-pau-reply
+                  data-flow-pau-reply-pending={item.pending ? "true" : undefined}
                 >
                   {item.text}
                 </p>
@@ -1348,8 +1429,9 @@ export function FlowChecksStage({
               .map((item) => (
                 <p
                   key={item.id}
-                  className="rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm text-ds-ink"
+                  className={`rounded-lg border border-ds-border bg-ds-page px-4 py-3 text-sm ${item.pending ? "text-ds-muted" : "text-ds-ink"}`}
                   data-flow-pau-reply
+                  data-flow-pau-reply-pending={item.pending ? "true" : undefined}
                 >
                   {item.text}
                 </p>

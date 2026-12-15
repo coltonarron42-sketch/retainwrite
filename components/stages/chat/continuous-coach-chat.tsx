@@ -301,26 +301,27 @@ export function ContinuousCoachChat({
     // Decide once, when the restored history is first available. Turns the student adds later in this session are not
     // a return to the paper, so they never trigger a greeting (#492).
     welcomeAskedRef.current = true;
+    const key = `rw-welcome-back:${paperId}`;
+    // #492: the marker means this tab has already had this paper open in this browser session. It is set on every
+    // decision, also when nothing is greeted, so a quick reload in the same tab never greets. A new tab has no
+    // marker, so reopening the paper there greets.
+    let seenInThisTab = false;
+    try {
+      seenInThisTab = Boolean(window.sessionStorage.getItem(key));
+      window.sessionStorage.setItem(key, String(Date.now()));
+    } catch {
+      // Storage unavailable: fall back to the mount checks.
+    }
     const live = turnsRef.current;
     if (!live.some((t) => t.who === "student")) return;
     if (!freshPageLoadRef.current || papersStartedInPage.has(paperId)) return;
-    const key = `rw-welcome-back:${paperId}`;
-    try {
-      if (window.sessionStorage.getItem(key)) return;
-    } catch {
-      // Storage unavailable: still greet once per mount.
-    }
+    if (seenInThisTab) return;
     void fetch(`/api/papers/${paperId}/coach/welcome`, { method: "POST" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { greeting?: string | null } | null) => {
         const text = typeof data?.greeting === "string" ? data.greeting.trim() : "";
         if (!text) return;
         setWelcomeBack(text);
-        try {
-          window.sessionStorage.setItem(key, String(Date.now()));
-        } catch {
-          // Storage unavailable.
-        }
       })
       .catch(() => undefined);
   }, [demoMode, historyRestored, paperId, turns]);
