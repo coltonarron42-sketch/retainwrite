@@ -1,5 +1,6 @@
 import { captureInputFor, replyInputFor, savedFromRecentMessages } from "@/lib/coach/continuous-input";
 import { after, NextResponse } from "next/server";
+import { captureAssignmentFromChat } from "@/lib/server/coach/chat-assignment";
 import { z } from "zod";
 import { grokChatJson, grokChatText, grokChatTextStream, MODEL_FAST } from "@/lib/ai/grok";
 import { grokResearch, RESEARCH_SEARCH_CALLS, READING_SEARCH_CALLS, type ResearchSource } from "@/lib/ai/grok-research";
@@ -892,11 +893,31 @@ export async function POST(request: Request, ctx: Ctx) {
       }
     }
     const isContinuous = body.continuous === true;
-    const activeDoc: SharedPaperDocument | null =
+    let activeDoc: SharedPaperDocument | null =
       preloadedSharedDoc ??
       (isContinuous && body.demoDoc
         ? parseSharedDocument(typeof body.demoDoc === "string" ? body.demoDoc : JSON.stringify(body.demoDoc))
         : null);
+    // Colton, Dec 14, 2026: a new paper starts in the chat, so its assignment arrives here. The first message that
+    // states the assignment is saved and the Skeleton sections are built from it before Pau answers.
+    if (isContinuous && authedSupabase && authedUserId && body.message.trim()) {
+      try {
+        const captured = await captureAssignmentFromChat(authedSupabase, {
+          paperId,
+          userId: authedUserId,
+          message: body.message,
+          doc: activeDoc,
+          assignmentRawText: preloadedAssignmentRow?.raw_text ?? null,
+          later: (task: () => Promise<void>) => after(task),
+        });
+        if (captured) {
+          activeDoc = captured.document;
+          preloadedAssignmentRow = { ...(preloadedAssignmentRow ?? {}), raw_text: body.message.trim() };
+        }
+      } catch (e) {
+        console.warn("[chat assignment] error", { name: (e as Error)?.name ?? "error" });
+      }
+    }
     let continuousPayload: ContinuousTurnPayload | null = null;
     let repliedToChat: string[] | null = null;
     let focusSectionIdForTurn: string | null = null;
