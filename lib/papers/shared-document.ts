@@ -1,7 +1,7 @@
 // Canonical shared paper document model and actor-aware concurrent merge.
 
 import { splitSentences } from "@/lib/text/sentences";
-import { isWholePaperLabel } from "@/lib/skeleton/intake-outline";
+import { buildInitialOutlineFromAssignment, isWholePaperLabel } from "@/lib/skeleton/intake-outline";
 import {
   newSentenceId,
   sectionPlainTextFromSentenceStore,
@@ -210,14 +210,49 @@ export function createEmptySharedDocument(
 }
 
 /**
- * #494: papers created before the fix can hold a section named after the whole assignment ("5-paragraph argumentative
- * essay"). On read it is dropped when empty; anything the student wrote there moves to the end of the introduction
- * (or the first real section), so Flow Check and the grade use the real sections and no writing is lost.
+ * #494 / #505: papers created before the fix can hold a section named after the whole assignment ("5-paragraph
+ * argumentative essay", "5 paragraph essay").
+ * - When real sections also exist, drop the stray whole-paper section and move any writing into the introduction.
+ * - When ONLY whole-paper section(s) exist and hold no student sentences, expand them into the assignment's implied
+ *   structure (e.g. Introduction, Body 1, Body 2, Body 3, Conclusion). If any holds sentences, leave it untouched.
  */
 function mergeWholePaperSections(sections: SharedDocumentSection[]): SharedDocumentSection[] {
   const strays = sections.filter((s) => isWholePaperLabel(s.title));
   const real = sections.filter((s) => !isWholePaperLabel(s.title));
-  if (strays.length === 0 || real.length === 0) return sections;
+  if (strays.length === 0) return sections;
+  if (real.length === 0) {
+    if (strays.some((s) => s.sentences.length > 0 || s.prose.trim().length > 0)) return sections;
+    const outline = buildInitialOutlineFromAssignment({
+      rawText: strays.map((s) => s.title).join("\n"),
+    });
+    if (!outline.length) return sections;
+    const base = strays[0]!;
+    const expanded: SharedDocumentSection[] = outline.map((sec, i) => ({
+      id: sec.id,
+      title: sec.title,
+      role: sec.role,
+      order: i,
+      status: "open",
+      prose: "",
+      sentences: [],
+      notes: [],
+      sectionVersion: 0,
+      lastStudentEditAt: null,
+      updatedAt: base.updatedAt,
+      updatedBy: base.updatedBy,
+    }));
+    const noteTarget = expanded.find((s) => s.role === "intro") ?? expanded[0]!;
+    const noteKeys = new Set<string>();
+    for (const stray of strays) {
+      for (const note of stray.notes) {
+        const key = note.text.trim().toLowerCase();
+        if (!key || noteKeys.has(key)) continue;
+        noteKeys.add(key);
+        noteTarget.notes.push(note);
+      }
+    }
+    return expanded;
+  }
   const target = real.find((s) => s.role === "intro") ?? real[0]!;
   for (const stray of strays) {
     const seen = new Set(target.sentences.map((x) => x.text.replace(/\s+/g, " ").trim().toLowerCase()));

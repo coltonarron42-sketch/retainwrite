@@ -7,6 +7,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DESCRIBED_MIN_WORDS, parseAssignmentCorpus } from "@/lib/assignment/parse";
+import type { AssignmentRequirements } from "@/lib/assignment/schema";
 import { requirementsWithTrustedInstructor } from "@/lib/assignment/instructor";
 import { proposeProvisionalTitle } from "@/lib/assignment/paper-title";
 import { formatLengthLabel } from "@/lib/assignment/pages-to-words";
@@ -25,7 +26,7 @@ export async function captureAssignmentFromChat(
     assignmentRawText: string | null | undefined;
     later: (task: () => Promise<void>) => void;
   },
-): Promise<{ document: SharedPaperDocument; title: string | null } | null> {
+): Promise<{ document: SharedPaperDocument; title: string | null; requirements: AssignmentRequirements } | null> {
   const { paperId, userId, message } = input;
   if (input.assignmentRawText?.trim()) return null;
   if ((input.doc?.sections.length ?? 0) > 0) return null;
@@ -114,5 +115,5 @@ export async function captureAssignmentFromChat(
     }
   });
 
-  return { document, title };
+  return { document, title, requirements };
 }
