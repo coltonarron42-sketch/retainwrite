@@ -50,13 +50,17 @@ const WHOLE_PAPER_LABEL =
   /^(?:a |an |the )?(?:(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+)?(?:argumentative|persuasive|expository|narrative|descriptive|analytical|compare[- ]and[- ]contrast|research|academic|college|short|formal)?\s*(?:essay|paper)s?(?:\s+(?:format|structure))?$/i;
 
 const WHOLE_PAPER_COUNT_FORMAT =
-  /^(?:a |an |the )?(?:\d+|one|two|three|four|five|six|seven)[- ]paragraphs?\s+(?:format|structure)$/i;
+  /^(?:a |an |the )?(?:\d+|one|two|three|four|five|six|seven|eight|nine)[- ]paragraphs?\s+(?:format|structure)$/i;
 
-const COUNT_WORDS: Record<string, number> = { three: 3, four: 4, five: 5, six: 6, seven: 7 };
+/** #505 (walk 275): bare paragraph-count format labels ("5 paragraph", "five paragraphs") are whole-paper formats, not sections. */
+const WHOLE_PAPER_BARE_COUNT =
+  /^(?:a |an |the )?(?:[3-9]|three|four|five|six|seven|eight|nine)[- ]paragraphs?$/i;
+
+const COUNT_WORDS: Record<string, number> = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
 
 /** "5 paragraph" / "five-paragraph" as the assignment states it; null when it gives no count. */
 function statedParagraphCount(text: string): number | null {
-  const m = text.toLowerCase().match(/\b(\d+|three|four|five|six|seven)[- ]paragraphs?\b/);
+  const m = text.toLowerCase().match(/\b(\d+|three|four|five|six|seven|eight|nine)[- ]paragraphs?\b/);
   if (!m) return null;
   const n = COUNT_WORDS[m[1]!] ?? Number(m[1]);
   return Number.isFinite(n) && n >= 3 && n <= 9 ? n : null;
@@ -73,7 +77,7 @@ function outlineForParagraphCount(count: number): InitialOutlineSection[] {
 
 export function isWholePaperLabel(title: string): boolean {
   const clean = title.replace(/\s+/g, " ").trim().replace(/[.;:]+$/, "");
-  return WHOLE_PAPER_LABEL.test(clean) || WHOLE_PAPER_COUNT_FORMAT.test(clean);
+  return WHOLE_PAPER_LABEL.test(clean) || WHOLE_PAPER_COUNT_FORMAT.test(clean) || WHOLE_PAPER_BARE_COUNT.test(clean);
 }
 
 function readPlanRole(plan: PaperSectionPlan): string {
