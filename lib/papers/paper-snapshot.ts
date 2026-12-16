@@ -6,8 +6,11 @@
 
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 
+/** Shared canonical PaperSnapshot contract version. Bump only when PaperSnapshot changes. */
+export const PAPER_SNAPSHOT_CONTRACT_VERSION = 6 as const;
+
 /**
- * Load status for paper content, assignment, conversation, Flow Check, or grade:
+ * Load status for paper content, Flow Check, or grade:
  * - "ok": loaded with content.
  * - "empty": loaded, the student has no content there yet (e.g. sections exist but are blank).
  * - "not_started": loaded, nothing exists yet (e.g. a genuinely unstarted paper with no Skeleton
@@ -15,10 +18,33 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
  * - "unavailable": could not be read, or history cannot be established.
  *   Unavailable is never presented as empty or not_started, and never replaced by legacy content.
  *
+ * Kept unchanged for top-level paper content and assessments (Flow Check, grade);
+ * "partial" is scoped strictly to components that support partial availability
+ * (see SnapshotPartialLoadStatus and SnapshotLegacyStatus).
+ *
  * For Flow Check and grade status combinations, see the Assessment state table in
  * docs/paper-snapshot-principles.md.
  */
 export type SnapshotLoadStatus = "ok" | "empty" | "not_started" | "unavailable";
+
+/**
+ * Load status for components that support partial availability (assignment, assignment components,
+ * and conversation):
+ * - "partial": reliable data exists alongside retrieval failures or excluded malformed entries.
+ *   Never presented as complete ("ok") or confirmed empty ("empty").
+ * - All other values match SnapshotLoadStatus.
+ */
+export type SnapshotPartialLoadStatus = SnapshotLoadStatus | "partial";
+
+/**
+ * Load status for the transitional legacy block:
+ * - "not_applicable": paper has a Skeleton (or Skeleton revision history), so legacy academic data
+ *   does not apply and is never mixed into the academic snapshot.
+ * - "partial": verified fallback paper where part of the legacy metadata is readable and another
+ *   part could not be retrieved.
+ * - All other values match SnapshotLoadStatus.
+ */
+export type SnapshotLegacyStatus = SnapshotPartialLoadStatus | "not_applicable";
 
 /**
  * Assessment validity describes whether the academic inputs match those evaluated. It does not
@@ -38,8 +64,8 @@ export type SnapshotValidity = "current" | "outdated" | "unknown";
  * through the existing revision service (shared_document:revisions).
  */
 export type PaperSnapshot = {
-  /** Contract shape version (v5 is current). Bump only when this type changes. */
-  contractVersion: 5;
+  /** Contract shape version (v6 is current). Bump only when this type changes. */
+  contractVersion: typeof PAPER_SNAPSHOT_CONTRACT_VERSION;
 
   paperId: string;
   userId: string;
@@ -113,20 +139,7 @@ export type PaperSnapshot = {
    * Still one continuous conversation across typed, voice and dictation.
    * An inaccessible conversation ("unavailable") must never be mistaken for a new one ("not_started" or "empty").
    */
-  conversation: {
-    /** Load status for the conversation history. */
-    status: SnapshotLoadStatus;
-    turns: Array<{
-      id: string;
-      who: "student" | "pau";
-      text: string;
-      at: string | null;
-      sectionKey: string | null;
-      flagId: string | null;
-      /** "unknown" for older turns with no recorded channel. */
-      channel: "typed" | "voice" | "dictation" | "unknown";
-    }>;
-  };
+  conversation: SnapshotConversation;
 
   /** Always present; its status says whether Flow Check ran, has not started, or could not be read. */
   flow: SnapshotFlow;
@@ -147,15 +160,12 @@ export type PaperSnapshot = {
   };
 
   /**
-   * Transitional: legacy data kept only for verified fallback papers and never mixed into a
-   * Skeleton paper. Used only until legacy papers are migrated to Skeletons through a
-   * controlled, verified migration; never a side effect of a read.
+   * Transitional: legacy academic metadata kept only for verified fallback papers and never mixed
+   * into a Skeleton paper. Skeleton papers report status "not_applicable" with null legacy fields.
+   * Used only until legacy papers are migrated to Skeletons through a controlled, verified
+   * migration; never a side effect of a read.
    */
-  legacy: {
-    usedFallback: boolean;
-    hasLoopSession: boolean;
-    legacyDraftSectionIds: string[];
-  };
+  legacy: SnapshotLegacy;
 };
 
 export type SnapshotSection = {
@@ -200,18 +210,111 @@ export type SnapshotSection = {
   textHash: string;
 };
 
+export type SnapshotAssignmentComponentName =
+  | "rawText"
+  | "requirements"
+  | "rubric"
+  | "providedSources"
+  | "requiredSources"
+  | "files"
+  | "readings";
+
+export type SnapshotAssignmentLimitationReason = "query_failed" | "malformed";
+
+export type SnapshotAssignmentLimitation = {
+  component: SnapshotAssignmentComponentName;
+  reason: SnapshotAssignmentLimitationReason;
+  /** Count of malformed entries excluded when reliably measurable (e.g. files or readings). */
+  excludedCount?: number;
+};
+
 export type SnapshotAssignment = {
-  /** Load status for the assignment data. */
-  status: SnapshotLoadStatus;
+  /**
+   * Load status for the assignment data:
+   * - "partial": reliable assignment data exists alongside retrieval failures or malformed entries.
+   */
+  status: SnapshotPartialLoadStatus;
   rawText: string | null;
   requirements: AssignmentRequirements | null; // includes rubricCriteria, formattingRules, citationStyle, length, dueDate
   rubric: Array<{ name: string; weight?: number; notes?: string }>;
   /** Sources the student was given or entered. */
   providedSources: Array<{ title?: string; author?: string; year?: string; url?: string; notes?: string }>;
-  requiredSources: { countMin?: number; countMax?: number; types?: string; scholarlyRequired?: boolean } | null;
+  requiredSources: {
+    countMin?: number;
+    countMax?: number;
+    types?: string;
+    scholarlyRequired?: boolean;
+    notes?: string;
+  } | null;
   files: Array<{ filename: string; mime: string | null }>;
   /** Course readings uploaded or pasted, from paper_context. */
   readings: Array<{ title: string; text: string; url?: string }>;
+  /** Per-component availability status so readable parts stay usable when another part fails. */
+  components: Record<SnapshotAssignmentComponentName, SnapshotPartialLoadStatus>;
+  /** Explicit limitation records naming unavailable or partially recovered components and reasons. */
+  limitations: SnapshotAssignmentLimitation[];
+};
+
+export type SnapshotConversationLimitationReason = "query_failed" | "malformed";
+
+export type SnapshotConversationLimitation = {
+  reason: SnapshotConversationLimitationReason;
+  /** Count of malformed turns excluded when reliably measurable. */
+  excludedCount?: number;
+};
+
+export type SnapshotConversationTurn = {
+  /**
+   * Stable turn id when reliable; null otherwise. No temporary ids are invented;
+   * a turn with a null id stays readable, but operations requiring reliable persistent
+   * identity must not target it.
+   */
+  id: string | null;
+  who: "student" | "pau";
+  text: string;
+  at: string | null;
+  sectionKey: string | null;
+  flagId: string | null;
+  /**
+   * "unknown" for older turns with no recorded channel or historically unreliable "typed" values.
+   * Explicitly stored "voice" and "dictation" values are trusted.
+   */
+  channel: "typed" | "voice" | "dictation" | "unknown";
+};
+
+export type SnapshotConversation = {
+  /**
+   * Load status for the conversation history:
+   * - "partial": valid turns were recovered in sequence while malformed entries were excluded.
+   *   Never presented as "ok" or confirmed "empty".
+   */
+  status: SnapshotPartialLoadStatus;
+  turns: SnapshotConversationTurn[];
+  /**
+   * Count of malformed turn entries excluded when reliably measurable.
+   * 0 = confirmed no malformed entries excluded; null = not reliably measurable
+   * (e.g. query failure or unreadable envelope).
+   */
+  excludedMalformedCount: number | null;
+  /** Explicit limitation records when conversation retrieval is incomplete or unavailable. */
+  limitations: SnapshotConversationLimitation[];
+};
+
+export type SnapshotLegacy = {
+  /**
+   * Availability status for transitional legacy metadata:
+   * - "not_applicable": Skeleton paper (or Skeleton revision history); legacy never supplements it.
+   * - "ok": verified fallback paper with all legacy metadata loaded.
+   * - "partial": verified fallback paper with partial legacy metadata loaded.
+   * - "not_started": genuinely unstarted paper confirmed to have no legacy content.
+   * - "unavailable": history cannot be established or unverified legacy paper.
+   */
+  status: SnapshotLegacyStatus;
+  usedFallback: boolean;
+  /** Whether a legacy loop_session row exists for a verified fallback paper; null when not applicable or unavailable. */
+  hasLoopSession: boolean | null;
+  /** Legacy draft section ids for a verified fallback paper; null when not applicable or unavailable. */
+  legacyDraftSectionIds: string[] | null;
 };
 
 /**
