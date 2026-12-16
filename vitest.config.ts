@@ -8,8 +8,12 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "."),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, ".") },
+      {
+        find: /^server-only$/,
+        replacement: path.resolve(__dirname, "node_modules/server-only/empty.js"),
+      },
+    ],
   },
 });
