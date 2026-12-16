@@ -5,7 +5,18 @@
  */
 import { STATUS_ROTATION, statusPhase, type StatusKind } from "@/lib/coach/thinking-status";
 
-export type PauAnswer = { paras?: string[]; sources?: { title: string; url: string }[]; spoken?: { text: string; sig: string } | null; mode?: string; effort?: string; gated?: boolean };
+export type PauAnswer = {
+  paras?: string[];
+  sources?: { title: string; url: string }[];
+  spoken?: { text: string; sig: string } | null;
+  mode?: string;
+  effort?: string;
+  gated?: boolean;
+  conversationSaved?: boolean;
+  conversationSaveError?: { code: string; message: string } | null;
+  generationFailed?: boolean;
+  studentSaved?: boolean;
+};
 
 /** Pau's words as they are written (continuous chat). `onReset` clears them before a new attempt; `onReply` is her final paragraphs. */
 export type PauStreamHooks = {
@@ -15,6 +26,8 @@ export type PauStreamHooks = {
   onReply?: (paras: string[], meta?: { activeSectionId?: string | null }) => void;
   /** The saved Skeleton, the moment the bookkeeping call has saved it (right after her reply). */
   onDocument?: (document: unknown) => void;
+  /** Emitted when Pau's reply was produced (or interrupted) and conversation storage failed. */
+  onSaveError?: (err: { code: string; message: string }) => void;
 };
 
 export function statusKindFor(mode: string): StatusKind {
@@ -126,10 +139,16 @@ export async function fetchPauAnswer(
       const { lines, rest } = ndjsonLines(buf);
       buf = rest;
       for (const l of lines) {
-        const m = l as { type?: string; text?: string; activeSectionId?: string | null } & PauAnswer;
+        const m = l as { type?: string; text?: string; code?: string; message?: string; activeSectionId?: string | null } & PauAnswer;
         if (m.type === "delta" && typeof m.text === "string") hooks.onDelta?.(m.text);
         else if (m.type === "reset") hooks.onReset?.();
         else if (m.type === "document" && (m as { document?: unknown }).document) hooks.onDocument?.((m as { document?: unknown }).document);
+        else if (m.type === "save_error") {
+          hooks.onSaveError?.({
+            code: typeof m.code === "string" ? m.code : "write_failed",
+            message: typeof m.message === "string" ? m.message : "Could not save this exchange.",
+          });
+        }
         else if (m.type === "reply" && Array.isArray(m.paras)) hooks.onReply?.(m.paras.filter((p): p is string => typeof p === "string"), { activeSectionId: typeof m.activeSectionId === "string" ? m.activeSectionId : null });
         else if (m.type === "status" && typeof m.text === "string") {
           const i = rotation.indexOf(m.text);

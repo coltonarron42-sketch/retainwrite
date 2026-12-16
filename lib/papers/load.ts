@@ -328,7 +328,7 @@ export async function loadPaperPortal(
   if (!loaded) return null;
   const supabase = await createClient();
   const hasPreloadedResume = loaded.paper.resume !== undefined;
-  const [{ data: paperRow }, { data: saves }] = await Promise.all([
+  const [{ data: paperRow }, savesRes] = await Promise.all([
     hasPreloadedResume
       ? Promise.resolve({ data: { resume: loaded.paper.resume } })
       : supabase.from("papers").select("resume").eq("id", paperId).eq("user_id", userId).maybeSingle(),
@@ -338,6 +338,14 @@ export async function loadPaperPortal(
       .eq("paper_id", paperId)
       .eq("user_id", userId),
   ]);
+  if (savesRes.error) {
+    console.error("[load-paper-portal] autosaves read failed", {
+      paperId,
+      code: savesRes.error.code ?? null,
+      message: savesRes.error.message ?? "read error",
+    });
+  }
+  const saves = savesRes.data;
   let session: unknown = null;
   let flowProgressRaw: string | null = null;
   let sharedDocRaw: string | null = null;
