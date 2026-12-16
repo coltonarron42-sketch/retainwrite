@@ -6,6 +6,9 @@
 
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 
+/** Shared canonical PaperSnapshot contract version. Bump only when PaperSnapshot changes. */
+export const PAPER_SNAPSHOT_CONTRACT_VERSION = 6 as const;
+
 /**
  * Load status for paper content, Flow Check, or grade:
  * - "ok": loaded with content.
@@ -62,7 +65,7 @@ export type SnapshotValidity = "current" | "outdated" | "unknown";
  */
 export type PaperSnapshot = {
   /** Contract shape version (v6 is current). Bump only when this type changes. */
-  contractVersion: 6;
+  contractVersion: typeof PAPER_SNAPSHOT_CONTRACT_VERSION;
 
   paperId: string;
   userId: string;

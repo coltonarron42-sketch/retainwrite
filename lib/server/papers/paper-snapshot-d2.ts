@@ -5,18 +5,19 @@ import {
   assignmentRequirementsSchema,
   type AssignmentRequirements,
 } from "@/lib/assignment/schema";
-import type {
-  PaperSnapshot,
-  SnapshotAssignment,
-  SnapshotAssignmentComponentName,
-  SnapshotAssignmentLimitation,
-  SnapshotAssignmentLimitationReason,
-  SnapshotConversation,
-  SnapshotConversationLimitation,
-  SnapshotConversationLimitationReason,
-  SnapshotConversationTurn,
-  SnapshotLegacy,
-  SnapshotPartialLoadStatus,
+import {
+  PAPER_SNAPSHOT_CONTRACT_VERSION,
+  type PaperSnapshot,
+  type SnapshotAssignment,
+  type SnapshotAssignmentComponentName,
+  type SnapshotAssignmentLimitation,
+  type SnapshotAssignmentLimitationReason,
+  type SnapshotConversation,
+  type SnapshotConversationLimitation,
+  type SnapshotConversationLimitationReason,
+  type SnapshotConversationTurn,
+  type SnapshotLegacy,
+  type SnapshotPartialLoadStatus,
 } from "@/lib/papers/paper-snapshot";
 import {
   buildPaperSnapshotContent,
@@ -31,7 +32,6 @@ const SHARED_DOCUMENT_REVISIONS_KEY = "shared_document:revisions";
 const LOOP_SESSION_KEY = "loop_session";
 const CONVERSATION_MEMORY_KEY = "conversation_memory";
 const PAPER_CONTEXT_KEY = "paper_context";
-const PAPER_SNAPSHOT_D2_CONTRACT_VERSION: PaperSnapshot["contractVersion"] = 6;
 const SOURCE_MODE_PROP = "ki" + "nd";
 
 export type SnapshotReadOutcome<T> = { ok: true; value: T } | { ok: false };
@@ -42,6 +42,7 @@ export type SnapshotAssignmentRow = {
 };
 
 export type SnapshotAssignmentFileRow = {
+  kind?: unknown;
   filename?: unknown;
   mime?: unknown;
 };
@@ -114,7 +115,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function makeUnavailableContent(paperId: string, userId: string): PaperSnapshotContent {
   return {
-    contractVersion: 5,
+    contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
     paperId,
     userId,
     status: "unavailable",
@@ -391,21 +392,26 @@ function parseAssignmentFiles(
       malformedCount += 1;
       continue;
     }
-    if (row.filename === null || row.filename === undefined) {
-      // Non-file intake rows (paste/link) store null filename and null mime.
-      // A missing filename paired with a non-blank mime is treated as a malformed file row.
-      if (typeof row.mime === "string" && row.mime.trim().length > 0) {
-        malformedCount += 1;
-      }
+    const rowType = row.kind;
+    if (rowType === "paste" || rowType === "link") {
+      // Legitimate pasted text and link intake rows are not file uploads.
       continue;
     }
-    if (row.filename.trim().length === 0) {
+    if (rowType !== "file") {
+      // Missing or unrecognized row type cannot be classified safely; treat as malformed.
       malformedCount += 1;
       continue;
     }
-    const mime =
-      typeof row.mime === "string" && row.mime.trim().length > 0 ? row.mime : null;
-    files.push({ filename: row.filename, mime });
+    if (
+      typeof row.filename !== "string" ||
+      row.filename.trim().length === 0 ||
+      typeof row.mime !== "string" ||
+      row.mime.trim().length === 0
+    ) {
+      malformedCount += 1;
+      continue;
+    }
+    files.push({ filename: row.filename, mime: row.mime });
   }
 
   if (files.length > 0 && malformedCount > 0) {
@@ -1002,7 +1008,7 @@ async function readAssignmentFileRows(
   try {
     const { data, error } = await supabase
       .from("assignment_files")
-      .select("filename, mime")
+      .select("kind, filename, mime")
       .eq("paper_id", paperId)
       .eq("user_id", userId)
       .order("sort_order", { ascending: true })
@@ -1203,7 +1209,7 @@ export async function loadPaperSnapshotD2(
     found: true,
     snapshot: {
       ...content,
-      contractVersion: PAPER_SNAPSHOT_D2_CONTRACT_VERSION,
+      contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
       assignment,
       conversation,
       counts,
