@@ -3,7 +3,12 @@ import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyField, type AssignmentRequirements } from "@/lib/assignment/schema";
-import { UNVERIFIED_LEGACY, type LegacyVerification } from "@/lib/server/papers/paper-snapshot-content";
+import { PAPER_SNAPSHOT_CONTRACT_VERSION } from "@/lib/papers/paper-snapshot";
+import {
+  loadPaperSnapshotContent,
+  UNVERIFIED_LEGACY,
+  type LegacyVerification,
+} from "@/lib/server/papers/paper-snapshot-content";
 import {
   buildD2AssignmentSnapshot,
   buildD2ConversationSnapshot,
@@ -435,9 +440,14 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       },
       assignment_files: {
         data: [
-          { filename: "BUS310_Prompt.pdf", mime: "application/pdf" },
-          { filename: null, mime: null },
-          { filename: "Rubric.docx", mime: null },
+          { kind: "file", filename: "BUS310_Prompt.pdf", mime: "application/pdf" },
+          { kind: "paste", filename: null, mime: null },
+          { kind: "link", filename: null, mime: null },
+          {
+            kind: "file",
+            filename: "Rubric.docx",
+            mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          },
         ],
         error: null,
       },
@@ -488,7 +498,10 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     });
     expect(snap.assignment.files).toEqual([
       { filename: "BUS310_Prompt.pdf", mime: "application/pdf" },
-      { filename: "Rubric.docx", mime: null },
+      {
+        filename: "Rubric.docx",
+        mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      },
     ]);
     expect(snap.assignment.readings).toEqual([
       {
@@ -701,7 +714,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       },
       filesRead: {
         ok: true,
-        value: [{ filename: "syllabus.pdf", mime: "application/pdf" }],
+        value: [{ kind: "file", filename: "syllabus.pdf", mime: "application/pdf" }],
       },
       paperContextRead: {
         ok: true,
@@ -757,7 +770,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
 
     const badFiles = buildD2AssignmentSnapshot({
       assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: fullReqs } },
-      filesRead: { ok: true, value: [{ filename: 123, mime: "application/pdf" }] },
+      filesRead: { ok: true, value: [{ kind: "file", filename: 123, mime: "application/pdf" }] },
       paperContextRead: { ok: true, value: null },
     });
     expect(badFiles.status).toBe("partial");
@@ -778,7 +791,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     for (const payload of malformedEnvelopeContexts) {
       const badCtx = buildD2AssignmentSnapshot({
         assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: fullReqs } },
-        filesRead: { ok: true, value: [{ filename: "a.pdf", mime: "application/pdf" }] },
+        filesRead: { ok: true, value: [{ kind: "file", filename: "a.pdf", mime: "application/pdf" }] },
         paperContextRead: { ok: true, value: { field_key: "paper_context", draft_text: payload } },
       });
       expect(badCtx.status).toBe("partial");
@@ -796,7 +809,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     for (const payload of malformedEntryContexts) {
       const badCtx = buildD2AssignmentSnapshot({
         assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: fullReqs } },
-        filesRead: { ok: true, value: [{ filename: "a.pdf", mime: "application/pdf" }] },
+        filesRead: { ok: true, value: [{ kind: "file", filename: "a.pdf", mime: "application/pdf" }] },
         paperContextRead: { ok: true, value: { field_key: "paper_context", draft_text: payload } },
       });
       expect(badCtx.status).toBe("partial");
@@ -865,14 +878,24 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       filesRead: {
         ok: true,
         value: [
-          { filename: "First.pdf", mime: "application/pdf" },
-          { filename: null, mime: null }, // non-file paste/link row skipped cleanly
-          null as unknown as { filename?: unknown; mime?: unknown },
-          { filename: "   ", mime: "text/plain" },
-          { filename: null, mime: "application/pdf" },
-          { filename: 42, mime: "application/pdf" },
-          { filename: "BadMime.docx", mime: 999 },
-          { filename: "Second.docx", mime: null },
+          { kind: "file", filename: "First.pdf", mime: "application/pdf" },
+          { kind: "paste", filename: null, mime: null },
+          { kind: "link", filename: null, mime: null },
+          null as unknown as { kind?: unknown; filename?: unknown; mime?: unknown },
+          { kind: "file", filename: "   ", mime: "text/plain" },
+          { kind: "file", filename: null, mime: "application/pdf" },
+          { kind: "file", filename: null, mime: null },
+          { kind: "file", filename: "MissingMime.docx", mime: null },
+          { kind: "file", filename: "BlankMime.docx", mime: "   " },
+          { kind: "file", filename: 42, mime: "application/pdf" },
+          { kind: "file", filename: "BadMime.docx", mime: 999 },
+          { filename: "MissingType.pdf", mime: "application/pdf" },
+          { kind: "mystery", filename: "UnknownType.pdf", mime: "application/pdf" },
+          {
+            kind: "file",
+            filename: "Second.docx",
+            mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          },
         ],
       },
       paperContextRead: {
@@ -896,7 +919,10 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(mixedFilesAndReadings.status).toBe("partial");
     expect(mixedFilesAndReadings.files).toEqual([
       { filename: "First.pdf", mime: "application/pdf" },
-      { filename: "Second.docx", mime: null },
+      {
+        filename: "Second.docx",
+        mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      },
     ]);
     expect(mixedFilesAndReadings.components.files).toBe("partial");
     expect(mixedFilesAndReadings.readings).toEqual([
@@ -905,7 +931,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     ]);
     expect(mixedFilesAndReadings.components.readings).toBe("partial");
     expect(mixedFilesAndReadings.limitations).toEqual([
-      { component: "files", reason: "malformed", excludedCount: 5 },
+      { component: "files", reason: "malformed", excludedCount: 10 },
       { component: "readings", reason: "malformed", excludedCount: 3 },
     ]);
 
@@ -915,8 +941,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       filesRead: {
         ok: true,
         value: [
-          { filename: "   ", mime: "text/plain" },
-          { filename: null, mime: "application/pdf" },
+          { kind: "file", filename: "   ", mime: "text/plain" },
+          { kind: "file", filename: null, mime: null },
         ],
       },
       paperContextRead: {
@@ -1152,7 +1178,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     // Unavailable content -> null counts
     expect(
       computePaperSnapshotCounts({
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -1165,7 +1191,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     // Confirmed not_started -> zeros and empty array
     expect(
       computePaperSnapshotCounts({
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "not_started",
@@ -1437,7 +1463,10 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         paper_autosaves: autosaveResolver(baseAutosaves),
         paper_draft_sentences: { data: [], error: null },
         assignments: { data: null, error: { message: "assignments down" } },
-        assignment_files: { data: [{ filename: "prompt.pdf", mime: "application/pdf" }], error: null },
+        assignment_files: {
+          data: [{ kind: "file", filename: "prompt.pdf", mime: "application/pdf" }],
+          error: null,
+        },
       }).supabase,
       { paperId: PAPER_ID, userId: OWNER_ID },
     );
@@ -1524,7 +1553,10 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         }),
         paper_draft_sentences: { data: [], error: null },
         assignments: { data: { raw_text: "Prompt text", requirements: fullReqs }, error: null },
-        assignment_files: { data: [{ filename: "prompt.pdf", mime: "application/pdf" }], error: null },
+        assignment_files: {
+          data: [{ kind: "file", filename: "prompt.pdf", mime: "application/pdf" }],
+          error: null,
+        },
       }).supabase,
       { paperId: PAPER_ID, userId: OWNER_ID },
     );
@@ -1676,7 +1708,10 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         ]),
         paper_draft_sentences: { data: [], error: null },
         assignments: { data: { raw_text: "Prompt", requirements: fullReqs }, error: null },
-        assignment_files: { data: [{ filename: "a.pdf", mime: "application/pdf" }], error: null },
+        assignment_files: {
+          data: [{ kind: "file", filename: "a.pdf", mime: "application/pdf" }],
+          error: null,
+        },
       });
 
     const verifyOk: LegacyVerification = () => "verified";
@@ -1848,6 +1883,299 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       hasLoopSession: null,
       legacyDraftSectionIds: null,
     });
+  });
+
+  it("regression: both D1 and D2 readers emit the shared canonical contract version across all paths", async () => {
+    expect(PAPER_SNAPSHOT_CONTRACT_VERSION).toBe(6);
+
+    const validSkeleton = JSON.stringify(makeValidSkeleton());
+
+    // Skeleton path on both D1 and D2
+    const d1Skel = await loadPaperSnapshotContent(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: {
+          data: [{ field_key: "shared_document", draft_text: validSkeleton }],
+          error: null,
+        },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(d1Skel.found).toBe(true);
+    if (d1Skel.found) {
+      expect(d1Skel.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    }
+
+    const d2Skel = await loadPaperSnapshotD2(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: autosaveResolver([
+          { field_key: "shared_document", draft_text: validSkeleton },
+        ]),
+        assignments: { data: null, error: null },
+        assignment_files: { data: [], error: null },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(d2Skel.found).toBe(true);
+    if (d2Skel.found) {
+      expect(d2Skel.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    }
+
+    // D2 internal unavailable-content path when shared_document query fails
+    const d2SharedErr = await loadPaperSnapshotD2(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: autosaveResolver([], {
+          errorByKey: { shared_document: { message: "shared_document failure" } },
+        }),
+        assignments: { data: null, error: null },
+        assignment_files: { data: [], error: null },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(d2SharedErr.found).toBe(true);
+    if (d2SharedErr.found) {
+      expect(d2SharedErr.snapshot.status).toBe("unavailable");
+      expect(d2SharedErr.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    }
+
+    // D2 internal unavailable-content path when legacy read fails
+    const d2LegacyErr = await loadPaperSnapshotD2(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: autosaveResolver([], {
+          draftsError: { message: "legacy drafts failure" },
+        }),
+        paper_draft_sentences: { data: [], error: null },
+        assignments: { data: null, error: null },
+        assignment_files: { data: [], error: null },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(d2LegacyErr.found).toBe(true);
+    if (d2LegacyErr.found) {
+      expect(d2LegacyErr.snapshot.status).toBe("unavailable");
+      expect(d2LegacyErr.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    }
+  });
+
+  it("regression: assignment_files row type skips paste and link rows and reports damaged file uploads", async () => {
+    // End-to-end check: D2 selects the row-type column and skips paste/link rows with zero limitations.
+    const pasteAndLinkMock = createMockSupabase({
+      papers: ownedPaperResolver(),
+      paper_autosaves: autosaveResolver([
+        { field_key: "shared_document", draft_text: JSON.stringify(makeValidSkeleton()) },
+      ]),
+      assignments: { data: { raw_text: "Prompt text", requirements: {} }, error: null },
+      assignment_files: {
+        data: [
+          { kind: "paste", filename: null, mime: null },
+          { kind: "link", filename: null, mime: null },
+        ],
+        error: null,
+      },
+    });
+    const pasteAndLinkRes = await loadPaperSnapshotD2(pasteAndLinkMock.supabase, {
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+    });
+    expect(pasteAndLinkRes.found).toBe(true);
+    if (!pasteAndLinkRes.found) return;
+
+    const filesQuery = pasteAndLinkMock.queries.filter((q) => q.table === "assignment_files")[0];
+    expect(filesQuery?.selectColumns).toBe("kind, filename, mime");
+    expect(pasteAndLinkRes.snapshot.assignment.status).toBe("ok");
+    expect(pasteAndLinkRes.snapshot.assignment.files).toEqual([]);
+    expect(pasteAndLinkRes.snapshot.assignment.components.files).toBe("empty");
+    expect(pasteAndLinkRes.snapshot.assignment.limitations).toEqual([]);
+
+    // Damaged file uploads alongside a valid upload produce partial status and excludedCount.
+    const damagedWithValid = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { kind: "paste", filename: null, mime: null },
+          { kind: "file", filename: "Valid.pdf", mime: "application/pdf" },
+          { kind: "link", filename: null, mime: null },
+          { kind: "file", filename: null, mime: null },
+          { kind: "file", filename: "   ", mime: "application/pdf" },
+          { kind: "file", filename: "NoMime.pdf", mime: null },
+          { kind: "file", filename: "BlankMime.pdf", mime: "  " },
+        ],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(damagedWithValid.status).toBe("partial");
+    expect(damagedWithValid.files).toEqual([{ filename: "Valid.pdf", mime: "application/pdf" }]);
+    expect(damagedWithValid.components.files).toBe("partial");
+    expect(damagedWithValid.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 4 },
+    ]);
+
+    // Damaged file upload alone with zero valid files -> files component unavailable (never empty).
+    const damagedOnly = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { kind: "paste", filename: null, mime: null },
+          { kind: "file", filename: null, mime: null },
+        ],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(damagedOnly.status).toBe("unavailable");
+    expect(damagedOnly.files).toEqual([]);
+    expect(damagedOnly.components.files).toBe("unavailable");
+    expect(damagedOnly.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 1 },
+    ]);
+
+    // Missing or unrecognized row type is counted as malformed rather than silently skipped.
+    const badRowTypes = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { kind: "file", filename: "Keep.pdf", mime: "application/pdf" },
+          { filename: "Omitted.pdf", mime: "application/pdf" },
+          { kind: null, filename: "NullType.pdf", mime: "application/pdf" },
+          { kind: "other", filename: "Unknown.pdf", mime: "application/pdf" },
+          { kind: 7, filename: "Numeric.pdf", mime: "application/pdf" },
+        ],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(badRowTypes.status).toBe("partial");
+    expect(badRowTypes.files).toEqual([{ filename: "Keep.pdf", mime: "application/pdf" }]);
+    expect(badRowTypes.components.files).toBe("partial");
+    expect(badRowTypes.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 4 },
+    ]);
+  });
+
+  it("regression: genuinely unstarted paper stays not_started once legacy records are confirmed absent", async () => {
+    const verifySpy = vi.fn<LegacyVerification>(() => "verified");
+    const mock = createMockSupabase({
+      papers: ownedPaperResolver(),
+      paper_autosaves: autosaveResolver([
+        { field_key: "draft:intro:wip", draft_text: "scratch wip" },
+        { field_key: "draft:intro", draft_text: "   " },
+      ]),
+      paper_draft_sentences: { data: [], error: null },
+      assignments: { data: null, error: null },
+      assignment_files: { data: [], error: null },
+    });
+
+    const result = await loadPaperSnapshotD2(mock.supabase, {
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      verifyLegacy: verifySpy,
+    });
+
+    expect(result.found).toBe(true);
+    if (!result.found) return;
+
+    expect(result.snapshot).toEqual({
+      contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      status: "not_started",
+      source: {
+        [LEGACY_ROLE_KEY]: "not_started",
+        docVersion: null,
+        updatedAt: null,
+        updatedBy: null,
+      },
+      title: null,
+      sections: [],
+      assignment: {
+        status: "not_started",
+        rawText: null,
+        requirements: null,
+        rubric: [],
+        providedSources: [],
+        requiredSources: null,
+        files: [],
+        readings: [],
+        components: {
+          rawText: "not_started",
+          requirements: "not_started",
+          rubric: "not_started",
+          providedSources: "not_started",
+          requiredSources: "not_started",
+          files: "not_started",
+          readings: "not_started",
+        },
+        limitations: [],
+      },
+      conversation: {
+        status: "not_started",
+        turns: [],
+        excludedMalformedCount: 0,
+        limitations: [],
+      },
+      counts: {
+        sentences: 0,
+        openNotes: 0,
+        emptySectionIds: [],
+      },
+      legacy: {
+        status: "not_started",
+        usedFallback: false,
+        hasLoopSession: false,
+        legacyDraftSectionIds: [],
+      },
+    });
+    expect(result.diagnostics).toEqual({
+      sharedDocumentPresent: false,
+      revisionsPresent: false,
+      hasLoopSession: false,
+      legacyDraftSectionIds: [],
+      verificationStatus: "no_legacy_rows",
+    });
+
+    expect(verifySpy).not.toHaveBeenCalled();
+    expect(mock.writeCalls).toEqual([]);
+    const queriedTables = mock.queries.map((q) => q.table);
+    expect(queriedTables).toContain("paper_draft_sentences");
+    const autosaveKeys = mock.queries
+      .filter((q) => q.table === "paper_autosaves")
+      .map((q) => filterValue(q, "field_key", "eq") ?? filterValue(q, "field_key", "like"));
+    expect(autosaveKeys).toContain("shared_document");
+    expect(autosaveKeys).toContain("shared_document:revisions");
+    expect(autosaveKeys).toContain("loop_session");
+    expect(autosaveKeys).toContain("draft:%");
+
+    // If a relevant legacy check fails on an otherwise empty paper, never report not_started.
+    const failedCheckRes = await loadPaperSnapshotD2(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: autosaveResolver([]),
+        paper_draft_sentences: { data: null, error: { message: "table unreachable" } },
+        assignments: { data: null, error: null },
+        assignment_files: { data: [], error: null },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(failedCheckRes.found).toBe(true);
+    if (!failedCheckRes.found) return;
+    expect(failedCheckRes.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    expect(failedCheckRes.snapshot.status).toBe("unavailable");
+    expect(failedCheckRes.snapshot.counts).toEqual({
+      sentences: null,
+      openNotes: null,
+      emptySectionIds: null,
+    });
+    expect(failedCheckRes.snapshot.legacy).toEqual({
+      status: "unavailable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+    expect(failedCheckRes.diagnostics.verificationStatus).toBe("read_failed");
   });
 
   it("guard: D2 reader remains unwired across app, components, and lib", () => {
