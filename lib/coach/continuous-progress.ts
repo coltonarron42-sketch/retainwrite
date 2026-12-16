@@ -276,9 +276,12 @@ export function flowCheckAsk(input: {
   };
 }
 
-/** The last real turns for Pau's prompt: up to 16, each up to 700 characters (#442 audit item b). */
+/** The last real turns for Pau's prompt: up to 16, prompt-capped only at read time. */
 export function recentConversationForPrompt(turns: { who: "student" | "pau"; text: string }[]): { who: "student" | "pau"; text: string }[] {
-  return turns.slice(-16).map((t) => ({ who: t.who, text: t.text }));
+  return turns.slice(-16).map((t) => ({
+    who: t.who,
+    text: t.text.length <= 6000 ? t.text : `${t.text.slice(0, 5999).replace(/\s+\S*$/, "")}…`,
+  }));
 }
 
 /**

@@ -11,7 +11,51 @@ import { currentSummaries, PAPER_CONTEXT_FIELD, parseContext, type PaperContext 
 
 export const CONVERSATION_MEMORY_KEY = "conversation_memory";
 export const MAX_CONVERSATION_TURNS = 200;
+export const MAX_STUDENT_MESSAGE_CHARS = 2000;
+export const MAX_STORED_TURN_CHARS = 50_000;
+export const PROMPT_TURN_TEXT_MAX = 6000;
 export const isConversationMemoryFieldKey = (fieldKey: string): boolean => fieldKey === CONVERSATION_MEMORY_KEY;
+
+export type ConversationMemoryErrorCode =
+  | "read_failed"
+  | "corrupt_record"
+  | "turn_too_large"
+  | "conflict_exhausted"
+  | "write_failed";
+
+export class ConversationMemoryError extends Error {
+  readonly code: ConversationMemoryErrorCode;
+  readonly paperId?: string;
+  readonly attempts?: number;
+  readonly causeCode?: string | null;
+  readonly causeMessage?: string | null;
+
+  constructor(
+    code: ConversationMemoryErrorCode,
+    message: string,
+    meta?: { paperId?: string; attempts?: number; causeCode?: string | null; causeMessage?: string | null },
+  ) {
+    super(message);
+    this.name = "ConversationMemoryError";
+    this.code = code;
+    this.paperId = meta?.paperId;
+    this.attempts = meta?.attempts;
+    this.causeCode = meta?.causeCode ?? null;
+    this.causeMessage = meta?.causeMessage ?? null;
+  }
+}
+
+export type StrictConversationMemoryParse =
+  | {
+      ok: true;
+      rawTurns: unknown[];
+      updatedAt: string;
+      extraFields: Record<string, unknown>;
+    }
+  | {
+      ok: false;
+      reason: "invalid_json" | "invalid_shape" | "unsupported_version" | "turns_not_array";
+    };
 
 export type MemoryChannel = "typed" | "dictation" | "voice";
 export type ConversationTurn = { id: string; who: "student" | "pau"; text: string; channel: MemoryChannel; sectionKey?: string | null; flagId?: string | null; at: string };
@@ -63,8 +107,12 @@ const clip = (text: string, max: number): string => {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
 };
-/** A saved turn keeps all of Pau's words (her longest reply is far under this). */
-const MAX_TURN_TEXT = 6000;
+/** Prompt-only cap for a single turn when assembling Pau's context (storage keeps full text). */
+export function clipPromptTurnText(text: string, max = PROMPT_TURN_TEXT_MAX): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+}
 /** A turn's text with its paragraph breaks kept: spaces are tidied, blank lines stay as one blank line. */
 export const tidyTurnText = (text: string) =>
   text
@@ -111,6 +159,85 @@ function scoreOverlap(queryTokens: readonly string[], queryLower: string, candid
   return score;
 }
 
+export function parseConversationMemoryForWrite(raw: string | null | undefined): StrictConversationMemoryParse {
+  if (!raw || !raw.trim()) {
+    return { ok: true, rawTurns: [], updatedAt: "", extraFields: {} };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "invalid_json" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, reason: "invalid_shape" };
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.v !== 1) {
+    return { ok: false, reason: "unsupported_version" };
+  }
+  if (!Array.isArray(record.turns)) {
+    return { ok: false, reason: "turns_not_array" };
+  }
+  const extraFields: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(record)) {
+    if (key !== "v" && key !== "turns" && key !== "updatedAt") {
+      extraFields[key] = val;
+    }
+  }
+  return {
+    ok: true,
+    rawTurns: [...record.turns],
+    updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : "",
+    extraFields,
+  };
+}
+
+export function extractRawTurnIds(rawTurns: readonly unknown[]): Set<string> {
+  const seen = new Set<string>();
+  for (const item of rawTurns) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const id = (item as { id?: unknown }).id;
+    if (typeof id === "string" && id.trim().length > 0) seen.add(id.trim());
+  }
+  return seen;
+}
+
+/**
+ * Merges incoming turns onto raw stored entries without touching, rewriting, or dropping
+ * existing items (including malformed entries). Skips incoming turns whose id already exists.
+ */
+export function mergeRawConversationTurns(
+  existingRaw: readonly unknown[],
+  incoming: readonly ConversationTurn[],
+  cap = MAX_CONVERSATION_TURNS,
+  _opts?: { keepRepeats?: boolean },
+): { turns: unknown[]; addedCount: number } {
+  void _opts;
+  const out: unknown[] = [...existingRaw];
+  const seenIds = extractRawTurnIds(existingRaw);
+  let addedCount = 0;
+  for (const raw of incoming) {
+    if (!raw.text.trim()) continue;
+    const turnId = raw.id?.trim() || `turn_${out.length}`;
+    if (seenIds.has(turnId)) continue;
+    const entry: ConversationTurn = {
+      id: turnId,
+      who: raw.who,
+      text: raw.text,
+      channel: raw.channel,
+      sectionKey: raw.sectionKey ?? null,
+      ...(raw.flagId ? { flagId: raw.flagId } : {}),
+      at: raw.at,
+    };
+    seenIds.add(entry.id);
+    out.push(entry);
+    addedCount += 1;
+  }
+  const capped = cap > 0 && out.length > cap ? out.slice(-cap) : out;
+  return { turns: capped, addedCount };
+}
+
 export function parseConversationMemory(raw: string | null | undefined): ConversationMemoryStore {
   const empty: ConversationMemoryStore = { v: 1, turns: [], updatedAt: "" };
   if (!raw?.trim()) return empty;
@@ -121,14 +248,14 @@ export function parseConversationMemory(raw: string | null | undefined): Convers
     for (const item of parsed.turns) {
       if (!item || typeof item !== "object") continue;
       const row = item as Partial<ConversationTurn>;
-      const text = typeof row.text === "string" ? tidyTurnText(row.text) : "";
+      const text = typeof row.text === "string" ? row.text : "";
       const who = row.who === "pau" ? "pau" : row.who === "student" ? "student" : null;
-      if (!text || !who) continue;
+      if (!text.trim() || !who) continue;
       const channel: MemoryChannel = row.channel === "voice" || row.channel === "dictation" ? row.channel : "typed";
       turns.push({
         id: typeof row.id === "string" && row.id.trim() ? row.id.trim() : `turn_${turns.length}`,
         who,
-        text: text.slice(0, MAX_TURN_TEXT),
+        text,
         channel,
         sectionKey: typeof row.sectionKey === "string" && row.sectionKey.trim() ? row.sectionKey.trim() : null,
         ...(typeof row.flagId === "string" && row.flagId.trim() ? { flagId: row.flagId.trim() } : {}),
@@ -141,17 +268,45 @@ export function parseConversationMemory(raw: string | null | undefined): Convers
   }
 }
 
-/** keepRepeats: a fresh exchange the student typed twice is two turns, not one (P2 #452); only a repeated turn id is skipped. */
-export function mergeConversationTurns(existing: readonly ConversationTurn[], incoming: readonly ConversationTurn[], cap = MAX_CONVERSATION_TURNS, opts?: { keepRepeats?: boolean }): ConversationTurn[] {
+/** keepRepeats: a fresh exchange the student typed twice is two turns, not one (P2 #452); only a repeated turn id is skipped.
+ * keepIncomingRepeats: keep repeated messages within incoming turns while still skipping copies of recent existing turns. */
+export function mergeConversationTurns(
+  existing: readonly ConversationTurn[],
+  incoming: readonly ConversationTurn[],
+  cap = MAX_CONVERSATION_TURNS,
+  opts?: { keepRepeats?: boolean; keepIncomingRepeats?: boolean },
+): ConversationTurn[] {
   const out: ConversationTurn[] = existing.map((t) => ({ ...t }));
   const seenIds = new Set(out.map((t) => t.id));
+  const existingCount = out.length;
+  const matchedExisting = new Set<number>();
   let addedStudent = false;
   for (const raw of incoming) {
-    const text = tidyTurnText(raw.text).slice(0, MAX_TURN_TEXT);
-    if (!text || (raw.id && seenIds.has(raw.id))) continue;
+    const text = raw.text;
+    if (!text.trim() || (raw.id && seenIds.has(raw.id))) continue;
     const norm = normText(text);
     const keepFreshReply = raw.who === "pau" && addedStudent;
-    if (!keepFreshReply && !opts?.keepRepeats && out.slice(-3).some((prev) => prev.who === raw.who && normText(prev.text) === norm)) continue;
+    if (!keepFreshReply && !opts?.keepRepeats) {
+      if (opts?.keepIncomingRepeats) {
+        const tailStart = Math.max(0, out.length - 3);
+        const tailLimit = Math.min(out.length, existingCount);
+        let matchedSlot = -1;
+        for (let pos = tailStart; pos < tailLimit; pos += 1) {
+          if (matchedExisting.has(pos)) continue;
+          const prev = out[pos]!;
+          if (prev.who === raw.who && normText(prev.text) === norm) {
+            matchedSlot = pos;
+            break;
+          }
+        }
+        if (matchedSlot >= 0) {
+          matchedExisting.add(matchedSlot);
+          continue;
+        }
+      } else if (out.slice(-3).some((prev) => prev.who === raw.who && normText(prev.text) === norm)) {
+        continue;
+      }
+    }
     const entry: ConversationTurn = { id: raw.id || `turn_${out.length}`, who: raw.who, text, channel: raw.channel, sectionKey: raw.sectionKey ?? null, ...(raw.flagId ? { flagId: raw.flagId } : {}), at: raw.at };
     seenIds.add(entry.id);
     out.push(entry);
@@ -274,7 +429,12 @@ export function buildPaperMemorySnapshot(input: {
   parseChatLog(getRow(rows, CHAT_LOG_KEY)?.draft_text).forEach((entry, i) => {
     legacyTurns.push({ id: `chatlog_${entry.id || i}`, who: entry.who === "pau" ? "pau" : "student", text: entry.text, channel: "typed", sectionKey: entry.sectionKey ?? null, at: "1970-01-01T00:02:00.000Z" });
   });
-  const allTurns = mergeConversationTurns(legacyTurns, parseConversationMemory(getRow(rows, CONVERSATION_MEMORY_KEY)?.draft_text).turns, MAX_CONVERSATION_TURNS * 2);
+  const allTurns = mergeConversationTurns(
+    legacyTurns,
+    parseConversationMemory(getRow(rows, CONVERSATION_MEMORY_KEY)?.draft_text).turns,
+    MAX_CONVERSATION_TURNS * 2,
+    { keepIncomingRepeats: true },
+  );
 
   const reqs = input.assignment?.requirements;
   const criteria: PaperMemorySnapshot["rubric"]["criteria"] = [];
@@ -413,8 +573,22 @@ export function buildPaperMemorySnapshot(input: {
   };
 }
 
-export function retrieveRelevantMemory(snapshot: PaperMemorySnapshot, opts: { query?: string | null; sectionKey?: string | null; maxTurns?: number; maxIdeas?: number }): RetrievedMemory {
-  const recentTurns = snapshot.recentTurns.slice(-6);
+export function retrieveRelevantMemory(
+  snapshot: PaperMemorySnapshot,
+  opts: {
+    query?: string | null;
+    sectionKey?: string | null;
+    maxTurns?: number;
+    maxIdeas?: number;
+    excludeTurnIds?: readonly string[];
+  },
+): RetrievedMemory {
+  const excludedIds = new Set((opts.excludeTurnIds ?? []).map((id) => id.trim()).filter(Boolean));
+  const recentTurns = (
+    excludedIds.size > 0 && snapshot.allTurns.length > 0
+      ? snapshot.allTurns.filter((t) => !excludedIds.has(t.id))
+      : snapshot.recentTurns.filter((t) => !excludedIds.has(t.id))
+  ).slice(-6);
   const recentIds = new Set(recentTurns.map((t) => t.id));
   const query = (opts.query ?? "").trim();
   if (!query) return { recentTurns, retrievedTurns: [], retrievedIdeas: [] };
@@ -423,7 +597,7 @@ export function retrieveRelevantMemory(snapshot: PaperMemorySnapshot, opts: { qu
   const queryLower = query.toLowerCase();
   const scoredTurns: { turn: ConversationTurn; score: number }[] = [];
   for (const turn of snapshot.allTurns) {
-    if (recentIds.has(turn.id)) continue;
+    if (excludedIds.has(turn.id) || recentIds.has(turn.id)) continue;
     const score = scoreOverlap(queryTokens, queryLower, turn.text, opts.sectionKey && turn.sectionKey === opts.sectionKey ? 2 : 0);
     if (score > 0) scoredTurns.push({ turn, score });
   }
@@ -457,12 +631,20 @@ const RECENT_CONVO_HEADER = "Recent conversation (oldest first):";
 
 function selectRecentConversationTurns(
   allTurns: readonly ConversationTurn[],
-  opts?: { sectionKey?: string | null; flagId?: string | null; cap?: number; excludeText?: string | null },
+  opts?: {
+    sectionKey?: string | null;
+    flagId?: string | null;
+    cap?: number;
+    excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
+  },
 ): ConversationTurn[] {
   const cap = opts?.cap ?? 6;
   const flagId = opts?.flagId?.trim() || null;
+  const excludedIds = new Set((opts?.excludeTurnIds ?? []).map((id) => id.trim()).filter(Boolean));
   const excludeNorm = opts?.excludeText?.trim() ? normCompare(opts.excludeText) : "";
-  const notExcluded = (t: ConversationTurn) => !excludeNorm || normCompare(t.text) !== excludeNorm;
+  const notExcluded = (t: ConversationTurn) =>
+    !excludedIds.has(t.id) && (!excludeNorm || normCompare(t.text) !== excludeNorm);
   if (!flagId) return allTurns.filter(notExcluded).slice(-cap);
   const sectionKey = opts?.sectionKey?.trim() || null;
   const cleanSameFlag = (t: ConversationTurn) =>
@@ -496,10 +678,10 @@ function selectRecentConversationTurns(
 
 function formatRecentTurnLines(turns: readonly ConversationTurn[], firstPerson = false): string[] {
   if (firstPerson) {
-    return turns.map((turn) => `- ${turn.who === "student" ? "Student said" : "You said"}: ${turn.text.trim()}`);
+    return turns.map((turn) => `- ${turn.who === "student" ? "Student said" : "You said"}: ${clipPromptTurnText(turn.text)}`);
   }
   return turns.map(
-    (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${turn.text.trim()}`,
+    (turn) => `- ${turn.who === "student" ? "Student" : "Pau"} (${turn.channel}): ${clipPromptTurnText(turn.text)}`,
   );
 }
 
@@ -522,18 +704,26 @@ export function formatPaperMemoryBlock(
     maxChars?: number;
     recentCap?: number;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): string {
   const maxChars = opts?.maxChars ?? 5000;
   const activeKey = opts?.sectionKey ?? null;
   const flagId = opts?.flagId?.trim() || null;
   const recentCap = opts?.recentCap ?? (flagId ? 8 : 6);
-  const retrieved = flagId ? null : retrieveRelevantMemory(snapshot, { query: opts?.query, sectionKey: activeKey });
+  const retrieved = flagId
+    ? null
+    : retrieveRelevantMemory(snapshot, {
+        query: opts?.query,
+        sectionKey: activeKey,
+        excludeTurnIds: opts?.excludeTurnIds,
+      });
   const recentTurns = selectRecentConversationTurns(snapshot.allTurns, {
     sectionKey: activeKey,
     flagId,
     cap: recentCap,
     excludeText: opts?.excludeText,
+    excludeTurnIds: opts?.excludeTurnIds,
   });
   const recentIds = new Set(recentTurns.map((t) => t.id));
   const recentLines = formatRecentTurnLines(recentTurns, Boolean(flagId));

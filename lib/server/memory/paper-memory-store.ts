@@ -5,11 +5,13 @@ import { FLOW_CHECKS_FORMATTING_KEY } from "@/lib/flow-checks/types";
 import {
   buildPaperMemorySnapshot,
   CONVERSATION_MEMORY_KEY,
+  ConversationMemoryError,
   formatPaperMemoryBlock,
   MAX_CONVERSATION_TURNS,
-  mergeConversationTurns,
+  MAX_STORED_TURN_CHARS,
+  mergeRawConversationTurns,
   parseConversationMemory,
-  tidyTurnText,
+  parseConversationMemoryForWrite,
   type ConversationMemoryStore,
   type ConversationTurn,
   type MemoryChannel,
@@ -32,6 +34,7 @@ const MAX_CAS_ATTEMPTS = 8;
 type AutosaveRow = { field_key: string; draft_text: string; updated_at?: string | null };
 
 export type PreloadedConversationRow = { draft_text: string; updated_at: string } | null;
+export { ConversationMemoryError };
 export type PreloadedPaperRow = {
   id: string;
   title?: string | null;
@@ -96,17 +99,18 @@ export async function loadPaperMemory(
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): Promise<{
   snapshot: PaperMemorySnapshot;
   block: string;
   legacyCtx: PaperContext;
   paperRow: PreloadedPaperRow;
-  conversationRow: PreloadedConversationRow;
+  conversationRow: PreloadedConversationRow | undefined;
   sharedDoc: SharedPaperDocument;
   assignmentRow: PreloadedAssignmentRow;
 }> {
-  const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText } = input;
+  const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText, excludeTurnIds } = input;
   const isFlag = Boolean(flagId?.trim()) || Boolean(flagMode);
   const useNarrowFlag = isFlag && !disableFlagNarrowing;
 
@@ -114,12 +118,13 @@ export async function loadPaperMemory(
     .from("papers")
     .select("id, title, assignment_prompt, required_length, citation_style")
     .eq("id", paperId);
-  const paperQuery = userId && useNarrowFlag ? basePaperQuery.eq("user_id", userId) : basePaperQuery;
+  const paperQuery = userId ? basePaperQuery.eq("user_id", userId) : basePaperQuery;
 
-  const baseSavesQuery = supabase
+  const rawSavesQuery = supabase
     .from("paper_autosaves")
     .select("field_key, draft_text, updated_at")
     .eq("paper_id", paperId);
+  const baseSavesQuery = userId ? rawSavesQuery.eq("user_id", userId) : rawSavesQuery;
   const savesQuery = useNarrowFlag
     ? typeof (baseSavesQuery as { or?: unknown }).or === "function"
       ? (baseSavesQuery as unknown as { or: (expr: string) => typeof baseSavesQuery }).or(FLAG_AUTOSAVE_OR_FILTER)
@@ -144,10 +149,20 @@ export async function loadPaperMemory(
       code: errObj.code ?? null,
       message: errObj.message ?? String(savesRes.error),
     });
-    finalSavesRes = await supabase
+    const fallbackQuery = supabase
       .from("paper_autosaves")
       .select("field_key, draft_text, updated_at")
       .eq("paper_id", paperId);
+    finalSavesRes = await (userId ? fallbackQuery.eq("user_id", userId) : fallbackQuery);
+  }
+  const savesReadFailed = Boolean(finalSavesRes.error);
+  if (savesReadFailed) {
+    const errObj = finalSavesRes.error as { code?: string | null; message?: string | null };
+    console.error("[paper-memory] autosave read failed", {
+      paperId,
+      code: errObj.code ?? null,
+      message: errObj.message ?? "read error",
+    });
   }
   const rawRows = Array.isArray(finalSavesRes.data) ? (finalSavesRes.data as AutosaveRow[]) : [];
   const autosaveRows = rawRows.filter((row) => row.field_key !== "server:ghost_script");
@@ -192,9 +207,12 @@ export async function loadPaperMemory(
         citation_style: rawPaper.citation_style ?? null,
       }
     : null;
-  const conversationRow: PreloadedConversationRow =
-    convRow && typeof convRow.updated_at === "string"
-      ? { draft_text: convRow.draft_text, updated_at: convRow.updated_at }
+  const conversationRow: PreloadedConversationRow | undefined = savesReadFailed
+    ? undefined
+    : convRow
+      ? typeof convRow.updated_at === "string" && convRow.updated_at.length > 0
+        ? { draft_text: convRow.draft_text, updated_at: convRow.updated_at }
+        : undefined
       : null;
 
   const assignmentRow = (assignmentRes.data ?? null) as PreloadedAssignmentRow;
@@ -211,7 +229,7 @@ export async function loadPaperMemory(
   });
   return {
     snapshot,
-    block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText }),
+    block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText, excludeTurnIds }),
     legacyCtx,
     paperRow,
     conversationRow,
@@ -234,13 +252,14 @@ export async function loadPaperMemoryBlock(
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): Promise<{
   ctx: PaperContext;
   block: string;
   snapshot: PaperMemorySnapshot;
   paperRow: PreloadedPaperRow;
-  conversationRow: PreloadedConversationRow;
+  conversationRow: PreloadedConversationRow | undefined;
   sharedDoc: SharedPaperDocument;
   assignmentRow: PreloadedAssignmentRow;
 }> {
@@ -258,6 +277,7 @@ export async function loadPaperMemoryBlock(
       recentCap: opts?.recentCap,
       skipShape: opts?.skipShape,
       excludeText: opts?.excludeText,
+      excludeTurnIds: opts?.excludeTurnIds,
     },
   );
   return { ctx: legacyCtx, block, snapshot, paperRow, conversationRow, sharedDoc, assignmentRow };
@@ -273,24 +293,79 @@ export async function appendConversationTurns(
   },
 ): Promise<ConversationMemoryStore> {
   const { paperId, userId, turns, existingRow } = input;
-  const cleaned = turns
-    .map((t, slot) => ({
+  if (!paperId?.trim() || !userId?.trim()) {
+    throw new ConversationMemoryError("write_failed", "conversation_memory write requires paperId and userId", { paperId });
+  }
+
+  const prepared: ConversationTurn[] = [];
+  for (let slot = 0; slot < turns.length; slot += 1) {
+    const t = turns[slot]!;
+    if (typeof t.text !== "string" || !t.text.trim()) continue;
+    if (t.text.length > MAX_STORED_TURN_CHARS) {
+      console.error("[conversation-memory] turn exceeds safe storage size", {
+        paperId,
+        chars: t.text.length,
+        maxChars: MAX_STORED_TURN_CHARS,
+      });
+      throw new ConversationMemoryError(
+        "turn_too_large",
+        `conversation_memory turn exceeds safe limit (${t.text.length} > ${MAX_STORED_TURN_CHARS})`,
+        { paperId },
+      );
+    }
+    prepared.push({
       id: t.id?.trim() || makeTurnId(t.who, slot),
       who: t.who,
-      text: tidyTurnText(t.text).slice(0, 6000),
+      text: t.text,
       channel: t.channel,
       sectionKey: t.sectionKey ?? null,
       ...(t.flagId?.trim() ? { flagId: t.flagId.trim() } : {}),
       at: t.at ?? "",
-    }))
-    .filter((t) => t.text.length > 0);
+    });
+  }
 
-  if (!cleaned.length) {
+  if (!prepared.length) {
     if (existingRow !== undefined) {
+      const checked = parseConversationMemoryForWrite(existingRow?.draft_text ?? null);
+      if (!checked.ok) {
+        console.error("[conversation-memory] corrupt preloaded record", { paperId, reason: checked.reason });
+        throw new ConversationMemoryError(
+          "corrupt_record",
+          `conversation_memory corrupt record (${checked.reason})`,
+          { paperId },
+        );
+      }
       return parseConversationMemory(existingRow?.draft_text ?? null);
     }
-    const { data: row } = await supabase.from("paper_autosaves").select("draft_text").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
-    return parseConversationMemory(row?.draft_text ?? null);
+    const { data: row, error: readError } = await supabase
+      .from("paper_autosaves")
+      .select("draft_text")
+      .eq("paper_id", paperId)
+      .eq("user_id", userId)
+      .eq("field_key", CONVERSATION_MEMORY_KEY)
+      .maybeSingle();
+    if (readError) {
+      console.error("[conversation-memory] read failed", {
+        paperId,
+        code: readError.code ?? null,
+        message: readError.message ?? "read error",
+      });
+      throw new ConversationMemoryError(
+        "read_failed",
+        `conversation_memory read failed: ${readError.code ?? readError.message}`,
+        { paperId, attempts: 1, causeCode: readError.code ?? null, causeMessage: readError.message ?? null },
+      );
+    }
+    const checked = parseConversationMemoryForWrite((row as { draft_text?: string } | null)?.draft_text ?? null);
+    if (!checked.ok) {
+      console.error("[conversation-memory] corrupt record on read", { paperId, reason: checked.reason });
+      throw new ConversationMemoryError(
+        "corrupt_record",
+        `conversation_memory corrupt record (${checked.reason})`,
+        { paperId },
+      );
+    }
+    return parseConversationMemory((row as { draft_text?: string } | null)?.draft_text ?? null);
   }
 
   for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
@@ -298,37 +373,124 @@ export async function appendConversationTurns(
     if (attempt === 0 && existingRow !== undefined) {
       row = existingRow;
     } else {
-      const { data } = await supabase.from("paper_autosaves").select("draft_text, updated_at").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
+      const { data, error: readError } = await supabase
+        .from("paper_autosaves")
+        .select("draft_text, updated_at")
+        .eq("paper_id", paperId)
+        .eq("user_id", userId)
+        .eq("field_key", CONVERSATION_MEMORY_KEY)
+        .maybeSingle();
+      if (readError) {
+        console.error("[conversation-memory] read failed", {
+          paperId,
+          attempt: attempt + 1,
+          code: readError.code ?? null,
+          message: readError.message ?? "read error",
+        });
+        throw new ConversationMemoryError(
+          "read_failed",
+          `conversation_memory read failed: ${readError.code ?? readError.message}`,
+          { paperId, attempts: attempt + 1, causeCode: readError.code ?? null, causeMessage: readError.message ?? null },
+        );
+      }
       row = (data ?? null) as { draft_text?: string; updated_at?: string } | null;
     }
-    const prev = parseConversationMemory(row?.draft_text ?? null);
+
+    const parsed = parseConversationMemoryForWrite(row?.draft_text ?? null);
+    if (!parsed.ok) {
+      console.error("[conversation-memory] corrupt record; refusing overwrite", {
+        paperId,
+        attempt: attempt + 1,
+        reason: parsed.reason,
+      });
+      throw new ConversationMemoryError(
+        "corrupt_record",
+        `conversation_memory corrupt record (${parsed.reason}); refusing overwrite`,
+        { paperId, attempts: attempt + 1 },
+      );
+    }
+
+    if (row && (typeof row.updated_at !== "string" || !row.updated_at.trim())) {
+      console.error("[conversation-memory] missing updated_at on existing row; refusing unsafe write", {
+        paperId,
+        attempt: attempt + 1,
+      });
+      throw new ConversationMemoryError(
+        "corrupt_record",
+        "conversation_memory row missing updated_at; refusing unsafe write",
+        { paperId, attempts: attempt + 1 },
+      );
+    }
+
     const nextNow = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
-    const stamped: ConversationTurn[] = cleaned.map((t) => ({ ...t, at: t.at || nextNow }));
-    const nextStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, stamped, MAX_CONVERSATION_TURNS, { keepRepeats: true }), updatedAt: nextNow };
-    const encoded = JSON.stringify(nextStore);
+    const stamped: ConversationTurn[] = prepared.map((t) => ({ ...t, at: t.at || nextNow }));
+    const merged = mergeRawConversationTurns(parsed.rawTurns, stamped, MAX_CONVERSATION_TURNS, { keepRepeats: true });
+    if (row && merged.addedCount === 0) {
+      return parseConversationMemory(row.draft_text ?? null);
+    }
+
+    const encoded = JSON.stringify({
+      ...parsed.extraFields,
+      v: 1 as const,
+      turns: merged.turns,
+      updatedAt: nextNow,
+    });
 
     if (!row) {
-      const { error } = await supabase.from("paper_autosaves").insert({ paper_id: paperId, user_id: userId, field_key: CONVERSATION_MEMORY_KEY, draft_text: encoded, submitted: true, updated_at: nextNow });
-      if (!error) return nextStore;
+      const { error } = await supabase.from("paper_autosaves").insert({
+        paper_id: paperId,
+        user_id: userId,
+        field_key: CONVERSATION_MEMORY_KEY,
+        draft_text: encoded,
+        submitted: true,
+        updated_at: nextNow,
+      });
+      if (!error) return parseConversationMemory(encoded);
       if (error.code === "23505") continue;
-      throw new Error(`conversation_memory insert failed: ${error.code ?? error.message}`);
+      console.error("[conversation-memory] insert failed", {
+        paperId,
+        attempt: attempt + 1,
+        code: error.code ?? null,
+        message: error.message ?? "insert error",
+      });
+      throw new ConversationMemoryError(
+        "write_failed",
+        `conversation_memory insert failed: ${error.code ?? error.message}`,
+        { paperId, attempts: attempt + 1, causeCode: error.code ?? null, causeMessage: error.message ?? null },
+      );
     }
 
     const { data: updated, error } = await supabase
       .from("paper_autosaves")
       .update({ draft_text: encoded, submitted: true, updated_at: nextNow })
       .eq("paper_id", paperId)
+      .eq("user_id", userId)
       .eq("field_key", CONVERSATION_MEMORY_KEY)
       .eq("updated_at", row.updated_at)
       .select("paper_id");
-    if (error) throw new Error(`conversation_memory update failed: ${error.code ?? error.message}`);
-    if (Array.isArray(updated) && updated.length > 0) return nextStore;
+    if (error) {
+      console.error("[conversation-memory] update failed", {
+        paperId,
+        attempt: attempt + 1,
+        code: error.code ?? null,
+        message: error.message ?? "update error",
+      });
+      throw new ConversationMemoryError(
+        "write_failed",
+        `conversation_memory update failed: ${error.code ?? error.message}`,
+        { paperId, attempts: attempt + 1, causeCode: error.code ?? null, causeMessage: error.message ?? null },
+      );
+    }
+    if (Array.isArray(updated) && updated.length > 0) return parseConversationMemory(encoded);
   }
 
-  const { data: row } = await supabase.from("paper_autosaves").select("draft_text, updated_at").eq("paper_id", paperId).eq("field_key", CONVERSATION_MEMORY_KEY).maybeSingle();
-  const prev = parseConversationMemory(row?.draft_text ?? null);
-  const nextNow = monotonicIso(typeof row?.updated_at === "string" ? row.updated_at : null);
-  const fallbackStore: ConversationMemoryStore = { v: 1, turns: mergeConversationTurns(prev.turns, cleaned.map((t) => ({ ...t, at: t.at || nextNow })), MAX_CONVERSATION_TURNS, { keepRepeats: true }), updatedAt: nextNow };
-  await supabase.from("paper_autosaves").upsert({ paper_id: paperId, user_id: userId, field_key: CONVERSATION_MEMORY_KEY, draft_text: JSON.stringify(fallbackStore), submitted: true, updated_at: nextNow }, { onConflict: "paper_id,field_key" });
-  return fallbackStore;
+  console.error("[conversation-memory] conflict retries exhausted", {
+    paperId,
+    attempts: MAX_CAS_ATTEMPTS,
+  });
+  throw new ConversationMemoryError(
+    "conflict_exhausted",
+    `conversation_memory conflict retries exhausted after ${MAX_CAS_ATTEMPTS} attempts`,
+    { paperId, attempts: MAX_CAS_ATTEMPTS },
+  );
 }

@@ -115,6 +115,8 @@ export type ChatComposerProps = {
   realtimeSlot?: React.ReactNode;
   /** Main chat: dictation mic stays available while realtimeSlot is shown elsewhere. */
   dictationWithRealtime?: boolean;
+  /** Optional character limit enforced before send without cutting text in the box. */
+  maxChars?: number;
 };
 
 /** 12px top padding + three 16px/1.6 lines: the phone composer never changes height. */
@@ -135,7 +137,7 @@ export function ChatComposer({
   sendLabel = "Send",
   sending = false,
   onQueue,
-  sendBlocked = false,
+  sendBlocked: propSendBlocked = false,
   files,
   onFilesChange,
   onFileReady,
@@ -148,6 +150,7 @@ export function ChatComposer({
   enterSends = true,
   realtimeSlot,
   dictationWithRealtime = false,
+  maxChars,
 }: ChatComposerProps) {
   const menuId = useId();
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -209,6 +212,9 @@ export function ChatComposer({
   const reading = attachments.some((f) => f.status === "reading");
   const failed = attachments.some((f) => f.status === "failed");
   const hasContent = Boolean(value.trim()) || attachments.length > 0;
+  const charCount = value.length;
+  const overLimit = typeof maxChars === "number" && charCount > maxChars;
+  const sendBlocked = propSendBlocked || overLimit;
   const blocked = !hasContent || reading || failed || sendBlocked;
   // Send while Pau is still replying: queue it (visibly) and send when she
   // is done. A send is never dropped (QA 12:25 #4).
@@ -583,8 +589,11 @@ export function ChatComposer({
       return;
     }
     if (sending) {
-      const t = value.trim();
+      const t = value.trim() ? value : "";
       if (t) {
+        if (typeof maxChars === "number" && queuedText && queuedText.length + 1 + t.length > maxChars) {
+          return;
+        }
         setQueuedText((prev) => (prev ? `${prev}\n${t}` : t));
         onChange("");
       }
@@ -809,17 +818,31 @@ export function ChatComposer({
               </button>
             ) : null}
           </div>
-          <button
-            type="button"
-            aria-label={sendLabel}
-            disabled={blocked}
-            aria-busy={sending || reading || undefined}
-            data-send-queued={queued || undefined}
-            className="ds-focus flex h-11 w-11 items-center justify-center rounded-full bg-ds-accent text-white shadow-ds-button transition-colors duration-150 hover:brightness-95 disabled:cursor-not-allowed disabled:bg-ds-border disabled:text-ds-muted disabled:shadow-none"
-            onClick={send}
-          >
-            <ArrowUp aria-hidden className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {typeof maxChars === "number" && charCount > 0 ? (
+              <span
+                className={cn(
+                  "text-[12px] tabular-nums",
+                  overLimit ? "font-semibold text-ds-error" : "text-ds-muted",
+                )}
+                data-message-char-count
+                aria-live="polite"
+              >
+                {charCount.toLocaleString()} / {maxChars.toLocaleString()}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              aria-label={sendLabel}
+              disabled={blocked}
+              aria-busy={sending || reading || undefined}
+              data-send-queued={queued || undefined}
+              className="ds-focus flex h-11 w-11 items-center justify-center rounded-full bg-ds-accent text-white shadow-ds-button transition-colors duration-150 hover:brightness-95 disabled:cursor-not-allowed disabled:bg-ds-border disabled:text-ds-muted disabled:shadow-none"
+              onClick={send}
+            >
+              <ArrowUp aria-hidden className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -909,6 +932,11 @@ export function ChatComposer({
         </>
       ) : null}
 
+      {overLimit && typeof maxChars === "number" ? (
+        <p className="mt-2 text-[14px] leading-[1.5] text-ds-error" role="alert" data-message-limit-error>
+          Your message is {(charCount - maxChars).toLocaleString()} characters over the {maxChars.toLocaleString()}-character limit. Your full text is still in the box — shorten it or split it into two messages to send.
+        </p>
+      ) : null}
       {failedFile ? (
         <p className="mt-2 text-[16px] leading-[1.6] text-ds-error" role="alert">
           {failedFile.error ?? `I couldn't read ${failedFile.filename}.`} Retry it or remove it to send.

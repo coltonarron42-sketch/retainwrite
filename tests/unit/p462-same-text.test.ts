@@ -549,9 +549,10 @@ describe("#462: when final words differ from what streamed, the chat is told to 
 });
 
 describe("P3: blank-line breaks survive saving and reload", () => {
-  it("parseConversationMemory keeps paragraph breaks and still tidies other whitespace", () => {
-    const raw = JSON.stringify({ v: 1, updatedAt: "", turns: [{ id: "t1", who: "pau", text: "First   paragraph.\n\n\n\nSecond paragraph.\r\n\r\nThird.", channel: "typed", sectionKey: null, at: "" }] });
-    expect(parseConversationMemory(raw).turns[0]!.text).toBe("First paragraph.\n\nSecond paragraph.\n\nThird.");
+  it("parseConversationMemory preserves original paragraph breaks and spacing verbatim", () => {
+    const original = "First   paragraph.\n\n\n\nSecond paragraph.\r\n\r\nThird.";
+    const raw = JSON.stringify({ v: 1, updatedAt: "", turns: [{ id: "t1", who: "pau", text: original, channel: "typed", sectionKey: null, at: "" }] });
+    expect(parseConversationMemory(raw).turns[0]!.text).toBe(original);
   });
   it("mergeConversationTurns keeps paragraph breaks", () => {
     const out = mergeConversationTurns([], [{ id: "a", who: "pau", text: "One.\n\nTwo.", channel: "typed", sectionKey: null, at: "" }]);

@@ -34,7 +34,7 @@ export async function POST(_request: Request, ctx: Ctx) {
     .maybeSingle();
   if (!paper) return NextResponse.json({ greeting: null }, { status: 404 });
 
-  const { data: rows } = await supabase
+  const { data: rows, error: savesError } = await supabase
     .from("paper_autosaves")
     .select("field_key, draft_text")
     .eq("paper_id", paperId)
@@ -46,6 +46,14 @@ export async function POST(_request: Request, ctx: Ctx) {
       PAU_GRADE_HISTORY_KEY,
       "pau_grade:history",
     ]);
+  if (savesError) {
+    console.error("[coach-welcome] autosaves read failed", {
+      paperId,
+      code: savesError.code ?? null,
+      message: savesError.message ?? "read error",
+    });
+    return NextResponse.json({ greeting: null }, { status: 500 });
+  }
   const rowText = (key: string) =>
     ((rows ?? []).find((r) => r.field_key === key)?.draft_text as string | null | undefined) ?? null;
   const row = { draft_text: rowText(CONVERSATION_MEMORY_KEY) };

@@ -18,10 +18,11 @@ import { createClient } from "@/lib/supabase/server";
 import { loadPauContextBlock } from "@/lib/server/paper-context/store";
 import {
   appendConversationTurns,
+  ConversationMemoryError,
   type PreloadedAssignmentRow,
   type PreloadedConversationRow,
 } from "@/lib/server/memory/paper-memory-store";
-import type { ConversationTurn } from "@/lib/memory/paper-memory";
+import { MAX_STUDENT_MESSAGE_CHARS, type ConversationTurn } from "@/lib/memory/paper-memory";
 import { continuousLogFields, formatContinuousServerTiming } from "@/lib/coach/continuous-log";
 import { dropGroundedReadingLabel } from "@/lib/coach/skeleton-claims";
 import { sectionHasStudentText } from "@/lib/papers/active-section";
@@ -120,7 +121,13 @@ const RETRY_INSTRUCTION =
  */
 const bodySchema = z.object({
   mode: z.enum(["answer", "lost", "vague", "interview", "research", "summary", "story", "reframe"]),
-  message: z.string().min(1).max(2000),
+  message: z.string().min(1).max(MAX_STUDENT_MESSAGE_CHARS),
+  clientTurnId: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
   stage: z.number().int().min(1).max(3),
   section: z.string().max(200).optional(),
   ask: z.string().max(1000).optional(),
@@ -215,7 +222,23 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!z.string().uuid().safeParse(paperId).success) return NextResponse.json({ error: "Invalid paper id" }, { status: 400 });
   let body: z.infer<typeof bodySchema>;
   try {
-    body = bodySchema.parse(await request.json());
+    const rawBody: unknown = await request.json();
+    if (
+      rawBody &&
+      typeof rawBody === "object" &&
+      typeof (rawBody as { message?: unknown }).message === "string" &&
+      (rawBody as { message: string }).message.length > MAX_STUDENT_MESSAGE_CHARS
+    ) {
+      return NextResponse.json(
+        {
+          error: `Message exceeds the ${MAX_STUDENT_MESSAGE_CHARS}-character limit. Shorten it or split it into two messages.`,
+          code: "message_too_long",
+          maxChars: MAX_STUDENT_MESSAGE_CHARS,
+        },
+        { status: 400 },
+      );
+    }
+    body = bodySchema.parse(rawBody);
   } catch {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
@@ -239,6 +262,9 @@ export async function POST(request: Request, ctx: Ctx) {
   let preloadedSharedDoc: SharedPaperDocument | null = null;
   let preloadedAssignmentRow: PreloadedAssignmentRow = null;
   const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
+  const requestClientTurnId = body.clientTurnId?.trim() || null;
+  const excludeTurnIds = requestClientTurnId ? [requestClientTurnId, `pau_${requestClientTurnId}`] : undefined;
+  const excludedTurnIdSet = excludeTurnIds ? new Set(excludeTurnIds) : null;
   const authStarted = Date.now();
   const demoSession = await getDemoSession();
   if (!demoSession && hasSupabaseConfig()) {
@@ -261,8 +287,16 @@ export async function POST(request: Request, ctx: Ctx) {
         userId,
         query: body.message,
         sectionKey: memorySectionKey,
+        ...(excludeTurnIds ? { excludeTurnIds } : {}),
         ...(isFlagTurn
-          ? { flagId: activeFlagId, flagMode: true, maxChars: 1500, recentCap: 7, skipShape: true, excludeText: body.message }
+          ? {
+              flagId: activeFlagId,
+              flagMode: true,
+              maxChars: 1500,
+              recentCap: 7,
+              skipShape: true,
+              ...(!requestClientTurnId ? { excludeText: body.message } : {}),
+            }
           : {}),
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
@@ -287,9 +321,10 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
     paperCtx = loaded?.ctx ?? null;
-    memoryTurns = loaded?.snapshot?.allTurns ?? [];
-    if (loaded && Object.prototype.hasOwnProperty.call(loaded, "conversationRow")) {
-      preloadedConversationRow = loaded.conversationRow ?? null;
+    const loadedTurns = loaded?.snapshot?.allTurns ?? [];
+    memoryTurns = excludedTurnIdSet ? loadedTurns.filter((t) => !excludedTurnIdSet.has(t.id)) : loadedTurns;
+    if (loaded && Object.prototype.hasOwnProperty.call(loaded, "conversationRow") && loaded.conversationRow !== undefined) {
+      preloadedConversationRow = loaded.conversationRow;
     }
     preloadedSharedDoc = loaded?.sharedDoc ?? null;
     preloadedAssignmentRow = loaded?.assignmentRow ?? null;
@@ -308,12 +343,15 @@ export async function POST(request: Request, ctx: Ctx) {
     replyParas: string[],
     flagId?: string | null,
     persistStudentEvenIfEmpty = false,
-  ): Promise<number> => {
-    if (!authedSupabase || !authedUserId) return 0;
+  ): Promise<{ ms: number; saved: boolean; errorCode?: string; errorMessage?: string }> => {
+    if (!authedSupabase || !authedUserId) return { ms: 0, saved: true };
     const replyText = replyParas.join("\n\n").trim();
-    if (!replyText && !persistStudentEvenIfEmpty) return 0;
+    if (!replyText && !persistStudentEvenIfEmpty) return { ms: 0, saved: true };
     const persistStarted = Date.now();
+    const studentTurnId = body.clientTurnId?.trim() || undefined;
+    const pauTurnId = studentTurnId ? `pau_${studentTurnId}` : undefined;
     const turns: {
+      id?: string;
       who: "student" | "pau";
       text: string;
       channel: "typed";
@@ -321,6 +359,7 @@ export async function POST(request: Request, ctx: Ctx) {
       flagId: string | null;
     }[] = [
       {
+        ...(studentTurnId ? { id: studentTurnId } : {}),
         who: "student",
         text: body.message,
         channel: "typed",
@@ -330,6 +369,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ...(replyText
         ? [
             {
+              ...(pauTurnId ? { id: pauTurnId } : {}),
               who: "pau" as const,
               text: replyText,
               channel: "typed" as const,
@@ -339,13 +379,36 @@ export async function POST(request: Request, ctx: Ctx) {
           ]
         : []),
     ];
-    await appendConversationTurns(authedSupabase, {
-      paperId,
-      userId: authedUserId,
-      ...(preloadedConversationRow !== undefined ? { existingRow: preloadedConversationRow } : {}),
-      turns,
-    }).catch(() => undefined);
-    return Date.now() - persistStarted;
+    const rowForWrite = preloadedConversationRow;
+    preloadedConversationRow = undefined;
+    try {
+      await appendConversationTurns(authedSupabase, {
+        paperId,
+        userId: authedUserId,
+        ...(rowForWrite !== undefined ? { existingRow: rowForWrite } : {}),
+        turns,
+      });
+      return { ms: Date.now() - persistStarted, saved: true };
+    } catch (err) {
+      const code = err instanceof ConversationMemoryError ? err.code : "write_failed";
+      const causeCode = err instanceof ConversationMemoryError ? err.causeCode : null;
+      const attempts = err instanceof ConversationMemoryError ? err.attempts : undefined;
+      console.error("[coach-answer] conversation persist failed", {
+        paperId,
+        code,
+        causeCode,
+        attempts,
+        message: err instanceof Error ? err.message : "persist error",
+      });
+      return {
+        ms: Date.now() - persistStarted,
+        saved: false,
+        errorCode: code,
+        errorMessage: replyText
+          ? "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost."
+          : "Your message could not be saved. Retry so nothing is lost.",
+      };
+    }
   };
 
   const streaming = body.stream === true;
@@ -432,7 +495,12 @@ export async function POST(request: Request, ctx: Ctx) {
       const wordAsk = isFlagWordOrStarterAsk(body.message);
       const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
       const explainAsk = !wordAsk && !recallType && isFlagExplainAsk(body.message);
-      const recallCtx = buildFlagRecallContext(memoryTurns, body.message, flagId);
+      const recallCtx = buildFlagRecallContext(
+        memoryTurns,
+        body.message,
+        flagId,
+        excludeTurnIds ? { excludeTurnIds } : undefined,
+      );
       const turnFocus = wordAsk
         ? "word_level_bridge_coaching"
         : recallType === "previous_turn"
@@ -602,7 +670,8 @@ export async function POST(request: Request, ctx: Ctx) {
       }
       // A14: whether a Flow Check reply ends with a question is Pau's judgment; code no longer adds or moves one.
       const persistedParas = paras;
-      const persistMs = await persistTypedTurns(persistedParas, flagId, true);
+      const persistRes = await persistTypedTurns(persistedParas, flagId, true);
+      const persistMs = persistRes.ms;
       const totalMs = Date.now() - started;
       serverTimingHeader = formatServerTimingHeader({
         authMs,
@@ -625,6 +694,7 @@ export async function POST(request: Request, ctx: Ctx) {
         regenUsed,
         regenMs,
         persistMs,
+        conversationSaved: persistRes.saved,
         ms: totalMs,
         promptChars: flagUser.length,
         ...(clientPrev ? { clientPrev } : {}),
@@ -642,6 +712,15 @@ export async function POST(request: Request, ctx: Ctx) {
         effort: "none" as const,
         gated,
         spoken: spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null,
+        conversationSaved: persistRes.saved,
+        ...(persistRes.saved
+          ? {}
+          : {
+              conversationSaveError: {
+                code: persistRes.errorCode ?? "write_failed",
+                message: persistRes.errorMessage ?? "Pau's reply was generated, but this exchange could not be saved.",
+              },
+            }),
       };
     }
     // t213u #4: a question about an assigned reading we don't have the text of → look for the reading itself.
@@ -1070,6 +1149,7 @@ export async function POST(request: Request, ctx: Ctx) {
           skeleton: skeletonForPau,
           progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
           turns: memoryTurns,
+          ...(requestClientTurnId ? { clientTurnId: requestClientTurnId } : {}),
         };
       // Pau's words go to the student as they are written, except where a paste check could still pull them back.
       // With a ghost script they go out sentence by sentence, each only after the text so far passes the copy
@@ -1342,7 +1422,14 @@ export async function POST(request: Request, ctx: Ctx) {
       sendEvent({ type: "delta", text: paras.join("\n\n") });
       sendEvent({ type: "reply", paras, activeSectionId: activeSectionIdFor(paras) });
     }
-    await persistTypedTurns(paras);
+    const persistRes = await persistTypedTurns(paras, null, true);
+    if (!persistRes.saved) {
+      sendEvent({
+        type: "save_error",
+        code: persistRes.errorCode ?? "write_failed",
+        message: persistRes.errorMessage ?? "Pau's reply was generated, but this exchange could not be saved.",
+      });
+    }
     // Voice on: the relay speaks exactly these words (signed for this paper), so research turns run here with tools and the voice says the result.
     const spokenText = paras.length ? spokenFrom(paras) : "";
     const spoken = spokenText ? { text: spokenText, sig: signSpoken(paperId, spokenText) } : null;
@@ -1359,16 +1446,80 @@ export async function POST(request: Request, ctx: Ctx) {
           ...(demoOps ? { demoOps } : {}),
         }
       : {};
-    return { paras, sources, mode, effort, gated: gate.blocked, spoken, ...(paperSearches !== null ? { searches, paperSearches, cited: sources.map((s) => sourceHost(s.url)) } : {}), ...continuousExtra };
+    return { paras, sources, mode, effort, gated: gate.blocked, spoken, conversationSaved: persistRes.saved, ...(persistRes.saved ? {} : { conversationSaveError: { code: persistRes.errorCode ?? "write_failed", message: persistRes.errorMessage ?? "Pau's reply was generated, but this exchange could not be saved." } }), ...(paperSearches !== null ? { searches, paperSearches, cited: sources.map((s) => sourceHost(s.url)) } : {}), ...continuousExtra };
   };
 
-  if (!streaming && !body.flagContext) return NextResponse.json(await compute(() => undefined));
+  if (!streaming && !body.flagContext) {
+    try {
+      return NextResponse.json(await compute(() => undefined));
+    } catch (err) {
+      console.error("[coach-answer] turn error", {
+        paperId,
+        name: err instanceof Error ? err.name : "Error",
+        message: err instanceof Error ? err.message : "turn failure",
+      });
+      const studentSave = await persistTypedTurns([], null, true);
+      return NextResponse.json(
+        {
+          paras: [],
+          sources: [],
+          mode: body.mode,
+          effort: "none",
+          gated: false,
+          spoken: null,
+          generationFailed: true,
+          studentSaved: studentSave.saved,
+          conversationSaved: studentSave.saved,
+          ...(studentSave.saved
+            ? {}
+            : {
+                conversationSaveError: {
+                  code: studentSave.errorCode ?? "write_failed",
+                  message: studentSave.errorMessage ?? "Your message could not be saved.",
+                },
+              }),
+        },
+        { status: 500 },
+      );
+    }
+  }
   if (!streaming) {
-    const payload = await compute(() => undefined);
-    return NextResponse.json(
-      payload,
-      serverTimingHeader ? { headers: { "Server-Timing": serverTimingHeader } } : undefined,
-    );
+    try {
+      const payload = await compute(() => undefined);
+      return NextResponse.json(
+        payload,
+        serverTimingHeader ? { headers: { "Server-Timing": serverTimingHeader } } : undefined,
+      );
+    } catch (err) {
+      console.error("[coach-answer] flag turn error", {
+        paperId,
+        name: err instanceof Error ? err.name : "Error",
+        message: err instanceof Error ? err.message : "flag turn failure",
+      });
+      const studentSave = await persistTypedTurns([], body.flagContext?.id?.trim() || null, true);
+      return NextResponse.json(
+        {
+          paras: [],
+          sources: [],
+          mode: body.mode,
+          effort: "none",
+          gated: false,
+          spoken: null,
+          generationFailed: true,
+          studentSaved: studentSave.saved,
+          conversationSaved: studentSave.saved,
+          ...(studentSave.saved
+            ? {}
+            : {
+                conversationSaveError: {
+                  code: studentSave.errorCode ?? "write_failed",
+                  message: studentSave.errorMessage ?? "Your message could not be saved.",
+                },
+              }),
+        },
+        { status: 500 },
+      );
+    }
   }
   // NDJSON: {"type":"status","text":"Searching for …"} lines while she works, then {"type":"done", ...answer}.
   const enc = new TextEncoder();
@@ -1385,7 +1536,20 @@ export async function POST(request: Request, ctx: Ctx) {
       const beat = setInterval(() => send({ type: "tick" }), 5_000);
       try {
         send({ type: "done", ...(await compute(emit, send)) });
-      } catch {
+      } catch (err) {
+        console.error("[coach-answer] stream error", {
+          paperId,
+          name: err instanceof Error ? err.name : "Error",
+          message: err instanceof Error ? err.message : "stream failure",
+        });
+        const studentSave = await persistTypedTurns([], body.flagContext?.id?.trim() || null, true);
+        if (!studentSave.saved) {
+          send({
+            type: "save_error",
+            code: studentSave.errorCode ?? "write_failed",
+            message: studentSave.errorMessage ?? "Your message could not be saved.",
+          });
+        }
         send({
           type: "done",
           paras: [],
@@ -1394,6 +1558,17 @@ export async function POST(request: Request, ctx: Ctx) {
           effort: "none",
           gated: false,
           spoken: null,
+          generationFailed: true,
+          studentSaved: studentSave.saved,
+          conversationSaved: studentSave.saved,
+          ...(studentSave.saved
+            ? {}
+            : {
+                conversationSaveError: {
+                  code: studentSave.errorCode ?? "write_failed",
+                  message: studentSave.errorMessage ?? "Your message could not be saved.",
+                },
+              }),
         });
       }
       clearInterval(beat);
