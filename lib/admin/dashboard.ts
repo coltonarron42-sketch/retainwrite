@@ -36,6 +36,7 @@ export type DashPurchase = {
 
 export type AccountView = {
   email: string;
+  signedUp: string | null;
   papers: number;
   furthestStage: number | null;
   creditsRemaining: number;
@@ -45,8 +46,19 @@ export type AccountView = {
   lastActivity: string | null;
 };
 
+export type PaperView = {
+  email: string;
+  title: string;
+  stage: number;
+  status: string;
+  updatedAt: string | null;
+};
+
 export type OwnerDashboard = {
   accounts: AccountView[];
+  papers: PaperView[];
+  signups: number;
+  activeThisWeek: number;
   started: number;
   finished: number;
   inProgress: number;
@@ -66,6 +78,20 @@ export type OwnerDashboard = {
   unlimitedActive: number;
   capped: boolean;
 };
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function withinWeek(iso: string | null | undefined, now: number): boolean {
+  if (!iso) return false;
+  const at = Date.parse(iso);
+  return !Number.isNaN(at) && at <= now && now - at < WEEK_MS;
+}
+
+function later(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
 
 function utcDay(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -107,16 +133,39 @@ export function buildOwnerDashboard(
     }
     return {
       email: profile.email,
+      signedUp: profile.created_at ?? null,
       papers: list.length,
       furthestStage: furthest,
       creditsRemaining: Number(profile.paper_credits ?? 0),
       unlimited: unlimitedAccessActive(profile, now) ? "on" : "off",
       ready,
       inProgress: list.length - ready,
-      lastActivity: last,
+      lastActivity: later(last, profile.created_at ?? null),
     };
   });
   accounts.sort((a, b) => a.email.localeCompare(b.email));
+
+  const emailByUser = new Map(profiles.map((profile) => [profile.user_id, profile.email]));
+  const paperViews: PaperView[] = papers.flatMap((paper) => {
+    if (!isPaper(paper)) return [];
+    return [
+      {
+        email: emailByUser.get(paper.user_id) ?? "",
+        title: paper.title?.trim() || "Untitled paper",
+        stage: paper.current_stage,
+        status: paperListStatus({ current_stage: paper.current_stage, resume: paper.resume }),
+        updatedAt: paper.updated_at ?? paper.created_at ?? null,
+      },
+    ];
+  });
+  paperViews.sort((a, b) => Date.parse(b.updatedAt ?? "") - Date.parse(a.updatedAt ?? ""));
+
+  const activeThisWeek = profiles.filter((profile) => {
+    if (withinWeek(profile.created_at, now)) return true;
+    return (owned.get(profile.user_id) ?? []).some(
+      (paper) => withinWeek(paper.updated_at, now) || withinWeek(paper.created_at, now),
+    );
+  }).length;
 
   const counted = papers.filter(isPaper);
   const finished = counted.filter(
@@ -173,6 +222,9 @@ export function buildOwnerDashboard(
 
   return {
     accounts,
+    papers: paperViews,
+    signups: profiles.length,
+    activeThisWeek,
     started: counted.length,
     finished,
     inProgress: open.length,
