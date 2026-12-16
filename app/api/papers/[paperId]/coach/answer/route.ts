@@ -262,6 +262,9 @@ export async function POST(request: Request, ctx: Ctx) {
   let preloadedSharedDoc: SharedPaperDocument | null = null;
   let preloadedAssignmentRow: PreloadedAssignmentRow = null;
   const memorySectionKey = body.section ?? body.flagContext?.sectionKey ?? null;
+  const requestClientTurnId = body.clientTurnId?.trim() || null;
+  const excludeTurnIds = requestClientTurnId ? [requestClientTurnId, `pau_${requestClientTurnId}`] : undefined;
+  const excludedTurnIdSet = excludeTurnIds ? new Set(excludeTurnIds) : null;
   const authStarted = Date.now();
   const demoSession = await getDemoSession();
   if (!demoSession && hasSupabaseConfig()) {
@@ -284,8 +287,16 @@ export async function POST(request: Request, ctx: Ctx) {
         userId,
         query: body.message,
         sectionKey: memorySectionKey,
+        ...(excludeTurnIds ? { excludeTurnIds } : {}),
         ...(isFlagTurn
-          ? { flagId: activeFlagId, flagMode: true, maxChars: 1500, recentCap: 7, skipShape: true, excludeText: body.message }
+          ? {
+              flagId: activeFlagId,
+              flagMode: true,
+              maxChars: 1500,
+              recentCap: 7,
+              skipShape: true,
+              ...(!requestClientTurnId ? { excludeText: body.message } : {}),
+            }
           : {}),
       }).catch(() => null),
       body.stage >= 2 ? readGhost(supabase, paperId).catch(() => null) : Promise.resolve(null),
@@ -310,7 +321,8 @@ export async function POST(request: Request, ctx: Ctx) {
     if (!paper) return NextResponse.json({ error: "Not found" }, { status: 404 });
     block = loaded?.block ?? "";
     paperCtx = loaded?.ctx ?? null;
-    memoryTurns = loaded?.snapshot?.allTurns ?? [];
+    const loadedTurns = loaded?.snapshot?.allTurns ?? [];
+    memoryTurns = excludedTurnIdSet ? loadedTurns.filter((t) => !excludedTurnIdSet.has(t.id)) : loadedTurns;
     if (loaded && Object.prototype.hasOwnProperty.call(loaded, "conversationRow") && loaded.conversationRow !== undefined) {
       preloadedConversationRow = loaded.conversationRow;
     }
@@ -483,7 +495,12 @@ export async function POST(request: Request, ctx: Ctx) {
       const wordAsk = isFlagWordOrStarterAsk(body.message);
       const recallType = wordAsk ? null : classifyFlagRecallAsk(body.message);
       const explainAsk = !wordAsk && !recallType && isFlagExplainAsk(body.message);
-      const recallCtx = buildFlagRecallContext(memoryTurns, body.message, flagId);
+      const recallCtx = buildFlagRecallContext(
+        memoryTurns,
+        body.message,
+        flagId,
+        excludeTurnIds ? { excludeTurnIds } : undefined,
+      );
       const turnFocus = wordAsk
         ? "word_level_bridge_coaching"
         : recallType === "previous_turn"
@@ -1132,6 +1149,7 @@ export async function POST(request: Request, ctx: Ctx) {
           skeleton: skeletonForPau,
           progress: activeDoc ? progressForPau({ doc: activeDoc, turns: memoryTurns, message: body.message, sectionHint: body.section ?? null }) : null,
           turns: memoryTurns,
+          ...(requestClientTurnId ? { clientTurnId: requestClientTurnId } : {}),
         };
       // Pau's words go to the student as they are written, except where a paste check could still pull them back.
       // With a ghost script they go out sentence by sentence, each only after the text so far passes the copy

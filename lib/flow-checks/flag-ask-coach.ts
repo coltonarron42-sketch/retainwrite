@@ -218,13 +218,20 @@ export function classifyFlagRecallAsk(message: string): FlagRecallType | null {
 }
 
 export function buildFlagRecallContext(
-  allTurns: readonly { who: "student" | "pau"; text: string; flagId?: string | null }[],
+  allTurns: readonly { id?: string; who: "student" | "pau"; text: string; flagId?: string | null }[],
   currentMessage: string,
   activeFlagId?: string | null,
+  opts?: { excludeTurnIds?: readonly string[] },
 ): FlagRecallContext {
   const currNorm = normCompare(currentMessage);
   const flagKey = activeFlagId?.trim() || null;
-  const priorStudent = allTurns.filter((t) => t.who === "student" && t.text.trim().length > 0 && normCompare(t.text) !== currNorm);
+  const excludedList = (opts?.excludeTurnIds ?? []).map((id) => id.trim()).filter(Boolean);
+  const excludedIds = excludedList.length > 0 ? new Set(excludedList) : null;
+  const priorStudent = allTurns.filter((t) => {
+    if (t.who !== "student" || t.text.trim().length === 0) return false;
+    if (excludedIds) return !t.id || !excludedIds.has(t.id);
+    return normCompare(t.text) !== currNorm;
+  });
   const sameFlagTurns = flagKey ? priorStudent.filter((t) => t.flagId === flagKey) : [];
   const sameFlagPreviousStudentTurn = sameFlagTurns.length ? sameFlagTurns[sameFlagTurns.length - 1]!.text.trim() : null;
   const anyPreviousStudentTurn = priorStudent.length ? priorStudent[priorStudent.length - 1]!.text.trim() : null;

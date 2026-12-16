@@ -7,7 +7,7 @@
 import { recentConversationForPrompt } from "@/lib/coach/continuous-progress";
 import type { SharedPaperDocument } from "@/lib/papers/shared-document";
 
-type Turn = { who: "student" | "pau"; text: string };
+type Turn = { id?: string; who: "student" | "pau"; text: string };
 
 const RECENT_HEADER = "Recent conversation (oldest first):";
 
@@ -43,10 +43,20 @@ export function replyInputFor(input: {
   skeleton: unknown;
   progress: unknown;
   turns: Turn[];
+  clientTurnId?: string | null;
 }): Record<string, unknown> {
-  const history = recentConversationForPrompt(input.turns);
+  const turnId = input.clientTurnId?.trim() || null;
+  const excludedIds = turnId ? new Set([turnId, `pau_${turnId}`]) : null;
+  const sourceTurns = excludedIds
+    ? input.turns.filter((t) => !t.id || !excludedIds.has(t.id))
+    : input.turns;
+  const history = recentConversationForPrompt(sourceTurns);
   const last = history.at(-1);
-  const conversation = last && last.who === "student" && same(last.text, input.message) ? history : [...history, { who: "student" as const, text: input.message }];
+  // With a clientTurnId, retries are excluded by turn id above so intentional repeats with a fresh id are kept.
+  const conversation =
+    !turnId && last && last.who === "student" && same(last.text, input.message)
+      ? history
+      : [...history, { who: "student" as const, text: input.message }];
   // What changes least comes first and the student's message stays last, so the model can reuse the long start of
   // the input from the turn before (a faster first word) and still answers the newest message.
   return {
