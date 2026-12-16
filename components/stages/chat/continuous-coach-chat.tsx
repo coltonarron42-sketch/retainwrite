@@ -30,6 +30,7 @@ import { sourcesLine, type SourceRef } from "@/lib/coach/sources-line";
 import { readScoped, writeScoped } from "@/lib/local/user-scope";
 import {
   CONVERSATION_MEMORY_KEY,
+  MAX_STUDENT_MESSAGE_CHARS,
   parseConversationMemory,
 } from "@/lib/memory/paper-memory";
 import type { SharedDocumentOp, SharedPaperDocument } from "@/lib/papers/shared-document";
@@ -47,6 +48,8 @@ export type ContinuousChatTurn = {
   who: "student" | "pau";
   text: string;
   paras?: string[];
+  clientTurnId?: string;
+  saveState?: "saved" | "unsaved";
 };
 
 export type ContinuousPaperUpdate = {
@@ -245,6 +248,13 @@ function makeTurnId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function makeClientTurnId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function ContinuousCoachChat({
   paperId,
   demoMode = false,
@@ -265,6 +275,13 @@ export function ContinuousCoachChat({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [answerStatus, setAnswerStatus] = useState<string | null>(null);
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
+  const [unsavedTurn, setUnsavedTurn] = useState<{
+    clientTurnId: string;
+    text: string;
+    reason: string;
+    generatedReply: boolean;
+  } | null>(null);
   // Pau's words as they stream in; the saved turn replaces them when the answer is complete.
   const [streamedParas, setStreamedParas] = useState<string[]>([]);
   const streamedTextRef = useRef("");
@@ -374,7 +391,8 @@ export function ContinuousCoachChat({
     setOpenerPending(true);
     void fetch(`/api/papers/${paperId}/coach/open`, { method: "POST" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { opener?: string | null } | null) => {
+      .then((data: { opener?: string | null; saved?: boolean } | null) => {
+        if (data?.saved === false) return;
         const text = typeof data?.opener === "string" ? data.opener.trim() : "";
         if (!text) return;
         setTurns((prev) =>
@@ -525,20 +543,36 @@ export function ContinuousCoachChat({
   const subtitle = requiredLength?.trim() ? `Assignment · ${requiredLength.trim()}` : "Assignment";
 
   const sendMessageToPau = useCallback(
-    async (rawText: string, opts?: { appendStudentBubble?: boolean }): Promise<ContinuousPauAnswer | null> => {
-      const text = rawText.trim();
-      if (!text) return null;
+    async (
+      rawText: string,
+      opts?: { appendStudentBubble?: boolean; clientTurnId?: string },
+    ): Promise<ContinuousPauAnswer | null> => {
+      if (!rawText.trim()) return null;
+      const text = rawText;
 
+      if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+        setDraft(text);
+        setLimitNotice(
+          `Your message is ${(text.length - MAX_STUDENT_MESSAGE_CHARS).toLocaleString()} characters over the ${MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}-character limit. The full text is kept in the box — shorten it or split it into two messages to send.`,
+        );
+        return null;
+      }
+
+      const clientTurnId = opts?.clientTurnId ?? makeClientTurnId();
       if (opts?.appendStudentBubble !== false) {
-        const studentTurn = normalizeTurn({
-          id: makeTurnId("u"),
-          who: "student",
-          text,
-        });
+        const studentTurn: ContinuousChatTurn = {
+          ...normalizeTurn({
+            id: clientTurnId,
+            who: "student",
+            text,
+          }),
+          clientTurnId,
+        };
         setTurns((prev) => [...prev, studentTurn]);
       }
 
       setSending(true);
+      setLimitNotice(null);
       setStatusStartedAt(Date.now());
       setAnswerStatus("Thinking…");
 
@@ -553,6 +587,7 @@ export function ContinuousCoachChat({
       ) as FetchPauOpts;
 
       let answer: ContinuousPauAnswer | null = null;
+      let streamedSaveError: { code: string; message: string } | null = null;
       const sentAt = Date.now();
       let firstTextAt: number | null = null;
       const prevTiming = lastTimingRef.current;
@@ -561,7 +596,8 @@ export function ContinuousCoachChat({
           `/api/papers/${paperId}/coach/answer`,
           {
             mode: reqMode,
-            message: text.slice(0, 2000),
+            message: text,
+            clientTurnId,
             stage: hasDraftProse ? 3 : 2,
             section: activeSectionTitle || undefined,
             ask: lastPauAsk.slice(0, 1000) || undefined,
@@ -593,6 +629,9 @@ export function ContinuousCoachChat({
               applyServerDocument(paperId, document as SharedPaperDocument);
               setDraftRevision((n) => n + 1);
             },
+            onSaveError: (err) => {
+              streamedSaveError = err;
+            },
           },
         )) as ContinuousPauAnswer | null;
       } finally {
@@ -615,10 +654,17 @@ export function ContinuousCoachChat({
       const explicitFlow = EXPLICIT_FLOW_CHECK_ASK.test(text);
       const shouldOpenFlow =
         answer?.readyForFlowCheck === true || (!answer && explicitFlow && hasDraftProse);
+      const saveFailed = answer?.conversationSaved === false || Boolean(streamedSaveError);
+      const saveErrMessage =
+        answer?.conversationSaveError?.message ??
+        (streamedSaveError as { message?: string } | null)?.message ??
+        null;
 
       if (displayParas.length > 0) {
         setTurns((prev) => [
-          ...prev,
+          ...prev.map((t) =>
+            t.id === clientTurnId ? { ...t, saveState: saveFailed ? ("unsaved" as const) : ("saved" as const) } : t,
+          ),
           normalizeTurn({
             id: makeTurnId("p"),
             who: "pau",
@@ -626,6 +672,18 @@ export function ContinuousCoachChat({
             paras: displayParas,
           }),
         ]);
+        if (saveFailed) {
+          setUnsavedTurn({
+            clientTurnId,
+            text,
+            generatedReply: true,
+            reason:
+              saveErrMessage ??
+              "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost.",
+          });
+        } else {
+          setUnsavedTurn((prev) => (prev?.clientTurnId === clientTurnId ? null : prev));
+        }
       } else if (shouldOpenFlow) {
         const handoffLine =
           "Your draft is in place — let's walk through Flow Check together next.";
@@ -633,13 +691,22 @@ export function ContinuousCoachChat({
           ...prev,
           normalizeTurn({ id: makeTurnId("p"), who: "pau", text: handoffLine, paras: [handoffLine] }),
         ]);
-      } else if (!answer) {
-        const retryLine =
-          "I hit a brief connection snag — try sending that again whenever you're ready.";
-        setTurns((prev) => [
-          ...prev,
-          normalizeTurn({ id: makeTurnId("p"), who: "pau", text: retryLine, paras: [retryLine] }),
-        ]);
+      } else {
+        setTurns((prev) =>
+          prev.map((t) => (t.id === clientTurnId ? { ...t, saveState: "unsaved" as const } : t)),
+        );
+        const reason =
+          answer?.studentSaved === true
+            ? "Pau could not finish replying just now. Your message was saved — retry when you're ready."
+            : saveFailed
+              ? (saveErrMessage ?? "Pau could not reply and your message could not be saved. Retry when you're ready.")
+              : "Pau could not reply just now, and your message may not have saved yet. Retry when you're ready.";
+        setUnsavedTurn({
+          clientTurnId,
+          text,
+          generatedReply: false,
+          reason,
+        });
       }
 
       if (demoMode && answer?.demoOps) {
@@ -689,11 +756,22 @@ export function ContinuousCoachChat({
   );
 
   const handleSend = useCallback(() => {
-    const clean = draft.trim();
-    if (!clean) return;
+    if (!draft.trim() || draft.length > MAX_STUDENT_MESSAGE_CHARS) return;
+    const toSend = draft;
     setDraft("");
-    void sendMessageToPau(clean);
+    setLimitNotice(null);
+    void sendMessageToPau(toSend);
   }, [draft, sendMessageToPau]);
+
+  const handleRetryUnsaved = useCallback(() => {
+    if (!unsavedTurn || sending) return;
+    const pending = unsavedTurn;
+    setUnsavedTurn(null);
+    void sendMessageToPau(pending.text, {
+      appendStudentBubble: false,
+      clientTurnId: pending.clientTurnId,
+    });
+  }, [sending, sendMessageToPau, unsavedTurn]);
 
   const rtFlag = useRealtimeFlag(paperId);
   const rtMode = rtFlag === true;
@@ -712,11 +790,30 @@ export function ContinuousCoachChat({
       });
     },
     saveNote: async (text) => {
+      if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+        setDraft(text);
+        setLimitNotice(
+          `That voice note is ${(text.length - MAX_STUDENT_MESSAGE_CHARS).toLocaleString()} characters over the ${MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}-character limit. The full text is kept in the box — shorten it or split it into two messages to send.`,
+        );
+        return {
+          ok: false,
+          result: "too_long",
+          spoken:
+            "That note is over the 2,000-character limit. I placed the full text in your chat box so you can shorten or split it before sending.",
+        };
+      }
       const res = await sendMessageToPau(text, { appendStudentBubble: false });
+      if (!res || res.conversationSaved === false || res.generationFailed) {
+        return {
+          ok: false,
+          result: "error",
+          spoken: "I could not save that note just now. You can retry it from the chat.",
+        };
+      }
       return {
         ok: true,
         result: "saved",
-        spoken: res?.spoken?.text ?? res?.paras?.join(" ") ?? "",
+        spoken: res.spoken?.text ?? res.paras?.join(" ") ?? "",
       };
     },
   });
@@ -785,6 +882,27 @@ export function ContinuousCoachChat({
           <ReadingBubble status={answerStatus ?? "Thinking…"} startedAt={statusStartedAt} />
         ) : null}
 
+        {unsavedTurn ? (
+          <div
+            className="rounded-[10px] border border-ds-error/40 bg-ds-surface px-4 py-3 text-[14px] leading-[1.5] text-ds-ink"
+            role="alert"
+            data-save-error-banner
+          >
+            <p className="text-ds-error">{unsavedTurn.reason}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                data-retry-unsaved-turn
+                disabled={sending}
+                onClick={handleRetryUnsaved}
+                className="ds-focus rounded-[8px] border border-ds-accent bg-ds-surface px-3 py-1.5 text-[14px] font-semibold text-ds-accent hover:bg-ds-page disabled:opacity-50"
+              >
+                {unsavedTurn.generatedReply ? "Retry save" : "Retry message"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {!demoMode && hasDraftProse ? (
           <PauGradeInChat
             paperId={paperId}
@@ -804,7 +922,10 @@ export function ContinuousCoachChat({
               paperId={paperId}
               labelledBy={labelledBy}
               value={draft}
-              onChange={setDraft}
+              onChange={(next) => {
+                setDraft(next);
+                if (next.length <= MAX_STUDENT_MESSAGE_CHARS) setLimitNotice(null);
+              }}
               onSend={handleSend}
               placeholder={
                 hasDraftProse
@@ -814,7 +935,13 @@ export function ContinuousCoachChat({
               sending={sending}
               minRows={1}
               dictationWithRealtime={rtMode}
+              maxChars={MAX_STUDENT_MESSAGE_CHARS}
             />
+            {limitNotice && draft.length <= MAX_STUDENT_MESSAGE_CHARS ? (
+              <p className="mt-2 text-[14px] leading-[1.5] text-ds-error" role="alert" data-voice-limit-error>
+                {limitNotice}
+              </p>
+            ) : null}
           </div>
           {rtMode ? <MainChatVoiceWaveButton call={rt} disabled={sending} /> : null}
         </div>

@@ -18,6 +18,7 @@ import { FORMATTING_ITEM_LABELS, type FormattingStageItem } from "@/lib/flow-che
 import { explainFlag, isFlagRewriteAsk } from "@/lib/flow-checks/flag-ask-coach";
 import { humanizeFlagLabels } from "@/lib/flow-checks/reasons";
 import type { ClientFormattingSummary } from "@/lib/flow-checks/session-view";
+import { MAX_STUDENT_MESSAGE_CHARS } from "@/lib/memory/paper-memory";
 import type { LaterStep } from "@/lib/papers/resume";
 import type { PauGradeSeed } from "@/lib/pau-grade/seed-from-autosaves";
 
@@ -26,6 +27,17 @@ const GRADE_OPENED_REPLY =
   "Professor Pau's grade is open below. Nothing here changes your current step.";
 // North Star: no canned coaching lines. When the model gives no reply, a short honest error instead.
 const ASK_REPLY_FAILURE = "Sorry, I couldn't answer that just now. Please send it again in a moment.";
+
+function makeFlowClientTurnId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `fc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function overLimitMessage(length: number): string {
+  return `Your message is ${(length - MAX_STUDENT_MESSAGE_CHARS).toLocaleString()} characters over the ${MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}-character limit. Your full text is still in the box — shorten it or split it into two messages to send.`;
+}
 
 
 function provisionalExportSession(paperId: string): SessionView {
@@ -337,6 +349,12 @@ export function FlowChecksStage({
   const [draft, setDraft] = useState("");
   const [flagAskDraft, setFlagAskDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [unsavedAsk, setUnsavedAsk] = useState<{
+    clientTurnId: string;
+    text: string;
+    flag: FlagView | null;
+    reason: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [coachingBlocklist, setCoachingBlocklist] = useState<string[]>([]);
   const [readingEdits, setReadingEdits] = useState<Record<string, { author: string; year: string }>>({});
@@ -618,13 +636,29 @@ export function FlowChecksStage({
    * message, so replies show as soon as they arrive and stay in the order the student sent them, even when a later
    * message is answered first.
    */
-  function askPauInThread(text: string): Promise<void> {
+  function askPauInThread(text: string, clientTurnId = makeFlowClientTurnId()): Promise<void> {
     const seq = panelSeqRef.current++;
     const id = `panel-${seq}`;
     panelSetThread((prev) => [...prev, { id, text: "Pau is answering…", pending: true }]);
     const run = async () => {
-      const reply = await askPauInChat(text);
-      panelSetThread((prev) => prev.filter((item) => item.id !== id || reply).map((item) => (item.id === id ? { ...item, text: reply } : item)));
+      const outcome = await askPauInChat(text, clientTurnId);
+      panelSetThread((prev) =>
+        prev
+          .filter((item) => item.id !== id || outcome.reply)
+          .map((item) => (item.id === id ? { ...item, text: outcome.reply, pending: false } : item)),
+      );
+      if (!outcome.saved) {
+        setUnsavedAsk({
+          clientTurnId,
+          text,
+          flag: null,
+          reason:
+            outcome.errorMessage ??
+            "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost.",
+        });
+      } else {
+        setUnsavedAsk((prev) => (prev?.clientTurnId === clientTurnId ? null : prev));
+      }
     };
     // One request at a time, in send order, so the saved conversation keeps that order too.
     const next = panelChainRef.current.then(run, run);
@@ -632,28 +666,55 @@ export function FlowChecksStage({
     return next;
   }
 
-  /** Asks Pau in the continuous chat (later Flow Check steps have no flag) and returns her reply, or the honest error. */
-  async function askPauInChat(text: string): Promise<string> {
+  /** Asks Pau in the continuous chat (later Flow Check steps have no flag) and returns her reply plus save status. */
+  async function askPauInChat(
+    text: string,
+    clientTurnId = makeFlowClientTurnId(),
+  ): Promise<{ reply: string; saved: boolean; errorMessage?: string }> {
     try {
       const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "answer", stage: 3, message: text.slice(0, 2000), continuous: true }),
+        body: JSON.stringify({ mode: "answer", stage: 3, message: text, clientTurnId, continuous: true }),
       });
-      const raw = res.ok ? await res.text().catch(() => "") : "";
+      const raw = await res.text().catch(() => "");
+      if (!res.ok) {
+        let errText: string | undefined;
+        try {
+          const parsed = JSON.parse(raw) as { error?: string };
+          if (typeof parsed?.error === "string" && parsed.error.trim()) errText = parsed.error.trim();
+        } catch {}
+        return { reply: ASK_REPLY_FAILURE, saved: false, errorMessage: errText ?? "Your question could not be saved. Retry when you're ready." };
+      }
+      let saved = true;
+      let errorMessage: string | undefined;
+      try {
+        const parsed = JSON.parse(raw) as {
+          conversationSaved?: boolean;
+          conversationSaveError?: { message?: string };
+          generationFailed?: boolean;
+        };
+        if (parsed?.conversationSaved === false) {
+          saved = false;
+          errorMessage = parsed.conversationSaveError?.message;
+        } else if (parsed?.generationFailed) {
+          saved = false;
+        }
+      } catch {}
       const data = parasFromAnswerBody(raw);
       const reply = Array.isArray(data) ? data.map((p) => String(p).trim()).filter(Boolean).join("\n\n") : "";
-      return reply || ASK_REPLY_FAILURE;
+      if (!reply) return { reply: ASK_REPLY_FAILURE, saved: false, errorMessage: errorMessage ?? "Pau could not answer just now. Retry when you're ready." };
+      return { reply, saved, errorMessage };
     } catch {
-      return ASK_REPLY_FAILURE;
+      return { reply: ASK_REPLY_FAILURE, saved: false, errorMessage: "Your question could not be sent. Retry when you're ready." };
     }
   }
 
   async function submitPromptReply(phase: "flow_clean" | "formatting_prompt") {
-    const text = draft.trim();
-    if (!text || promptSending) return;
+    const text = draft;
+    if (!text.trim() || promptSending) return;
     setError(null);
-    if (isClearAffirmative(text)) {
+    if (isClearAffirmative(text.trim())) {
       setPanelReply(null);
       setPromptSending(true);
       try {
@@ -663,10 +724,14 @@ export function FlowChecksStage({
       }
       return;
     }
-    if (isGradeRequest(text)) {
+    if (isGradeRequest(text.trim())) {
       setGradeOpen(true);
       setPanelReply(GRADE_OPENED_REPLY);
       setDraft("");
+      return;
+    }
+    if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+      setError(overLimitMessage(text.length));
       return;
     }
     // Anything but a clear yes goes to Pau, who answers in her own words.
@@ -679,8 +744,12 @@ export function FlowChecksStage({
     }
   }
 
-  /** Asks Pau (the Flow Check coach) and returns her reply, or the honest error when there is none. */
-  async function askPauAboutFlag(flag: FlagView, text: string): Promise<string> {
+  /** Asks Pau (the Flow Check coach) and returns her reply plus save status. */
+  async function askPauAboutFlag(
+    flag: FlagView,
+    text: string,
+    clientTurnId = makeFlowClientTurnId(),
+  ): Promise<{ reply: string; saved: boolean; errorMessage?: string }> {
     try {
       const res = await fetch(`/api/papers/${paperId}/coach/answer`, {
         method: "POST",
@@ -690,6 +759,7 @@ export function FlowChecksStage({
           stage: 3,
           section: flag.sectionKey,
           message: text,
+          clientTurnId,
           ask: flag.reason,
           flagContext: {
             id: flag.id,
@@ -707,37 +777,72 @@ export function FlowChecksStage({
           },
         }),
       });
-      const data = res.ok
-        ? ((await res.json().catch(() => null)) as { paras?: string[]; fallbackReply?: string } | null)
-        : null;
+      const data = (await res.json().catch(() => null)) as {
+        paras?: string[];
+        fallbackReply?: string;
+        conversationSaved?: boolean;
+        conversationSaveError?: { message?: string };
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        return {
+          reply: ASK_REPLY_FAILURE,
+          saved: false,
+          errorMessage: data?.error ?? "Your question could not be saved. Retry when you're ready.",
+        };
+      }
       const parasReply = Array.isArray(data?.paras)
         ? data.paras.map((p) => String(p).trim()).filter(Boolean).join("\n\n")
         : "";
       const fallbackReply = typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
-      return parasReply || fallbackReply || ASK_REPLY_FAILURE;
+      const saved = data?.conversationSaved !== false;
+      const reply = parasReply || fallbackReply;
+      if (!reply) {
+        return {
+          reply: ASK_REPLY_FAILURE,
+          saved: false,
+          errorMessage: data?.conversationSaveError?.message ?? "Pau could not answer just now. Retry when you're ready.",
+        };
+      }
+      return { reply, saved, errorMessage: data?.conversationSaveError?.message };
     } catch {
-      return ASK_REPLY_FAILURE;
+      return { reply: ASK_REPLY_FAILURE, saved: false, errorMessage: "Your question could not be sent. Retry when you're ready." };
     }
   }
 
   async function submitFlagReply() {
-    const text = draft.trim();
-    if (!text) return;
+    const text = draft;
+    if (!text.trim()) return;
     setError(null);
-    if (isGradeRequest(text)) {
+    if (isGradeRequest(text.trim())) {
       setGradeOpen(true);
       if (activeSession?.flag) appendFlagReply(activeSession.flag.id, GRADE_OPENED_REPLY);
       else setPanelReply(GRADE_OPENED_REPLY);
       setDraft("");
       return;
     }
-    if (isConversationalReply(text) || isFlagRewriteAsk(text)) {
+    if (isConversationalReply(text.trim()) || isFlagRewriteAsk(text.trim())) {
+      if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+        setError(overLimitMessage(text.length));
+        return;
+      }
       // A question, a short reply or a rewrite ask in the fix box goes to Pau, who answers in her own words.
       const flag = activeSession?.flag;
       setDraft("");
       if (flag) {
-        const reply = await askPauAboutFlag(flag, text);
-        appendFlagReply(flag.id, reply);
+        const clientTurnId = makeFlowClientTurnId();
+        const outcome = await askPauAboutFlag(flag, text, clientTurnId);
+        appendFlagReply(flag.id, outcome.reply);
+        if (!outcome.saved) {
+          setUnsavedAsk({
+            clientTurnId,
+            text,
+            flag,
+            reason:
+              outcome.errorMessage ??
+              "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost.",
+          });
+        }
       } else {
         setPanelReply(ASK_REPLY_FAILURE);
       }
@@ -746,22 +851,40 @@ export function FlowChecksStage({
     await advance("fix");
   }
 
-  async function submitFlagAskReply() {
-    const text = flagAskDraft.trim();
-    const flag = activeSession?.flag;
-    if (!text || !flag || flagAskSending) return;
+  async function submitFlagAskReply(override?: { text: string; flag: FlagView; clientTurnId: string }) {
+    const text = override ? override.text : flagAskDraft;
+    const flag = override ? override.flag : activeSession?.flag;
+    if (!text.trim() || !flag || flagAskSending) return;
+    if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+      setError(overLimitMessage(text.length));
+      return;
+    }
     setError(null);
-    if (isGradeRequest(text)) {
+    if (!override && isGradeRequest(text.trim())) {
       setGradeOpen(true);
       appendFlagReply(flag.id, GRADE_OPENED_REPLY);
       setFlagAskDraft("");
       return;
     }
-    if (isShortFlagAck(text)) {
+    const clientTurnId = override?.clientTurnId ?? makeFlowClientTurnId();
+    if (!override && isShortFlagAck(text.trim())) {
       setFlagAskDraft("");
       setFlagAskSending(true);
       try {
-        appendFlagReply(flag.id, await askPauAboutFlag(flag, text));
+        const outcome = await askPauAboutFlag(flag, text, clientTurnId);
+        appendFlagReply(flag.id, outcome.reply);
+        if (!outcome.saved) {
+          setUnsavedAsk({
+            clientTurnId,
+            text,
+            flag,
+            reason:
+              outcome.errorMessage ??
+              "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost.",
+          });
+        } else {
+          setUnsavedAsk((prev) => (prev?.clientTurnId === clientTurnId ? null : prev));
+        }
       } finally {
         setFlagAskSending(false);
       }
@@ -781,7 +904,7 @@ export function FlowChecksStage({
         }
       : undefined;
     setFlagAskSending(true);
-    setFlagAskDraft("");
+    if (!override) setFlagAskDraft("");
     const askUrl = `/api/papers/${paperId}/coach/answer`;
     try {
       const tFetchStart = perfActive ? safePerfNow() : null;
@@ -794,6 +917,7 @@ export function FlowChecksStage({
           stage: 3,
           section: flag.sectionKey,
           message: text,
+          clientTurnId,
           ask: flag.reason,
           flagContext: {
             id: flag.id,
@@ -814,19 +938,24 @@ export function FlowChecksStage({
       });
       const tHeaders = perfActive ? safePerfNow() : null;
       if (perfActive) safePerfMark("rw-ask-headers");
-      const data = res.ok
-        ? ((await res.json().catch(() => null)) as { paras?: string[]; fallbackReply?: string } | null)
-        : null;
+      const data = (await res.json().catch(() => null)) as {
+        paras?: string[];
+        fallbackReply?: string;
+        conversationSaved?: boolean;
+        conversationSaveError?: { message?: string };
+        error?: string;
+      } | null;
       const tBody = perfActive ? safePerfNow() : null;
       if (perfActive) safePerfMark("rw-ask-body");
-      const parasReply = Array.isArray(data?.paras)
-        ? data.paras
-            .map((p) => String(p).trim())
-            .filter(Boolean)
-            .join("\n\n")
-        : "";
+      const parasReply =
+        res.ok && Array.isArray(data?.paras)
+          ? data.paras
+              .map((p) => String(p).trim())
+              .filter(Boolean)
+              .join("\n\n")
+          : "";
       const fallbackReply =
-        typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
+        res.ok && typeof data?.fallbackReply === "string" ? data.fallbackReply.trim() : "";
       const serverReply = parasReply || fallbackReply;
       const hasMarks =
         perfActive && tClick !== null && tFetchStart !== null && tHeaders !== null && tBody !== null;
@@ -839,6 +968,21 @@ export function FlowChecksStage({
         serverReply || ASK_REPLY_FAILURE,
         hasMarks ? { totalMs: prePaintTotalMs, ttfbMs } : undefined,
       );
+      if (!res.ok || !serverReply || data?.conversationSaved === false) {
+        setUnsavedAsk({
+          clientTurnId,
+          text,
+          flag,
+          reason:
+            data?.conversationSaveError?.message ??
+            data?.error ??
+            (serverReply
+              ? "Pau's reply was generated, but this exchange could not be saved. Retry so nothing is lost."
+              : "Pau could not answer just now. Retry when you're ready."),
+        });
+      } else {
+        setUnsavedAsk((prev) => (prev?.clientTurnId === clientTurnId ? null : prev));
+      }
       if (hasMarks && replyId) {
         scheduleAfterTwoPaints(() => {
           try {
@@ -868,23 +1012,44 @@ export function FlowChecksStage({
       }
     } catch {
       appendFlagReply(flag.id, ASK_REPLY_FAILURE);
+      setUnsavedAsk({
+        clientTurnId,
+        text,
+        flag,
+        reason: "Your question could not be sent. Retry when you're ready.",
+      });
     } finally {
       setFlagAskSending(false);
     }
   }
 
   async function submitOtherStepReply() {
-    const text = draft.trim();
-    if (!text) return;
+    const text = draft;
+    if (!text.trim()) return;
     setError(null);
-    if (isGradeRequest(text)) {
+    if (isGradeRequest(text.trim())) {
       setGradeOpen(true);
       setPanelReply(GRADE_OPENED_REPLY);
       setDraft("");
       return;
     }
+    if (text.length > MAX_STUDENT_MESSAGE_CHARS) {
+      setError(overLimitMessage(text.length));
+      return;
+    }
     setDraft("");
     await askPauInThread(text);
+  }
+
+  function retryUnsavedAsk() {
+    if (!unsavedAsk || flagAskSending || promptSending) return;
+    const pending = unsavedAsk;
+    setUnsavedAsk(null);
+    if (pending.flag) {
+      void submitFlagAskReply({ text: pending.text, flag: pending.flag, clientTurnId: pending.clientTurnId });
+    } else {
+      void askPauInThread(pending.text, pending.clientTurnId);
+    }
   }
 
   async function reapplyFormatting() {
@@ -1044,11 +1209,32 @@ export function FlowChecksStage({
             data-flow-panel-reply
           />
         </label>
+        {draft.length > 0 ? (
+          <p
+            className={`text-xs tabular-nums ${draft.length > MAX_STUDENT_MESSAGE_CHARS ? "font-semibold text-red-700" : "text-ds-muted"}`}
+            data-flow-panel-char-count
+          >
+            {draft.length.toLocaleString()} / {MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}
+          </p>
+        ) : null}
+        {draft.length > MAX_STUDENT_MESSAGE_CHARS ? (
+          <p className="text-sm text-red-700" role="alert" data-flow-panel-limit-error>
+            {overLimitMessage(draft.length)}
+          </p>
+        ) : null}
+        {unsavedAsk && !unsavedAsk.flag ? (
+          <div className="rounded-lg border border-red-300 bg-ds-page px-3 py-2 text-sm text-red-700" role="alert" data-flow-save-error>
+            <p>{unsavedAsk.reason}</p>
+            <Button type="button" variant="outline" className="mt-2" data-flow-retry-ask onClick={retryUnsavedAsk}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-3">
           <Button
             type="button"
             data-flow-panel-send
-            disabled={!draft.trim()}
+            disabled={!draft.trim() || draft.length > MAX_STUDENT_MESSAGE_CHARS}
             onClick={() => void submitOtherStepReply()}
           >
             Send
@@ -1457,12 +1643,33 @@ export function FlowChecksStage({
             data-flow-prompt-reply
           />
         </label>
+        {draft.length > 0 ? (
+          <p
+            className={`text-xs tabular-nums ${draft.length > MAX_STUDENT_MESSAGE_CHARS ? "font-semibold text-red-700" : "text-ds-muted"}`}
+            data-flow-prompt-char-count
+          >
+            {draft.length.toLocaleString()} / {MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}
+          </p>
+        ) : null}
+        {draft.length > MAX_STUDENT_MESSAGE_CHARS ? (
+          <p className="text-sm text-red-700" role="alert" data-flow-prompt-limit-error>
+            {overLimitMessage(draft.length)}
+          </p>
+        ) : null}
+        {unsavedAsk && !unsavedAsk.flag ? (
+          <div className="rounded-lg border border-red-300 bg-ds-page px-3 py-2 text-sm text-red-700" role="alert" data-flow-save-error>
+            <p>{unsavedAsk.reason}</p>
+            <Button type="button" variant="outline" className="mt-2" data-flow-retry-ask onClick={retryUnsavedAsk}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="flex flex-wrap gap-3">
           <Button
             type="button"
             data-flow-prompt-send
-            disabled={!draft.trim() || promptSending}
+            disabled={!draft.trim() || draft.length > MAX_STUDENT_MESSAGE_CHARS || promptSending}
             onClick={() => void submitPromptReply(isFormattingPrompt ? "formatting_prompt" : "flow_clean")}
           >
             {promptSending ? "Sending…" : "Send"}
@@ -1635,11 +1842,32 @@ export function FlowChecksStage({
             data-flow-panel-reply
           />
         </label>
+        {flagAskDraft.length > 0 ? (
+          <p
+            className={`text-xs tabular-nums ${flagAskDraft.length > MAX_STUDENT_MESSAGE_CHARS ? "font-semibold text-red-700" : "text-ds-muted"}`}
+            data-flow-panel-char-count
+          >
+            {flagAskDraft.length.toLocaleString()} / {MAX_STUDENT_MESSAGE_CHARS.toLocaleString()}
+          </p>
+        ) : null}
+        {flagAskDraft.length > MAX_STUDENT_MESSAGE_CHARS ? (
+          <p className="text-sm text-red-700" role="alert" data-flow-panel-limit-error>
+            {overLimitMessage(flagAskDraft.length)}
+          </p>
+        ) : null}
+        {unsavedAsk?.flag?.id === flag.id ? (
+          <div className="rounded-lg border border-red-300 bg-ds-page px-3 py-2 text-sm text-red-700" role="alert" data-flow-save-error>
+            <p>{unsavedAsk.reason}</p>
+            <Button type="button" variant="outline" className="mt-2" data-flow-retry-ask onClick={retryUnsavedAsk}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-3">
           <Button
             type="button"
             data-flow-panel-send
-            disabled={!flagAskDraft.trim() || flagAskSending}
+            disabled={!flagAskDraft.trim() || flagAskDraft.length > MAX_STUDENT_MESSAGE_CHARS || flagAskSending}
             onClick={() => void submitFlagAskReply()}
           >
             {flagAskSending ? "Sending…" : "Send"}
