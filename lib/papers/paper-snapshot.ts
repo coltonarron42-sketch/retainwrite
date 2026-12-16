@@ -174,7 +174,14 @@ export type SnapshotFlow = {
   evaluatedFingerprint: string | null;
   /** Compare evaluatedFingerprint with the current source.contentHash; "unknown" when the result has no fingerprint. */
   validity: SnapshotValidity;
-  /** A flag without a reliable sentence id never attaches to current writing; Pau judges whether the concern still applies. */
+  /**
+   * A flag without a reliable sentence id never attaches to current writing; Pau judges whether
+   * the concern still applies. A matching sentence ID alone is insufficient to establish that a
+   * historical flag applies to current writing. Automatic attachment requires both the stable
+   * sentence id and the analyzed content to match (analyzedSentenceHash vs the current sentence's
+   * hash). When either cannot be verified, the flag remains historical context available to Pau
+   * for independent judgment.
+   */
   flags: Array<{
     id: string;
     type: string;

@@ -15,12 +15,12 @@ This document records the owner's decisions for the `PaperSnapshot` type contrac
 9. **Revisions:** Earlier Skeleton versions stay available through the existing revision service (`shared_document:revisions`) and are not part of the snapshot.
 10. **Title:** The snapshot uses the Skeleton title only, with no fallback to `papers.title` except through a verified migration or recovery decided separately.
 11. **Fallback:** The legacy fallback is used only for verified legacy papers.
-12. **Unreadable Skeleton:** An unreadable Skeleton is reported as `unavailable` with no silent substitution of legacy content. No assessment is made from incomplete information.
+12. **Unreadable Skeleton:** An unreadable Skeleton is reported as `unavailable` with no silent substitution of legacy content. Pau may provide feedback and coaching based on the information available to her. She must recognize the limitations of missing information and never present an assessment as complete or authoritative when required inputs are unavailable. Formal assessments require the information necessary for their intended scope. Missing information must not unnecessarily prevent useful coaching.
 13. **Legacy and Skeleton:** Legacy data never supplements a paper that has a Skeleton. Content the student deleted stays deleted.
 14. **Overlay and mirror:** The legacy overlay and legacy mirror are retired through a dependency-aware migration that starts with Flow Check fix writing to the Skeleton directly. A failed save is never shown as success.
 15. **AI Check claim:** An AI Check claim will eventually create a Skeleton.
 16. **Legacy migration:** Legacy papers are migrated to Skeletons through a controlled, verified migration, never as a side effect of a read.
-17. **Flags:** Flags are tied to a stable sentence identity plus the content they analyzed. A flag without a reliable id never attaches to current writing; Pau judges whether the concern still applies.
+17. **Flags:** Flags are tied to a stable sentence identity plus the content they analyzed. A flag without a reliable id never attaches to current writing; Pau judges whether the concern still applies. A matching sentence ID alone is insufficient to establish that a historical flag applies to current writing. Both stable identity and analyzed content (analyzedSentenceHash vs the current sentence's hash) must match for automatic attachment. When either cannot be verified, the flag remains historical context available to Pau for independent judgment.
 
 ## Clarifications
 
