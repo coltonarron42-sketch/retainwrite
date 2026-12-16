@@ -1109,7 +1109,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(snap.sections[2]!.sentences).toEqual([
       {
         id: null,
-        text: "Dr. Kim studied sleep.",
+        text: "Dr. Kim studied sleep. ",
         order: 0,
         sourceIdeaIds: [],
         authoredBy: "student",
@@ -1122,6 +1122,9 @@ describe("D1 PaperSnapshot content reader", () => {
         authoredBy: "student",
       },
     ]);
+    expect(snap.sections[2]!.sentences.map((s) => s.text).join("")).toBe(
+      "Dr. Kim studied sleep. Results were clear.",
+    );
 
     expect(snap.sections[3]).toEqual({
       id: "alpha",
@@ -1554,7 +1557,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(snap.sections[1]!.sentences).toEqual([
       {
         id: null,
-        text: "First prose sentence.",
+        text: "First prose sentence. ",
         order: 0,
         sourceIdeaIds: [],
         authoredBy: "student",
@@ -1567,6 +1570,9 @@ describe("D1 PaperSnapshot content reader", () => {
         authoredBy: "student",
       },
     ]);
+    expect(snap.sections[1]!.sentences.map((s) => s.text).join("")).toBe(
+      "First prose sentence. Second prose sentence!",
+    );
   });
 
   it("case 13: missing source metadata and section fields stay null while stored blank headings stay empty", () => {
@@ -2076,6 +2082,205 @@ describe("D1 PaperSnapshot content reader", () => {
       { id: null, text: legacyIdeaNote, addressed: false },
     ]);
     expect(legacySnap.sections[1]!.textHash).toBe(hashSectionSavedText(legacyStoreText));
+  });
+
+  it("case 18: prose-only sections cut exact contiguous spans on Skeleton and verified-legacy paths", () => {
+    const assertExactProseSpans = (
+      rawProse: string,
+      sentences: Array<{
+        id: string | null;
+        text: string;
+        order: number;
+        sourceIdeaIds: string[];
+        authoredBy: "student";
+      }>,
+    ) => {
+      expect(sentences.length).toBeGreaterThan(0);
+      let cursor = 0;
+      for (let pos = 0; pos < sentences.length; pos += 1) {
+        const sent = sentences[pos]!;
+        expect(sent.id).toBeNull();
+        expect(sent.order).toBe(pos);
+        expect(sent.sourceIdeaIds).toEqual([]);
+        expect(sent.authoredBy).toBe("student");
+        expect(sent.text.trim().length).toBeGreaterThan(0);
+        expect(rawProse.slice(cursor, cursor + sent.text.length)).toBe(sent.text);
+        cursor += sent.text.length;
+      }
+      expect(cursor).toBe(rawProse.length);
+      expect(sentences.map((s) => s.text).join("")).toBe(rawProse);
+    };
+
+    const skeletonComplexProse =
+      '  \nProf. Dana Ruiz cited the U.S. study on Dec. 5, e.g. sleep logs, etc. for John F. Kennedy.   \n\nShe asked, "Did Dr. Kim verify the results?!"  \t(Kim, 2020)\n\nYes, the team confirmed it (Smith, n.d.).   \n  ';
+    const quotesAndBracketsProse = "  (First note.)   [Second item!]  'Third quote?'  Done.  ";
+    const singleLineBreakProse = "  Single sentence\nwith a break and trailing space.   \n";
+
+    const rawSkeleton = {
+      v: 1,
+      paperId: PAPER_ID,
+      version: 10,
+      title: "Prose Preservation",
+      updatedAt: "2026-12-15T18:00:00.000Z",
+      updatedBy: "student",
+      sections: [
+        {
+          id: "intro",
+          title: "Intro",
+          role: "intro",
+          order: 0,
+          status: "open",
+          prose: skeletonComplexProse,
+          notes: [],
+        },
+        {
+          id: "body1",
+          title: "Body 1",
+          role: "body",
+          order: 1,
+          status: "open",
+          prose: quotesAndBracketsProse,
+          notes: [],
+        },
+        {
+          id: "body2",
+          title: "Body 2",
+          role: "body",
+          order: 2,
+          status: "open",
+          prose: singleLineBreakProse,
+          notes: [],
+        },
+        {
+          id: "cleared",
+          title: "Cleared",
+          role: "body",
+          order: 3,
+          status: "open",
+          prose: "   \n\t  ",
+          notes: [],
+        },
+      ],
+    };
+
+    const skelSnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [{ field_key: "shared_document", draft_text: JSON.stringify(rawSkeleton) }],
+      sentenceTableRows: null,
+    });
+
+    expect(skelSnap.status).toBe("ok");
+    assertExactProseSpans(skeletonComplexProse, skelSnap.sections[0]!.sentences);
+    expect(skelSnap.sections[0]!.sentences.map((s) => s.text)).toEqual([
+      "  \nProf. Dana Ruiz cited the U.S. study on Dec. 5, e.g. sleep logs, etc. for John F. Kennedy.   \n\n",
+      'She asked, "Did Dr. Kim verify the results?!"  \t(Kim, 2020)\n\n',
+      "Yes, the team confirmed it (Smith, n.d.).   \n  ",
+    ]);
+
+    assertExactProseSpans(quotesAndBracketsProse, skelSnap.sections[1]!.sentences);
+    expect(skelSnap.sections[1]!.sentences.map((s) => s.text)).toEqual([
+      "  (First note.)   ",
+      "[Second item!]  ",
+      "'Third quote?'  ",
+      "Done.  ",
+    ]);
+
+    assertExactProseSpans(singleLineBreakProse, skelSnap.sections[2]!.sentences);
+    expect(skelSnap.sections[2]!.sentences.map((s) => s.text)).toEqual([singleLineBreakProse]);
+
+    expect(skelSnap.sections[3]!.sentences).toEqual([]);
+
+    // Skeleton whose only prose section is whitespace stays empty.
+    const blankProseOnlySnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [
+        {
+          field_key: "shared_document",
+          draft_text: JSON.stringify({
+            v: 1,
+            paperId: PAPER_ID,
+            version: 1,
+            sections: [{ id: "intro", prose: " \n\t  " }],
+          }),
+        },
+      ],
+      sentenceTableRows: null,
+    });
+    expect(blankProseOnlySnap.status).toBe("empty");
+    expect(blankProseOnlySnap.sections[0]!.sentences).toEqual([]);
+
+    // Verified-legacy prose-only path: exact contiguous spans, abbreviations, quotes, line breaks, and blank checks.
+    const legacyComplexProse =
+      "\t  He wrote, “Start at 8:30 a.m. in the U.K.”   \nThen Dr. Lee added (see pp. 4-5)!  \nFinal note (Lee, 2021).  ";
+    const legacyTrailingCiteProse =
+      "  Sleep matters.   (Kim, 2020)  \n\nProf. Ruiz agreed on Jan. 4.  ";
+    const legacyIntraLineBreakProse = "  Dr.\nKim studied\nsleep.   \nNext\nline!  ";
+
+    const legacySnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [
+        {
+          field_key: "loop_session",
+          draft_text: JSON.stringify({
+            sections: [
+              { key: "intro", title: "Intro", [LEGACY_ROLE_KEY]: "intro", status: "open" },
+              { key: "body1", title: "Body 1", [LEGACY_ROLE_KEY]: "body", status: "open" },
+              { key: "body2", title: "Body 2", [LEGACY_ROLE_KEY]: "body", status: "open" },
+              { key: "cleared", title: "Cleared", [LEGACY_ROLE_KEY]: "body", status: "open" },
+            ],
+          }),
+          updated_at: "2026-10-01T12:00:00.000Z",
+        },
+        {
+          field_key: "draft:intro",
+          draft_text: legacyComplexProse,
+          updated_at: "2026-10-02T12:00:00.000Z",
+        },
+        {
+          field_key: "draft:body1",
+          draft_text: legacyTrailingCiteProse,
+          updated_at: "2026-10-03T12:00:00.000Z",
+        },
+        {
+          field_key: "draft:body2",
+          draft_text: legacyIntraLineBreakProse,
+          updated_at: "2026-10-03T13:00:00.000Z",
+        },
+        {
+          field_key: "draft:cleared",
+          draft_text: "  \n\t  ",
+          updated_at: "2026-10-04T12:00:00.000Z",
+        },
+      ],
+      sentenceTableRows: [],
+      verifyLegacy: () => "verified",
+    });
+
+    expect(legacySnap.status).toBe("ok");
+    expect(legacySnap.source).toMatchObject({ [LEGACY_ROLE_KEY]: "legacy_fallback" });
+    assertExactProseSpans(legacyComplexProse, legacySnap.sections[0]!.sentences);
+    expect(legacySnap.sections[0]!.sentences.map((s) => s.text)).toEqual([
+      "\t  He wrote, “Start at 8:30 a.m. in the U.K.”   \n",
+      "Then Dr. Lee added (see pp. 4-5)!  \n",
+      "Final note (Lee, 2021).  ",
+    ]);
+
+    assertExactProseSpans(legacyTrailingCiteProse, legacySnap.sections[1]!.sentences);
+    expect(legacySnap.sections[1]!.sentences.map((s) => s.text)).toEqual([
+      "  Sleep matters.   (Kim, 2020)  \n\n",
+      "Prof. Ruiz agreed on Jan. 4.  ",
+    ]);
+
+    assertExactProseSpans(legacyIntraLineBreakProse, legacySnap.sections[2]!.sentences);
+    expect(legacySnap.sections[2]!.sentences.map((s) => s.text)).toEqual([
+      "  Dr.\nKim studied\nsleep.   \n",
+      "Next\nline!  ",
+    ]);
+
+    expect(legacySnap.sections[3]!.sentences).toEqual([]);
   });
 
   it("guard: reader remains unwired across app, components, and lib", () => {

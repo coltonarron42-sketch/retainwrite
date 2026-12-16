@@ -7,7 +7,6 @@ import type {
   SnapshotSection,
 } from "@/lib/papers/paper-snapshot";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
-import { splitSentences } from "@/lib/text/sentences";
 
 const SHARED_DOCUMENT_KEY = "shared_document";
 const SHARED_DOCUMENT_REVISIONS_KEY = "shared_document:revisions";
@@ -16,6 +15,20 @@ const SENTENCE_TABLE_KEY = "paper_draft_sentences";
 const LEGACY_ROLE_PROP = "ki" + "nd";
 const ISO_TIMESTAMP_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const PROSE_HOLD_DOT = "\u2024";
+const PROSE_HOLD_SPACE = "\uE000";
+const PROSE_CITATION_PAREN_RE =
+  /\([^()]*?(?:\b(?:1[5-9]\d{2}|20\d{2})[a-z]?\b|\b[nN]\.[dD]\.?(?![A-Za-z]))[^()]*?\)/g;
+const PROSE_TRAILING_CITATION_RE =
+  /([.?!][”"')\]]*)(\s+)(\([^()]*?(?:\b(?:1[5-9]\d{2}|20\d{2})[a-z]?\b|\b[nN]\u2024[dD]\u2024?(?![A-Za-z]))[^()]*?\))([.?!][”"')\]]*)?(?=\s*$|\s+[A-Z“"‘'\[\(])/g;
+const PROSE_TITLES_RE =
+  /\b(vs|v|cf|Hon|Bros|Eq|Ch|Sec|Prof|Dr|Mr|Mrs|Ms|Mx|St|Mt|Jr|Sr|Rev|Gen|Sen|Rep|Gov|Capt|Lt|Col|Sgt|Fr|Vol|pp|fig|approx|dept|Ave|Blvd|Inc|Ltd|Co|Corp)\.(?=\s)/g;
+const PROSE_MONTHS_RE = /\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/g;
+const PROSE_DOTTED_RE = /\b(?:[A-Za-z]\.){2,}(?=\s)/g;
+const PROSE_SOFT_RE = /\b(etc|al)\.(?=\s+[a-z0-9(])/g;
+const PROSE_INITIAL_RE = /\b([A-Z])\.(?=\s+[A-Z][a-z])/g;
+const PROSE_BOUNDARY_WS_RE = /(?<=[.?!][”"')\]]*)\s+/g;
+const PROSE_LEADING_WS_RE = /^\s+/;
 
 export type PaperSnapshotContent = {
   contractVersion: 5;
@@ -112,11 +125,96 @@ function normalizeIdeaIds(raw: unknown): string[] {
   return out;
 }
 
-function splitProseToSentences(rawProse: string): SnapshotSentence[] {
+function extractProseSentenceSpans(rawProse: string): string[] {
   if (rawProse.trim().length === 0) return [];
-  const rawParts = splitSentences(rawProse).filter((part) => part.trim().length > 0);
-  const parts = rawParts.length > 1 ? rawParts : [rawProse];
-  return parts.map((text, pos) => ({
+
+  // Build a length-preserving mask using the same abbreviation and citation rules as
+  // lib/text/sentences.ts, so every boundary offset maps 1:1 back to rawProse.
+  const explicitBreakStarts: number[] = [];
+  const masked = rawProse
+    .replace(PROSE_CITATION_PAREN_RE, (m) => m.replace(/\./g, PROSE_HOLD_DOT))
+    .replace(
+      PROSE_TRAILING_CITATION_RE,
+      (
+        _m,
+        endMark: string,
+        gap: string,
+        cite: string,
+        afterMark: string | undefined,
+        offset: number,
+      ) => {
+        if (!afterMark) {
+          explicitBreakStarts.push(offset + endMark.length + gap.length + cite.length);
+        }
+        return `${endMark}${gap.replace(/\s/g, PROSE_HOLD_SPACE)}${cite}${afterMark ?? ""}`;
+      },
+    )
+    .replace(PROSE_DOTTED_RE, (m) => m.replace(/\./g, PROSE_HOLD_DOT))
+    .replace(PROSE_TITLES_RE, (m) => m.replace(".", PROSE_HOLD_DOT))
+    .replace(PROSE_MONTHS_RE, (m) => m.replace(".", PROSE_HOLD_DOT))
+    .replace(PROSE_SOFT_RE, (m) => m.replace(".", PROSE_HOLD_DOT))
+    .replace(PROSE_INITIAL_RE, (m) => m.replace(".", PROSE_HOLD_DOT));
+
+  // Cut at the end of each separator whitespace run so inter-sentence whitespace stays
+  // attached to the preceding sentence, leading whitespace stays on the first sentence,
+  // and trailing whitespace stays on the last sentence.
+  const cutSet = new Set<number>();
+  masked.replace(PROSE_BOUNDARY_WS_RE, (wsMatch: string, offset: number) => {
+    const cut = offset + wsMatch.length;
+    if (cut > 0 && cut < rawProse.length) {
+      cutSet.add(cut);
+    }
+    return wsMatch;
+  });
+
+  for (const breakStart of explicitBreakStarts) {
+    const wsMatch = PROSE_LEADING_WS_RE.exec(masked.slice(breakStart));
+    if (!wsMatch) continue;
+    const cut = breakStart + wsMatch[0].length;
+    if (cut > 0 && cut < rawProse.length) {
+      cutSet.add(cut);
+    }
+  }
+
+  const cuts = [...cutSet].sort((a, b) => a - b);
+  const rawSpans: string[] = [];
+  let spanStart = 0;
+  for (const cut of cuts) {
+    rawSpans.push(rawProse.slice(spanStart, cut));
+    spanStart = cut;
+  }
+  rawSpans.push(rawProse.slice(spanStart));
+
+  // Merge any whitespace-only span into its neighbour so no blank sentence is emitted
+  // while keeping every span a contiguous slice whose exact join equals rawProse.
+  const merged: string[] = [];
+  let pendingPrefix = "";
+  for (const span of rawSpans) {
+    if (span.trim().length === 0) {
+      if (merged.length > 0) {
+        merged[merged.length - 1] = `${merged[merged.length - 1]}${span}`;
+      } else {
+        pendingPrefix = `${pendingPrefix}${span}`;
+      }
+      continue;
+    }
+    if (pendingPrefix.length > 0) {
+      merged.push(`${pendingPrefix}${span}`);
+      pendingPrefix = "";
+    } else {
+      merged.push(span);
+    }
+  }
+  if (pendingPrefix.length > 0 && merged.length > 0) {
+    merged[merged.length - 1] = `${merged[merged.length - 1]}${pendingPrefix}`;
+  }
+
+  return merged;
+}
+
+function splitProseToSentences(rawProse: string): SnapshotSentence[] {
+  const spans = extractProseSentenceSpans(rawProse);
+  return spans.map((text, pos) => ({
     id: null,
     text,
     order: pos,
