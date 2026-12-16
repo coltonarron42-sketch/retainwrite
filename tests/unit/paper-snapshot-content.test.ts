@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PAPER_SNAPSHOT_CONTRACT_VERSION } from "@/lib/papers/paper-snapshot";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 import { splitSentences } from "@/lib/text/sentences";
 import {
@@ -187,7 +188,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(result).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "not_started",
@@ -319,7 +320,7 @@ describe("D1 PaperSnapshot content reader", () => {
     if (!result.found) return;
 
     const snap = result.snapshot;
-    expect(snap.contractVersion).toBe(5);
+    expect(snap.contractVersion).toBe(6);
     expect(snap.paperId).toBe(PAPER_ID);
     expect(snap.userId).toBe(OWNER_ID);
     expect(snap.status).toBe("ok");
@@ -792,7 +793,7 @@ describe("D1 PaperSnapshot content reader", () => {
       });
 
       expect(snap, `variant: ${variant.label}`).toEqual({
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -832,7 +833,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(autosaveErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -873,7 +874,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(sentencesErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -912,7 +913,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(noSkelSentencesErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 5,
+        contractVersion: 6,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -1049,7 +1050,7 @@ describe("D1 PaperSnapshot content reader", () => {
     if (!result.found) return;
 
     const snap = result.snapshot;
-    expect(snap.contractVersion).toBe(5);
+    expect(snap.contractVersion).toBe(6);
     expect(snap.status).toBe("ok");
     expect(snap.source).toEqual({
       kind: "legacy_fallback",
@@ -1224,7 +1225,7 @@ describe("D1 PaperSnapshot content reader", () => {
     ).toBe("unverified");
 
     const expectedUnavailable = {
-      contractVersion: 5 as const,
+      contractVersion: 6 as const,
       paperId: PAPER_ID,
       userId: OWNER_ID,
       status: "unavailable" as const,
@@ -1617,7 +1618,7 @@ describe("D1 PaperSnapshot content reader", () => {
       sentenceTableRows: null,
     });
 
-    expect(snap.contractVersion).toBe(5);
+    expect(snap.contractVersion).toBe(6);
     expect(snap.title).toBeNull();
     expect(snap.source).toEqual({
       kind: "skeleton",
@@ -1981,7 +1982,7 @@ describe("D1 PaperSnapshot content reader", () => {
       sentenceTableRows: null,
     });
 
-    expect(skelSnap.contractVersion).toBe(5);
+    expect(skelSnap.contractVersion).toBe(6);
     expect(skelSnap.status).toBe("ok");
     expect(skelSnap.sections).toHaveLength(1);
     expect(skelSnap.sections[0]!.title).toBe("  Body   One\nSubheading ");
@@ -2070,7 +2071,7 @@ describe("D1 PaperSnapshot content reader", () => {
       verifyLegacy: () => "verified",
     });
 
-    expect(legacySnap.contractVersion).toBe(5);
+    expect(legacySnap.contractVersion).toBe(6);
     expect(legacySnap.status).toBe("ok");
     expect(legacySnap.sections[0]!.title).toBe("  Intro  ");
     expect(legacySnap.sections[0]!.sentences.map((s) => s.text)).toEqual([legacyTableText]);
@@ -2546,21 +2547,77 @@ describe("D1 PaperSnapshot content reader", () => {
     }
   });
 
+  it("regression: D1 emits the shared canonical contract version across all load outcomes", async () => {
+    expect(PAPER_SNAPSHOT_CONTRACT_VERSION).toBe(6);
+
+    const notStarted = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [],
+      sentenceTableRows: [],
+    });
+    expect(notStarted.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+
+    const skeletonOk = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [
+        {
+          field_key: "shared_document",
+          draft_text: JSON.stringify({
+            v: 1,
+            version: 1,
+            sections: [{ id: "intro", sentences: [{ id: "s1", text: "Line one." }] }],
+          }),
+        },
+      ],
+      sentenceTableRows: null,
+    });
+    expect(skeletonOk.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+
+    const verifiedLegacy = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [{ field_key: "draft:intro", draft_text: "Legacy line." }],
+      sentenceTableRows: [],
+      verifyLegacy: () => "verified",
+    });
+    expect(verifiedLegacy.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+
+    const unavailable = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [{ field_key: "shared_document", draft_text: "{broken" }],
+      sentenceTableRows: null,
+    });
+    expect(unavailable.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+
+    const dbErrMock = createMockSupabase({
+      papers: ownedPaperFixture(),
+      paper_autosaves: { data: null, error: { message: "read failure" } },
+    });
+    const dbErrRes = await loadPaperSnapshotContent(dbErrMock.supabase, {
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+    });
+    expect(dbErrRes.found).toBe(true);
+    if (dbErrRes.found) {
+      expect(dbErrRes.snapshot.contractVersion).toBe(PAPER_SNAPSHOT_CONTRACT_VERSION);
+    }
+  });
+
   it("guard: reader remains unwired across app, components, and lib", () => {
     const repoRoot = path.resolve(__dirname, "..", "..");
-    const readerFile = path.resolve(
-      repoRoot,
-      "lib",
-      "server",
-      "papers",
-      "paper-snapshot-content.ts",
-    );
+    const allowedFiles = new Set([
+      path.resolve(repoRoot, "lib", "server", "papers", "paper-snapshot-content.ts"),
+      path.resolve(repoRoot, "lib", "server", "papers", "paper-snapshot-d2.ts"),
+    ]);
     const dirsToScan = ["app", "components", "lib"].map((d) => path.join(repoRoot, d));
     const importers: string[] = [];
 
     for (const dir of dirsToScan) {
       for (const filePath of listFilesRecursive(dir)) {
-        if (path.resolve(filePath) === readerFile) continue;
+        if (allowedFiles.has(path.resolve(filePath))) continue;
         const sourceText = fs.readFileSync(filePath, "utf8");
         if (sourceText.includes("paper-snapshot-content")) {
           importers.push(path.relative(repoRoot, filePath));

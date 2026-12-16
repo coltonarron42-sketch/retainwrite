@@ -2,17 +2,17 @@
 
 This document records the owner's decisions for the `PaperSnapshot` type contract in `lib/papers/paper-snapshot.ts`. Nothing in the app reads from `PaperSnapshot` yet; it is only a shared shape for upcoming work. The North Star (`docs/north-star.md`) remains the highest authority for every decision.
 
-Contract version 5 (`contractVersion: 5`) is the current contract version.
+Contract version 6 (`contractVersion: 6`) is the current contract version.
 
 ## Decisions
 
 1. **Export:** All contract types are exported so features can use them.
-2. **Load status:** Empty, not started, and unavailable are kept distinct for paper content, assignment, conversation, Flow Check, and grade. Pau is given facts about what is missing, not scripts for what to say.
+2. **Load status:** Empty, not started, and unavailable are kept distinct for paper content, assignment, conversation, Flow Check, and grade. Top-level paper content, Flow Check, and grade keep `SnapshotLoadStatus` (`ok`, `empty`, `not_started`, `unavailable`). Explicit `partial` availability (`SnapshotPartialLoadStatus`) is scoped to assignment, assignment components, conversation, and transitional legacy metadata (`SnapshotLegacyStatus`, which also includes `not_applicable`). Pau is given facts about what is missing, not scripts for what to say.
 3. **Sentence ids:** Sentences use stable ids, and no temporary ids are invented. Sentences without ids stay readable, but sentence-specific actions do not target them; ids are added later only through a controlled migration.
 4. **Fingerprint:** The fingerprint design is delegated to engineering and documented in the contract comments.
 5. **Assessments:** Flow Check and grade results are tied to the academic inputs they actually evaluated. Validity is `current`, `outdated`, or `unknown`, and historical results without a fingerprint are `unknown`.
 6. **Thesis:** There is no canonical thesis rule, and the derived thesis field is removed. Pau reads the student's argument from the paper itself and uses her judgment; there is no thesis lock or confirmation.
-7. **Channel:** Conversation turns record the channel (`typed`, `voice`, `dictation`, or `unknown`). It is still one continuous conversation.
+7. **Channel:** Conversation turns record the channel (`typed`, `voice`, `dictation`, or `unknown`). It is still one continuous conversation. Historically unreliable `"typed"` values are reported as `"unknown"` until Phase 3 reliable channel recording; explicitly stored `"voice"` and `"dictation"` values are trusted unless evidence establishes that they are unreliable.
 8. **Note tone:** Older notes without a stored tone stay unspecified rather than having a tone invented for them.
 9. **Revisions:** Earlier Skeleton versions stay available through the existing revision service (`shared_document:revisions`) and are not part of the snapshot.
 10. **Title:** The snapshot uses the Skeleton title only, with no fallback to `papers.title` except through a verified migration or recovery decided separately.
@@ -25,6 +25,11 @@ Contract version 5 (`contractVersion: 5`) is the current contract version.
 17. **Flags:** Flags are tied to a stable sentence identity plus the content they analyzed. A flag without a reliable id never attaches to current writing; Pau judges whether the concern still applies. A matching sentence ID alone is insufficient to establish that a historical flag applies to current writing. Both stable identity and analyzed content (analyzedSentenceHash vs the current sentence's hash) must match for automatic attachment. When either cannot be verified, the flag remains historical context available to Pau for independent judgment. Pau may independently determine whether the original concern still applies.
 18. **Note ids (v5):** Notes use stable ids when reliable and `null` otherwise; no temporary ids are invented. Notes without reliable ids remain readable, but cannot be targeted by operations requiring persistent identity (the same rule as sentences with `null` ids).
 19. **Section metadata (v5):** Section `title`, `role`, and `status` are nullable (`string | null`). An explicitly stored blank heading (`""`) stays `""` and is kept distinct from a missing heading (`null`).
+20. **Conversation turn ids (v6):** Conversation turn `id` is nullable (`string | null`). Readable turns without reliable ids stay readable without fabricating temporary ids, and operations requiring reliable persistent identity must not target them.
+21. **Assignment component availability and limitations (v6):** `SnapshotAssignment` carries per-component statuses (`components`) and explicit `limitations` naming unavailable or partially recovered components and their failure reasons (`query_failed` or `malformed`, plus optional `excludedCount`). When reliable assignment information exists alongside retrieval failures or malformed data, overall `assignment.status` is `partial` while every readable component is preserved.
+22. **Required sources notes (v6):** `requiredSources` includes optional `notes?: string` to preserve authentic stored instructions without inventing missing numeric counts, types, or scholarly flags (including requirements that contain only `notes`).
+23. **Legacy block scope and inapplicability (v6):** `SnapshotLegacy` carries its own availability status (`SnapshotLegacyStatus`) and nullable `hasLoopSession` and `legacyDraftSectionIds`. Legacy academic metadata is restricted to verified fallback papers. Skeleton papers (and papers with Skeleton revision history) report `legacy.status: "not_applicable"` with `null` legacy fields and never receive legacy draft or loop-session data through this block. Valid Skeleton papers skip legacy database reads where practical. Verification diagnostics needed for safe legacy checks are preserved separately from the academic snapshot.
+24. **Partial data recovery (v6):** For conversation turns, assignment files, and course readings, valid entries are preserved in their original sequence when neighboring entries are malformed. Incomplete retrieval is reported explicitly via `partial` status and limitation records including excluded malformed entry counts when reliably measurable. Entirely unreadable records (or collections where every entry is malformed and zero valid entries are recovered) remain `unavailable` and are never classified as confirmed `empty`. For `assignment_files`, the row-type column (`kind`) distinguishes non-file intake rows (`paste` or `link`), which are skipped with no limitation, from file uploads (`file`); a `file` row with a valid `filename` and a missing or blank `mime` is preserved with `mime: null` without inferring a MIME type from the filename extension, while a `file` row with a missing or blank `filename`, or a row with a missing or unrecognized `kind`, is treated as a malformed entry.
 
 ## Clarifications
 
@@ -45,10 +50,12 @@ Completeness and validity: `contentHash` is `null` when any assessment-relevant 
 
 | Status | Meaning |
 | --- | --- |
-| `ok` | Loaded with content. |
-| `empty` | Loaded, and the student has no content there yet (for example, sections exist but are blank, or an empty conversation). |
+| `ok` | Loaded with content (and, for partial-capable components, no malformed entries excluded or component failures). |
+| `partial` | Scoped to assignment, assignment components, conversation, and transitional legacy metadata: reliable data exists alongside retrieval failures or excluded malformed entries. Never presented as complete (`ok`) or confirmed `empty`. |
+| `empty` | Loaded, and the student has no content there yet (for example, sections exist but are blank, or an empty conversation with zero malformed entries excluded). |
 | `not_started` | Loaded, and nothing exists yet (for example, a genuinely unstarted paper with no Skeleton and no legacy content, a new conversation, or an assessment that has never run). |
-| `unavailable` | Could not be read, or history cannot be established. Never presented as `empty` or `not_started` (for example, an inaccessible conversation must never be mistaken for a new one), and never replaced by legacy content. |
+| `not_applicable` | Scoped to `legacy.status`: paper has a Skeleton (or Skeleton revision history), so legacy academic metadata does not apply and is never mixed into the snapshot. |
+| `unavailable` | Could not be read, history cannot be established, or all entries were malformed with zero valid entries recovered. Never presented as `empty` or `not_started` (for example, an inaccessible conversation must never be mistaken for a new one), and never replaced by legacy content. |
 
 ## Assessment state table
 
@@ -98,6 +105,7 @@ Grade has no flags; "completed with zero flags / with flags" applies to Flow Che
 - Assigning stable ids to older sentences that lack them (via a controlled migration)
 - Thesis capability
 - Full provenance
+- Reliable conversation channel recording and differentiation (Phase 3)
 - Acceptance criterion for the upcoming snapshot reader work: reliably identify the sources actually used or cited, so the fingerprint can be established and validity isn't permanently `unknown`.
 
 ## Guardrails

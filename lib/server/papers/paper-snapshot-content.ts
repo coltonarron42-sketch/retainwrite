@@ -1,10 +1,11 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  PaperSnapshot,
-  SnapshotLoadStatus,
-  SnapshotSection,
+import {
+  PAPER_SNAPSHOT_CONTRACT_VERSION,
+  type PaperSnapshot,
+  type SnapshotLoadStatus,
+  type SnapshotSection,
 } from "@/lib/papers/paper-snapshot";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
 
@@ -31,7 +32,7 @@ const PROSE_BOUNDARY_WS_RE = /(?<=[.?!][”"')\]]*)\s+/g;
 const PROSE_LEADING_WS_RE = /^\s+/;
 
 export type PaperSnapshotContent = {
-  contractVersion: 5;
+  contractVersion: typeof PAPER_SNAPSHOT_CONTRACT_VERSION;
   paperId: string;
   userId: string;
   status: SnapshotLoadStatus;
@@ -85,7 +86,7 @@ function buildSource(
 
 function makeUnavailableSnapshot(paperId: string, userId: string): PaperSnapshotContent {
   return {
-    contractVersion: 5,
+    contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
     paperId,
     userId,
     status: "unavailable",
@@ -97,7 +98,7 @@ function makeUnavailableSnapshot(paperId: string, userId: string): PaperSnapshot
 
 function makeNotStartedSnapshot(paperId: string, userId: string): PaperSnapshotContent {
   return {
-    contractVersion: 5,
+    contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
     paperId,
     userId,
     status: "not_started",
@@ -434,7 +435,7 @@ function parseSkeletonSnapshot(
     typeof parsed.title === "string" && parsed.title.trim().length > 0 ? parsed.title.trim() : null;
 
   return {
-    contractVersion: 5,
+    contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
     paperId,
     userId,
     status: hasAnySentence(sections) ? "ok" : "empty",
@@ -683,7 +684,7 @@ function buildVerifiedLegacySnapshot(input: {
   }
 
   return {
-    contractVersion: 5,
+    contractVersion: PAPER_SNAPSHOT_CONTRACT_VERSION,
     paperId,
     userId,
     status: hasAnySentence(sections) ? "ok" : "empty",
