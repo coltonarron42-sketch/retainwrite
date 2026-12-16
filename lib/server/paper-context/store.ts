@@ -196,7 +196,7 @@ export async function loadPauContextBlock(
   block: string;
   snapshot: PaperMemorySnapshot;
   paperRow: PreloadedPaperRow;
-  conversationRow: PreloadedConversationRow;
+  conversationRow: PreloadedConversationRow | undefined;
   sharedDoc: SharedPaperDocument;
   assignmentRow: PreloadedAssignmentRow;
 }> {
