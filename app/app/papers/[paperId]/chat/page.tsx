@@ -29,16 +29,16 @@ export default async function PaperChatPage({ params, searchParams }: Props) {
     let laterStep: LaterStep | null = null;
     let memoryRecap: string | null = null;
     let initialConversationTurns: { id: string; who: "student" | "pau"; text: string }[] | null = null;
-    if (loaded.paper.current_stage >= 2) {
-      const portal = await loadPaperPortal(access.session.id, paperId, loaded);
-      if (portal) {
-        memoryRecap = portal.memoryRecap ?? null;
-        initialConversationTurns = portal.initialConversationTurns ?? null;
+    const portal = await loadPaperPortal(access.session.id, paperId, loaded);
+    if (portal) {
+      memoryRecap = portal.memoryRecap ?? null;
+      initialConversationTurns = portal.initialConversationTurns ?? null;
+      initialPaper = portal.paper;
+      if (portal.paper.current_stage >= 2) {
         const hasStoredFlowAnalysis =
           portal.hasStoredFlowAnalysis !== undefined
             ? portal.hasStoredFlowAnalysis
             : Boolean(await readFlowAnalysis(paperId, access.session.id));
-        initialPaper = portal.paper;
         const confirmed = portal.sections.filter((item) => item.status === "confirmed");
         const allSectionsDone = portal.sections.length > 0 && confirmed.length === portal.sections.length;
         const confirmedKeys = new Set(confirmed.map((item) => item.key));
