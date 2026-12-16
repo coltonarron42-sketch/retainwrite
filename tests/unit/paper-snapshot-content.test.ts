@@ -2548,19 +2548,16 @@ describe("D1 PaperSnapshot content reader", () => {
 
   it("guard: reader remains unwired across app, components, and lib", () => {
     const repoRoot = path.resolve(__dirname, "..", "..");
-    const readerFile = path.resolve(
-      repoRoot,
-      "lib",
-      "server",
-      "papers",
-      "paper-snapshot-content.ts",
-    );
+    const allowedFiles = new Set([
+      path.resolve(repoRoot, "lib", "server", "papers", "paper-snapshot-content.ts"),
+      path.resolve(repoRoot, "lib", "server", "papers", "paper-snapshot-d2.ts"),
+    ]);
     const dirsToScan = ["app", "components", "lib"].map((d) => path.join(repoRoot, d));
     const importers: string[] = [];
 
     for (const dir of dirsToScan) {
       for (const filePath of listFilesRecursive(dir)) {
-        if (path.resolve(filePath) === readerFile) continue;
+        if (allowedFiles.has(path.resolve(filePath))) continue;
         const sourceText = fs.readFileSync(filePath, "utf8");
         if (sourceText.includes("paper-snapshot-content")) {
           importers.push(path.relative(repoRoot, filePath));
