@@ -3,6 +3,7 @@ import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashSectionSavedText } from "@/lib/papers/section-text-hash";
+import { splitSentences } from "@/lib/text/sentences";
 import {
   buildPaperSnapshotContent,
   loadPaperSnapshotContent,
@@ -2281,6 +2282,268 @@ describe("D1 PaperSnapshot content reader", () => {
     ]);
 
     expect(legacySnap.sections[3]!.sentences).toEqual([]);
+  });
+
+  it("case 19: prose splitter matches splitSentences across broad corpus on Skeleton and verified-legacy paths", () => {
+    const readSkeletonProse = (prose: string) =>
+      buildPaperSnapshotContent({
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        autosaveRows: [
+          {
+            field_key: "shared_document",
+            draft_text: JSON.stringify({
+              v: 1,
+              paperId: PAPER_ID,
+              version: 11,
+              title: "Splitter Parity",
+              updatedAt: "2026-12-15T20:00:00.000Z",
+              updatedBy: "student",
+              sections: [
+                {
+                  id: "body1",
+                  title: "Body 1",
+                  role: "body",
+                  order: 0,
+                  status: "open",
+                  prose,
+                  notes: [],
+                },
+              ],
+            }),
+          },
+        ],
+        sentenceTableRows: null,
+      });
+
+    const readLegacyProse = (prose: string) =>
+      buildPaperSnapshotContent({
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        autosaveRows: [
+          {
+            field_key: "loop_session",
+            draft_text: JSON.stringify({
+              sections: [
+                {
+                  key: "body1",
+                  title: "Body 1",
+                  [LEGACY_ROLE_KEY]: "body",
+                  status: "open",
+                },
+              ],
+            }),
+            updated_at: "2026-10-01T12:00:00.000Z",
+          },
+          {
+            field_key: "draft:body1",
+            draft_text: prose,
+            updated_at: "2026-10-02T12:00:00.000Z",
+          },
+        ],
+        sentenceTableRows: [],
+        verifyLegacy: () => "verified",
+      });
+
+    const assertContiguousNullIdSpans = (
+      label: string,
+      pathLabel: string,
+      prose: string,
+      snap: ReturnType<typeof buildPaperSnapshotContent>,
+    ) => {
+      const sentences = snap.sections[0]!.sentences;
+
+      if (prose.trim().length === 0) {
+        expect(snap.status, `${pathLabel} [${label}] empty status`).toBe("empty");
+        expect(sentences, `${pathLabel} [${label}] empty list`).toEqual([]);
+        return;
+      }
+
+      expect(snap.status, `${pathLabel} [${label}] ok status`).toBe("ok");
+      expect(sentences.length, `${pathLabel} [${label}] non-empty`).toBeGreaterThan(0);
+
+      let cursor = 0;
+      for (let pos = 0; pos < sentences.length; pos += 1) {
+        const sent = sentences[pos]!;
+        expect(sent.id, `${pathLabel} [${label}] slot ${pos} null id`).toBeNull();
+        expect(sent.order, `${pathLabel} [${label}] slot ${pos} order`).toBe(pos);
+        expect(sent.sourceIdeaIds, `${pathLabel} [${label}] slot ${pos} ideas`).toEqual([]);
+        expect(sent.authoredBy, `${pathLabel} [${label}] slot ${pos} author`).toBe("student");
+        expect(
+          sent.text.trim().length,
+          `${pathLabel} [${label}] slot ${pos} non-blank`,
+        ).toBeGreaterThan(0);
+        expect(
+          prose.slice(cursor, cursor + sent.text.length),
+          `${pathLabel} [${label}] slot ${pos} contiguous slice`,
+        ).toBe(sent.text);
+        cursor += sent.text.length;
+      }
+
+      expect(cursor, `${pathLabel} [${label}] full coverage`).toBe(prose.length);
+      expect(
+        sentences.map((s) => s.text).join(""),
+        `${pathLabel} [${label}] exact join`,
+      ).toBe(prose);
+    };
+
+    const corpus: Array<{ label: string; prose: string }> = [
+      {
+        label: "abbreviations",
+        prose:
+          "Dr. Kim studied U.S. sleep norms, e.g. bedtime logs, i.e. nightly charts, at 8:30 a.m. and 9:00 p.m. in the U.K. lab. We packed pens, notes, etc. for class. Later we added snacks, etc. Next we began.",
+      },
+      {
+        label: "titles",
+        prose:
+          "Prof. Dana Ruiz, Mr. Lee, Mrs. Ortiz, Ms. Park, and Mx. Cho met Hon. Sen. Adams, Rep. Cole, Gov. Shaw, Rev. Bell, and Gen. Grant on St. Clair Ave. near Mt. Hood Blvd. See Ch. 3, Sec. 2, Vol. 4, Eq. 7, pp. 10-12, fig. 1, approx. 5 units from Acme Inc. vs. Beta Corp. Ltd. Co. dept. records. Both groups agreed.",
+      },
+      {
+        label: "initials",
+        prose:
+          "John F. Kennedy spoke with Martin L. King about civic duty. Later W. E. B. Du Bois and J. R. Smith appeared in the essay.",
+      },
+      {
+        label: "months with day",
+        prose:
+          "Trials ran from Jan. 4 through Feb. 14, Mar. 3, Apr. 10, Jun. 1, Jul. 4, Aug. 20, Sep. 9, Sept. 12, Oct. 31, Nov. 11, and Dec. 5. Work paused in Dec. Next term it resumed.",
+      },
+      {
+        label: "parenthetical citations with years and n.d.",
+        prose:
+          "(Smith, 2020) opened the debate. Earlier surveys (Jones, 1998; Lee, n.d., pp. 2-3) and newer reports (Smith et al., 2020a, p. 4) backed the claim. One brief (UNESCO, n.d.) stayed neutral.",
+      },
+      {
+        label: "trailing citations with years and n.d.",
+        prose:
+          "Clinical trials tested fluoxetine. (Smith, 2020). Patients improved quickly. (Smith, 2020) Did sleep also improve? (Lee, n.d.) Results were strong! (Adams, 2021a). Final note holds. (Brown, 1999)   ",
+      },
+      {
+        label: "trailing citations after quotes and non-citation parens",
+        prose:
+          'She asked, "Did Dr. Kim verify the results?!"  (Kim, 2020)  "Yes, the team confirmed it." (Smith, n.d.) Sentence four happened in February. (qa) First claim. (2020) was a turning point.',
+      },
+      {
+        label: "quotes and closing brackets",
+        prose:
+          '  (First note.)   [Second item!]  \'Third quote?\'  "Fourth line."  “Fifth line!”  ‘Sixth line?’  (Nested "quote.")  Done.  ',
+      },
+      {
+        label: "question marks, exclamation marks, and ellipses",
+        prose: "Wait... Really?! Yes!! Are we sure? Absolutely! One last check.",
+      },
+      {
+        label: "multiple spaces",
+        prose:
+          "First   sentence   with   wide   gaps.    Second   sentence?   Third   line!   (Kim, 2020)   Fourth.",
+      },
+      {
+        label: "tabs",
+        prose: "\tProf. Dana Ruiz\tmet\tDr. Kim.\t\tDid they review\tthe U.S. data?\t\n\tYes!\t",
+      },
+      {
+        label: "leading and trailing whitespace",
+        prose: "   \n\t  Opening line on Jan. 4.   Closing line (Lee, 2021).  \t\n   ",
+      },
+      {
+        label: "embedded line breaks",
+        prose:
+          "Prof. Dana Ruiz\nreviewed the U.S.\nstudy on Dec. 5\nwith Dr.\nKim. Then\nthey wrote\nthe summary!",
+      },
+      {
+        label: "line breaks between sentences",
+        prose:
+          "First sentence.\nSecond sentence?\n\nThird sentence!\r\nFourth sentence.\n   \nFifth sentence.",
+      },
+      {
+        label: "single sentence with terminal mark",
+        prose: "  Dr. Kim and Prof. Ruiz met on Dec. 5 in the U.S. lab (Smith, n.d.).  ",
+      },
+      {
+        label: "single sentence without terminal mark and embedded break",
+        prose: "  \tSingle sentence\nwithout closing punctuation  \n ",
+      },
+      {
+        label: "blank empty string",
+        prose: "",
+      },
+      {
+        label: "whitespace spaces only",
+        prose: "     ",
+      },
+      {
+        label: "whitespace mixed tabs and newlines",
+        prose: "  \n\t\r\n  ",
+      },
+    ];
+
+    for (const entry of corpus) {
+      const expectedPieces = splitSentences(entry.prose);
+
+      const skelSnap = readSkeletonProse(entry.prose);
+      assertContiguousNullIdSpans(entry.label, "skeleton", entry.prose, skelSnap);
+      expect(
+        skelSnap.sections[0]!.sentences.map((s) => s.text.trim()),
+        `skeleton [${entry.label}] trimmed parity`,
+      ).toEqual(expectedPieces);
+
+      const legacySnap = readLegacyProse(entry.prose);
+      assertContiguousNullIdSpans(entry.label, "legacy", entry.prose, legacySnap);
+      expect(
+        legacySnap.sections[0]!.sentences.map((s) => s.text.trim()),
+        `legacy [${entry.label}] trimmed parity`,
+      ).toEqual(expectedPieces);
+    }
+
+    // Non-space whitespace (\t or \n) right before a trailing citation:
+    // Both splitters cut at the same sentence boundaries, while splitSentences maps that
+    // protected gap to ASCII spaces and the reader keeps the exact original characters.
+    const trailingGapCases: Array<{
+      label: string;
+      prose: string;
+      expectedReaderTrimmed: string[];
+      expectedSplitSentences: string[];
+    }> = [
+      {
+        label: "tab before trailing citation",
+        prose:
+          'She asked, "Did Dr. Kim verify the results?!"  \t(Kim, 2020)\n\nYes, the team confirmed it (Smith, n.d.).',
+        expectedReaderTrimmed: [
+          'She asked, "Did Dr. Kim verify the results?!"  \t(Kim, 2020)',
+          "Yes, the team confirmed it (Smith, n.d.).",
+        ],
+        expectedSplitSentences: [
+          'She asked, "Did Dr. Kim verify the results?!"   (Kim, 2020)',
+          "Yes, the team confirmed it (Smith, n.d.).",
+        ],
+      },
+      {
+        label: "newline before trailing citation",
+        prose: "Results held.\n(Kim, 2020)\nNext sentence.",
+        expectedReaderTrimmed: ["Results held.\n(Kim, 2020)", "Next sentence."],
+        expectedSplitSentences: ["Results held. (Kim, 2020)", "Next sentence."],
+      },
+    ];
+
+    for (const entry of trailingGapCases) {
+      const sharedPieces = splitSentences(entry.prose);
+      expect(sharedPieces, `splitSentences [${entry.label}]`).toEqual(entry.expectedSplitSentences);
+
+      for (const [pathLabel, snap] of [
+        ["skeleton", readSkeletonProse(entry.prose)],
+        ["legacy", readLegacyProse(entry.prose)],
+      ] as const) {
+        assertContiguousNullIdSpans(entry.label, pathLabel, entry.prose, snap);
+        const trimmed = snap.sections[0]!.sentences.map((s) => s.text.trim());
+        expect(trimmed, `${pathLabel} [${entry.label}] reader trimmed`).toEqual(
+          entry.expectedReaderTrimmed,
+        );
+        expect(
+          trimmed.map((s) => s.replace(/\s+/g, " ")),
+          `${pathLabel} [${entry.label}] boundary parity`,
+        ).toEqual(sharedPieces.map((s) => s.replace(/\s+/g, " ")));
+      }
+    }
   });
 
   it("guard: reader remains unwired across app, components, and lib", () => {
