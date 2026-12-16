@@ -65,22 +65,24 @@ Completeness and validity: `contentHash` is `null` when any assessment-relevant 
 
 Grade has no flags; "completed with zero flags / with flags" applies to Flow Check only. For grade, the equivalent of completion is `latest` not `null`.
 
-| Case | `status` | `latest` | `historyCount` | `latest.evaluatedFingerprint` | `latest.validity` |
-| --- | --- | --- | --- | --- | --- |
-| Completed grade | `ok` | not `null` | `>= 1` | non-null or `null` | `current` / `outdated` / `unknown` |
-| Never graded | `not_started` | `null` | `0` (confirmed) | — | — |
-| History cannot be established | `unavailable` | `null` | `null` | — | — |
-| Known grade, details unavailable | `unavailable` | `null` | `>= 1` (or `null` if count cannot be established) | — | — |
-| Historical grade, validity unestablishable | `ok` | not `null` | `>= 1` | `null` | `unknown` |
-| Outdated | `ok` | not `null` | `>= 1` | differs from `source.contentHash` | `outdated` |
-| Current | `ok` | not `null` | `>= 1` | matches `source.contentHash` | `current` |
+| Case | `status` | `hasGrade` | `latest` | `historyCount` | `latest.evaluatedFingerprint` | `latest.validity` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Completed grade | `ok` | `true` | not `null` | `>= 1` | non-null or `null` | `current` / `outdated` / `unknown` |
+| Never graded | `not_started` | `false` | `null` | `0` (confirmed) | — | — |
+| History cannot be established | `unavailable` | `null` | `null` | `null` | — | — |
+| Known grade, details unavailable | `unavailable` | `true` | `null` | `>= 1` (or `null` if count cannot be established) | — | — |
+| Historical grade, validity unestablishable | `ok` | `true` | not `null` | `>= 1` | `null` | `unknown` |
+| Outdated | `ok` | `true` | not `null` | `>= 1` | differs from `source.contentHash` | `outdated` |
+| Current | `ok` | `true` | not `null` | `>= 1` | matches `source.contentHash` | `current` |
 
 ### Consistency rules
 
+- Assessment validity describes whether the academic inputs match those evaluated. It does not guarantee that every detail of the assessment is available or complete.
 - `validity` is `unknown` whenever `status` is not `ok`, whenever `evaluatedFingerprint` is `null`, or whenever `source.contentHash` is `null`. Two `null` fingerprints never establish validity (never `current`).
 - `flow.totals` is `null` unless Flow Check completed and its details are readable. Any member count inside `flow.totals` that cannot be established is `null`.
 - An empty `flags` list with `status: "unavailable"` is not a confirmed zero-flag result.
 - `flow.ran: true` with `status: "unavailable"` represents a known assessment whose details are unavailable.
+- `grade.hasGrade` records whether a grade exists: `true` = at least one grade confirmed, `false` = confirmed never graded, `null` = existence cannot be established. Known grade existence stays readable whether or not `historyCount` or the latest details are readable.
 - Unavailable counts and collections (`grade.historyCount`, `counts.sentences`, `counts.openNotes`, `counts.emptySectionIds`, `flow.totals` and its members) are `null` and never fabricated as `0` or `[]`; `0` or `[]` means confirmed absence.
 
 ## Transitional and deferred
@@ -92,6 +94,7 @@ Grade has no flags; "completed with zero flags / with flags" applies to Flow Che
 - Assigning stable ids to older sentences that lack them (via a controlled migration)
 - Thesis capability
 - Full provenance
+- Acceptance criterion for the upcoming snapshot reader work: reliably identify the sources actually used or cited, so the fingerprint can be established and validity isn't permanently `unknown`.
 
 ## Guardrails
 

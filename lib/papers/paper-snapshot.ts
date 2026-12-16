@@ -21,6 +21,9 @@ import type { AssignmentRequirements } from "@/lib/assignment/schema";
 export type SnapshotLoadStatus = "ok" | "empty" | "not_started" | "unavailable";
 
 /**
+ * Assessment validity describes whether the academic inputs match those evaluated. It does not
+ * guarantee that every detail of the assessment is available or complete.
+ *
  * Whether an assessment result matches the current academic inputs:
  * - "current": both evaluatedFingerprint and source.contentHash are non-null and equal.
  * - "outdated": both evaluatedFingerprint and source.contentHash are non-null and differ.
@@ -36,7 +39,7 @@ export type SnapshotValidity = "current" | "outdated" | "unknown";
  */
 export type PaperSnapshot = {
   /** Contract shape version. Bump only when this type changes. */
-  contractVersion: 3;
+  contractVersion: 4;
 
   paperId: string;
   userId: string;
@@ -274,19 +277,21 @@ export type SnapshotFlow = {
  * Grade state. See the Assessment state table in docs/paper-snapshot-principles.md.
  * Note: grade has no flags; "completed with zero flags / with flags" applies to Flow Check only.
  * For grade, the equivalent of completion is latest not null.
- * - Completed grade: status "ok", latest not null, historyCount >= 1.
- * - Never graded: status "not_started", latest null, historyCount 0.
- * - History cannot be established: status "unavailable", latest null, historyCount null.
- * - Known grade, details unavailable: status "unavailable", latest null, historyCount >= 1 (or null if the count cannot be established).
- * - Historical grade, validity unestablishable: status "ok", latest not null, latest.evaluatedFingerprint null, latest.validity "unknown".
- * - Outdated: status "ok", latest not null, latest.validity "outdated".
- * - Current: status "ok", latest not null, latest.validity "current".
+ * - Completed grade: status "ok", hasGrade true, latest not null, historyCount >= 1.
+ * - Never graded: status "not_started", hasGrade false, latest null, historyCount 0.
+ * - History cannot be established: status "unavailable", hasGrade null, latest null, historyCount null.
+ * - Known grade, details unavailable: status "unavailable", hasGrade true, latest null, historyCount >= 1 (or null if the count cannot be established).
+ * - Historical grade, validity unestablishable: status "ok", hasGrade true, latest not null, latest.evaluatedFingerprint null, latest.validity "unknown".
+ * - Outdated: status "ok", hasGrade true, latest not null, latest.validity "outdated".
+ * - Current: status "ok", hasGrade true, latest not null, latest.validity "current".
  *
  * Consistency rule: validity is "unknown" whenever status is not "ok".
  */
 export type SnapshotGrade = {
   /** Load status for grade state. See Assessment state table in docs/paper-snapshot-principles.md. */
   status: SnapshotLoadStatus;
+  /** true = at least one grade is confirmed to exist; false = confirmed never graded; null = existence cannot be established. Known grade existence stays readable whether or not historyCount or the latest details are readable. */
+  hasGrade: boolean | null;
   latest: {
     at: number;
     totalPercent: number;
