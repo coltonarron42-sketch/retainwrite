@@ -919,6 +919,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(mixedFilesAndReadings.status).toBe("partial");
     expect(mixedFilesAndReadings.files).toEqual([
       { filename: "First.pdf", mime: "application/pdf" },
+      { filename: "MissingMime.docx", mime: null },
+      { filename: "BlankMime.docx", mime: null },
       {
         filename: "Second.docx",
         mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -931,7 +933,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     ]);
     expect(mixedFilesAndReadings.components.readings).toBe("partial");
     expect(mixedFilesAndReadings.limitations).toEqual([
-      { component: "files", reason: "malformed", excludedCount: 10 },
+      { component: "files", reason: "malformed", excludedCount: 8 },
       { component: "readings", reason: "malformed", excludedCount: 3 },
     ]);
 
@@ -1990,7 +1992,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(pasteAndLinkRes.snapshot.assignment.components.files).toBe("empty");
     expect(pasteAndLinkRes.snapshot.assignment.limitations).toEqual([]);
 
-    // Damaged file uploads alongside a valid upload produce partial status and excludedCount.
+    // Confirmed file uploads with valid filenames and missing/blank mime stay valid with mime null;
+    // confirmed uploads missing a filename produce partial status and excludedCount.
     const damagedWithValid = buildD2AssignmentSnapshot({
       assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: {} } },
       filesRead: {
@@ -2000,21 +2003,28 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
           { kind: "file", filename: "Valid.pdf", mime: "application/pdf" },
           { kind: "link", filename: null, mime: null },
           { kind: "file", filename: null, mime: null },
+          { kind: "file", filename: undefined, mime: "application/pdf" },
           { kind: "file", filename: "   ", mime: "application/pdf" },
           { kind: "file", filename: "NoMime.pdf", mime: null },
+          { kind: "file", filename: "OmittedMime.docx" },
           { kind: "file", filename: "BlankMime.pdf", mime: "  " },
         ],
       },
       paperContextRead: { ok: true, value: null },
     });
     expect(damagedWithValid.status).toBe("partial");
-    expect(damagedWithValid.files).toEqual([{ filename: "Valid.pdf", mime: "application/pdf" }]);
+    expect(damagedWithValid.files).toEqual([
+      { filename: "Valid.pdf", mime: "application/pdf" },
+      { filename: "NoMime.pdf", mime: null },
+      { filename: "OmittedMime.docx", mime: null },
+      { filename: "BlankMime.pdf", mime: null },
+    ]);
     expect(damagedWithValid.components.files).toBe("partial");
     expect(damagedWithValid.limitations).toEqual([
-      { component: "files", reason: "malformed", excludedCount: 4 },
+      { component: "files", reason: "malformed", excludedCount: 3 },
     ]);
 
-    // Damaged file upload alone with zero valid files -> files component unavailable (never empty).
+    // Damaged file uploads alone (null, undefined, blank filename) with zero valid files -> unavailable (never empty).
     const damagedOnly = buildD2AssignmentSnapshot({
       assignmentRead: { ok: true, value: { raw_text: "", requirements: {} } },
       filesRead: {
@@ -2022,6 +2032,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         value: [
           { kind: "paste", filename: null, mime: null },
           { kind: "file", filename: null, mime: null },
+          { kind: "file", filename: undefined, mime: "application/pdf" },
+          { kind: "file", filename: "   ", mime: "text/plain" },
         ],
       },
       paperContextRead: { ok: true, value: null },
@@ -2030,7 +2042,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(damagedOnly.files).toEqual([]);
     expect(damagedOnly.components.files).toBe("unavailable");
     expect(damagedOnly.limitations).toEqual([
-      { component: "files", reason: "malformed", excludedCount: 1 },
+      { component: "files", reason: "malformed", excludedCount: 3 },
     ]);
 
     // Missing or unrecognized row type is counted as malformed rather than silently skipped.
@@ -2053,6 +2065,76 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(badRowTypes.components.files).toBe("partial");
     expect(badRowTypes.limitations).toEqual([
       { component: "files", reason: "malformed", excludedCount: 4 },
+    ]);
+
+    // Unrecognized row type alone with no valid files -> unavailable, never silently dropped.
+    const badRowTypeOnly = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [{ kind: "mystery", filename: "Mystery.pdf", mime: "application/pdf" }],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(badRowTypeOnly.status).toBe("unavailable");
+    expect(badRowTypeOnly.files).toEqual([]);
+    expect(badRowTypeOnly.components.files).toBe("unavailable");
+    expect(badRowTypeOnly.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 1 },
+    ]);
+  });
+
+  it("regression: assignment_files preserves valid filenames with nullable mime without inferring mime from extension", () => {
+    // Missing, null, empty, and blank mime on valid file rows keep original order, verbatim filenames,
+    // mime: null (never inferred from .pdf or .docx), status ok, and zero limitations.
+    const nullableMimeFiles = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { kind: "paste", filename: null, mime: null },
+          { kind: "file", filename: "  Syllabus Final.pdf  ", mime: null },
+          { kind: "file", filename: "Rubric.docx" },
+          { kind: "link", filename: null, mime: null },
+          { kind: "file", filename: "Prompt.pdf", mime: "" },
+          { kind: "file", filename: "Notes.docx", mime: "   " },
+          { kind: "file", filename: "Verified.pdf", mime: "application/pdf" },
+        ],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+
+    expect(nullableMimeFiles.status).toBe("ok");
+    expect(nullableMimeFiles.components.files).toBe("ok");
+    expect(nullableMimeFiles.limitations).toEqual([]);
+    expect(nullableMimeFiles.files).toEqual([
+      { filename: "  Syllabus Final.pdf  ", mime: null },
+      { filename: "Rubric.docx", mime: null },
+      { filename: "Prompt.pdf", mime: null },
+      { filename: "Notes.docx", mime: null },
+      { filename: "Verified.pdf", mime: "application/pdf" },
+    ]);
+
+    // Wrong-typed mime or filename and non-record rows still report limitations.
+    const wrongTypedRows = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { kind: "file", filename: "KeepNoMime.pdf", mime: null },
+          { kind: "file", filename: "NumericMime.docx", mime: 404 },
+          { kind: "file", filename: 123, mime: null },
+          "not-a-record" as unknown as { kind?: unknown; filename?: unknown; mime?: unknown },
+        ],
+      },
+      paperContextRead: { ok: true, value: null },
+    });
+
+    expect(wrongTypedRows.status).toBe("partial");
+    expect(wrongTypedRows.components.files).toBe("partial");
+    expect(wrongTypedRows.files).toEqual([{ filename: "KeepNoMime.pdf", mime: null }]);
+    expect(wrongTypedRows.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 3 },
     ]);
   });
 

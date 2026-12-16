@@ -402,16 +402,13 @@ function parseAssignmentFiles(
       malformedCount += 1;
       continue;
     }
-    if (
-      typeof row.filename !== "string" ||
-      row.filename.trim().length === 0 ||
-      typeof row.mime !== "string" ||
-      row.mime.trim().length === 0
-    ) {
+    if (typeof row.filename !== "string" || row.filename.trim().length === 0) {
       malformedCount += 1;
       continue;
     }
-    files.push({ filename: row.filename, mime: row.mime });
+    const mime =
+      typeof row.mime === "string" && row.mime.trim().length > 0 ? row.mime : null;
+    files.push({ filename: row.filename, mime });
   }
 
   if (files.length > 0 && malformedCount > 0) {
