@@ -186,7 +186,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(result).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 4,
+        contractVersion: 5,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "not_started",
@@ -318,7 +318,7 @@ describe("D1 PaperSnapshot content reader", () => {
     if (!result.found) return;
 
     const snap = result.snapshot;
-    expect(snap.contractVersion).toBe(4);
+    expect(snap.contractVersion).toBe(5);
     expect(snap.paperId).toBe(PAPER_ID);
     expect(snap.userId).toBe(OWNER_ID);
     expect(snap.status).toBe("ok");
@@ -352,32 +352,32 @@ describe("D1 PaperSnapshot content reader", () => {
     });
     expect(snap.sections[1]).toEqual({
       id: "body1",
-      title: "First Body Section",
+      title: "  First Body Section  ",
       role: "body",
       order: 1,
       status: "confirmed",
       sentences: [
         {
           id: "sent-b1",
-          text: "First body sentence.",
+          text: "  First body sentence. ",
           order: 0,
           sourceIdeaIds: ["idea-1"],
           authoredBy: "student",
         },
         {
           id: "sent-b2",
-          text: "Second body sentence.",
+          text: "Second   body   sentence.",
           order: 1,
           sourceIdeaIds: ["idea-2"],
           authoredBy: "student",
         },
       ],
       notes: [
-        { id: "note-b1", text: "Cite Greenleaf", addressed: true, tone: "idea" },
+        { id: "note-b1", text: "  Cite Greenleaf ", addressed: true, tone: "idea" },
         { id: "note-b2", text: "Keep paragraph tight", addressed: false, tone: "direction" },
         { id: "note-b3", text: "Older note without tone", addressed: false },
       ],
-      textHash: hashSectionSavedText("First body sentence. Second body sentence."),
+      textHash: hashSectionSavedText("  First body sentence.  Second   body   sentence."),
     });
     expect("recordedVia" in snap.sections[0]!.sentences[0]!).toBe(false);
     expect("tone" in snap.sections[1]!.notes[2]!).toBe(false);
@@ -791,7 +791,7 @@ describe("D1 PaperSnapshot content reader", () => {
       });
 
       expect(snap, `variant: ${variant.label}`).toEqual({
-        contractVersion: 4,
+        contractVersion: 5,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -831,7 +831,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(autosaveErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 4,
+        contractVersion: 5,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -872,7 +872,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(sentencesErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 4,
+        contractVersion: 5,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -911,7 +911,7 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(noSkelSentencesErrRes).toEqual({
       found: true,
       snapshot: {
-        contractVersion: 4,
+        contractVersion: 5,
         paperId: PAPER_ID,
         userId: OWNER_ID,
         status: "unavailable",
@@ -1048,6 +1048,7 @@ describe("D1 PaperSnapshot content reader", () => {
     if (!result.found) return;
 
     const snap = result.snapshot;
+    expect(snap.contractVersion).toBe(5);
     expect(snap.status).toBe("ok");
     expect(snap.source).toEqual({
       kind: "legacy_fallback",
@@ -1124,10 +1125,10 @@ describe("D1 PaperSnapshot content reader", () => {
 
     expect(snap.sections[3]).toEqual({
       id: "alpha",
-      title: "",
-      role: "",
+      title: null,
+      role: null,
       order: 3,
-      status: "",
+      status: null,
       sentences: [
         {
           id: null,
@@ -1174,6 +1175,9 @@ describe("D1 PaperSnapshot content reader", () => {
     expect(emptyLegacySnap.status).toBe("empty");
     expect(emptyLegacySnap.source.kind).toBe("legacy_fallback");
     expect(emptyLegacySnap.source.updatedAt).toBeNull();
+    expect(emptyLegacySnap.sections[0]!.title).toBe("Intro");
+    expect(emptyLegacySnap.sections[0]!.role).toBe("intro");
+    expect(emptyLegacySnap.sections[0]!.status).toBeNull();
 
     // Verified legacy with only paper_draft_sentences rows passes "paper_draft_sentences" in legacyRowKeys
     const tableOnlyVerify = vi.fn<LegacyVerification>(() => "verified");
@@ -1204,6 +1208,9 @@ describe("D1 PaperSnapshot content reader", () => {
       updatedBy: "legacy",
     });
     expect(tableOnlySnap.sections).toHaveLength(1);
+    expect(tableOnlySnap.sections[0]!.title).toBeNull();
+    expect(tableOnlySnap.sections[0]!.role).toBeNull();
+    expect(tableOnlySnap.sections[0]!.status).toBeNull();
     expect(tableOnlySnap.sections[0]!.sentences[0]!.text).toBe("Saved only in table.");
   });
 
@@ -1213,7 +1220,7 @@ describe("D1 PaperSnapshot content reader", () => {
     ).toBe("unverified");
 
     const expectedUnavailable = {
-      contractVersion: 4 as const,
+      contractVersion: 5 as const,
       paperId: PAPER_ID,
       userId: OWNER_ID,
       status: "unavailable" as const,
@@ -1257,7 +1264,7 @@ describe("D1 PaperSnapshot content reader", () => {
       "paper_draft_sentences",
     ]);
 
-    // (a) non-empty shared_document:revisions without shared_document -> always unavailable
+    // (a) any shared_document:revisions row without shared_document -> always unavailable
     const revisionsOnlyVerify = vi.fn<LegacyVerification>(() => "verified");
     const revisionsOnlyMock = createMockSupabase({
       papers: ownedPaperFixture(),
@@ -1337,6 +1344,105 @@ describe("D1 PaperSnapshot content reader", () => {
     });
     expect(revisionsPureSnap).toEqual(expectedUnavailable);
     expect(revisionsPureVerify).not.toHaveBeenCalled();
+
+    // Regression: empty, whitespace-only, null, and malformed revisions rows all force unavailable
+    // (never not_started and never legacy_fallback regardless of verifyLegacy).
+    const degenerateRevisionRows: Array<{ label: string; draftText: string | null }> = [
+      { label: "empty string", draftText: "" },
+      { label: "whitespace only", draftText: "   \n\t  " },
+      { label: "null content", draftText: null },
+      { label: "malformed JSON", draftText: "{broken revisions json" },
+    ];
+    for (const revVariant of degenerateRevisionRows) {
+      const bareVerify = vi.fn<LegacyVerification>(() => "verified");
+      const barePureSnap = buildPaperSnapshotContent({
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        autosaveRows: [
+          { field_key: "shared_document:revisions", draft_text: revVariant.draftText },
+        ],
+        sentenceTableRows: [],
+        verifyLegacy: bareVerify,
+      });
+      expect(barePureSnap, `bare pure (${revVariant.label})`).toEqual(expectedUnavailable);
+      expect(bareVerify).not.toHaveBeenCalled();
+
+      const bareLoadMock = createMockSupabase({
+        papers: ownedPaperFixture(),
+        paper_autosaves: {
+          data: [{ field_key: "shared_document:revisions", draft_text: revVariant.draftText }],
+          error: null,
+        },
+        paper_draft_sentences: { data: [], error: null },
+      });
+      const bareLoadRes = await loadPaperSnapshotContent(bareLoadMock.supabase, {
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        verifyLegacy: bareVerify,
+      });
+      expect(bareLoadRes, `bare load (${revVariant.label})`).toEqual({
+        found: true,
+        snapshot: expectedUnavailable,
+      });
+      expect(bareVerify).not.toHaveBeenCalled();
+      expect(bareLoadMock.queries.map((q) => q.table)).toEqual(["papers", "paper_autosaves"]);
+
+      const withLegacyVerify = vi.fn<LegacyVerification>(() => "verified");
+      const withLegacyPureSnap = buildPaperSnapshotContent({
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        autosaveRows: [
+          { field_key: "shared_document:revisions", draft_text: revVariant.draftText },
+          { field_key: "draft:intro", draft_text: "Legacy draft blocked by revisions row." },
+        ],
+        sentenceTableRows: [
+          {
+            section_key: "intro",
+            sentence_id: "tbl-blocked",
+            position: 0,
+            sentence_text: "Table sentence blocked by revisions row.",
+          },
+        ],
+        verifyLegacy: withLegacyVerify,
+      });
+      expect(withLegacyPureSnap, `with legacy pure (${revVariant.label})`).toEqual(
+        expectedUnavailable,
+      );
+      expect(withLegacyVerify).not.toHaveBeenCalled();
+
+      const withLegacyLoadMock = createMockSupabase({
+        papers: ownedPaperFixture(),
+        paper_autosaves: {
+          data: [
+            { field_key: "shared_document:revisions", draft_text: revVariant.draftText },
+            { field_key: "draft:intro", draft_text: "Legacy draft blocked by revisions row." },
+          ],
+          error: null,
+        },
+        paper_draft_sentences: {
+          data: [
+            {
+              section_key: "intro",
+              sentence_id: "tbl-blocked",
+              position: 0,
+              sentence_text: "Table sentence blocked by revisions row.",
+            },
+          ],
+          error: null,
+        },
+      });
+      const withLegacyLoadRes = await loadPaperSnapshotContent(withLegacyLoadMock.supabase, {
+        paperId: PAPER_ID,
+        userId: OWNER_ID,
+        verifyLegacy: withLegacyVerify,
+      });
+      expect(withLegacyLoadRes, `with legacy load (${revVariant.label})`).toEqual({
+        found: true,
+        snapshot: expectedUnavailable,
+      });
+      expect(withLegacyVerify).not.toHaveBeenCalled();
+      expect(withLegacyLoadMock.queries.map((q) => q.table)).toEqual(["papers", "paper_autosaves"]);
+    }
 
     // (b) paper_draft_sentences rows with no autosave content -> unavailable by default
     const tableOnlyRows: SnapshotSentenceTableRow[] = [
@@ -1463,7 +1569,7 @@ describe("D1 PaperSnapshot content reader", () => {
     ]);
   });
 
-  it("case 13: missing source metadata and section fields remain null or empty without fabrication", () => {
+  it("case 13: missing source metadata and section fields stay null while stored blank headings stay empty", () => {
     const rawSkeleton = {
       v: 1,
       paperId: PAPER_ID,
@@ -1471,8 +1577,22 @@ describe("D1 PaperSnapshot content reader", () => {
       updatedBy: "unknown-actor",
       sections: [
         {
-          id: "sec-raw",
+          id: "sec-missing",
           sentences: [{ id: "s1", text: "A single saved sentence." }],
+        },
+        {
+          id: "sec-blank",
+          title: "",
+          role: "",
+          status: "",
+          sentences: [{ id: "s2", text: "Section with explicit blank heading." }],
+        },
+        {
+          id: "sec-nonstring",
+          title: 42,
+          role: null,
+          status: false,
+          sentences: [{ id: "s3", text: "Section with non-string metadata." }],
         },
       ],
     };
@@ -1490,6 +1610,7 @@ describe("D1 PaperSnapshot content reader", () => {
       sentenceTableRows: null,
     });
 
+    expect(snap.contractVersion).toBe(5);
     expect(snap.title).toBeNull();
     expect(snap.source).toEqual({
       kind: "skeleton",
@@ -1498,11 +1619,11 @@ describe("D1 PaperSnapshot content reader", () => {
       updatedBy: null,
     });
     expect(snap.sections[0]).toEqual({
-      id: "sec-raw",
-      title: "",
-      role: "",
+      id: "sec-missing",
+      title: null,
+      role: null,
       order: 0,
-      status: "",
+      status: null,
       sentences: [
         {
           id: "s1",
@@ -1515,6 +1636,70 @@ describe("D1 PaperSnapshot content reader", () => {
       notes: [],
       textHash: hashSectionSavedText("A single saved sentence."),
     });
+    expect(snap.sections[1]).toEqual({
+      id: "sec-blank",
+      title: "",
+      role: "",
+      order: 1,
+      status: "",
+      sentences: [
+        {
+          id: "s2",
+          text: "Section with explicit blank heading.",
+          order: 0,
+          sourceIdeaIds: [],
+          authoredBy: "student",
+        },
+      ],
+      notes: [],
+      textHash: hashSectionSavedText("Section with explicit blank heading."),
+    });
+    expect(snap.sections[2]).toEqual({
+      id: "sec-nonstring",
+      title: null,
+      role: null,
+      order: 2,
+      status: null,
+      sentences: [
+        {
+          id: "s3",
+          text: "Section with non-string metadata.",
+          order: 0,
+          sourceIdeaIds: [],
+          authoredBy: "student",
+        },
+      ],
+      notes: [],
+      textHash: hashSectionSavedText("Section with non-string metadata."),
+    });
+
+    // Legacy verified sections also keep explicitly stored "" headings distinct from missing (null).
+    const legacyHeadingSnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [
+        {
+          field_key: "loop_session",
+          draft_text: JSON.stringify({
+            sections: [
+              { key: "blank-title", title: "" },
+              { key: "blank-skel-title", skeletonTitle: "", title: "Old title" },
+              { key: "missing-title" },
+              { key: "spaced-title", title: "  Heading  " },
+            ],
+          }),
+        },
+      ],
+      sentenceTableRows: [],
+      verifyLegacy: () => "verified",
+    });
+
+    expect(legacyHeadingSnap.sections.map((s) => ({ id: s.id, title: s.title, role: s.role, status: s.status }))).toEqual([
+      { id: "blank-title", title: "", role: null, status: null },
+      { id: "blank-skel-title", title: "", role: null, status: null },
+      { id: "missing-title", title: null, role: null, status: null },
+      { id: "spaced-title", title: "  Heading  ", role: null, status: null },
+    ]);
   });
 
   it("case 14: repeated reads produce deep-equal results even when Date.now changes", async () => {
@@ -1746,6 +1931,151 @@ describe("D1 PaperSnapshot content reader", () => {
         }
       }
     }
+  });
+
+  it("case 17: preserves exact student sentence and note text on Skeleton and verified-legacy paths", () => {
+    const rawSentenceA = "  Leading   multiple   spaces\nwith embedded break.  ";
+    const rawSentenceB = "\tSecond\tline   kept\n\nverbatim. ";
+    const rawNoteA = "  Remember   two  spaces\nand a break.  ";
+    const rawNoteB = "\nTrailing   spaces kept   ";
+
+    const rawSkeleton = {
+      v: 1,
+      paperId: PAPER_ID,
+      version: 9,
+      title: "Exact Writing",
+      updatedAt: "2026-12-15T10:00:00.000Z",
+      updatedBy: "student",
+      sections: [
+        {
+          id: "body1",
+          title: "  Body   One\nSubheading ",
+          role: "body",
+          order: 0,
+          status: "open",
+          sentences: [
+            { id: "s1", text: rawSentenceA, order: 0 },
+            { id: "s-cleared", text: "   \n\t  ", order: 1 },
+            { id: "s2", text: rawSentenceB, order: 2 },
+          ],
+          notes: [
+            { id: "n1", text: rawNoteA, addressed: false, tone: "idea" },
+            { id: "n-cleared", text: " \n\t ", addressed: false },
+            { id: null, text: rawNoteB, addressed: true },
+          ],
+        },
+      ],
+    };
+
+    const skelSnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [{ field_key: "shared_document", draft_text: JSON.stringify(rawSkeleton) }],
+      sentenceTableRows: null,
+    });
+
+    expect(skelSnap.contractVersion).toBe(5);
+    expect(skelSnap.status).toBe("ok");
+    expect(skelSnap.sections).toHaveLength(1);
+    expect(skelSnap.sections[0]!.title).toBe("  Body   One\nSubheading ");
+    expect(skelSnap.sections[0]!.sentences).toEqual([
+      {
+        id: "s1",
+        text: rawSentenceA,
+        order: 0,
+        sourceIdeaIds: [],
+        authoredBy: "student",
+      },
+      {
+        id: "s2",
+        text: rawSentenceB,
+        order: 1,
+        sourceIdeaIds: [],
+        authoredBy: "student",
+      },
+    ]);
+    expect(skelSnap.sections[0]!.notes).toEqual([
+      { id: "n1", text: rawNoteA, addressed: false, tone: "idea" },
+      { id: null, text: rawNoteB, addressed: true },
+    ]);
+    expect(skelSnap.sections[0]!.textHash).toBe(
+      hashSectionSavedText(`${rawSentenceA} ${rawSentenceB}`),
+    );
+
+    // Verified-legacy path: exact preservation across table rows, sentence store, and loop notes.
+    const legacyTableText = "  Table   sentence\nwith break.  ";
+    const legacyStoreText = "  Store   sentence\nkept exact. ";
+    const legacyLockedNote = "  Locked   note\nwith break  ";
+    const legacyIdeaNote = "  Idea   note\nkept verbatim ";
+
+    const legacySnap = buildPaperSnapshotContent({
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+      autosaveRows: [
+        {
+          field_key: "loop_session",
+          draft_text: JSON.stringify({
+            sections: [
+              {
+                key: "intro",
+                title: "  Intro  ",
+                [LEGACY_ROLE_KEY]: "intro",
+                status: "confirmed",
+                lockedNotes: ["   \n ", legacyLockedNote],
+              },
+              {
+                key: "body1",
+                title: "Body 1",
+                [LEGACY_ROLE_KEY]: "body",
+                status: "open",
+                ideas: [legacyIdeaNote, "\t  "],
+              },
+            ],
+          }),
+          updated_at: "2026-10-01T12:00:00.000Z",
+        },
+        {
+          field_key: "draft:body1:sentences",
+          draft_text: JSON.stringify({
+            v: 1,
+            sentences: [
+              { id: "st-cleared", text: "  \n ", order: 0 },
+              { id: "st-1", text: legacyStoreText, order: 1 },
+            ],
+          }),
+          updated_at: "2026-10-02T12:00:00.000Z",
+        },
+      ],
+      sentenceTableRows: [
+        {
+          section_key: "intro",
+          sentence_id: "tbl-cleared",
+          position: 0,
+          sentence_text: "  \n\t ",
+        },
+        {
+          section_key: "intro",
+          sentence_id: "tbl-1",
+          position: 1,
+          sentence_text: legacyTableText,
+        },
+      ],
+      verifyLegacy: () => "verified",
+    });
+
+    expect(legacySnap.contractVersion).toBe(5);
+    expect(legacySnap.status).toBe("ok");
+    expect(legacySnap.sections[0]!.title).toBe("  Intro  ");
+    expect(legacySnap.sections[0]!.sentences.map((s) => s.text)).toEqual([legacyTableText]);
+    expect(legacySnap.sections[0]!.notes).toEqual([
+      { id: null, text: legacyLockedNote, addressed: false },
+    ]);
+    expect(legacySnap.sections[0]!.textHash).toBe(hashSectionSavedText(legacyTableText));
+    expect(legacySnap.sections[1]!.sentences.map((s) => s.text)).toEqual([legacyStoreText]);
+    expect(legacySnap.sections[1]!.notes).toEqual([
+      { id: null, text: legacyIdeaNote, addressed: false },
+    ]);
+    expect(legacySnap.sections[1]!.textHash).toBe(hashSectionSavedText(legacyStoreText));
   });
 
   it("guard: reader remains unwired across app, components, and lib", () => {

@@ -38,8 +38,8 @@ export type SnapshotValidity = "current" | "outdated" | "unknown";
  * through the existing revision service (shared_document:revisions).
  */
 export type PaperSnapshot = {
-  /** Contract shape version. Bump only when this type changes. */
-  contractVersion: 4;
+  /** Contract shape version (v5 is current). Bump only when this type changes. */
+  contractVersion: 5;
 
   paperId: string;
   userId: string;
@@ -160,10 +160,16 @@ export type PaperSnapshot = {
 
 export type SnapshotSection = {
   id: string;
-  title: string;
-  role: "intro" | "body" | "conclusion" | string;
+  /**
+   * Section heading as stored. An explicitly stored blank heading ("") stays "" and is
+   * distinct from a missing heading (null).
+   */
+  title: string | null;
+  /** Section role as stored; null when absent or not a string. */
+  role: ("intro" | "body" | "conclusion" | string) | null;
   order: number;
-  status: string;
+  /** Section status as stored; null when absent or not a string. */
+  status: string | null;
   /** One entry per saved student sentence, from sectionStudentSentences. Never joined and re-split. */
   sentences: Array<{
     /**
@@ -180,7 +186,11 @@ export type SnapshotSection = {
     recordedVia?: "skeleton_editor" | "capture" | "flow_check_fix" | "ai_check_claim" | "legacy" | null;
   }>;
   notes: Array<{
-    id: string;
+    /**
+     * Stable note id when reliable; null otherwise. No temporary ids are invented; a note with a
+     * null id stays readable, but operations requiring persistent identity must not target it.
+     */
+    id: string | null;
     text: string;
     addressed: boolean;
     /** Optional; older notes without a stored tone stay unspecified, no meaning is invented for them. */

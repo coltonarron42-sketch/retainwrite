@@ -17,22 +17,14 @@ const LEGACY_ROLE_PROP = "ki" + "nd";
 const ISO_TIMESTAMP_RE =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export type PaperSnapshotContentNote = Omit<SnapshotSection["notes"][number], "id"> & {
-  id: string | null;
-};
-
-export type PaperSnapshotContentSection = Omit<SnapshotSection, "notes"> & {
-  notes: PaperSnapshotContentNote[];
-};
-
 export type PaperSnapshotContent = {
-  contractVersion: 4;
+  contractVersion: 5;
   paperId: string;
   userId: string;
   status: SnapshotLoadStatus;
   source: Omit<PaperSnapshot["source"], "contentHash">;
   title: string | null;
-  sections: PaperSnapshotContentSection[];
+  sections: SnapshotSection[];
 };
 
 export type PaperSnapshotContentResult =
@@ -61,7 +53,8 @@ export type SnapshotSentenceTableRow = {
   source_idea_ids?: string[] | null;
 };
 
-type SnapshotSentence = PaperSnapshotContentSection["sentences"][number];
+type SnapshotSentence = SnapshotSection["sentences"][number];
+type SnapshotNote = SnapshotSection["notes"][number];
 
 function buildSource(
   mode: PaperSnapshot["source"]["kind"],
@@ -79,7 +72,7 @@ function buildSource(
 
 function makeUnavailableSnapshot(paperId: string, userId: string): PaperSnapshotContent {
   return {
-    contractVersion: 4,
+    contractVersion: 5,
     paperId,
     userId,
     status: "unavailable",
@@ -91,7 +84,7 @@ function makeUnavailableSnapshot(paperId: string, userId: string): PaperSnapshot
 
 function makeNotStartedSnapshot(paperId: string, userId: string): PaperSnapshotContent {
   return {
-    contractVersion: 4,
+    contractVersion: 5,
     paperId,
     userId,
     status: "not_started",
@@ -103,10 +96,6 @@ function makeNotStartedSnapshot(paperId: string, userId: string): PaperSnapshotC
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
 }
 
 function normalizeIdeaIds(raw: unknown): string[] {
@@ -124,12 +113,9 @@ function normalizeIdeaIds(raw: unknown): string[] {
 }
 
 function splitProseToSentences(rawProse: string): SnapshotSentence[] {
-  const collapsed = collapseWhitespace(rawProse);
-  if (!collapsed) return [];
-  const rawParts = splitSentences(collapsed)
-    .map((part) => collapseWhitespace(part))
-    .filter((part) => part.length > 0);
-  const parts = rawParts.length > 0 ? rawParts : [collapsed];
+  if (rawProse.trim().length === 0) return [];
+  const rawParts = splitSentences(rawProse).filter((part) => part.trim().length > 0);
+  const parts = rawParts.length > 1 ? rawParts : [rawProse];
   return parts.map((text, pos) => ({
     id: null,
     text,
@@ -143,7 +129,7 @@ function computeSectionTextHash(sentences: readonly SnapshotSentence[]): string 
   return hashSectionSavedText(sentences.map((s) => s.text).join(" "));
 }
 
-function hasAnySentence(sections: readonly PaperSnapshotContentSection[]): boolean {
+function hasAnySentence(sections: readonly SnapshotSection[]): boolean {
   for (const sec of sections) {
     if (sec.sentences.length > 0) return true;
   }
@@ -172,14 +158,9 @@ function collectLegacyContentRows(
   );
 }
 
-function hasNonEmptyRevisionsRow(rows: readonly SnapshotAutosaveRow[]): boolean {
+function hasRevisionsRow(rows: readonly SnapshotAutosaveRow[]): boolean {
   for (const row of rows) {
-    if (
-      typeof row.field_key === "string" &&
-      row.field_key === SHARED_DOCUMENT_REVISIONS_KEY &&
-      typeof row.draft_text === "string" &&
-      row.draft_text.trim().length > 0
-    ) {
+    if (typeof row.field_key === "string" && row.field_key === SHARED_DOCUMENT_REVISIONS_KEY) {
       return true;
     }
   }
@@ -279,7 +260,7 @@ function parseSkeletonSnapshot(
 
   rawSections.sort((a, b) => a.sortKey - b.sortKey || a.arrayPos - b.arrayPos);
 
-  const sections: PaperSnapshotContentSection[] = rawSections.map((item, sortedPos) => {
+  const sections: SnapshotSection[] = rawSections.map((item, sortedPos) => {
     const raw = item.raw;
     let sentences: SnapshotSentence[];
 
@@ -295,8 +276,8 @@ function parseSkeletonSnapshot(
 
       sentences = [];
       for (const entry of ordered) {
-        const text = collapseWhitespace(entry.rec.text as string);
-        if (!text) continue;
+        const text = entry.rec.text as string;
+        if (text.trim().length === 0) continue;
         const rawId = entry.rec.id;
         const id = typeof rawId === "string" && rawId.trim().length > 0 ? rawId.trim() : null;
         sentences.push({
@@ -313,15 +294,15 @@ function parseSkeletonSnapshot(
       sentences = [];
     }
 
-    const notes: PaperSnapshotContentNote[] = [];
+    const notes: SnapshotNote[] = [];
     if (Array.isArray(raw.notes)) {
       for (const rawNote of raw.notes) {
         const rec = rawNote as Record<string, unknown>;
-        const text = (rec.text as string).trim();
-        if (!text) continue;
+        const text = rec.text as string;
+        if (text.trim().length === 0) continue;
         const rawId = rec.id;
         const id = typeof rawId === "string" && rawId.trim().length > 0 ? rawId.trim() : null;
-        const note: PaperSnapshotContentNote = {
+        const note: SnapshotNote = {
           id,
           text,
           addressed: rec.addressed === true,
@@ -335,10 +316,10 @@ function parseSkeletonSnapshot(
 
     return {
       id: item.id,
-      title: typeof raw.title === "string" ? raw.title.trim() : "",
-      role: typeof raw.role === "string" ? raw.role.trim() : "",
+      title: typeof raw.title === "string" ? raw.title : null,
+      role: typeof raw.role === "string" ? raw.role : null,
       order: sortedPos,
-      status: typeof raw.status === "string" ? raw.status.trim() : "",
+      status: typeof raw.status === "string" ? raw.status : null,
       sentences,
       notes,
       textHash: computeSectionTextHash(sentences),
@@ -355,7 +336,7 @@ function parseSkeletonSnapshot(
     typeof parsed.title === "string" && parsed.title.trim().length > 0 ? parsed.title.trim() : null;
 
   return {
-    contractVersion: 4,
+    contractVersion: 5,
     paperId,
     userId,
     status: hasAnySentence(sections) ? "ok" : "empty",
@@ -397,8 +378,8 @@ function groupTableSentencesBySection(
     if (!row || typeof row.section_key !== "string") continue;
     const secKey = row.section_key.trim();
     if (!secKey || typeof row.sentence_text !== "string") continue;
-    const text = collapseWhitespace(row.sentence_text);
-    if (!text) continue;
+    const text = row.sentence_text;
+    if (text.trim().length === 0) continue;
     const sortKey =
       typeof row.position === "number" && Number.isFinite(row.position) ? row.position : pos;
     const bucket = rawBySection.get(secKey);
@@ -447,8 +428,8 @@ function parseLegacySentenceStore(rawText: string | null | undefined): SnapshotS
   for (let pos = 0; pos < parsed.sentences.length; pos += 1) {
     const item = parsed.sentences[pos];
     if (!isPlainRecord(item) || typeof item.text !== "string") continue;
-    const text = collapseWhitespace(item.text);
-    if (!text) continue;
+    const text = item.text;
+    if (text.trim().length === 0) continue;
     const sortKey =
       typeof item.order === "number" && Number.isFinite(item.order) ? item.order : pos;
     ordered.push({ rec: item, text, sortKey, pos });
@@ -528,7 +509,7 @@ function buildVerifiedLegacySnapshot(input: {
     return [];
   }
 
-  const sections: PaperSnapshotContentSection[] = [];
+  const sections: SnapshotSection[] = [];
   const seen = new Set<string>();
 
   for (const rawItem of loopSections) {
@@ -538,30 +519,25 @@ function buildVerifiedLegacySnapshot(input: {
     seen.add(id);
 
     const title =
-      typeof rawItem.skeletonTitle === "string" && rawItem.skeletonTitle.trim().length > 0
-        ? rawItem.skeletonTitle.trim()
-        : typeof rawItem.title === "string" && rawItem.title.trim().length > 0
-          ? rawItem.title.trim()
-          : "";
+      typeof rawItem.skeletonTitle === "string"
+        ? rawItem.skeletonTitle
+        : typeof rawItem.title === "string"
+          ? rawItem.title
+          : null;
     const rawRole = rawItem[LEGACY_ROLE_PROP];
-    const role = typeof rawRole === "string" && rawRole.trim().length > 0 ? rawRole.trim() : "";
-    const status =
-      typeof rawItem.status === "string" && rawItem.status.trim().length > 0
-        ? rawItem.status.trim()
-        : "";
+    const role = typeof rawRole === "string" ? rawRole : null;
+    const status = typeof rawItem.status === "string" ? rawItem.status : null;
 
     const lockedNotes = Array.isArray(rawItem.lockedNotes)
-      ? rawItem.lockedNotes
-          .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
-          .map((n) => n.trim())
+      ? rawItem.lockedNotes.filter(
+          (n): n is string => typeof n === "string" && n.trim().length > 0,
+        )
       : [];
     const ideas = Array.isArray(rawItem.ideas)
-      ? rawItem.ideas
-          .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
-          .map((n) => n.trim())
+      ? rawItem.ideas.filter((n): n is string => typeof n === "string" && n.trim().length > 0)
       : [];
     const noteTexts = lockedNotes.length > 0 ? lockedNotes : ideas;
-    const notes: PaperSnapshotContentNote[] = noteTexts.map((text) => ({
+    const notes: SnapshotNote[] = noteTexts.map((text) => ({
       id: null,
       text,
       addressed: false,
@@ -598,10 +574,10 @@ function buildVerifiedLegacySnapshot(input: {
     seen.add(key);
     sections.push({
       id: key,
-      title: "",
-      role: "",
+      title: null,
+      role: null,
       order: sections.length,
-      status: "",
+      status: null,
       sentences,
       notes: [],
       textHash: computeSectionTextHash(sentences),
@@ -609,7 +585,7 @@ function buildVerifiedLegacySnapshot(input: {
   }
 
   return {
-    contractVersion: 4,
+    contractVersion: 5,
     paperId,
     userId,
     status: hasAnySentence(sections) ? "ok" : "empty",
@@ -634,7 +610,7 @@ export function buildPaperSnapshotContent(input: {
     return parseSkeletonSnapshot(paperId, userId, sharedRow.draft_text);
   }
 
-  if (hasNonEmptyRevisionsRow(autosaveRows)) {
+  if (hasRevisionsRow(autosaveRows)) {
     return makeUnavailableSnapshot(paperId, userId);
   }
 
@@ -727,7 +703,7 @@ export async function loadPaperSnapshotContent(
     };
   }
 
-  if (hasNonEmptyRevisionsRow(autosaveRows)) {
+  if (hasRevisionsRow(autosaveRows)) {
     return {
       found: true,
       snapshot: makeUnavailableSnapshot(paperId, userId),

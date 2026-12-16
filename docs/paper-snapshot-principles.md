@@ -2,6 +2,8 @@
 
 This document records the owner's decisions for the `PaperSnapshot` type contract in `lib/papers/paper-snapshot.ts`. Nothing in the app reads from `PaperSnapshot` yet; it is only a shared shape for upcoming work. The North Star (`docs/north-star.md`) remains the highest authority for every decision.
 
+Contract version 5 (`contractVersion: 5`) is the current contract version.
+
 ## Decisions
 
 1. **Export:** All contract types are exported so features can use them.
@@ -21,6 +23,8 @@ This document records the owner's decisions for the `PaperSnapshot` type contrac
 15. **AI Check claim:** An AI Check claim will eventually create a Skeleton.
 16. **Legacy migration:** Legacy papers are migrated to Skeletons through a controlled, verified migration, never as a side effect of a read.
 17. **Flags:** Flags are tied to a stable sentence identity plus the content they analyzed. A flag without a reliable id never attaches to current writing; Pau judges whether the concern still applies. A matching sentence ID alone is insufficient to establish that a historical flag applies to current writing. Both stable identity and analyzed content (analyzedSentenceHash vs the current sentence's hash) must match for automatic attachment. When either cannot be verified, the flag remains historical context available to Pau for independent judgment. Pau may independently determine whether the original concern still applies.
+18. **Note ids (v5):** Notes use stable ids when reliable and `null` otherwise; no temporary ids are invented. Notes without reliable ids remain readable, but cannot be targeted by operations requiring persistent identity (the same rule as sentences with `null` ids).
+19. **Section metadata (v5):** Section `title`, `role`, and `status` are nullable (`string | null`). An explicitly stored blank heading (`""`) stays `""` and is kept distinct from a missing heading (`null`).
 
 ## Clarifications
 
