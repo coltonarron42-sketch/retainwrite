@@ -7,20 +7,26 @@
 import type { AssignmentRequirements } from "@/lib/assignment/schema";
 
 /**
- * Load status for paper content, assignment, Flow Check, or grade:
+ * Load status for paper content, assignment, conversation, Flow Check, or grade:
  * - "ok": loaded with content.
  * - "empty": loaded, the student has no content there yet (e.g. sections exist but are blank).
- * - "not_started": loaded, nothing exists yet (no Skeleton and no legacy content).
+ * - "not_started": loaded, nothing exists yet (e.g. a genuinely unstarted paper with no Skeleton
+ *   and no legacy content, or an assessment that has never run).
  * - "unavailable": could not be read, or history cannot be established.
- *   Unavailable is never presented as empty and never replaced by legacy content.
+ *   Unavailable is never presented as empty or not_started, and never replaced by legacy content.
+ *
+ * For Flow Check and grade status combinations, see the Assessment state table in
+ * docs/paper-snapshot-principles.md.
  */
 export type SnapshotLoadStatus = "ok" | "empty" | "not_started" | "unavailable";
 
 /**
  * Whether an assessment result matches the current academic inputs:
- * - "current": evaluatedFingerprint matches the current source.contentHash.
- * - "outdated": evaluatedFingerprint differs from the current source.contentHash.
- * - "unknown": the result has no evaluatedFingerprint (or current contentHash is unavailable).
+ * - "current": both evaluatedFingerprint and source.contentHash are non-null and equal.
+ * - "outdated": both evaluatedFingerprint and source.contentHash are non-null and differ.
+ * - "unknown": evaluatedFingerprint is null, OR the current source.contentHash is null,
+ *   OR the assessment's status is not "ok". Two null fingerprints never establish validity
+ *   (never "current").
  */
 export type SnapshotValidity = "current" | "outdated" | "unknown";
 
@@ -30,43 +36,61 @@ export type SnapshotValidity = "current" | "outdated" | "unknown";
  */
 export type PaperSnapshot = {
   /** Contract shape version. Bump only when this type changes. */
-  contractVersion: 2;
+  contractVersion: 3;
 
   paperId: string;
   userId: string;
 
-  /** Load status for the paper content. */
+  /** Load status for the paper content ("not_started" covers a genuinely unstarted paper with no Skeleton and no legacy content). */
   status: SnapshotLoadStatus;
 
   /** Where the paper content came from. */
   source: {
     /**
-     * An unreadable Skeleton is reported as "unavailable", never presented as legacy content.
-     * Transitional: "legacy_fallback" is used only until legacy papers are migrated to Skeletons
-     * through a controlled, verified migration; never a side effect of a read.
+     * - "skeleton": loaded from the paper's Skeleton.
+     * - "legacy_fallback": transitional; used only for verified legacy papers (legacy content rows
+     *   AND provably never had a Skeleton row) until legacy papers are migrated to Skeletons through
+     *   a controlled, verified migration; never a side effect of a read.
+     * - "not_started": a genuinely unstarted paper (no Skeleton and no legacy content).
+     * - "unavailable": an unreadable Skeleton or unknown history, never presented as legacy content.
      */
-    kind: "skeleton" | "legacy_fallback" | "unavailable";
-    /** shared_document.version. 0 when built from the legacy fallback. */
-    docVersion: number;
-    /** shared_document.updatedAt, or the newest legacy row time for a fallback. */
-    updatedAt: string;
-    updatedBy: "student" | "pau" | "legacy";
+    kind: "skeleton" | "legacy_fallback" | "not_started" | "unavailable";
+    /**
+     * shared_document.version when available; null when unknown.
+     * Never fabricated (for example, a fallback or unstarted paper has no Skeleton version,
+     * so docVersion is null, not 0).
+     */
+    docVersion: number | null;
+    /**
+     * shared_document.updatedAt, or the newest legacy row time for a verified fallback;
+     * null when unknown. Never fabricated.
+     */
+    updatedAt: string | null;
+    /** Who last updated the source; null when unknown. Never fabricated. */
+    updatedBy: "student" | "pau" | "legacy" | null;
     /**
      * Documented academic-input fingerprint of assessment-relevant inputs only:
-     * the student's paper text, assignment requirements, rubric, and sources actually
-     * used or cited in the paper. Conversation, brainstorming notes and unused research
-     * materials do not change it.
+     * the paper title (Skeleton title only), each section's heading (title) and student sentences,
+     * the assignment requirements, the rubric, and the sources actually used or cited in the paper.
+     * A change to the paper title or a section heading changes the fingerprint and so can change validity.
+     * Conversation, brainstorming notes, and unused research materials stay excluded.
      *
      * Recipe (reusing the section-text-hash approach in lib/papers/section-text-hash.ts,
      * sha256 of NFKC-normalized text, first 16 hex chars):
-     * 1. For each section in Skeleton order, hash the section's student sentences joined
-     *    in order with a single space.
-     * 2. Combine, in this order: the list of "sectionId:sectionHash" pairs, the assignment
-     *    requirements, the rubric, and the sources actually used or cited (each part
-     *    JSON-encoded with stable key order).
-     * 3. Hash the combined string the same way (sha256 of NFKC-normalized text, first 16 hex chars).
+     * 1. For each section in Skeleton order, build a section entry from the section heading (title)
+     *    and the section's student sentences joined in order with a single space; hash that entry.
+     * 2. Combine, in this order: the paper title (Skeleton title only), the list of
+     *    "sectionId:sectionHash" entries, the assignment requirements, the rubric, and the sources
+     *    actually used or cited (each part JSON-encoded with stable key order).
+     * 3. Hash the combined string with the section-text-hash approach
+     *    (sha256 of NFKC-normalized text, first 16 hex chars).
      *
-     * Null when content is unavailable.
+     * Completeness:
+     * - Null when any assessment-relevant input cannot be reliably established: the assignment
+     *   requirements, the rubric, the paper content, or the relevant source information.
+     * - Confirmed absence of an input (for example, the assignment has no rubric) is distinct from
+     *   failed retrieval: confirmed absence is hashed as an explicit empty value, whereas failed
+     *   retrieval makes contentHash null.
      */
     contentHash: string | null;
   };
@@ -82,8 +106,13 @@ export type PaperSnapshot = {
 
   assignment: SnapshotAssignment;
 
-  /** Still one conversation across typed, voice and dictation. */
+  /**
+   * Still one continuous conversation across typed, voice and dictation.
+   * An inaccessible conversation ("unavailable") must never be mistaken for a new one ("not_started" or "empty").
+   */
   conversation: {
+    /** Load status for the conversation history. */
+    status: SnapshotLoadStatus;
     turns: Array<{
       id: string;
       who: "student" | "pau";
@@ -101,10 +130,17 @@ export type PaperSnapshot = {
   /** Always present; its status says whether a grade exists, has not started, or could not be read. */
   grade: SnapshotGrade;
 
+  /**
+   * Unavailable information must never read as a confirmed zero.
+   * For each field, null means unavailable / cannot be established; 0 or [] means confirmed absence.
+   */
   counts: {
-    sentences: number;
-    openNotes: number;
-    emptySectionIds: string[];
+    /** Total saved student sentences. null = cannot be established; 0 = confirmed no sentences. */
+    sentences: number | null;
+    /** Open (unaddressed) notes. null = cannot be established; 0 = confirmed no open notes. */
+    openNotes: number | null;
+    /** IDs of sections with no student sentences. null = cannot be established; [] = confirmed no empty sections. */
+    emptySectionIds: string[] | null;
   };
 
   /**
@@ -165,14 +201,37 @@ export type SnapshotAssignment = {
   readings: Array<{ title: string; text: string; url?: string }>;
 };
 
+/**
+ * Flow Check state. See the Assessment state table in docs/paper-snapshot-principles.md
+ * for all state representations and consistency rules:
+ * - Completed, zero flags: status "ok", ran true, totals.flags 0 (confirmed), validity "current" | "outdated" | "unknown".
+ * - Completed, with flags: status "ok", ran true, totals.flags > 0, validity "current" | "outdated" | "unknown".
+ * - Never ran: status "not_started", ran false, flags [], totals null, validity "unknown".
+ * - History cannot be established: status "unavailable", ran null, totals null, validity "unknown".
+ * - Known assessment, details unavailable: status "unavailable", ran true, flags [], totals null, validity "unknown".
+ * - Historical assessment, validity unestablishable: status "ok", ran true, evaluatedFingerprint null, validity "unknown".
+ * - Outdated: status "ok", ran true, validity "outdated".
+ * - Current: status "ok", ran true, validity "current".
+ *
+ * Consistency rules:
+ * - validity is "unknown" whenever status is not "ok".
+ * - totals is null unless Flow Check completed and its details are readable.
+ * - An empty flags list with status "unavailable" is not a confirmed zero-flag result.
+ * - ran true with status "unavailable" means a known assessment whose details are unavailable.
+ */
 export type SnapshotFlow = {
-  /** Load status for Flow Check state. */
+  /** Load status for Flow Check state. See Assessment state table in docs/paper-snapshot-principles.md. */
   status: SnapshotLoadStatus;
-  ran: boolean;
+  /** true = confirmed to have run; false = confirmed never to have run; null = history cannot be established. */
+  ran: boolean | null;
   at: number | null;
   /** Fingerprint of the academic inputs the analysis actually evaluated; null for historical results. */
   evaluatedFingerprint: string | null;
-  /** Compare evaluatedFingerprint with the current source.contentHash; "unknown" when the result has no fingerprint. */
+  /**
+   * Compare evaluatedFingerprint with the current source.contentHash.
+   * "unknown" when evaluatedFingerprint is null, current source.contentHash is null, or status is not "ok".
+   * Two null fingerprints never establish validity (never "current").
+   */
   validity: SnapshotValidity;
   /**
    * A flag without a reliable sentence id never attaches to current writing; Pau judges whether
@@ -180,7 +239,10 @@ export type SnapshotFlow = {
    * historical flag applies to current writing. Automatic attachment requires both the stable
    * sentence id and the analyzed content to match (analyzedSentenceHash vs the current sentence's
    * hash). When either cannot be verified, the flag remains historical context available to Pau
-   * for independent judgment.
+   * for independent judgment. Pau may independently determine whether the original concern still
+   * applies.
+   *
+   * Note: an empty flags list with status "unavailable" is not a confirmed zero-flag result.
    */
   flags: Array<{
     id: string;
@@ -195,12 +257,35 @@ export type SnapshotFlow = {
     reason: string;
     resolution: "open" | "fixed" | "skipped";
   }>;
-  totals: { flags: number; fixed: number; skipped: number; open: number };
+  /**
+   * Null when there is no completed analysis to count or its details are unavailable.
+   * A member is null when that count cannot be established; 0 is only a confirmed zero.
+   */
+  totals: {
+    flags: number | null;
+    fixed: number | null;
+    skipped: number | null;
+    open: number | null;
+  } | null;
   formatting: { done: boolean; confirmed: boolean } | null;
 };
 
+/**
+ * Grade state. See the Assessment state table in docs/paper-snapshot-principles.md.
+ * Note: grade has no flags; "completed with zero flags / with flags" applies to Flow Check only.
+ * For grade, the equivalent of completion is latest not null.
+ * - Completed grade: status "ok", latest not null, historyCount >= 1.
+ * - Never graded: status "not_started", latest null, historyCount 0.
+ * - History cannot be established: status "unavailable", latest null, historyCount null.
+ * - Known grade, details unavailable: status "unavailable", latest null, historyCount >= 1 (or null if the count cannot be established).
+ * - Historical grade, validity unestablishable: status "ok", latest not null, latest.evaluatedFingerprint null, latest.validity "unknown".
+ * - Outdated: status "ok", latest not null, latest.validity "outdated".
+ * - Current: status "ok", latest not null, latest.validity "current".
+ *
+ * Consistency rule: validity is "unknown" whenever status is not "ok".
+ */
 export type SnapshotGrade = {
-  /** Load status for grade state. */
+  /** Load status for grade state. See Assessment state table in docs/paper-snapshot-principles.md. */
   status: SnapshotLoadStatus;
   latest: {
     at: number;
@@ -211,8 +296,13 @@ export type SnapshotGrade = {
     /** Fingerprint of the academic inputs the grade actually evaluated; null for historical results. */
     evaluatedFingerprint: string | null;
     sectionHashes: Record<string, string> | null;
-    /** Compare evaluatedFingerprint with the current source.contentHash; "unknown" when the result has no fingerprint. */
+    /**
+     * Compare evaluatedFingerprint with the current source.contentHash.
+     * "unknown" when evaluatedFingerprint is null, current source.contentHash is null, or grade.status is not "ok".
+     * Two null fingerprints never establish validity (never "current").
+     */
     validity: SnapshotValidity;
   } | null;
-  historyCount: number;
+  /** Total saved grades. null = cannot be established; 0 = confirmed no grades. */
+  historyCount: number | null;
 };
