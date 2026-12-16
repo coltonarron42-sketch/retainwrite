@@ -437,7 +437,6 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         data: [
           { filename: "BUS310_Prompt.pdf", mime: "application/pdf" },
           { filename: null, mime: null },
-          { filename: "   ", mime: "text/plain" },
           { filename: "Rubric.docx", mime: null },
         ],
         error: null,
@@ -453,7 +452,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     if (!result.found) return;
     const snap = result.snapshot;
 
-    expect(snap.contractVersion).toBe(5);
+    expect(snap.contractVersion).toBe(6);
     expect(snap.status).toBe("ok");
     expect(snap.source.kind).toBe("skeleton");
     expect(snap.title).toBe("Servant Leadership in Healthcare");
@@ -485,6 +484,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       countMax: 5,
       types: "Peer-reviewed journal articles",
       scholarlyRequired: true,
+      notes: "Published after 2018",
     });
     expect(snap.assignment.files).toEqual([
       { filename: "BUS310_Prompt.pdf", mime: "application/pdf" },
@@ -553,6 +553,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
           channel: "unknown",
         },
       ],
+      excludedMalformedCount: 0,
+      limitations: [],
     });
 
     // Counts from D1 authoritative sections (includes null-id sentence & note, excludes addressed note)
@@ -562,18 +564,35 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       emptySectionIds: ["body1"],
     });
 
-    // Legacy block confirmed absent
+    // Skeleton paper: legacy block is explicitly not applicable and legacy reads are skipped
     expect(snap.legacy).toEqual({
-      status: "not_started",
+      status: "not_applicable",
       usedFallback: false,
-      hasLoopSession: false,
-      legacyDraftSectionIds: [],
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
     });
+    expect(result.diagnostics).toEqual({
+      sharedDocumentPresent: true,
+      revisionsPresent: null,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+      verificationStatus: "not_applicable",
+    });
+
+    const queriedTables = mock.queries.map((q) => q.table);
+    expect(queriedTables).not.toContain("paper_draft_sentences");
+    const autosaveKeys = mock.queries
+      .filter((q) => q.table === "paper_autosaves")
+      .map((q) => filterValue(q, "field_key", "eq") ?? filterValue(q, "field_key", "like"));
+    expect(autosaveKeys).not.toContain("loop_session");
+    expect(autosaveKeys).not.toContain("draft:%");
+    expect(autosaveKeys).not.toContain("shared_document:revisions");
 
     // No D3 or D4 placeholders
     expect("flow" in snap).toBe(false);
     expect("grade" in snap).toBe(false);
     expect("contentHash" in snap.source).toBe(false);
+    expect("diagnostics" in snap).toBe(false);
 
     // Zero writes, every query scoped by user_id
     expect(mock.writeCalls).toEqual([]);
@@ -696,7 +715,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       },
     });
 
-    expect(out.status).toBe("unavailable");
+    expect(out.status).toBe("partial");
     expect(out.rawText).toBe("Original instructor prompt stays intact.");
     expect(out.requirements).toBeNull();
     expect(out.rubric).toEqual([]);
@@ -729,7 +748,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       filesRead: { ok: true, value: [] },
       paperContextRead: { ok: true, value: null },
     });
-    expect(badRawText.status).toBe("unavailable");
+    expect(badRawText.status).toBe("partial");
     expect(badRawText.rawText).toBeNull();
     expect(badRawText.requirements).toEqual(fullReqs);
     expect(badRawText.components.rawText).toBe("unavailable");
@@ -741,34 +760,185 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       filesRead: { ok: true, value: [{ filename: 123, mime: "application/pdf" }] },
       paperContextRead: { ok: true, value: null },
     });
-    expect(badFiles.status).toBe("unavailable");
+    expect(badFiles.status).toBe("partial");
     expect(badFiles.rawText).toBe("Prompt");
     expect(badFiles.requirements).toEqual(fullReqs);
     expect(badFiles.files).toEqual([]);
     expect(badFiles.components.files).toBe("unavailable");
-    expect(badFiles.limitations).toEqual([{ component: "files", reason: "malformed" }]);
+    expect(badFiles.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 1 },
+    ]);
 
-    const malformedContexts = [
+    const malformedEnvelopeContexts = [
       "",
       "{broken-json",
       JSON.stringify({ v: 2, readings: [] }),
       JSON.stringify({ v: 1, readings: "not-an-array" }),
-      JSON.stringify({ v: 1, readings: [{ title: "Valid", text: 42 }] }),
-      JSON.stringify({ v: 1, readings: [{ title: "Valid", text: "Body", url: 100 }] }),
     ];
-    for (const payload of malformedContexts) {
+    for (const payload of malformedEnvelopeContexts) {
       const badCtx = buildD2AssignmentSnapshot({
         assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: fullReqs } },
         filesRead: { ok: true, value: [{ filename: "a.pdf", mime: "application/pdf" }] },
         paperContextRead: { ok: true, value: { field_key: "paper_context", draft_text: payload } },
       });
-      expect(badCtx.status).toBe("unavailable");
+      expect(badCtx.status).toBe("partial");
       expect(badCtx.rawText).toBe("Prompt");
       expect(badCtx.files).toEqual([{ filename: "a.pdf", mime: "application/pdf" }]);
       expect(badCtx.readings).toEqual([]);
       expect(badCtx.components.readings).toBe("unavailable");
       expect(badCtx.limitations).toEqual([{ component: "readings", reason: "malformed" }]);
     }
+
+    const malformedEntryContexts = [
+      JSON.stringify({ v: 1, readings: [{ title: "Valid", text: 42 }] }),
+      JSON.stringify({ v: 1, readings: [{ title: "Valid", text: "Body", url: 100 }] }),
+    ];
+    for (const payload of malformedEntryContexts) {
+      const badCtx = buildD2AssignmentSnapshot({
+        assignmentRead: { ok: true, value: { raw_text: "Prompt", requirements: fullReqs } },
+        filesRead: { ok: true, value: [{ filename: "a.pdf", mime: "application/pdf" }] },
+        paperContextRead: { ok: true, value: { field_key: "paper_context", draft_text: payload } },
+      });
+      expect(badCtx.status).toBe("partial");
+      expect(badCtx.rawText).toBe("Prompt");
+      expect(badCtx.files).toEqual([{ filename: "a.pdf", mime: "application/pdf" }]);
+      expect(badCtx.readings).toEqual([]);
+      expect(badCtx.components.readings).toBe("unavailable");
+      expect(badCtx.limitations).toEqual([
+        { component: "readings", reason: "malformed", excludedCount: 1 },
+      ]);
+    }
+  });
+
+  it("preserves notes-only requiredSources without inventing counts, types, or flags", () => {
+    const baseEmpty: AssignmentRequirements = {
+      ...makePartialRequirements(),
+      topic: emptyField<string>(),
+      requiredSources: {
+        value: { notes: "Must include two primary sources published after 2020" },
+        confidence: 0.9,
+        source: "extracted",
+        confirmed: true,
+      },
+    };
+
+    const out = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: baseEmpty } },
+      filesRead: { ok: true, value: [] },
+      paperContextRead: { ok: true, value: null },
+    });
+
+    expect(out.status).toBe("ok");
+    expect(out.components.requirements).toBe("ok");
+    expect(out.components.requiredSources).toBe("ok");
+    expect(out.requiredSources).toEqual({
+      notes: "Must include two primary sources published after 2020",
+    });
+    expect("countMin" in (out.requiredSources ?? {})).toBe(false);
+    expect("countMax" in (out.requiredSources ?? {})).toBe(false);
+    expect("types" in (out.requiredSources ?? {})).toBe(false);
+    expect("scholarlyRequired" in (out.requiredSources ?? {})).toBe(false);
+
+    // Blank notes alone stays empty (null)
+    const blankNotesOnly: AssignmentRequirements = {
+      ...baseEmpty,
+      requiredSources: {
+        value: { notes: "   " },
+        confidence: 0.5,
+        source: "extracted",
+        confirmed: false,
+      },
+    };
+    const blankOut = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: blankNotesOnly } },
+      filesRead: { ok: true, value: [] },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(blankOut.status).toBe("empty");
+    expect(blankOut.components.requiredSources).toBe("empty");
+    expect(blankOut.requiredSources).toBeNull();
+  });
+
+  it("recovers valid assignment files and course readings in order when neighboring entries are malformed", () => {
+    const mixedFilesAndReadings = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "Essay prompt", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { filename: "First.pdf", mime: "application/pdf" },
+          { filename: null, mime: null }, // non-file paste/link row skipped cleanly
+          null as unknown as { filename?: unknown; mime?: unknown },
+          { filename: "   ", mime: "text/plain" },
+          { filename: null, mime: "application/pdf" },
+          { filename: 42, mime: "application/pdf" },
+          { filename: "BadMime.docx", mime: 999 },
+          { filename: "Second.docx", mime: null },
+        ],
+      },
+      paperContextRead: {
+        ok: true,
+        value: {
+          field_key: "paper_context",
+          draft_text: JSON.stringify({
+            v: 1,
+            readings: [
+              { title: "Reading One", text: "First excerpt.", url: "https://example.edu/1" },
+              null,
+              { title: 123, text: "Bad title" },
+              { title: "Bad url", text: "Body", url: 500 },
+              { title: "Reading Two", text: "  Second excerpt.  " },
+            ],
+          }),
+        },
+      },
+    });
+
+    expect(mixedFilesAndReadings.status).toBe("partial");
+    expect(mixedFilesAndReadings.files).toEqual([
+      { filename: "First.pdf", mime: "application/pdf" },
+      { filename: "Second.docx", mime: null },
+    ]);
+    expect(mixedFilesAndReadings.components.files).toBe("partial");
+    expect(mixedFilesAndReadings.readings).toEqual([
+      { title: "Reading One", text: "First excerpt.", url: "https://example.edu/1" },
+      { title: "Reading Two", text: "  Second excerpt.  " },
+    ]);
+    expect(mixedFilesAndReadings.components.readings).toBe("partial");
+    expect(mixedFilesAndReadings.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 5 },
+      { component: "readings", reason: "malformed", excludedCount: 3 },
+    ]);
+
+    // All entries malformed with no other content -> unavailable (never confirmed empty)
+    const allBadNoOtherContent = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: true, value: { raw_text: "", requirements: {} } },
+      filesRead: {
+        ok: true,
+        value: [
+          { filename: "   ", mime: "text/plain" },
+          { filename: null, mime: "application/pdf" },
+        ],
+      },
+      paperContextRead: {
+        ok: true,
+        value: {
+          field_key: "paper_context",
+          draft_text: JSON.stringify({
+            v: 1,
+            readings: [null, { title: "Missing text" }],
+          }),
+        },
+      },
+    });
+    expect(allBadNoOtherContent.status).toBe("unavailable");
+    expect(allBadNoOtherContent.files).toEqual([]);
+    expect(allBadNoOtherContent.readings).toEqual([]);
+    expect(allBadNoOtherContent.components.files).toBe("unavailable");
+    expect(allBadNoOtherContent.components.readings).toBe("unavailable");
+    expect(allBadNoOtherContent.limitations).toEqual([
+      { component: "files", reason: "malformed", excludedCount: 2 },
+      { component: "readings", reason: "malformed", excludedCount: 2 },
+    ]);
   });
 
   it("handles conversation channels, missing metadata, Ask-panel turns, >200 turns, and empty vs unavailable", () => {
@@ -776,12 +946,16 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(buildD2ConversationSnapshot({ ok: true, value: null })).toEqual({
       status: "not_started",
       turns: [],
+      excludedMalformedCount: 0,
+      limitations: [],
     });
 
     // Query error -> unavailable (never not_started or empty)
     expect(buildD2ConversationSnapshot({ ok: false })).toEqual({
       status: "unavailable",
       turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "query_failed" }],
     });
 
     // Present row with zero turns -> empty
@@ -793,10 +967,15 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
           draft_text: JSON.stringify({ v: 1, turns: [], updatedAt: "" }),
         },
       }),
-    ).toEqual({ status: "empty", turns: [] });
+    ).toEqual({
+      status: "empty",
+      turns: [],
+      excludedMalformedCount: 0,
+      limitations: [],
+    });
 
-    // Malformed payloads -> unavailable (never empty)
-    const badPayloads: Array<string | null> = [
+    // Malformed envelope payloads -> unavailable with null excluded count (not measurable)
+    const badEnvelopePayloads: Array<string | null> = [
       null,
       "",
       "   ",
@@ -804,17 +983,39 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       "[]",
       JSON.stringify({ v: 2, turns: [] }),
       JSON.stringify({ v: 1, turns: "not-array" }),
-      JSON.stringify({ v: 1, turns: [null] }),
-      JSON.stringify({ v: 1, turns: [{ who: "system", text: "Hi" }] }),
-      JSON.stringify({ v: 1, turns: [{ who: "student", text: 123 }] }),
     ];
-    for (const draftText of badPayloads) {
+    for (const draftText of badEnvelopePayloads) {
       expect(
         buildD2ConversationSnapshot({
           ok: true,
           value: { field_key: "conversation_memory", draft_text: draftText },
         }),
-      ).toEqual({ status: "unavailable", turns: [] });
+      ).toEqual({
+        status: "unavailable",
+        turns: [],
+        excludedMalformedCount: null,
+        limitations: [{ reason: "malformed" }],
+      });
+    }
+
+    // All entries malformed (zero valid turns recovered) -> unavailable with measured count (never empty)
+    const allBadEntryPayloads: string[] = [
+      JSON.stringify({ v: 1, turns: [null] }),
+      JSON.stringify({ v: 1, turns: [{ who: "system", text: "Hi" }] }),
+      JSON.stringify({ v: 1, turns: [{ who: "student", text: 123 }] }),
+    ];
+    for (const draftText of allBadEntryPayloads) {
+      expect(
+        buildD2ConversationSnapshot({
+          ok: true,
+          value: { field_key: "conversation_memory", draft_text: draftText },
+        }),
+      ).toEqual({
+        status: "unavailable",
+        turns: [],
+        excludedMalformedCount: 1,
+        limitations: [{ reason: "malformed", excludedCount: 1 }],
+      });
     }
 
     // Missing metadata + mixed channels + verbatim text + Ask-panel turns
@@ -905,6 +1106,46 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(largeConv.turns).toHaveLength(225);
     expect(largeConv.turns[0]?.id).toBe("turn-0");
     expect(largeConv.turns[224]?.id).toBe("turn-224");
+    expect(largeConv.excludedMalformedCount).toBe(0);
+    expect(largeConv.limitations).toEqual([]);
+  });
+
+  it("recovers 199 valid conversation turns in order when 1 turn is malformed", () => {
+    const rawTurns: unknown[] = [];
+    for (let slot = 0; slot < 200; slot += 1) {
+      if (slot === 100) {
+        rawTurns.push({ id: "corrupt-100", who: "system", text: 999 });
+        continue;
+      }
+      rawTurns.push({
+        id: slot % 10 === 0 ? null : `turn-${slot}`,
+        who: slot % 2 === 0 ? "student" : "pau",
+        text: `Turn content ${slot}`,
+        channel: slot % 3 === 0 ? "voice" : slot % 3 === 1 ? "dictation" : "typed",
+        at: "2026-12-14T10:00:00.000Z",
+      });
+    }
+
+    const recovered = buildD2ConversationSnapshot({
+      ok: true,
+      value: {
+        field_key: "conversation_memory",
+        draft_text: JSON.stringify({ v: 1, turns: rawTurns, updatedAt: "2026-12-14T10:00:00.000Z" }),
+      },
+    });
+
+    expect(recovered.status).toBe("partial");
+    expect(recovered.turns).toHaveLength(199);
+    expect(recovered.excludedMalformedCount).toBe(1);
+    expect(recovered.limitations).toEqual([{ reason: "malformed", excludedCount: 1 }]);
+    expect(recovered.turns[0]?.id).toBeNull();
+    expect(recovered.turns[0]?.text).toBe("Turn content 0");
+    expect(recovered.turns[0]?.channel).toBe("voice");
+    expect(recovered.turns[99]?.id).toBe("turn-99");
+    expect(recovered.turns[100]?.id).toBe("turn-101");
+    expect(recovered.turns[198]?.id).toBe("turn-199");
+    expect(recovered.turns[2]?.channel).toBe("unknown");
+    expect(recovered.turns[1]?.channel).toBe("dictation");
   });
 
   it("computes counts strictly from D1 content and excludes deleted writing/notes and addressed notes", async () => {
@@ -1030,13 +1271,21 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       openNotes: 2,
       emptySectionIds: ["body1"],
     });
-    // Legacy metadata is recorded without influencing Skeleton content or counts
+    // Skeleton paper: legacy block is explicitly not applicable and stale legacy rows are never read
     expect(snap.legacy).toEqual({
-      status: "ok",
+      status: "not_applicable",
       usedFallback: false,
-      hasLoopSession: true,
-      legacyDraftSectionIds: ["body1", "body2", "deleted_sec"],
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
     });
+    expect(result.diagnostics).toEqual({
+      sharedDocumentPresent: true,
+      revisionsPresent: null,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+      verificationStatus: "not_applicable",
+    });
+    expect(mock.queries.map((q) => q.table)).not.toContain("paper_draft_sentences");
   });
 
   it("enforces D1 legacy verification rules for verified legacy, uncertain history, and revisions", async () => {
@@ -1072,7 +1321,8 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
         assignment_files: { data: [], error: null },
       });
 
-    // Default unverified legacy -> unavailable content, null counts, usedFallback false
+    // Default unverified legacy -> unavailable content, null counts, no legacy academic info in snapshot;
+    // verification diagnostics are preserved separately outside snapshot.
     const unverifiedRes = await loadPaperSnapshotD2(makeLegacyMock(false).supabase, {
       paperId: PAPER_ID,
       userId: OWNER_ID,
@@ -1089,10 +1339,17 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       emptySectionIds: null,
     });
     expect(unverifiedRes.snapshot.legacy).toEqual({
-      status: "ok",
+      status: "unavailable",
       usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+    expect(unverifiedRes.diagnostics).toEqual({
+      sharedDocumentPresent: false,
+      revisionsPresent: false,
       hasLoopSession: true,
       legacyDraftSectionIds: ["intro"],
+      verificationStatus: "unverified",
     });
 
     // Verified legacy without revisions -> legacy_fallback, usedFallback true, counts from D1 sections
@@ -1117,8 +1374,16 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       hasLoopSession: true,
       legacyDraftSectionIds: ["intro"],
     });
+    expect(verifiedRes.diagnostics).toEqual({
+      sharedDocumentPresent: false,
+      revisionsPresent: false,
+      hasLoopSession: true,
+      legacyDraftSectionIds: ["intro"],
+      verificationStatus: "verified_fallback",
+    });
 
-    // Revisions present blocks fallback even when verifyLegacy returns verified
+    // Revisions present blocks fallback even when verifyLegacy returns verified;
+    // legacy block is explicitly not applicable and diagnostics record revisions separately.
     const withRevRes = await loadPaperSnapshotD2(makeLegacyMock(true).supabase, {
       paperId: PAPER_ID,
       userId: OWNER_ID,
@@ -1132,7 +1397,19 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       openNotes: null,
       emptySectionIds: null,
     });
-    expect(withRevRes.snapshot.legacy.usedFallback).toBe(false);
+    expect(withRevRes.snapshot.legacy).toEqual({
+      status: "not_applicable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+    expect(withRevRes.diagnostics).toEqual({
+      sharedDocumentPresent: false,
+      revisionsPresent: true,
+      hasLoopSession: true,
+      legacyDraftSectionIds: ["intro"],
+      verificationStatus: "blocked_by_revisions",
+    });
   });
 
   it("isolates every single DB query failure across assignment, files, readings, conversation, skeleton, and legacy", async () => {
@@ -1170,7 +1447,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(asgFail.snapshot.counts).toEqual({ sentences: 2, openNotes: 2, emptySectionIds: ["body1"] });
     expect(asgFail.snapshot.conversation.status).toBe("ok");
     expect(asgFail.snapshot.conversation.turns).toHaveLength(1);
-    expect(asgFail.snapshot.assignment.status).toBe("unavailable");
+    expect(asgFail.snapshot.assignment.status).toBe("partial");
     expect(asgFail.snapshot.assignment.rawText).toBeNull();
     expect(asgFail.snapshot.assignment.requirements).toBeNull();
     expect(asgFail.snapshot.assignment.files).toEqual([{ filename: "prompt.pdf", mime: "application/pdf" }]);
@@ -1178,6 +1455,14 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(asgFail.snapshot.assignment.components.files).toBe("ok");
     expect(asgFail.snapshot.assignment.components.readings).toBe("ok");
     expect(asgFail.snapshot.assignment.components.rawText).toBe("unavailable");
+
+    // 1b. Assignment row query fails with no readable files or readings -> assignment status is unavailable
+    const asgFailNoOther = buildD2AssignmentSnapshot({
+      assignmentRead: { ok: false },
+      filesRead: { ok: true, value: [] },
+      paperContextRead: { ok: true, value: null },
+    });
+    expect(asgFailNoOther.status).toBe("unavailable");
 
     // 2. Assignment files query fails -> paper, conversation, assignment text/requirements/readings remain readable
     const filesFail = await loadPaperSnapshotD2(
@@ -1196,7 +1481,7 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     if (!filesFail.found) return;
     expect(filesFail.snapshot.status).toBe("ok");
     expect(filesFail.snapshot.conversation.status).toBe("ok");
-    expect(filesFail.snapshot.assignment.status).toBe("unavailable");
+    expect(filesFail.snapshot.assignment.status).toBe("partial");
     expect(filesFail.snapshot.assignment.rawText).toBe("Prompt text");
     expect(filesFail.snapshot.assignment.requirements).toEqual(fullReqs);
     expect(filesFail.snapshot.assignment.rubric).toHaveLength(3);
@@ -1223,7 +1508,12 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     if (!convFail.found) return;
     expect(convFail.snapshot.status).toBe("ok");
     expect(convFail.snapshot.assignment.status).toBe("ok");
-    expect(convFail.snapshot.conversation).toEqual({ status: "unavailable", turns: [] });
+    expect(convFail.snapshot.conversation).toEqual({
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "query_failed" }],
+    });
 
     // 4. Skeleton query fails -> paper unavailable & counts null, while assignment and conversation stay readable
     const skelFail = await loadPaperSnapshotD2(
@@ -1252,39 +1542,81 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(skelFail.snapshot.assignment.rawText).toBe("Prompt text");
     expect(skelFail.snapshot.conversation.status).toBe("ok");
     expect(skelFail.snapshot.conversation.turns).toHaveLength(1);
-    expect(skelFail.snapshot.legacy.usedFallback).toBe(false);
-
-    // 5. Legacy queries fail while valid Skeleton exists -> Skeleton content and counts remain authoritative
-    const legacyFail = await loadPaperSnapshotD2(
-      createMockSupabase({
-        papers: ownedPaperResolver(),
-        paper_autosaves: autosaveResolver(baseAutosaves, {
-          errorByKey: { loop_session: { message: "loop query fail" } },
-          draftsError: { message: "draft query fail" },
-        }),
-        paper_draft_sentences: { data: null, error: { message: "sentences query fail" } },
-        assignments: { data: { raw_text: "Prompt text", requirements: fullReqs }, error: null },
-        assignment_files: { data: [], error: null },
-      }).supabase,
-      { paperId: PAPER_ID, userId: OWNER_ID },
-    );
-    expect(legacyFail.found).toBe(true);
-    if (!legacyFail.found) return;
-    expect(legacyFail.snapshot.status).toBe("ok");
-    expect(legacyFail.snapshot.source.kind).toBe("skeleton");
-    expect(legacyFail.snapshot.counts).toEqual({
-      sentences: 2,
-      openNotes: 2,
-      emptySectionIds: ["body1"],
-    });
-    expect(legacyFail.snapshot.assignment.status).toBe("ok");
-    expect(legacyFail.snapshot.conversation.status).toBe("ok");
-    expect(legacyFail.snapshot.legacy).toEqual({
+    expect(skelFail.snapshot.legacy).toEqual({
       status: "unavailable",
       usedFallback: false,
       hasLoopSession: null,
       legacyDraftSectionIds: null,
     });
+
+    // 5. Valid Skeleton skips legacy queries completely so legacy failures never affect a Skeleton paper
+    const legacySkippedMock = createMockSupabase({
+      papers: ownedPaperResolver(),
+      paper_autosaves: autosaveResolver(baseAutosaves, {
+        throwByKey: { loop_session: new Error("must not query loop_session on Skeleton paper") },
+        draftsThrow: new Error("must not query draft:% on Skeleton paper"),
+      }),
+      paper_draft_sentences: () => {
+        throw new Error("must not query paper_draft_sentences on Skeleton paper");
+      },
+      assignments: { data: { raw_text: "Prompt text", requirements: fullReqs }, error: null },
+      assignment_files: { data: [], error: null },
+    });
+    const legacySkipped = await loadPaperSnapshotD2(legacySkippedMock.supabase, {
+      paperId: PAPER_ID,
+      userId: OWNER_ID,
+    });
+    expect(legacySkipped.found).toBe(true);
+    if (!legacySkipped.found) return;
+    expect(legacySkipped.snapshot.status).toBe("ok");
+    expect(legacySkipped.snapshot.source.kind).toBe("skeleton");
+    expect(legacySkipped.snapshot.counts).toEqual({
+      sentences: 2,
+      openNotes: 2,
+      emptySectionIds: ["body1"],
+    });
+    expect(legacySkipped.snapshot.assignment.status).toBe("ok");
+    expect(legacySkipped.snapshot.conversation.status).toBe("ok");
+    expect(legacySkipped.snapshot.legacy).toEqual({
+      status: "not_applicable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+
+    // 5b. Malformed Skeleton row also marks legacy not_applicable and skips legacy queries
+    const malformedSkelRes = await loadPaperSnapshotD2(
+      createMockSupabase({
+        papers: ownedPaperResolver(),
+        paper_autosaves: autosaveResolver(
+          [
+            { field_key: "shared_document", draft_text: "{broken-skeleton" },
+            { field_key: "conversation_memory", draft_text: validConv },
+            { field_key: "paper_context", draft_text: validCtx },
+          ],
+          {
+            throwByKey: { loop_session: new Error("must not query loop_session when Skeleton row exists") },
+            draftsThrow: new Error("must not query draft:% when Skeleton row exists"),
+          },
+        ),
+        paper_draft_sentences: () => {
+          throw new Error("must not query paper_draft_sentences when Skeleton row exists");
+        },
+        assignments: { data: { raw_text: "Prompt text", requirements: fullReqs }, error: null },
+        assignment_files: { data: [], error: null },
+      }).supabase,
+      { paperId: PAPER_ID, userId: OWNER_ID },
+    );
+    expect(malformedSkelRes.found).toBe(true);
+    if (!malformedSkelRes.found) return;
+    expect(malformedSkelRes.snapshot.status).toBe("unavailable");
+    expect(malformedSkelRes.snapshot.legacy).toEqual({
+      status: "not_applicable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+    expect(malformedSkelRes.diagnostics.sharedDocumentPresent).toBe(true);
 
     // 6. Revisions query fails when Skeleton is absent -> paper content unavailable, assignment & conversation still ok
     const revFail = await loadPaperSnapshotD2(
@@ -1312,13 +1644,18 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       openNotes: null,
       emptySectionIds: null,
     });
-    expect(revFail.snapshot.legacy.usedFallback).toBe(false);
+    expect(revFail.snapshot.legacy).toEqual({
+      status: "unavailable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+    expect(revFail.diagnostics.verificationStatus).toBe("read_failed");
     expect(revFail.snapshot.assignment.status).toBe("ok");
     expect(revFail.snapshot.conversation.status).toBe("ok");
   });
 
   it("produces identical deterministic output across repeated reads", async () => {
-    const rawSkeleton = makeValidSkeleton();
     const fullReqs = makeFullRequirements();
     const rawConv = {
       v: 1,
@@ -1333,29 +1670,36 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
       createMockSupabase({
         papers: ownedPaperResolver(),
         paper_autosaves: autosaveResolver([
-          { field_key: "shared_document", draft_text: JSON.stringify(rawSkeleton) },
           { field_key: "conversation_memory", draft_text: JSON.stringify(rawConv) },
-          { field_key: "draft:z_sec", draft_text: "Legacy z" },
-          { field_key: "draft:a_sec", draft_text: "Legacy a" },
+          { field_key: "draft:z_sec", draft_text: "Legacy z." },
+          { field_key: "draft:a_sec", draft_text: "Legacy a." },
         ]),
         paper_draft_sentences: { data: [], error: null },
         assignments: { data: { raw_text: "Prompt", requirements: fullReqs }, error: null },
         assignment_files: { data: [{ filename: "a.pdf", mime: "application/pdf" }], error: null },
       });
 
+    const verifyOk: LegacyVerification = () => "verified";
     const first = await loadPaperSnapshotD2(makeMock().supabase, {
       paperId: PAPER_ID,
       userId: OWNER_ID,
+      verifyLegacy: verifyOk,
     });
     const second = await loadPaperSnapshotD2(makeMock().supabase, {
       paperId: PAPER_ID,
       userId: OWNER_ID,
+      verifyLegacy: verifyOk,
     });
 
     expect(first).toEqual(second);
     expect(first.found).toBe(true);
     if (first.found) {
-      expect(first.snapshot.legacy.legacyDraftSectionIds).toEqual(["a_sec", "z_sec"]);
+      expect(first.snapshot.legacy).toEqual({
+        status: "ok",
+        usedFallback: true,
+        hasLoopSession: false,
+        legacyDraftSectionIds: ["a_sec", "z_sec"],
+      });
     }
   });
 
@@ -1415,45 +1759,93 @@ describe("D2 PaperSnapshot assignment, conversation, counts, and legacy reader",
     expect(ownerThrowMock.queries.map((q) => q.table)).toEqual(["papers"]);
   });
 
-  it("reports legacy builder unavailability honestly when partial legacy reads fail", () => {
-    const content = {
-      contractVersion: 5 as const,
-      paperId: PAPER_ID,
-      userId: OWNER_ID,
+  it("reports legacy builder statuses honestly for Skeleton, not_started, and partial fallback reads", () => {
+    const skeletonContent = {
       status: "ok" as const,
       source: {
-        kind: "skeleton" as const,
+        [LEGACY_ROLE_KEY]: "skeleton",
         docVersion: 2,
         updatedAt: "2026-12-14T10:00:00.000Z",
         updatedBy: "student" as const,
-      },
-      title: "Title",
-      sections: [],
+      } as Parameters<typeof buildD2LegacySnapshot>[0]["content"]["source"],
     };
 
-    const loopOnlyFailed = buildD2LegacySnapshot({
-      content,
-      loopSessionRead: { ok: false },
-      draftRowsRead: { ok: true, value: [] },
-      sentenceTableRead: { ok: true, value: [] },
-    });
-    expect(loopOnlyFailed).toEqual({
-      status: "unavailable",
+    expect(
+      buildD2LegacySnapshot({
+        content: skeletonContent,
+        loopSessionRead: { ok: true, value: { field_key: "loop_session", draft_text: "{}" } },
+        draftRowsRead: { ok: true, value: [{ field_key: "draft:intro", draft_text: "Old" }] },
+        sentenceTableRead: { ok: true, value: [] },
+      }),
+    ).toEqual({
+      status: "not_applicable",
       usedFallback: false,
       hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    });
+
+    const notStartedContent = {
+      status: "not_started" as const,
+      source: {
+        [LEGACY_ROLE_KEY]: "not_started",
+        docVersion: null,
+        updatedAt: null,
+        updatedBy: null,
+      } as Parameters<typeof buildD2LegacySnapshot>[0]["content"]["source"],
+    };
+    expect(buildD2LegacySnapshot({ content: notStartedContent })).toEqual({
+      status: "not_started",
+      usedFallback: false,
+      hasLoopSession: false,
       legacyDraftSectionIds: [],
     });
 
+    const fallbackContent = {
+      status: "ok" as const,
+      source: {
+        [LEGACY_ROLE_KEY]: "legacy_fallback",
+        docVersion: null,
+        updatedAt: "2026-12-02T10:00:00.000Z",
+        updatedBy: "legacy" as const,
+      } as Parameters<typeof buildD2LegacySnapshot>[0]["content"]["source"],
+    };
+
+    const loopOnlyFailed = buildD2LegacySnapshot({
+      content: fallbackContent,
+      loopSessionRead: { ok: false },
+      draftRowsRead: { ok: true, value: [{ field_key: "draft:intro", draft_text: "Old" }] },
+      sentenceTableRead: { ok: true, value: [] },
+    });
+    expect(loopOnlyFailed).toEqual({
+      status: "partial",
+      usedFallback: true,
+      hasLoopSession: null,
+      legacyDraftSectionIds: ["intro"],
+    });
+
     const sentencesOnlyFailed = buildD2LegacySnapshot({
-      content,
+      content: fallbackContent,
       loopSessionRead: { ok: true, value: null },
       draftRowsRead: { ok: true, value: [{ field_key: "draft:intro", draft_text: "Old" }] },
       sentenceTableRead: { ok: false },
     });
     expect(sentencesOnlyFailed).toEqual({
-      status: "unavailable",
-      usedFallback: false,
+      status: "partial",
+      usedFallback: true,
       hasLoopSession: false,
+      legacyDraftSectionIds: null,
+    });
+
+    const bothFailed = buildD2LegacySnapshot({
+      content: fallbackContent,
+      loopSessionRead: { ok: false },
+      draftRowsRead: { ok: false },
+      sentenceTableRead: { ok: false },
+    });
+    expect(bothFailed).toEqual({
+      status: "unavailable",
+      usedFallback: true,
+      hasLoopSession: null,
       legacyDraftSectionIds: null,
     });
   });

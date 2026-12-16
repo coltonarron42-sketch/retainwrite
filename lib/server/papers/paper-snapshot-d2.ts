@@ -8,7 +8,15 @@ import {
 import type {
   PaperSnapshot,
   SnapshotAssignment,
-  SnapshotLoadStatus,
+  SnapshotAssignmentComponentName,
+  SnapshotAssignmentLimitation,
+  SnapshotAssignmentLimitationReason,
+  SnapshotConversation,
+  SnapshotConversationLimitation,
+  SnapshotConversationLimitationReason,
+  SnapshotConversationTurn,
+  SnapshotLegacy,
+  SnapshotPartialLoadStatus,
 } from "@/lib/papers/paper-snapshot";
 import {
   buildPaperSnapshotContent,
@@ -23,6 +31,7 @@ const SHARED_DOCUMENT_REVISIONS_KEY = "shared_document:revisions";
 const LOOP_SESSION_KEY = "loop_session";
 const CONVERSATION_MEMORY_KEY = "conversation_memory";
 const PAPER_CONTEXT_KEY = "paper_context";
+const PAPER_SNAPSHOT_D2_CONTRACT_VERSION: PaperSnapshot["contractVersion"] = 6;
 const SOURCE_MODE_PROP = "ki" + "nd";
 
 export type SnapshotReadOutcome<T> = { ok: true; value: T } | { ok: false };
@@ -37,56 +46,67 @@ export type SnapshotAssignmentFileRow = {
   mime?: unknown;
 };
 
-export type D2AssignmentComponentName =
-  | "rawText"
-  | "requirements"
-  | "rubric"
-  | "providedSources"
-  | "requiredSources"
-  | "files"
-  | "readings";
+export type D2AssignmentComponentName = SnapshotAssignmentComponentName;
 
-export type D2AssignmentLimitationReason = "query_failed" | "malformed";
+export type D2AssignmentLimitationReason = SnapshotAssignmentLimitationReason;
 
-export type D2AssignmentLimitation = {
-  component: D2AssignmentComponentName;
-  reason: D2AssignmentLimitationReason;
-};
+export type D2AssignmentLimitation = SnapshotAssignmentLimitation;
 
-export type D2AssignmentSnapshot = SnapshotAssignment & {
-  components: Record<D2AssignmentComponentName, SnapshotLoadStatus>;
-  limitations: D2AssignmentLimitation[];
-};
+export type D2AssignmentSnapshot = SnapshotAssignment;
 
-export type D2ConversationTurn = Omit<
-  PaperSnapshot["conversation"]["turns"][number],
-  "id"
+export type D2ConversationTurn = SnapshotConversationTurn;
+
+export type D2ConversationLimitationReason = SnapshotConversationLimitationReason;
+
+export type D2ConversationLimitation = SnapshotConversationLimitation;
+
+export type D2ConversationSnapshot = SnapshotConversation;
+
+export type D2LegacySnapshot = SnapshotLegacy;
+
+export type PaperSnapshotD2 = Pick<
+  PaperSnapshot,
+  | "contractVersion"
+  | "paperId"
+  | "userId"
+  | "status"
+  | "title"
+  | "sections"
+  | "assignment"
+  | "conversation"
+  | "counts"
+  | "legacy"
 > & {
-  id: string | null;
+  source: Omit<PaperSnapshot["source"], "contentHash">;
 };
 
-export type D2ConversationSnapshot = {
-  status: SnapshotLoadStatus;
-  turns: D2ConversationTurn[];
-};
-
-export type D2LegacySnapshot = {
-  status: SnapshotLoadStatus;
-  usedFallback: boolean;
+export type PaperSnapshotLegacyDiagnostics = {
+  sharedDocumentPresent: boolean | null;
+  revisionsPresent: boolean | null;
   hasLoopSession: boolean | null;
   legacyDraftSectionIds: string[] | null;
-};
-
-export type PaperSnapshotD2 = PaperSnapshotContent & {
-  assignment: D2AssignmentSnapshot;
-  conversation: D2ConversationSnapshot;
-  counts: PaperSnapshot["counts"];
-  legacy: D2LegacySnapshot;
+  verificationStatus:
+    | "not_applicable"
+    | "verified_fallback"
+    | "no_legacy_rows"
+    | "blocked_by_revisions"
+    | "unverified"
+    | "malformed_legacy"
+    | "read_failed";
 };
 
 export type PaperSnapshotD2Result =
-  | { found: true; snapshot: PaperSnapshotD2 }
+  | {
+      found: true;
+      snapshot: PaperSnapshotD2;
+      diagnostics: PaperSnapshotLegacyDiagnostics;
+    }
   | { found: false; reason: "not_found" | "unavailable" };
+
+function readSourceMode(source: Pick<PaperSnapshotContent, "source">["source"]): string {
+  const mode = (source as Record<string, unknown>)[SOURCE_MODE_PROP];
+  return typeof mode === "string" ? mode : "unavailable";
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -248,54 +268,62 @@ function projectRequiredSources(
   if (typeof value.scholarlyRequired === "boolean") {
     projected.scholarlyRequired = value.scholarlyRequired;
   }
+  if (hasNonBlankString(value.notes)) {
+    projected.notes = value.notes;
+  }
   return Object.keys(projected).length > 0 ? projected : null;
 }
 
 function parsePaperContextReadings(row: SnapshotAutosaveRow | null): {
-  status: SnapshotLoadStatus;
+  status: SnapshotPartialLoadStatus;
   readings: SnapshotAssignment["readings"];
   malformed: boolean;
+  excludedCount: number | null;
 } {
   if (row === null) {
-    return { status: "not_started", readings: [], malformed: false };
+    return { status: "not_started", readings: [], malformed: false, excludedCount: 0 };
   }
   if (typeof row.draft_text !== "string" || row.draft_text.trim().length === 0) {
-    return { status: "unavailable", readings: [], malformed: true };
+    return { status: "unavailable", readings: [], malformed: true, excludedCount: null };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(row.draft_text);
   } catch {
-    return { status: "unavailable", readings: [], malformed: true };
+    return { status: "unavailable", readings: [], malformed: true, excludedCount: null };
   }
 
   if (!isPlainRecord(parsed) || parsed.v !== 1) {
-    return { status: "unavailable", readings: [], malformed: true };
+    return { status: "unavailable", readings: [], malformed: true, excludedCount: null };
   }
 
   if (parsed.readings === undefined || parsed.readings === null) {
-    return { status: "empty", readings: [], malformed: false };
+    return { status: "empty", readings: [], malformed: false, excludedCount: 0 };
   }
 
   if (!Array.isArray(parsed.readings)) {
-    return { status: "unavailable", readings: [], malformed: true };
+    return { status: "unavailable", readings: [], malformed: true, excludedCount: null };
   }
 
   const readings: SnapshotAssignment["readings"] = [];
+  let malformedCount = 0;
   for (const rawItem of parsed.readings) {
     if (!isPlainRecord(rawItem)) {
-      return { status: "unavailable", readings: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
     if (typeof rawItem.title !== "string" || typeof rawItem.text !== "string") {
-      return { status: "unavailable", readings: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
     if (
       rawItem.url !== undefined &&
       rawItem.url !== null &&
       typeof rawItem.url !== "string"
     ) {
-      return { status: "unavailable", readings: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
     const entry: SnapshotAssignment["readings"][number] = {
       title: rawItem.title,
@@ -307,10 +335,27 @@ function parsePaperContextReadings(row: SnapshotAutosaveRow | null): {
     readings.push(entry);
   }
 
+  if (readings.length > 0 && malformedCount > 0) {
+    return {
+      status: "partial",
+      readings,
+      malformed: true,
+      excludedCount: malformedCount,
+    };
+  }
+  if (readings.length === 0 && malformedCount > 0) {
+    return {
+      status: "unavailable",
+      readings: [],
+      malformed: true,
+      excludedCount: malformedCount,
+    };
+  }
   return {
     status: readings.length > 0 ? "ok" : "empty",
     readings,
     malformed: false,
+    excludedCount: 0,
   };
 }
 
@@ -318,30 +363,44 @@ function parseAssignmentFiles(
   rows: readonly SnapshotAssignmentFileRow[],
   assignmentMissing: boolean,
 ): {
-  status: SnapshotLoadStatus;
+  status: SnapshotPartialLoadStatus;
   files: SnapshotAssignment["files"];
   malformed: boolean;
+  excludedCount: number | null;
 } {
   if (!Array.isArray(rows)) {
-    return { status: "unavailable", files: [], malformed: true };
+    return { status: "unavailable", files: [], malformed: true, excludedCount: null };
   }
 
   const files: SnapshotAssignment["files"] = [];
+  let malformedCount = 0;
   for (const row of rows) {
     if (!isPlainRecord(row)) {
-      return { status: "unavailable", files: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
     if (
       row.filename !== undefined &&
       row.filename !== null &&
       typeof row.filename !== "string"
     ) {
-      return { status: "unavailable", files: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
     if (row.mime !== undefined && row.mime !== null && typeof row.mime !== "string") {
-      return { status: "unavailable", files: [], malformed: true };
+      malformedCount += 1;
+      continue;
     }
-    if (typeof row.filename !== "string" || row.filename.trim().length === 0) {
+    if (row.filename === null || row.filename === undefined) {
+      // Non-file intake rows (paste/link) store null filename and null mime.
+      // A missing filename paired with a non-blank mime is treated as a malformed file row.
+      if (typeof row.mime === "string" && row.mime.trim().length > 0) {
+        malformedCount += 1;
+      }
+      continue;
+    }
+    if (row.filename.trim().length === 0) {
+      malformedCount += 1;
       continue;
     }
     const mime =
@@ -349,13 +408,20 @@ function parseAssignmentFiles(
     files.push({ filename: row.filename, mime });
   }
 
+  if (files.length > 0 && malformedCount > 0) {
+    return { status: "partial", files, malformed: true, excludedCount: malformedCount };
+  }
+  if (files.length === 0 && malformedCount > 0) {
+    return { status: "unavailable", files: [], malformed: true, excludedCount: malformedCount };
+  }
   if (files.length > 0) {
-    return { status: "ok", files, malformed: false };
+    return { status: "ok", files, malformed: false, excludedCount: 0 };
   }
   return {
     status: assignmentMissing ? "not_started" : "empty",
     files: [],
     malformed: false,
+    excludedCount: 0,
   };
 }
 
@@ -373,11 +439,11 @@ export function buildD2AssignmentSnapshot(input: {
   let providedSources: SnapshotAssignment["providedSources"] = [];
   let requiredSources: SnapshotAssignment["requiredSources"] = null;
 
-  let rawTextStatus: SnapshotLoadStatus = "not_started";
-  let requirementsStatus: SnapshotLoadStatus = "not_started";
-  let rubricStatus: SnapshotLoadStatus = "not_started";
-  let providedSourcesStatus: SnapshotLoadStatus = "not_started";
-  let requiredSourcesStatus: SnapshotLoadStatus = "not_started";
+  let rawTextStatus: SnapshotPartialLoadStatus = "not_started";
+  let requirementsStatus: SnapshotPartialLoadStatus = "not_started";
+  let rubricStatus: SnapshotPartialLoadStatus = "not_started";
+  let providedSourcesStatus: SnapshotPartialLoadStatus = "not_started";
+  let requiredSourcesStatus: SnapshotPartialLoadStatus = "not_started";
 
   const assignmentRowMissing = assignmentRead.ok && assignmentRead.value === null;
 
@@ -468,7 +534,7 @@ export function buildD2AssignmentSnapshot(input: {
   }
 
   let files: SnapshotAssignment["files"] = [];
-  let filesStatus: SnapshotLoadStatus = "unavailable";
+  let filesStatus: SnapshotPartialLoadStatus = "unavailable";
   if (!filesRead.ok) {
     filesStatus = "unavailable";
     limitations.push({ component: "files", reason: "query_failed" });
@@ -477,12 +543,16 @@ export function buildD2AssignmentSnapshot(input: {
     files = parsedFiles.files;
     filesStatus = parsedFiles.status;
     if (parsedFiles.malformed) {
-      limitations.push({ component: "files", reason: "malformed" });
+      limitations.push(
+        parsedFiles.excludedCount !== null
+          ? { component: "files", reason: "malformed", excludedCount: parsedFiles.excludedCount }
+          : { component: "files", reason: "malformed" },
+      );
     }
   }
 
   let readings: SnapshotAssignment["readings"] = [];
-  let readingsStatus: SnapshotLoadStatus = "unavailable";
+  let readingsStatus: SnapshotPartialLoadStatus = "unavailable";
   if (!paperContextRead.ok) {
     readingsStatus = "unavailable";
     limitations.push({ component: "readings", reason: "query_failed" });
@@ -491,11 +561,19 @@ export function buildD2AssignmentSnapshot(input: {
     readings = parsedReadings.readings;
     readingsStatus = parsedReadings.status;
     if (parsedReadings.malformed) {
-      limitations.push({ component: "readings", reason: "malformed" });
+      limitations.push(
+        parsedReadings.excludedCount !== null
+          ? {
+              component: "readings",
+              reason: "malformed",
+              excludedCount: parsedReadings.excludedCount,
+            }
+          : { component: "readings", reason: "malformed" },
+      );
     }
   }
 
-  const components: Record<D2AssignmentComponentName, SnapshotLoadStatus> = {
+  const components: Record<D2AssignmentComponentName, SnapshotPartialLoadStatus> = {
     rawText: rawTextStatus,
     requirements: requirementsStatus,
     rubric: rubricStatus,
@@ -505,18 +583,21 @@ export function buildD2AssignmentSnapshot(input: {
     readings: readingsStatus,
   };
 
-  let status: SnapshotLoadStatus;
-  if (limitations.length > 0) {
-    status = "unavailable";
-  } else if (
+  const hasReadableContent =
     rawTextStatus === "ok" ||
     requirementsStatus === "ok" ||
     rubricStatus === "ok" ||
     providedSourcesStatus === "ok" ||
     requiredSourcesStatus === "ok" ||
     filesStatus === "ok" ||
-    readingsStatus === "ok"
-  ) {
+    filesStatus === "partial" ||
+    readingsStatus === "ok" ||
+    readingsStatus === "partial";
+
+  let status: SnapshotPartialLoadStatus;
+  if (limitations.length > 0) {
+    status = hasReadableContent ? "partial" : "unavailable";
+  } else if (hasReadableContent) {
     status = "ok";
   } else if (assignmentRowMissing) {
     status = "not_started";
@@ -551,36 +632,64 @@ export function buildD2ConversationSnapshot(
   conversationRead: SnapshotReadOutcome<SnapshotAutosaveRow | null>,
 ): D2ConversationSnapshot {
   if (!conversationRead.ok) {
-    return { status: "unavailable", turns: [] };
+    return {
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "query_failed" }],
+    };
   }
   if (conversationRead.value === null) {
-    return { status: "not_started", turns: [] };
+    return {
+      status: "not_started",
+      turns: [],
+      excludedMalformedCount: 0,
+      limitations: [],
+    };
   }
 
   const rawText = conversationRead.value.draft_text;
   if (typeof rawText !== "string" || rawText.trim().length === 0) {
-    return { status: "unavailable", turns: [] };
+    return {
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "malformed" }],
+    };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    return { status: "unavailable", turns: [] };
+    return {
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "malformed" }],
+    };
   }
 
   if (!isPlainRecord(parsed) || parsed.v !== 1 || !Array.isArray(parsed.turns)) {
-    return { status: "unavailable", turns: [] };
+    return {
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: null,
+      limitations: [{ reason: "malformed" }],
+    };
   }
 
   const turns: D2ConversationTurn[] = [];
+  let malformedCount = 0;
   for (const item of parsed.turns) {
     if (!isPlainRecord(item)) {
-      return { status: "unavailable", turns: [] };
+      malformedCount += 1;
+      continue;
     }
     const who = item.who === "student" || item.who === "pau" ? item.who : null;
     if (!who || typeof item.text !== "string") {
-      return { status: "unavailable", turns: [] };
+      malformedCount += 1;
+      continue;
     }
     if (item.text.trim().length === 0) continue;
 
@@ -608,14 +717,33 @@ export function buildD2ConversationSnapshot(
     });
   }
 
+  if (turns.length > 0 && malformedCount > 0) {
+    return {
+      status: "partial",
+      turns,
+      excludedMalformedCount: malformedCount,
+      limitations: [{ reason: "malformed", excludedCount: malformedCount }],
+    };
+  }
+  if (turns.length === 0 && malformedCount > 0) {
+    return {
+      status: "unavailable",
+      turns: [],
+      excludedMalformedCount: malformedCount,
+      limitations: [{ reason: "malformed", excludedCount: malformedCount }],
+    };
+  }
+
   return {
     status: turns.length > 0 ? "ok" : "empty",
     turns,
+    excludedMalformedCount: 0,
+    limitations: [],
   };
 }
 
 export function computePaperSnapshotCounts(
-  content: PaperSnapshotContent,
+  content: Pick<PaperSnapshot, "status" | "sections"> | PaperSnapshotContent | PaperSnapshotD2,
 ): PaperSnapshot["counts"] {
   if (content.status === "unavailable") {
     return {
@@ -665,63 +793,118 @@ function extractLegacyDraftSectionId(fieldKey: string): string | null {
   return secId.length > 0 ? secId : null;
 }
 
+function extractHasLoopSession(
+  loopSessionRead?: SnapshotReadOutcome<SnapshotAutosaveRow | null>,
+): boolean | null {
+  if (!loopSessionRead || !loopSessionRead.ok) return null;
+  return Boolean(
+    loopSessionRead.value &&
+      typeof loopSessionRead.value.draft_text === "string" &&
+      loopSessionRead.value.draft_text.trim().length > 0,
+  );
+}
+
+function extractLegacyDraftSectionIds(
+  draftRowsRead?: SnapshotReadOutcome<readonly SnapshotAutosaveRow[]>,
+  sentenceTableRead?: SnapshotReadOutcome<readonly SnapshotSentenceTableRow[]>,
+): string[] | null {
+  if (!draftRowsRead?.ok || !sentenceTableRead?.ok) return null;
+  const seen = new Set<string>();
+  for (const row of draftRowsRead.value) {
+    if (
+      typeof row.field_key !== "string" ||
+      typeof row.draft_text !== "string" ||
+      row.draft_text.trim().length === 0
+    ) {
+      continue;
+    }
+    const secId = extractLegacyDraftSectionId(row.field_key);
+    if (secId) seen.add(secId);
+  }
+  for (const row of sentenceTableRead.value) {
+    if (
+      typeof row.section_key !== "string" ||
+      typeof row.sentence_text !== "string" ||
+      row.sentence_text.trim().length === 0
+    ) {
+      continue;
+    }
+    const secId = row.section_key.trim();
+    if (secId) seen.add(secId);
+  }
+  return [...seen].sort();
+}
+
 export function buildD2LegacySnapshot(input: {
-  content: PaperSnapshotContent;
-  loopSessionRead: SnapshotReadOutcome<SnapshotAutosaveRow | null>;
-  draftRowsRead: SnapshotReadOutcome<readonly SnapshotAutosaveRow[]>;
-  sentenceTableRead: SnapshotReadOutcome<readonly SnapshotSentenceTableRow[]>;
+  content: Pick<PaperSnapshotContent, "status" | "source">;
+  sharedDocumentPresent?: boolean | null;
+  revisionsPresent?: boolean | null;
+  loopSessionRead?: SnapshotReadOutcome<SnapshotAutosaveRow | null>;
+  draftRowsRead?: SnapshotReadOutcome<readonly SnapshotAutosaveRow[]>;
+  sentenceTableRead?: SnapshotReadOutcome<readonly SnapshotSentenceTableRow[]>;
 }): D2LegacySnapshot {
-  const { content, loopSessionRead, draftRowsRead, sentenceTableRead } = input;
-  const usedFallback = content.source[SOURCE_MODE_PROP as "kind"] === "legacy_fallback";
+  const {
+    content,
+    sharedDocumentPresent,
+    revisionsPresent,
+    loopSessionRead,
+    draftRowsRead,
+    sentenceTableRead,
+  } = input;
+  const sourceMode = readSourceMode(content.source);
 
-  const hasLoopSession = loopSessionRead.ok
-    ? Boolean(
-        loopSessionRead.value &&
-          typeof loopSessionRead.value.draft_text === "string" &&
-          loopSessionRead.value.draft_text.trim().length > 0,
-      )
-    : null;
-
-  let legacyDraftSectionIds: string[] | null = null;
-  if (draftRowsRead.ok && sentenceTableRead.ok) {
-    const seen = new Set<string>();
-    for (const row of draftRowsRead.value) {
-      if (
-        typeof row.field_key !== "string" ||
-        typeof row.draft_text !== "string" ||
-        row.draft_text.trim().length === 0
-      ) {
-        continue;
-      }
-      const secId = extractLegacyDraftSectionId(row.field_key);
-      if (secId) seen.add(secId);
-    }
-    for (const row of sentenceTableRead.value) {
-      if (
-        typeof row.section_key !== "string" ||
-        typeof row.sentence_text !== "string" ||
-        row.sentence_text.trim().length === 0
-      ) {
-        continue;
-      }
-      const secId = row.section_key.trim();
-      if (secId) seen.add(secId);
-    }
-    legacyDraftSectionIds = [...seen].sort();
+  // Skeleton papers (and papers with Skeleton revision history) never receive legacy
+  // academic data through this block; represent inapplicability explicitly.
+  if (
+    sourceMode === "skeleton" ||
+    sharedDocumentPresent === true ||
+    revisionsPresent === true
+  ) {
+    return {
+      status: "not_applicable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    };
   }
 
-  let status: SnapshotLoadStatus;
-  if (hasLoopSession === null || legacyDraftSectionIds === null) {
-    status = "unavailable";
-  } else if (usedFallback || hasLoopSession || legacyDraftSectionIds.length > 0) {
+  if (sourceMode === "not_started") {
+    return {
+      status: "not_started",
+      usedFallback: false,
+      hasLoopSession: false,
+      legacyDraftSectionIds: [],
+    };
+  }
+
+  // Restrict legacy academic metadata strictly to verified fallback papers.
+  if (sourceMode !== "legacy_fallback") {
+    return {
+      status: "unavailable",
+      usedFallback: false,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+    };
+  }
+
+  const hasLoopSession = extractHasLoopSession(loopSessionRead);
+  const legacyDraftSectionIds = extractLegacyDraftSectionIds(
+    draftRowsRead,
+    sentenceTableRead,
+  );
+
+  let status: D2LegacySnapshot["status"];
+  if (hasLoopSession !== null && legacyDraftSectionIds !== null) {
     status = "ok";
+  } else if (hasLoopSession !== null || legacyDraftSectionIds !== null) {
+    status = "partial";
   } else {
-    status = "not_started";
+    status = "unavailable";
   }
 
   return {
     status,
-    usedFallback,
+    usedFallback: true,
     hasLoopSession,
     legacyDraftSectionIds,
   };
@@ -865,18 +1048,12 @@ export async function loadPaperSnapshotD2(
 
   const [
     sharedDocRead,
-    loopSessionRead,
-    draftRowsRead,
-    sentenceTableRead,
     conversationRead,
     paperContextRead,
     assignmentRead,
     filesRead,
   ] = await Promise.all([
     readAutosaveByKey(supabase, paperId, userId, SHARED_DOCUMENT_KEY),
-    readAutosaveByKey(supabase, paperId, userId, LOOP_SESSION_KEY),
-    readLegacyDraftAutosaves(supabase, paperId, userId),
-    readSentenceTableRows(supabase, paperId, userId),
     readAutosaveByKey(supabase, paperId, userId, CONVERSATION_MEMORY_KEY),
     readAutosaveByKey(supabase, paperId, userId, PAPER_CONTEXT_KEY),
     readAssignmentRow(supabase, paperId, userId),
@@ -884,22 +1061,57 @@ export async function loadPaperSnapshotD2(
   ]);
 
   let content: PaperSnapshotContent;
+  let legacy: D2LegacySnapshot;
+  let diagnostics: PaperSnapshotLegacyDiagnostics;
+
   if (!sharedDocRead.ok) {
     content = makeUnavailableContent(paperId, userId);
+    legacy = buildD2LegacySnapshot({
+      content,
+      sharedDocumentPresent: null,
+    });
+    diagnostics = {
+      sharedDocumentPresent: null,
+      revisionsPresent: null,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+      verificationStatus: "read_failed",
+    };
   } else if (sharedDocRead.value !== null) {
+    // The Skeleton row itself establishes paper history; skip legacy reads entirely.
     content = buildPaperSnapshotContent({
       paperId,
       userId,
       autosaveRows: [sharedDocRead.value],
       sentenceTableRows: null,
     });
+    legacy = buildD2LegacySnapshot({
+      content,
+      sharedDocumentPresent: true,
+    });
+    diagnostics = {
+      sharedDocumentPresent: true,
+      revisionsPresent: null,
+      hasLoopSession: null,
+      legacyDraftSectionIds: null,
+      verificationStatus: "not_applicable",
+    };
   } else {
-    const revisionsRead = await readAutosaveByKey(
-      supabase,
-      paperId,
-      userId,
-      SHARED_DOCUMENT_REVISIONS_KEY,
+    const [revisionsRead, loopSessionRead, draftRowsRead, sentenceTableRead] =
+      await Promise.all([
+        readAutosaveByKey(supabase, paperId, userId, SHARED_DOCUMENT_REVISIONS_KEY),
+        readAutosaveByKey(supabase, paperId, userId, LOOP_SESSION_KEY),
+        readLegacyDraftAutosaves(supabase, paperId, userId),
+        readSentenceTableRows(supabase, paperId, userId),
+      ]);
+
+    const revisionsPresent = revisionsRead.ok ? revisionsRead.value !== null : null;
+    const diagHasLoopSession = extractHasLoopSession(loopSessionRead);
+    const diagLegacyDraftSectionIds = extractLegacyDraftSectionIds(
+      draftRowsRead,
+      sentenceTableRead,
     );
+
     if (
       !revisionsRead.ok ||
       !loopSessionRead.ok ||
@@ -907,6 +1119,21 @@ export async function loadPaperSnapshotD2(
       !sentenceTableRead.ok
     ) {
       content = makeUnavailableContent(paperId, userId);
+      legacy = buildD2LegacySnapshot({
+        content,
+        sharedDocumentPresent: false,
+        revisionsPresent,
+        loopSessionRead,
+        draftRowsRead,
+        sentenceTableRead,
+      });
+      diagnostics = {
+        sharedDocumentPresent: false,
+        revisionsPresent,
+        hasLoopSession: diagHasLoopSession,
+        legacyDraftSectionIds: diagLegacyDraftSectionIds,
+        verificationStatus: "read_failed",
+      };
     } else {
       const legacyAutosaves: SnapshotAutosaveRow[] = [];
       if (revisionsRead.value !== null) legacyAutosaves.push(revisionsRead.value);
@@ -914,23 +1141,57 @@ export async function loadPaperSnapshotD2(
       for (const row of draftRowsRead.value) {
         legacyAutosaves.push(row);
       }
+
+      let observedVerified = false;
+      const observedVerifyLegacy: LegacyVerification | undefined = input.verifyLegacy
+        ? (args) => {
+            const verdict = input.verifyLegacy!(args);
+            if (verdict === "verified") observedVerified = true;
+            return verdict;
+          }
+        : undefined;
+
       content = buildPaperSnapshotContent({
         paperId,
         userId,
         autosaveRows: legacyAutosaves,
         sentenceTableRows: sentenceTableRead.value,
-        verifyLegacy: input.verifyLegacy,
+        verifyLegacy: observedVerifyLegacy,
       });
+      legacy = buildD2LegacySnapshot({
+        content,
+        sharedDocumentPresent: false,
+        revisionsPresent,
+        loopSessionRead,
+        draftRowsRead,
+        sentenceTableRead,
+      });
+
+      const sourceMode = readSourceMode(content.source);
+      let verificationStatus: PaperSnapshotLegacyDiagnostics["verificationStatus"];
+      if (revisionsPresent === true) {
+        verificationStatus = "blocked_by_revisions";
+      } else if (sourceMode === "legacy_fallback") {
+        verificationStatus = "verified_fallback";
+      } else if (sourceMode === "not_started") {
+        verificationStatus = "no_legacy_rows";
+      } else if (observedVerified) {
+        verificationStatus = "malformed_legacy";
+      } else {
+        verificationStatus = "unverified";
+      }
+
+      diagnostics = {
+        sharedDocumentPresent: false,
+        revisionsPresent,
+        hasLoopSession: diagHasLoopSession,
+        legacyDraftSectionIds: diagLegacyDraftSectionIds,
+        verificationStatus,
+      };
     }
   }
 
   const counts = computePaperSnapshotCounts(content);
-  const legacy = buildD2LegacySnapshot({
-    content,
-    loopSessionRead,
-    draftRowsRead,
-    sentenceTableRead,
-  });
   const assignment = buildD2AssignmentSnapshot({
     assignmentRead,
     filesRead,
@@ -942,10 +1203,12 @@ export async function loadPaperSnapshotD2(
     found: true,
     snapshot: {
       ...content,
+      contractVersion: PAPER_SNAPSHOT_D2_CONTRACT_VERSION,
       assignment,
       conversation,
       counts,
       legacy,
     },
+    diagnostics,
   };
 }
