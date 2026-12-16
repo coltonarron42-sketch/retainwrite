@@ -190,6 +190,7 @@ export async function loadPauContextBlock(
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): Promise<{
   ctx: PaperContext;

@@ -99,6 +99,7 @@ export async function loadPaperMemory(
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): Promise<{
   snapshot: PaperMemorySnapshot;
@@ -109,7 +110,7 @@ export async function loadPaperMemory(
   sharedDoc: SharedPaperDocument;
   assignmentRow: PreloadedAssignmentRow;
 }> {
-  const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText } = input;
+  const { paperId, userId, query, sectionKey, flagId, flagMode, disableFlagNarrowing, maxChars, recentCap, skipShape, excludeText, excludeTurnIds } = input;
   const isFlag = Boolean(flagId?.trim()) || Boolean(flagMode);
   const useNarrowFlag = isFlag && !disableFlagNarrowing;
 
@@ -228,7 +229,7 @@ export async function loadPaperMemory(
   });
   return {
     snapshot,
-    block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText }),
+    block: formatPaperMemoryBlock(snapshot, { query, sectionKey, flagId, maxChars, recentCap, excludeText, excludeTurnIds }),
     legacyCtx,
     paperRow,
     conversationRow,
@@ -251,6 +252,7 @@ export async function loadPaperMemoryBlock(
     recentCap?: number;
     skipShape?: boolean;
     excludeText?: string | null;
+    excludeTurnIds?: readonly string[];
   },
 ): Promise<{
   ctx: PaperContext;
@@ -275,6 +277,7 @@ export async function loadPaperMemoryBlock(
       recentCap: opts?.recentCap,
       skipShape: opts?.skipShape,
       excludeText: opts?.excludeText,
+      excludeTurnIds: opts?.excludeTurnIds,
     },
   );
   return { ctx: legacyCtx, block, snapshot, paperRow, conversationRow, sharedDoc, assignmentRow };
